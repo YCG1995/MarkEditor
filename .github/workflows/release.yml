@@ -46,12 +46,11 @@ jobs:
           python scripts/pack_release.py --version $version --src dist/MarkEditor --out dist/release --app-name MarkEditor
 
       - name: Create GitHub Release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          $assets = Get-ChildItem -LiteralPath 'dist/release' -Filter "MarkEditor-$version-*" | ForEach-Object { $_.FullName }
-          gh release create $env:GITHUB_REF_NAME $assets `
-            --title "MarkEditor $env:GITHUB_REF_NAME" `
-            --notes-file "docs/release-notes/$version.md"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: MarkEditor ${{ github.ref_name }}
+          body_path: docs/release-notes/${{ github.ref_name }}.md
+          files: dist/release/MarkEditor-*
+          fail_on_unmatched_files: true
+          make_latest: true
