@@ -12,7 +12,7 @@ import { buildExportBody } from '../export/html.js';
 import { emit, on } from '../events.js';
 /* ---------- 菜单 ---------- */
 export const MENUS=[
- {label:'文件',items:['new','open','openFile',{sub:'最近工作区',recent:'workspace'},{sub:'最近文件',recent:'file'},'refreshWorkspace','-','save','saveAs','versionHistory','-','exportDocx','exportWord','exportHtml','exportEditable','copyMd','-','print']},
+ {label:'文件',items:['new','tabNew','tabClose','-','open','openFile',{sub:'最近工作区',recent:'workspace'},{sub:'最近文件',recent:'file'},'refreshWorkspace','-','save','saveAs','versionHistory','-','exportDocx','exportWord','exportHtml','exportEditable','copyMd','-','print']},
  {label:'编辑',items:['undo','redo','-','find','replace','spellcheck','globalSearch','quickOpen','-','copyRich','-','palette']},
  {label:'段落',items:['text','h1','h2','h3','h4','h5','h6','-','quote','ul','ol','task','-','codeblock','mathblock','table','hr','toc','-','indent','outdent']},
  {label:'格式',items:['bold','italic','underline','strike','mark','inlineCode','-','link','image','-','clearInline','removeBlankLines']},

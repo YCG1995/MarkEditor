@@ -7,10 +7,12 @@ $edge=@("C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe","C:\Progr
 if(-not $edge){ Write-Error "未找到 msedge.exe"; exit 2 }
 $tmp=Join-Path $root ".devin"
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+$profile=Join-Path $tmp "edge-ui-profile"
+Remove-Item -Recurse -Force $profile -ErrorAction SilentlyContinue
 $out=Join-Path $tmp "ui-dump.html"; $err=Join-Path $tmp "ui-edge.err"
 $url="file:///"+(($root -replace '\\','/') | ForEach-Object { [uri]::EscapeUriString($_) })+"/tests/ui-smoke.test.html"
 $args=@("--headless=new","--disable-gpu","--no-first-run","--no-default-browser-check","--allow-file-access-from-files",
-  "--user-data-dir=$(Join-Path $tmp 'edge-ui-profile')","--virtual-time-budget=20000","--dump-dom",$url)
+  "--user-data-dir=$profile","--virtual-time-budget=20000","--dump-dom",$url)
 $p=Start-Process -FilePath $edge -ArgumentList $args -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -Wait -NoNewWindow
 $html=Get-Content -Raw -Encoding UTF8 $out
 $m=[regex]::Match($html,'<div id="result">(.*?)</div>',[System.Text.RegularExpressions.RegexOptions]::Singleline)

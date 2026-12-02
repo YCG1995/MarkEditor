@@ -438,6 +438,22 @@ export const ME_API=[
   "deleteVersionById",
   "clearVersionHistory",
   "bindVersionUi",
+  "tabNew",
+  "tabClose",
+  "tabCloseActive",
+  "tabNext",
+  "switchToDoc",
+  "listTabs",
+  "openInTab",
+  "captureActiveDoc",
+  "renderTabbar",
+  "bootstrapTabs",
+  "DocStore",
+  "saveSession",
+  "restoreTabsFromSession",
+  "draftKeyFor",
+  "saveDraftNow",
+  "saveDraftForDoc",
   "init",
 ];
 
@@ -449,6 +465,7 @@ export const ME_PUBLIC=[
  "setBlockType","doWrap","insertCodeblock","insertMath","insertMermaid","insertHr","insertToc","insertDate","toggleSource","toggleFocus","toggleTypewriter","toggleFullscreen","toggleSidebar","toggleSpellcheck","toggleHeadingNumber","setHeadingStartLevel","setTheme","setZoom","setPageWidth","syncModeButtons","openSettings","commitSettings","openFind","runFind","gotoMatch","replaceOne","replaceAll","findMatches","openPalette","execPalette","openWorkspaceSearch","openWorkspaceResult","openLinkModal","openTableModal","copyRich","configuredPrint","buildMenus","fillAboutModal","updateStatus",
  "fileNew","fileOpen","fileOpenFile","fileSave","openMdFile","exportHtml","exportWord","exportDocx","exportEditableHtml","saveDraft","loadWelcome","setWelcomeDoc","pickImage","refreshFileTree","refreshFileTreeActive","refreshWorkspaceIndex","relativePathParts","resolveRelativeFile","resolveRelativeImages","releaseImageUrls","restoreLastWorkspace","switchSidebarPane","parentDirHandle","readTextFile","encodeForSave","autoSaveToDisk","scheduleAutoSave","buildDocx","docxFilename","readImageInsert","htmlToMarkdown","insertTextAtCaret","writeImageAsset","idbDraftClear","openVersionHistory",
  "openMathEditor","closeLightbox","openLightbox","jumpToHeading","openInternalLink","parseImageMarkdown","headingSlug","setImgZoom","getImgZoom",
+ "tabNew","tabClose","switchToDoc","listTabs",
  "activeCell","tableMove","tableOp","tableInsertRowBelow","copyCellRange","pasteCellRange","clearCellSelection","getSelectedCells",
  "expandAllFolds","toggleFold"
 ];

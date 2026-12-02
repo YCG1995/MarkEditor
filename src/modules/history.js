@@ -1,4 +1,5 @@
 import { State, $$, editor, markDirty, persistedMd, updateFileStatus, hasUnresolvedImages, log, $, sourceArea, paperScroll } from './core.js';
+import { activeDoc } from './doc-model.js';
 import { visibleCanonicalBookmark, textareaCaretY, canonicalBlockRanges } from './geometry.js';
 import { decodeImages, decodeProjection, encodeImages, canonicalToDisplayOffset } from './commands/image-codec.js';
 import { serialize, topBlocks, ensureTrailingParagraph, flushBlockMutations, blockToMd, blockToMdUncached } from './serialize.js';
@@ -18,7 +19,20 @@ import { on, emit } from './events.js';
 // 渲染模式光标（anchor）、canonical 文本偏移（pos，用于跨模式恢复）与滚动位置。
 // 撤销/重做只是移动 idx 并把目标帧应用到"当前所在模式"；渲染模式下按块 diff 只替换变化区间。
 // maxBytes：栈内所有快照 md 字符总长上限（大文档下不加钳制会累积数十 MB）；mergeMs：连续打字合并窗口。
-export const History={stack:[],idx:-1,locked:false,undoKeyHandled:false,maxSize:200,maxBytes:16*1024*1024,mergeMs:1000};
+const FALLBACK_HISTORY={stack:[],idx:-1,locked:false,undoKeyHandled:false};
+function historyOfActiveDoc(){const doc=activeDoc();return (doc&&doc.history)||FALLBACK_HISTORY;}
+// 兼容既有调用点：History.stack / idx / locked 仍按原方式读写，但底层指向当前文档的独立历史栈。
+export const History={
+  maxSize:200,maxBytes:16*1024*1024,mergeMs:1000,
+  get stack(){return historyOfActiveDoc().stack;},
+  set stack(v){historyOfActiveDoc().stack=v;},
+  get idx(){return historyOfActiveDoc().idx;},
+  set idx(v){historyOfActiveDoc().idx=v;},
+  get locked(){return historyOfActiveDoc().locked;},
+  set locked(v){historyOfActiveDoc().locked=v;},
+  get undoKeyHandled(){return historyOfActiveDoc().undoKeyHandled;},
+  set undoKeyHandled(v){historyOfActiveDoc().undoKeyHandled=v;},
+};
 export function currentMd(){return State.sourceMode?decodeImages(sourceArea.value):serialize();}
 // 渲染模式光标：顶层块号 + 块内文本偏移（表格额外记录行列）；源码模式返回 null
 export function captureAnchor(){

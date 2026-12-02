@@ -9,7 +9,7 @@
     "build:separate": "neu build --release",
     "build:web": "node build/build.mjs",
     "check:undef": "node scripts/check-undeclared.mjs",
-    "test:unit": "node --test tests/unit/core.test.js tests/unit/serialize.test.js tests/unit/io.test.js tests/unit/block-parser.test.js tests/unit/inline-parser.test.js tests/unit/replace-expand.test.js tests/unit/csv.test.js tests/unit/tasks.test.js tests/unit/version-history.test.js",
+    "test:unit": "node --test tests/unit/core.test.js tests/unit/serialize.test.js tests/unit/io.test.js tests/unit/block-parser.test.js tests/unit/inline-parser.test.js tests/unit/replace-expand.test.js tests/unit/csv.test.js tests/unit/tasks.test.js tests/unit/version-history.test.js tests/unit/doc-model.test.js",
     "test:e2e": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-history-tests.ps1",
     "test:edit-ops": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-edit-ops.ps1",
     "test:user-journey": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-user-journey.ps1",
@@ -19,12 +19,13 @@
     "test:blank": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-blank-lines.ps1",
     "test:p0": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-p0-tests.ps1",
     "test:ui": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-ui-smoke.ps1",
+    "test:session": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-session-restore.ps1",
     "test:spec": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-spec-tests.ps1",
     "test:mobile": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-mobile-test.ps1",
     "test:docx": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-docx-test.ps1",
     "test:fresh": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-fresh-profile.ps1",
     "test:clean-env": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-clean-env.ps1",
-    "test": "npm run check:undef && npm run test:unit && npm run test:e2e && npm run test:fresh && npm run test:clean-env && npm run test:edit-ops && npm run test:mode-matrix && npm run test:blank && npm run test:ui && npm run test:mobile && npm run test:docx && npm run test:p0 && npm run test:spec && npm run test:user-journey"
+    "test": "npm run check:undef && npm run test:unit && npm run test:e2e && npm run test:fresh && npm run test:clean-env && npm run test:edit-ops && npm run test:mode-matrix && npm run test:blank && npm run test:ui && npm run test:session && npm run test:mobile && npm run test:docx && npm run test:p0 && npm run test:spec && npm run test:user-journey"
   },
   "license": "MIT",
   "devDependencies": {

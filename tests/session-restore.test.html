@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor session restore</title>
+<style>
+  html,body{margin:0;padding:0;font:13px/1.5 Consolas,monospace}
+  #app{width:1200px;height:760px;border:0;display:block}
+  #result{white-space:pre-wrap;padding:12px;background:#111;color:#0f0}
+</style>
+</head>
+<body>
+<iframe id="app" src="../offline-markdown-editor.html"></iframe>
+<div id="result">PENDING</div>
+<script>
+const app=document.getElementById('app'),out=document.getElementById('result');
+let fails=0;
+function ok(n,c,x){out.textContent+=(c?'ok   ':'FAIL ')+n+(x?'  | '+x:'')+'\n';if(!c)fails++;}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let phase=0;
+app.onload=async()=>{
+  try{
+    await sleep(700);
+    const w=app.contentWindow;
+    if(phase===0){
+      phase=1; out.textContent='';
+      w.ME.loadMarkdown('Tab A content'); w.ME.markSaved(); await sleep(80);
+      w.ME.tabNew(); await sleep(120);
+      w.ME.loadMarkdown('Tab B content'); w.ME.State.dirty=true; w.ME.updateFileStatus(); await sleep(80);
+      const saved=w.ME_TEST.saveSession();
+      ok('session version 2', saved&&saved.version===2);
+      ok('session has 2 tabs', saved&&saved.tabs.length===2, saved&&saved.tabs.length);
+      ok('session draft keys namespaced', saved&&saved.tabs[1].draftKey==='me-draft:doc-2', saved&&saved.tabs[1].draftKey);
+      const raw=JSON.parse(localStorage.getItem('me-session-v2')||'null');
+      ok('session persisted', raw&&raw.tabs.length===2);
+      app.src='../offline-markdown-editor.html?restore=1';
+    }else{
+      const tabs=w.ME.listTabs();
+      ok('restored tab count 2', tabs.length===2, tabs.length);
+      ok('restored active is second', w.ME_TEST.DocStore.activeId==='doc-2', w.ME_TEST.DocStore.activeId);
+      ok('restored active body', w.ME.serialize().includes('Tab B content'), w.ME.serialize().slice(0,80));
+      ok('restored dirty flag', tabs.find(t=>t.id==='doc-2')?.dirty===true);
+      ok('restored first tab body', (()=>{w.ME.switchToDoc('doc-1');return w.ME.serialize().includes('Tab A content');})());
+      out.textContent+=(fails?'FAIL':'PASS')+' fails='+fails+'\n';
+      document.title=fails?'FAIL':'PASS';
+    }
+  }catch(e){out.textContent+='ERROR '+(e&&e.stack||e)+'\n';document.title='FAIL';}
+};
+</script>
+</body>
+</html>

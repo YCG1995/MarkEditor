@@ -1248,6 +1248,30 @@ async function run(){
     A.State.filename='untitled.md';A.State.currentPath='';
   });
 
+  // 28g. 多标签：新建、正文隔离、脏标记与关闭
+  msg('多标签','新建/切换/正文隔离/关闭','DocStore',async()=>{
+    A.loadMarkdown('first doc');await settle();A.markSaved();
+    const firstId=A.listTabs()[0].id;
+    const secondId=A.tabNew();await settle();
+    eq('多标签','新建后标签数','2',2,A.listTabs().length);
+    ok('多标签','新标签自动激活','active',!!A.listTabs().find(d=>d.id===secondId&&d.active));
+    ok('多标签','新标签有独立撤销栈','History.stack ≥ 1',A.History.stack.length>=1);
+    A.loadMarkdown('second doc');await settle();A.markDirty();A.commitHistory('struct');
+    ok('多标签','第二标签变脏','dirty',!!A.listTabs().find(d=>d.id===secondId&&d.dirty));
+    const secondStack=A.History.stack;
+    A.switchToDoc(firstId);await settle();
+    ok('多标签','标签间撤销栈不共享','first stack !== second stack',A.History.stack!==secondStack);
+    eq('多标签','切回第一标签正文','first doc','first doc',mdTail().trim());
+    ok('多标签','第一标签仍为干净','dirty=false',!A.listTabs().find(d=>d.id===firstId).dirty);
+    A.switchToDoc(secondId);await settle();
+    eq('多标签','切回第二标签正文','second doc','second doc',mdTail().trim());
+    A.markSaved();
+    A.tabClose(secondId);await settle();
+    eq('多标签','关闭后标签数','1',1,A.listTabs().length);
+    eq('多标签','关闭后激活第一标签','firstId',firstId,A.listTabs()[0].id);
+    ok('多标签','快捷键已注册','CmdMap tabNew/tabClose',!!A.CmdMap.tabNew&&!!A.CmdMap.tabClose);
+  });
+
   // 29. 安全 / Markdown 稀有边界
   msg('安全边界','原始 HTML / javascript 链接','不执行、不导航',async()=>{
     load('<img src=x onerror="window.__xss=1">');

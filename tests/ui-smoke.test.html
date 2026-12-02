@@ -119,6 +119,21 @@ app.onload = async () => {
     h1 = d.querySelector('#editor .md-block[data-type="heading"][data-level="1"]');
     ok('fold state persists after reload', h1.classList.contains('is-collapsed') && d.querySelectorAll('#editor .fold-hidden').length === 7, h1.className + '|' + d.querySelectorAll('#editor .fold-hidden').length + '|' + w.localStorage.getItem('me-folded'));
     w.ME.expandAllFolds();
+
+    // 11) 多标签栏：可见、可新建、可点击切换
+    ok('tabbar exists', !!d.querySelector('#tabbar'));
+    const beforeTabs = d.querySelectorAll('#tab-list .tab-item').length;
+    ok('tabbar renders active tab', beforeTabs >= 1, beforeTabs + ' tabs');
+    d.querySelector('#tab-new').dispatchEvent(new w.MouseEvent('click', {bubbles:true}));
+    await sleep(180);
+    const afterTabs = d.querySelectorAll('#tab-list .tab-item').length;
+    ok('tab new button adds tab', afterTabs === beforeTabs + 1, beforeTabs + ' -> ' + afterTabs);
+    const firstTab = d.querySelector('#tab-list .tab-item');
+    const firstId = firstTab.dataset.id;
+    firstTab.dispatchEvent(new w.MouseEvent('click', {bubbles:true}));
+    await sleep(180);
+    const activeTab = d.querySelector('#tab-list .tab-item.active');
+    ok('tab click switches active', !!activeTab && activeTab.dataset.id === firstId, activeTab ? activeTab.dataset.id : 'none');
   }catch(e){
     ok('exception', false, e && (e.stack || e.message || String(e)));
   }finally{

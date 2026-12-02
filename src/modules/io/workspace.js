@@ -1,21 +1,20 @@
 /* 工作区：目录树、文件打开/重命名/删除、工作区索引与相对图片解析。 */
-import { State, $, $$, toast, markSaved, confirmDiscard, escapeHtml, ensureHandlePermission, getRecent, lsGet, recentPut, recordRecent, updateFileStatus } from '../core.js';
+import { State, $, $$, toast, markSaved, escapeHtml, ensureHandlePermission, getRecent, lsGet, recentPut, recordRecent, updateFileStatus } from '../core.js';
 import { loadMarkdown } from '../parser.js';
 import { copyText } from '../line-type.js';
 import { readTextFile } from './encoding.js';
-import { resolveRelativeImages, releaseImageUrls } from './images.js';
+import { resolveRelativeImages } from './images.js';
 import { snapshotBeforeLeave } from './version-snapshots.js';
+import { openInTab } from '../tabs.js';
 export async function openMdFile(fileHandle,path='',skipConfirm=false){
-  if(!skipConfirm&&!confirmDiscard())return false;
-  let file,text;
-  try{file=await fileHandle.getFile();if(file.size>50*1024*1024){toast('文件过大（'+(file.size/1024/1024).toFixed(1)+'MB），建议拆分后打开');return false;}text=(await readTextFile(file)).text;}
+  let file,read;
+  const prevEncoding=State.encoding,prevEol=State.eol;
+  try{file=await fileHandle.getFile();if(file.size>50*1024*1024){toast('文件过大（'+(file.size/1024/1024).toFixed(1)+'MB），建议拆分后打开');return false;}read=await readTextFile(file);}
   catch(e){toast('读取文件失败: '+(e.message||e));return false;}
+  finally{State.encoding=prevEncoding;State.eol=prevEol;}
+  const text=read.text,dirHandle=State.workspaceRoot||State.dirHandle;
   snapshotBeforeLeave();
-  releaseImageUrls();State.filename=file.name;State.fileHandle=fileHandle;State.currentPath=path||file.name;
-  State.dirHandle=State.workspaceRoot||State.dirHandle;
-  State.lastSavedMtime=file.lastModified;State.autosavePaused=false;
-  try{loadMarkdown(text);markSaved();}
-  catch(err){const m=err&&err.message?err.message:String(err);toast(/Data URL|malformed|exceeded/i.test(m)?'打开失败：文件可能包含超大内嵌图片，建议用相对路径引用图片':'解析失败: '+m);return false;}
+  openInTab({filename:file.name,path:path||file.name,handle:fileHandle,dirHandle,md:text,encoding:read.encoding,eol:read.eol,lastSavedMtime:file.lastModified});
   refreshFileTreeActive();
   await recordRecent('file',fileHandle,{path:State.currentPath,dirHandle:State.workspaceRoot||State.dirHandle,workspace:!!State.workspaceRoot});
   if(State.workspaceRoot){const id=lsGet('me-last-workspace'),rec=id&&await getRecent(id);if(rec){rec.currentPath=State.currentPath;rec.expanded=Array.from(State.expandedDirs);rec.ts=Date.now();await recentPut(rec);}}

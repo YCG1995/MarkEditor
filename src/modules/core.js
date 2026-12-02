@@ -68,6 +68,7 @@ export function updateFileStatus(){
   el.textContent=(State.dirty?'● ':'')+State.filename;
   el.title=(State.currentPath?State.currentPath+' · ':'')+(State.dirty?'有尚未写入磁盘的修改':'已保存到磁盘；点击重命名');
   $$('#file-tree .tree-row.file.active').forEach(row=>row.classList.toggle('dirty',State.dirty));
+  try{document.dispatchEvent(new CustomEvent('me:doc-status'));}catch(e){}
 }
 export function confirmDiscard(){return !State.dirty||confirm('当前文档有尚未保存到磁盘的修改，确定继续吗？');}
 

@@ -12,6 +12,7 @@ import { saveDraft } from './io/drafts.js';
 import { openMdFile, restoreLastWorkspace, refreshFileTree, refreshFileTreeActive, fileCtxAction } from './io/workspace.js';
 import { releaseImageUrls, resolveRelativeImages, resolveRelativeFile } from './io/images.js';
 import { snapshotBeforeLeave, snapshotVersion } from './io/version-snapshots.js';
+import { openInTab } from './tabs.js';
 
 export * from './io/encoding.js';
 export * from './io/autosave.js';
@@ -71,11 +72,12 @@ function ensureFileInput(){
   fileInput.addEventListener('change',async()=>{
     const f=fileInput.files[0];if(!f)return;
     try{
-      const {text}=await readTextFile(f);
+      const prevEncoding=State.encoding,prevEol=State.eol;
+      let read;
+      try{read=await readTextFile(f);}finally{State.encoding=prevEncoding;State.eol=prevEol;}
       snapshotBeforeLeave();
-      releaseImageUrls();State.filename=f.name;State.currentPath=f.name;State.fileHandle=null;State.workspaceRoot=null;State.dirHandle=null;State.lastSavedMtime=0;State.autosavePaused=false;
-      loadMarkdown(text);markSaved();
-      toast('已打开 '+f.name+(State.encoding!=='utf-8'?'（已识别 '+State.encoding.toUpperCase()+' 编码）':'')+'（相对路径图片需用 Chrome/Edge 打开以支持目录选择）',3800);
+      openInTab({filename:f.name,path:f.name,handle:null,dirHandle:null,md:read.text,encoding:read.encoding,eol:read.eol,lastSavedMtime:0});
+      toast('已打开 '+f.name+(read.encoding!=='utf-8'?'（已识别 '+read.encoding.toUpperCase()+' 编码）':'')+'（相对路径图片需用 Chrome/Edge 打开以支持目录选择）',3800);
     }catch(e){toast('读取文件失败: '+(e&&e.message?e.message:e));}
   });
   return fileInput;
@@ -83,18 +85,17 @@ function ensureFileInput(){
 /* 单文件打开（回退方案，适用于无相对路径图片的文档）。若检测到相对路径图片，
    再次提示选择所在目录（startIn 会自动定位到文件所在目录）。 */
 export async function fileOpenFile(){
-  if(!confirmDiscard())return;
   if(window.showOpenFilePicker){
     try{
       const [handle]=await window.showOpenFilePicker({types:[{description:'Markdown',accept:{'text/markdown':['.md','.markdown','.txt']}}]});
       const file=await handle.getFile();
       if(file.size>50*1024*1024){toast('文件过大（'+(file.size/1024/1024).toFixed(1)+'MB），建议拆分后打开');return;}
-      const text=await file.text();
+      const prevEncoding=State.encoding,prevEol=State.eol;
+      let read;
+      try{read=await readTextFile(file);}finally{State.encoding=prevEncoding;State.eol=prevEol;}
       snapshotBeforeLeave();
-      releaseImageUrls();State.filename=file.name;State.currentPath=file.name;State.fileHandle=handle;State.workspaceRoot=null;State.dirHandle=null;
-      try{loadMarkdown(text);markSaved();}
-      catch(err){const m=err&&err.message?err.message:String(err);toast(/Data URL|malformed|exceeded/i.test(m)?'打开失败：文件可能包含超大内嵌图片，建议用相对路径引用图片':'解析失败: '+m);return;}
-      if(/!\[[^\]]*\]\((?!https?:|data:|\/|file:|#)[^)]+\)/.test(text)){
+      openInTab({filename:file.name,path:file.name,handle,dirHandle:null,md:read.text,encoding:read.encoding,eol:read.eol,lastSavedMtime:file.lastModified});
+      if(/!\[[^\]]*\]\((?!https?:|data:|\/|file:|#)[^)]+\)/.test(read.text)){
         const old=await findRecentHandle('file',handle);
         if(old&&old.dirHandle&&await ensureHandlePermission(old.dirHandle,'read',false))State.dirHandle=old.dirHandle;
         else{

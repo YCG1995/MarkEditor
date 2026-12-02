@@ -15,6 +15,7 @@ import { ImageMarkers, encodeImages, canonicalToDisplayOffset, decodeProjection,
 import { THEMES, openSettings, commitSettings, setTheme } from './commands/settings.js';
 import { computeHasChild, refreshOutline, syncOutlineVisibility, ensureOutlineDefaultCollapsed, invalidateHeadingOffsets, getHeadingOffsets, refreshTocAll, updateStatus, updateBlockType, updateHeadingNumbering, updateHeadingStatus, buildHeadingNumberMap } from './commands/outline.js';
 import { canonicalBlockRanges, visibleCanonicalBookmark, selectionViewportY, textareaCaretY } from './geometry.js';
+import { tabNew, tabCloseActive, tabNext } from './tabs.js';
 
 export { canonicalBlockRanges, visibleCanonicalBookmark, selectionViewportY, textareaCaretY } from './geometry.js';
 
@@ -137,7 +138,9 @@ export function globalKeydown(e){
   if(!c)return false;
   e.preventDefault();
   if(c.id==='undo'||c.id==='redo')markUndoKeyHandled();
-  c.run();if(c.id!=='undo'&&c.id!=='redo')commitHistory('struct');e.__meHandled=true;return true;
+  c.run();
+  if(!['undo','redo','tabNew','tabClose','tabNext','tabPrev'].includes(c.id))commitHistory('struct');
+  e.__meHandled=true;return true;
 }
 // 唯一的 document 级 Escape 处理：关闭所有弹层（命令面板 / 弹窗 / 查找栏 / 各类右键菜单 / 灯箱）
 export function closeAllPopups(){
@@ -319,7 +322,11 @@ export function setBlockTypeSource(kind,arg){
 
 /* 顶层副作用集中在此，由 main.js 在所有模块就绪后调用，规避循环依赖初始化时序问题 */
 export function bootstrap_commands() {
-cmd('new','新建','Ctrl+N',fileNew);
+cmd('new','新建','Ctrl+N',tabNew);
+cmd('tabNew','新建标签','Ctrl+T',tabNew);
+cmd('tabClose','关闭当前标签','Ctrl+W',tabCloseActive);
+cmd('tabNext','下一个标签','Ctrl+Tab',()=>tabNext(1));
+cmd('tabPrev','上一个标签','Ctrl+Shift+Tab',()=>tabNext(-1));
 cmd('open','打开工作区','Ctrl+O',fileOpen);
 cmd('openFile','打开文件…','',fileOpenFile);
 cmd('refreshWorkspace','刷新文件树','',refreshFileTree);
