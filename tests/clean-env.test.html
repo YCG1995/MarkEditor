@@ -33,6 +33,14 @@ function add(category,name,ok,detail){
   logEl.appendChild(li);
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function waitFor(fn,ms=15000){
+  const t0=performance.now();
+  while(performance.now()-t0<ms){
+    try{if(fn())return true;}catch(e){}
+    await sleep(100);
+  }
+  return false;
+}
 function waitLoad(frame){
   return new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>reject(new Error('iframe 加载超时')),15000);
@@ -78,7 +86,8 @@ async function checkTable(W,D){
   if(!cell)return;
   mouse(W,cell,'mousemove');
   mouse(W,cell,'click');
-  await sleep(350);
+  await waitFor(()=>D.querySelectorAll('#editor table').length>before,3000);
+  await sleep(50);
 
   const tables=Array.from(D.querySelectorAll('#editor table'));
   const table=tables[tables.length-1];
@@ -100,7 +109,8 @@ async function checkBrokenExport(url){
   const f=newFrame(url);
   try{
     await waitLoad(f);
-    await sleep(600);
+    await waitFor(()=>f.contentWindow.ME&&f.contentWindow.document.querySelectorAll('#editor .md-block').length>0,15000);
+    await sleep(150);
     const W=f.contentWindow,D=W.document;
     const errs=Array.isArray(W.__errs)?W.__errs:[];
     add('损坏导出文件','应用仍完成初始化',!!W.ME);
@@ -118,7 +128,8 @@ async function run(){
   try{
     const f=newFrame('../offline-markdown-editor.html');
     await waitLoad(f);
-    await sleep(700);
+    await waitFor(()=>f.contentWindow.ME&&f.contentWindow.document.querySelectorAll('.menu-root').length===7,15000);
+    await sleep(150);
     await checkTable(f.contentWindow,f.contentWindow.document);
     f.remove();
     await checkBrokenExport(broken);
