@@ -11,6 +11,7 @@ import { scheduleAutoSave, autoSaveToDisk } from './io/autosave.js';
 import { saveDraft } from './io/drafts.js';
 import { openMdFile, restoreLastWorkspace, refreshFileTree, refreshFileTreeActive, fileCtxAction } from './io/workspace.js';
 import { releaseImageUrls, resolveRelativeImages, resolveRelativeFile } from './io/images.js';
+import { snapshotBeforeLeave, snapshotVersion } from './io/version-snapshots.js';
 
 export * from './io/encoding.js';
 export * from './io/autosave.js';
@@ -40,11 +41,13 @@ export function switchSidebarPane(id){
 }
 export function fileNew(){
   if(!confirmDiscard())return;
+  snapshotBeforeLeave();
   releaseImageUrls();
   State.filename='untitled.md';State.fileHandle=null;State.currentPath='';State.dirHandle=State.workspaceRoot;State.lastSavedMtime=0;State.autosavePaused=false;State.eol='lf';State.encoding='utf-8';loadMarkdown('');markSaved('');focusBlock(editor.firstElementChild,0);refreshFileTreeActive();toast('已新建');
 }
 export function loadWelcome(){
   if(!confirmDiscard())return;
+  snapshotBeforeLeave();
   releaseImageUrls();
   State.filename='untitled.md';State.fileHandle=null;State.currentPath='';State.dirHandle=State.workspaceRoot;State.lastSavedMtime=0;State.autosavePaused=false;State.eol='lf';State.encoding='utf-8';loadMarkdown(restoreExportImages(WELCOME));setWelcomeDoc(true);markSaved('');focusBlock(editor.firstElementChild,0);refreshFileTreeActive();toast('已加载欢迎文档');
 }
@@ -69,6 +72,7 @@ function ensureFileInput(){
     const f=fileInput.files[0];if(!f)return;
     try{
       const {text}=await readTextFile(f);
+      snapshotBeforeLeave();
       releaseImageUrls();State.filename=f.name;State.currentPath=f.name;State.fileHandle=null;State.workspaceRoot=null;State.dirHandle=null;State.lastSavedMtime=0;State.autosavePaused=false;
       loadMarkdown(text);markSaved();
       toast('已打开 '+f.name+(State.encoding!=='utf-8'?'（已识别 '+State.encoding.toUpperCase()+' 编码）':'')+'（相对路径图片需用 Chrome/Edge 打开以支持目录选择）',3800);
@@ -86,6 +90,7 @@ export async function fileOpenFile(){
       const file=await handle.getFile();
       if(file.size>50*1024*1024){toast('文件过大（'+(file.size/1024/1024).toFixed(1)+'MB），建议拆分后打开');return;}
       const text=await file.text();
+      snapshotBeforeLeave();
       releaseImageUrls();State.filename=file.name;State.currentPath=file.name;State.fileHandle=handle;State.workspaceRoot=null;State.dirHandle=null;
       try{loadMarkdown(text);markSaved();}
       catch(err){const m=err&&err.message?err.message:String(err);toast(/Data URL|malformed|exceeded/i.test(m)?'打开失败：文件可能包含超大内嵌图片，建议用相对路径引用图片':'解析失败: '+m);return;}
@@ -127,6 +132,8 @@ export async function fileSave(saveAs){
       State.lastSavedMtime=(await handle.getFile()).lastModified;
       State.autosavePaused=false;
       markSaved(md,rev);saveDraft();idbDraftClear();
+      // 版本快照不阻塞保存关键路径：IDB 写入慢时不延长用户等待，也不影响 dirty 竞态判定
+      void snapshotVersion('手动保存',md);
       if(State.encoding==='gb18030')toast('已保存 '+State.filename+'（编码已转为 UTF-8）',3200);
       else toast('已写入 '+State.filename);
       return;
@@ -135,6 +142,7 @@ export async function fileSave(saveAs){
   let name=State.filename;
   if(saveAs&&!window.showSaveFilePicker){const v=prompt('文件名',name);if(v===null)return;name=/\.(md|markdown|txt)$/i.test(v)?v:v+'.md';State.filename=name;}
   download(name,'text/markdown;charset=utf-8',encodeForSave(md));markSaved(md,rev);saveDraft();idbDraftClear();toast('已下载 '+name);
+  void snapshotVersion('手动保存',md);
 }
 export let imgInput=null;
 function ensureImgInput(){

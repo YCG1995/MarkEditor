@@ -181,6 +181,27 @@
   <label class="full">页眉<input id="set-header" type="text"></label><label class="full">页脚<input id="set-footer" type="text"></label>
 </div><div class="modal-foot"><button class="btn" data-close>取消</button><button class="btn" id="settings-reset">恢复默认</button><button class="btn btn-primary" id="settings-ok">保存设置</button></div></div></div>
 
+<!-- 版本历史弹窗 -->
+<div class="modal-mask" id="version-modal" role="dialog" aria-modal="true" aria-label="版本历史">
+  <div class="modal version-modal" style="width:760px">
+    <div class="modal-head">版本历史 <span id="version-doc-name" class="version-doc-name"></span></div>
+    <div class="modal-body">
+      <div class="version-body">
+        <div id="version-list" class="version-list"></div>
+        <div class="version-preview">
+          <div id="version-preview-meta" class="version-preview-meta">选择左侧版本查看内容</div>
+          <pre id="version-preview"></pre>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="version-snapshot">立即创建快照</button>
+      <button class="btn" id="version-clear">清空历史</button>
+      <button class="btn btn-primary" data-close>关闭</button>
+    </div>
+  </div>
+</div>
+
 <!-- 安装引导弹窗 -->
 <div class="modal-mask" id="install-modal" role="dialog" aria-modal="true" aria-label="安装应用">
   <div class="modal">

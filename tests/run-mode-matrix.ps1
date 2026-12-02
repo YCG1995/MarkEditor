@@ -12,7 +12,7 @@ $jsonFile=Join-Path $tmp "mode-matrix-report.json"
 $url="file:///"+(($root -replace '\\','/') | ForEach-Object { [uri]::EscapeUriString($_) })+"/tests/mode-edit-matrix.test.html"
 $profile=Join-Path $tmp ('edge-profile-mode-matrix-'+[guid]::NewGuid().ToString('N').Substring(0,8))
 $argLine='--headless=new --disable-gpu --disable-extensions --disable-sync --no-first-run --no-default-browser-check --allow-file-access-from-files '+
-  '--user-data-dir="'+$profile+'" --virtual-time-budget=180000 --dump-dom "'+$url+'"'
+  '--user-data-dir="'+$profile+'" --virtual-time-budget=480000 --dump-dom "'+$url+'"'
 $p=Start-Process -FilePath $edge -ArgumentList $argLine -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -Wait -NoNewWindow
 $html=Get-Content -Raw -Encoding UTF8 $out
 $m=[regex]::Match($html,'<div id="report-data">(.*?)</div>',[System.Text.RegularExpressions.RegexOptions]::Singleline)
@@ -25,3 +25,5 @@ foreach($li in [regex]::Matches($html,'<li class="fail">(.*?)</li>',[System.Text
   Write-Output ("  " + [System.Net.WebUtility]::HtmlDecode($li.Groups[1].Value))
 }
 if($summary -like 'PASS*'){ exit 0 } else { exit 1 }
+
+

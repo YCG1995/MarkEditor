@@ -429,6 +429,15 @@ export const ME_API=[
   "toggleFold",
   "bootstrap_mobile",
   "bootstrap_io",
+  "openVersionHistory",
+  "closeVersionHistory",
+  "refreshVersionList",
+  "createSnapshotNow",
+  "previewVersion",
+  "restoreVersion",
+  "deleteVersionById",
+  "clearVersionHistory",
+  "bindVersionUi",
   "init",
 ];
 
@@ -438,7 +447,7 @@ export const ME_PUBLIC=[
  "loadMarkdown","serialize","currentMd","topBlocks","topBlockLayout","blockToMd","blockToMdUncached","parseMarkdown","parseFragment","activeBlock","focusBlock","getCaret","setCaret","editableRoot","textNodes","blockSource","currentViewSnapshot","anchorFromCanonicalPos","captureAnchor","captureCanonicalPos","captureFrame","applyFrame",
  "History","commitHistory","undo","redo","historyReset","updateCurrentHistoryView","ensureCaretVisible","CurrentParseContext",
  "setBlockType","doWrap","insertCodeblock","insertMath","insertMermaid","insertHr","insertToc","insertDate","toggleSource","toggleFocus","toggleTypewriter","toggleFullscreen","toggleSidebar","toggleSpellcheck","toggleHeadingNumber","setHeadingStartLevel","setTheme","setZoom","setPageWidth","syncModeButtons","openSettings","commitSettings","openFind","runFind","gotoMatch","replaceOne","replaceAll","findMatches","openPalette","execPalette","openWorkspaceSearch","openWorkspaceResult","openLinkModal","openTableModal","copyRich","configuredPrint","buildMenus","fillAboutModal","updateStatus",
- "fileNew","fileOpen","fileOpenFile","fileSave","openMdFile","exportHtml","exportWord","exportDocx","exportEditableHtml","saveDraft","loadWelcome","setWelcomeDoc","pickImage","refreshFileTree","refreshFileTreeActive","refreshWorkspaceIndex","relativePathParts","resolveRelativeFile","resolveRelativeImages","releaseImageUrls","restoreLastWorkspace","switchSidebarPane","parentDirHandle","readTextFile","encodeForSave","autoSaveToDisk","scheduleAutoSave","buildDocx","docxFilename","readImageInsert","htmlToMarkdown","insertTextAtCaret","writeImageAsset","idbDraftClear",
+ "fileNew","fileOpen","fileOpenFile","fileSave","openMdFile","exportHtml","exportWord","exportDocx","exportEditableHtml","saveDraft","loadWelcome","setWelcomeDoc","pickImage","refreshFileTree","refreshFileTreeActive","refreshWorkspaceIndex","relativePathParts","resolveRelativeFile","resolveRelativeImages","releaseImageUrls","restoreLastWorkspace","switchSidebarPane","parentDirHandle","readTextFile","encodeForSave","autoSaveToDisk","scheduleAutoSave","buildDocx","docxFilename","readImageInsert","htmlToMarkdown","insertTextAtCaret","writeImageAsset","idbDraftClear","openVersionHistory",
  "openMathEditor","closeLightbox","openLightbox","jumpToHeading","openInternalLink","parseImageMarkdown","headingSlug","setImgZoom","getImgZoom",
  "activeCell","tableMove","tableOp","tableInsertRowBelow","copyCellRange","pasteCellRange","clearCellSelection","getSelectedCells",
  "expandAllFolds","toggleFold"

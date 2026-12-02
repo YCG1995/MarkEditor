@@ -398,6 +398,23 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .btn:hover{background:var(--ui-hover)}
 .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .btn-primary:hover{filter:brightness(1.08);background:var(--accent)}
+/* version history */
+.version-doc-name{font-weight:400;font-size:12.5px;color:var(--ui-muted);margin-left:8px;word-break:break-all}
+.version-body{display:grid;grid-template-columns:300px 1fr;gap:12px;height:52vh;min-height:320px}
+.version-list{overflow:auto;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-bg2);padding:4px}
+.version-empty{padding:24px 16px;text-align:center;color:var(--ui-muted);font-size:12.5px;line-height:1.8}
+.version-item{display:flex;align-items:center;gap:6px;padding:7px 8px;border-radius:7px}
+.version-item:hover{background:var(--ui-hover)}
+.version-item.active{background:var(--ui-hover);box-shadow:inset 2px 0 0 var(--accent)}
+.version-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:none;border:none;padding:0;text-align:left;cursor:pointer;color:var(--ui-text)}
+.version-time{font-size:12.5px;font-family:var(--mono)}
+.version-label{font-size:11.5px;color:var(--ui-muted)}
+.version-size{font-size:11px;color:var(--ui-muted)}
+.version-actions{display:flex;gap:4px;flex:0 0 auto}
+.btn-sm{padding:3px 8px;font-size:12px;border-radius:6px}
+.version-preview{display:flex;flex-direction:column;min-width:0;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-bg2);overflow:hidden}
+.version-preview-meta{padding:8px 12px;border-bottom:1px solid var(--ui-border);font-size:12px;color:var(--ui-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#version-preview{flex:1;margin:0;padding:12px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:var(--mono);font-size:12.5px;line-height:1.65;color:var(--ui-text)}
 
 /* insert table grid */
 #table-grid{display:grid;grid-template-columns:repeat(8,22px);gap:3px;padding:8px 0}
@@ -528,6 +545,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   /* modals & command palette */
   .modal-mask{padding:6vh 12px 0}
   .modal{width:100%;max-width:100%;border-radius:12px}
+  .version-body{grid-template-columns:1fr;height:62vh}
+  .version-preview{min-height:150px}
   #cmdk{padding:6vh 10px 0;align-items:flex-start}
   .cmdk-box{width:100%;max-width:100%}
   .cmdk-item{padding:13px 14px;font-size:15px}
@@ -752,6 +771,27 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   <label class="full">页眉<input id="set-header" type="text"></label><label class="full">页脚<input id="set-footer" type="text"></label>
 </div><div class="modal-foot"><button class="btn" data-close>取消</button><button class="btn" id="settings-reset">恢复默认</button><button class="btn btn-primary" id="settings-ok">保存设置</button></div></div></div>
 
+<!-- 版本历史弹窗 -->
+<div class="modal-mask" id="version-modal" role="dialog" aria-modal="true" aria-label="版本历史">
+  <div class="modal version-modal" style="width:760px">
+    <div class="modal-head">版本历史 <span id="version-doc-name" class="version-doc-name"></span></div>
+    <div class="modal-body">
+      <div class="version-body">
+        <div id="version-list" class="version-list"></div>
+        <div class="version-preview">
+          <div id="version-preview-meta" class="version-preview-meta">选择左侧版本查看内容</div>
+          <pre id="version-preview"></pre>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="version-snapshot">立即创建快照</button>
+      <button class="btn" id="version-clear">清空历史</button>
+      <button class="btn btn-primary" data-close>关闭</button>
+    </div>
+  </div>
+</div>
+
 <!-- 安装引导弹窗 -->
 <div class="modal-mask" id="install-modal" role="dialog" aria-modal="true" aria-label="安装应用">
   <div class="modal">
@@ -876,7 +916,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "1.4.0";
+  var APP_VERSION = "1.4.1";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -8894,6 +8934,314 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     return text2;
   }
 
+  // src/modules/version-history.js
+  var VERSION_DB_NAME = "markeditor-versions";
+  var VERSION_DB_VERSION = 1;
+  var VERSION_STORE = "versions";
+  var DEFAULT_LIMITS = Object.freeze({ maxCount: 50, maxBytes: 20 * 1024 * 1024, keepRecent: 5, keepManual: 10 });
+  function docKeyOf(filename, path) {
+    const name = String(filename || "untitled.md").trim() || "untitled.md";
+    const p = String(path || "").trim();
+    return p || name;
+  }
+  function contentHash(md) {
+    const s = String(md == null ? "" : md);
+    let h1 = 2166136261, h2 = 2654435769;
+    for (let i2 = 0; i2 < s.length; i2++) {
+      const c = s.charCodeAt(i2);
+      h1 ^= c;
+      h1 = Math.imul(h1, 16777619);
+      h2 ^= c + 2654435769;
+      h2 = Math.imul(h2, 2246822507);
+    }
+    return (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0");
+  }
+  function planRetention(versions, limits = {}) {
+    const cfg = Object.assign({}, DEFAULT_LIMITS, limits);
+    const sorted = [...versions].sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    const keep = /* @__PURE__ */ new Set();
+    for (const v of sorted.slice(0, cfg.keepRecent)) keep.add(v.id);
+    let manual = 0;
+    for (const v of sorted.slice(cfg.keepRecent)) {
+      if (v.label === "手动保存" && manual < cfg.keepManual) {
+        keep.add(v.id);
+        manual++;
+      }
+    }
+    let bytes = 0, count = 0;
+    for (const v of sorted) {
+      if (!keep.has(v.id)) continue;
+      bytes += Number(v.bytes) || 0;
+      count++;
+    }
+    for (const v of sorted) {
+      if (keep.has(v.id)) continue;
+      if (count >= cfg.maxCount) continue;
+      const size = Number(v.bytes) || 0;
+      if (count >= cfg.keepRecent && bytes + size > cfg.maxBytes) continue;
+      keep.add(v.id);
+      bytes += size;
+      count++;
+    }
+    return {
+      keepIds: sorted.filter((v) => keep.has(v.id)).map((v) => v.id),
+      deleteIds: sorted.filter((v) => !keep.has(v.id)).map((v) => v.id),
+      count: keep.size,
+      bytes
+    };
+  }
+  function gzipAvailable() {
+    return typeof globalThis.CompressionStream !== "undefined" && typeof globalThis.DecompressionStream !== "undefined";
+  }
+  async function encodeBody(md) {
+    const text2 = String(md == null ? "" : md);
+    const bytes = new TextEncoder().encode(text2);
+    if (!gzipAvailable()) return { data: text2, encoding: "raw", bytes: bytes.byteLength, storedBytes: bytes.byteLength };
+    const stream = new Blob([bytes]).stream().pipeThrough(new globalThis.CompressionStream("gzip"));
+    const data = await new Response(stream).arrayBuffer();
+    return { data, encoding: "gzip", bytes: bytes.byteLength, storedBytes: data.byteLength };
+  }
+  async function decodeBody(rec) {
+    if (rec.encoding === "gzip") {
+      if (typeof globalThis.DecompressionStream === "undefined") throw new Error("当前浏览器不支持解压版本快照");
+      const stream = new Blob([rec.data]).stream().pipeThrough(new globalThis.DecompressionStream("gzip"));
+      return await new Response(stream).text();
+    }
+    return String(rec.data == null ? "" : rec.data);
+  }
+  var _dbPromise = null;
+  function openVersionDb() {
+    if (!globalThis.indexedDB) return Promise.reject(new Error("IndexedDB unavailable"));
+    if (_dbPromise) return _dbPromise;
+    _dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(VERSION_DB_NAME, VERSION_DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(VERSION_STORE)) {
+          const store = db.createObjectStore(VERSION_STORE, { keyPath: "id" });
+          store.createIndex("docKey", "docKey", { unique: false });
+          store.createIndex("docKeyTs", ["docKey", "ts"], { unique: false });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => {
+        _dbPromise = null;
+        reject(req.error);
+      };
+      req.onblocked = () => {
+        _dbPromise = null;
+        reject(new Error("版本数据库被其他窗口占用"));
+      };
+    });
+    return _dbPromise;
+  }
+  function txDone(tx) {
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error("transaction aborted"));
+    });
+  }
+  function metaOf(rec) {
+    return {
+      id: rec.id,
+      docKey: rec.docKey,
+      docName: rec.docName,
+      ts: rec.ts,
+      label: rec.label,
+      encoding: rec.encoding,
+      bytes: rec.bytes,
+      storedBytes: rec.storedBytes,
+      hash: rec.hash,
+      appVersion: rec.appVersion
+    };
+  }
+  async function addRecord(rec) {
+    const db = await openVersionDb();
+    const tx = db.transaction(VERSION_STORE, "readwrite");
+    tx.objectStore(VERSION_STORE).put(rec);
+    await txDone(tx);
+  }
+  async function latestRecord(docKey) {
+    const db = await openVersionDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(VERSION_STORE, "readonly");
+      const idx = tx.objectStore(VERSION_STORE).index("docKeyTs");
+      const range = IDBKeyRange.bound([docKey, 0], [docKey, Number.MAX_SAFE_INTEGER]);
+      const req = idx.openCursor(range, "prev");
+      req.onsuccess = () => resolve(req.result ? req.result.value : null);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function latestVersion(docKey) {
+    try {
+      const rec = await latestRecord(docKey);
+      return rec ? metaOf(rec) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  async function listVersions(docKey) {
+    try {
+      const db = await openVersionDb();
+      const recs = await new Promise((resolve, reject) => {
+        const tx = db.transaction(VERSION_STORE, "readonly");
+        const req = tx.objectStore(VERSION_STORE).index("docKey").getAll(docKey);
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+      return recs.sort((a, b) => b.ts - a.ts).map(metaOf);
+    } catch (e) {
+      return [];
+    }
+  }
+  async function getVersion(id) {
+    const db = await openVersionDb();
+    const rec = await new Promise((resolve, reject) => {
+      const tx = db.transaction(VERSION_STORE, "readonly");
+      const req = tx.objectStore(VERSION_STORE).get(id);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+    if (!rec) return null;
+    const md = await decodeBody(rec);
+    return Object.assign(metaOf(rec), { md });
+  }
+  async function deleteIds(ids) {
+    if (!ids.length) return 0;
+    const db = await openVersionDb();
+    const tx = db.transaction(VERSION_STORE, "readwrite");
+    const store = tx.objectStore(VERSION_STORE);
+    ids.forEach((id) => store.delete(id));
+    await txDone(tx);
+    return ids.length;
+  }
+  async function deleteVersion(id) {
+    return await deleteIds([id]) > 0;
+  }
+  async function clearVersions(docKey) {
+    const list2 = await listVersions(docKey);
+    return deleteIds(list2.map((v) => v.id));
+  }
+  async function pruneVersions(docKey, limits) {
+    const list2 = await listVersions(docKey);
+    const plan = planRetention(list2, limits);
+    await deleteIds(plan.deleteIds);
+    return plan;
+  }
+  var writeQueues = /* @__PURE__ */ new Map();
+  function putVersion(input, limits) {
+    const key = String(input && input.docKey || "untitled.md");
+    const prev = writeQueues.get(key) || Promise.resolve();
+    const task = prev.then(() => putVersionNow(input, limits), () => putVersionNow(input, limits));
+    const settled = task.catch(() => {
+    }).finally(() => {
+      if (writeQueues.get(key) === settled) writeQueues.delete(key);
+    });
+    writeQueues.set(key, settled);
+    return task;
+  }
+  async function putVersionNow(input, limits) {
+    const md = String(input && input.md != null ? input.md : "");
+    const docKey = String(input && input.docKey || "untitled.md");
+    const hash = contentHash(md);
+    const latest = await latestRecord(docKey);
+    if (latest && latest.hash === hash) return { ok: true, skipped: true, record: metaOf(latest) };
+    const body = await encodeBody(md);
+    const ts = input && input.ts || Date.now();
+    const rec = {
+      id: "v_" + ts + "_" + Math.random().toString(36).slice(2, 8),
+      docKey,
+      docName: String(input && input.docName || ""),
+      ts,
+      label: String(input && input.label || "快照"),
+      encoding: body.encoding,
+      data: body.data,
+      bytes: body.bytes,
+      storedBytes: body.storedBytes,
+      hash,
+      appVersion: String(input && input.appVersion || "")
+    };
+    try {
+      await addRecord(rec);
+    } catch (e) {
+      if (!/quota|storage|full/i.test(String(e && e.name || "") + String(e && e.message || ""))) throw e;
+      const all = await listVersions(docKey);
+      await deleteIds(all.slice(3).map((v) => v.id));
+      await addRecord(rec);
+    }
+    await pruneVersions(docKey, limits);
+    return { ok: true, skipped: false, record: metaOf(rec) };
+  }
+
+  // src/modules/io/version-snapshots.js
+  var AUTO_SNAPSHOT_MS = 10 * 60 * 1e3;
+  var lastSnapAt = /* @__PURE__ */ new Map();
+  function currentDocKey() {
+    const name = State.filename || "untitled.md";
+    const path = State.currentPath || "";
+    const keyPath = path && (path === name || path.endsWith("/" + name)) ? path : name;
+    return docKeyOf(name, keyPath);
+  }
+  function currentDocName() {
+    return State.filename || "untitled.md";
+  }
+  function noteSnapshot(key, ts) {
+    if (!ts) return;
+    const prev = lastSnapAt.get(key) || 0;
+    if (ts > prev) lastSnapAt.set(key, ts);
+  }
+  function forgetSnapshotClock(key) {
+    if (key) lastSnapAt.delete(key);
+    else lastSnapAt.clear();
+  }
+  async function snapshotVersion(label, md = persistedMd()) {
+    try {
+      const key = currentDocKey();
+      const res = await putVersion({
+        docKey: key,
+        docName: currentDocName(),
+        label,
+        md,
+        appVersion: APP_VERSION
+      });
+      if (res && res.ok && !res.skipped) noteSnapshot(key, res.record.ts);
+      return res;
+    } catch (e) {
+      warnLog("版本快照写入失败:", e);
+      return { ok: false, error: e };
+    }
+  }
+  function snapshotBeforeLeave() {
+    if (!State.dirty) return;
+    try {
+      const key = currentDocKey(), name = currentDocName(), md = persistedMd();
+      putVersion({ docKey: key, docName: name, label: "切换前备份", md, appVersion: APP_VERSION }).then((res) => {
+        if (res && res.ok && !res.skipped) noteSnapshot(key, res.record.ts);
+      }).catch((e) => warnLog("切换前版本备份失败:", e));
+    } catch (e) {
+      warnLog("切换前版本备份捕获失败:", e);
+    }
+  }
+  async function maybeAutoSnapshot(md = persistedMd()) {
+    try {
+      const key = currentDocKey();
+      let ts = lastSnapAt.get(key);
+      if (ts === void 0) {
+        const latest = await latestVersion(key);
+        ts = latest ? latest.ts : 0;
+        lastSnapAt.set(key, ts);
+      }
+      if (Date.now() - ts < AUTO_SNAPSHOT_MS) return null;
+      const res = await snapshotVersion("自动快照", md);
+      if (res && res.ok && res.record) noteSnapshot(key, res.record.ts);
+      return res;
+    } catch (e) {
+      warnLog("自动版本快照失败:", e);
+      return null;
+    }
+  }
+
   // src/modules/io/autosave.js
   function scheduleAutoSave() {
     if (!State.fileHandle || !State.dirty) return;
@@ -8928,6 +9276,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       State.lastSavedMtime = (await State.fileHandle.getFile()).lastModified;
       State.lastAutoSaveAt = Date.now();
       markSaved(md, rev2);
+      void maybeAutoSnapshot(md);
       const se = $("#st-file");
       if (se) {
         se.textContent = "✓ 已自动保存";
@@ -10538,13 +10887,13 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (!rows || !rows.length) return [];
     const header = options.header !== false;
     const cols = Math.max(1, ...rows.map((r) => r.length));
-    const pad = (r) => {
+    const pad2 = (r) => {
       const a = r.slice();
       while (a.length < cols) a.push("");
       return a;
     };
-    const headerRow = header ? pad(rows[0]) : Array(cols).fill("");
-    const body = header ? rows.slice(1).map(pad) : rows.map(pad);
+    const headerRow = header ? pad2(rows[0]) : Array(cols).fill("");
+    const body = header ? rows.slice(1).map(pad2) : rows.map(pad2);
     const lines = [
       "| " + headerRow.map(mdCell).join(" | ") + " |",
       "| " + Array(cols).fill("---").join(" | ") + " |"
@@ -11057,6 +11406,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     THEMES: () => THEMES,
     WRAP_PAIRS: () => WRAP_PAIRS,
     _headingOffsetCache: () => _headingOffsetCache,
+    bindVersionUi: () => bindVersionUi,
     bootstrap_commands: () => bootstrap_commands,
     buildFindRegex: () => buildFindRegex,
     buildHeadingNumberMap: () => buildHeadingNumberMap,
@@ -11065,17 +11415,21 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     canonicalBlockRanges: () => canonicalBlockRanges,
     canonicalToDisplayOffset: () => canonicalToDisplayOffset,
     clearFindHighlights: () => clearFindHighlights,
+    clearVersionHistory: () => clearVersionHistory,
     closeAllPopups: () => closeAllPopups,
     closeFind: () => closeFind,
     closeModal: () => closeModal,
+    closeVersionHistory: () => closeVersionHistory,
     cmd: () => cmd,
     commitSettings: () => commitSettings,
     computeHasChild: () => computeHasChild,
     configuredPrint: () => configuredPrint,
     copyRich: () => copyRich,
+    createSnapshotNow: () => createSnapshotNow,
     currentFileSearchMode: () => currentFileSearchMode,
     decodeImages: () => decodeImages,
     decodeProjection: () => decodeProjection,
+    deleteVersionById: () => deleteVersionById,
     doWrap: () => doWrap,
     encodeImages: () => encodeImages,
     ensureOutlineDefaultCollapsed: () => ensureOutlineDefaultCollapsed,
@@ -11117,6 +11471,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     openRecentRecord: () => openRecentRecord,
     openSettings: () => openSettings,
     openTableModal: () => openTableModal,
+    openVersionHistory: () => openVersionHistory,
     openWorkspaceResult: () => openWorkspaceResult,
     openWorkspaceSearch: () => openWorkspaceSearch,
     openWorkspaceSelected: () => openWorkspaceSelected,
@@ -11128,10 +11483,12 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     paletteReset: () => paletteReset,
     parseHot: () => parseHot,
     placeCanonicalMarkers: () => placeCanonicalMarkers,
+    previewVersion: () => previewVersion,
     quickSearchInput: () => quickSearchInput,
     refreshMenuChecks: () => refreshMenuChecks,
     refreshOutline: () => refreshOutline,
     refreshTocAll: () => refreshTocAll,
+    refreshVersionList: () => refreshVersionList,
     renderMenuItems: () => renderMenuItems,
     renderPalette: () => renderPalette,
     renderRecentPanel: () => renderRecentPanel,
@@ -11139,6 +11496,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     replaceAll: () => replaceAll,
     replaceOne: () => replaceOne,
     restoreCanonicalMarkers: () => restoreCanonicalMarkers,
+    restoreVersion: () => restoreVersion,
     runFind: () => runFind,
     scanText: () => scanText,
     selectionViewportY: () => selectionViewportY,
@@ -11214,6 +11572,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       toast("读取文件失败: " + (e.message || e));
       return false;
     }
+    snapshotBeforeLeave();
     releaseImageUrls();
     State.filename = file.name;
     State.fileHandle = fileHandle;
@@ -11991,6 +12350,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
               } catch (_) {
               }
             }
+            snapshotBeforeLeave();
             releaseImageUrls();
             State.filename = file.name;
             State.currentPath = file.name;
@@ -12048,6 +12408,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         }
         try {
           const { text: text2 } = await readTextFile(f);
+          snapshotBeforeLeave();
           releaseImageUrls();
           State.filename = f.name;
           State.currentPath = f.name;
@@ -14493,6 +14854,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
   function fileNew() {
     if (!confirmDiscard()) return;
+    snapshotBeforeLeave();
     releaseImageUrls();
     State.filename = "untitled.md";
     State.fileHandle = null;
@@ -14510,6 +14872,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
   function loadWelcome() {
     if (!confirmDiscard()) return;
+    snapshotBeforeLeave();
     releaseImageUrls();
     State.filename = "untitled.md";
     State.fileHandle = null;
@@ -14563,6 +14926,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       if (!f) return;
       try {
         const { text: text2 } = await readTextFile(f);
+        snapshotBeforeLeave();
         releaseImageUrls();
         State.filename = f.name;
         State.currentPath = f.name;
@@ -14591,6 +14955,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
           return;
         }
         const text2 = await file.text();
+        snapshotBeforeLeave();
         releaseImageUrls();
         State.filename = file.name;
         State.currentPath = file.name;
@@ -14664,6 +15029,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         markSaved(md, rev2);
         saveDraft();
         idbDraftClear();
+        void snapshotVersion("手动保存", md);
         if (State.encoding === "gb18030") toast("已保存 " + State.filename + "（编码已转为 UTF-8）", 3200);
         else toast("已写入 " + State.filename);
         return;
@@ -14683,6 +15049,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     saveDraft();
     idbDraftClear();
     toast("已下载 " + name);
+    void snapshotVersion("手动保存", md);
   }
   var imgInput = null;
   function ensureImgInput() {
@@ -15381,7 +15748,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
 
   // src/modules/commands/menus.js
   var MENUS = [
-    { label: "文件", items: ["new", "open", "openFile", { sub: "最近工作区", recent: "workspace" }, { sub: "最近文件", recent: "file" }, "refreshWorkspace", "-", "save", "saveAs", "-", "exportDocx", "exportWord", "exportHtml", "exportEditable", "copyMd", "-", "print"] },
+    { label: "文件", items: ["new", "open", "openFile", { sub: "最近工作区", recent: "workspace" }, { sub: "最近文件", recent: "file" }, "refreshWorkspace", "-", "save", "saveAs", "versionHistory", "-", "exportDocx", "exportWord", "exportHtml", "exportEditable", "copyMd", "-", "print"] },
     { label: "编辑", items: ["undo", "redo", "-", "find", "replace", "spellcheck", "globalSearch", "quickOpen", "-", "copyRich", "-", "palette"] },
     { label: "段落", items: ["text", "h1", "h2", "h3", "h4", "h5", "h6", "-", "quote", "ul", "ol", "task", "-", "codeblock", "mathblock", "table", "hr", "toc", "-", "indent", "outdent"] },
     { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "link", "image", "-", "clearInline", "removeBlankLines"] },
@@ -15828,6 +16195,197 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   var CTX = ["bold", "italic", "underline", "strike", "inlineCode", "-", "link", "image", "-", "ul", "ol", "task", "quote", "-", "codeblock", "table", "hr"];
   on("view:refresh", () => refreshMenuChecks());
 
+  // src/modules/commands/version-ui.js
+  var currentItems = [];
+  var selectedId = "";
+  function pad(n) {
+    return String(n).padStart(2, "0");
+  }
+  function formatVersionTime(ts) {
+    const d = new Date(ts || 0);
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function formatVersionBytes(n) {
+    const v = Number(n) || 0;
+    if (v < 1024) return v + " B";
+    if (v < 1024 * 1024) return (v / 1024).toFixed(1) + " KB";
+    return (v / 1024 / 1024).toFixed(1) + " MB";
+  }
+  function emptyState() {
+    const div = document.createElement("div");
+    div.className = "version-empty";
+    div.innerHTML = "当前文档还没有历史版本。<br>保存文件后会自动记录，也可点击“立即创建快照”。";
+    return div;
+  }
+  function renderList(items) {
+    const box = $("#version-list");
+    if (!box) return;
+    box.innerHTML = "";
+    if (!items.length) {
+      box.appendChild(emptyState());
+      return;
+    }
+    items.forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "version-item" + (item.id === selectedId ? " active" : "");
+      row.dataset.id = item.id;
+      const main = document.createElement("button");
+      main.className = "version-main";
+      main.type = "button";
+      const time = document.createElement("span");
+      time.className = "version-time";
+      time.textContent = formatVersionTime(item.ts);
+      const label = document.createElement("span");
+      label.className = "version-label";
+      label.textContent = item.label || "快照";
+      const size = document.createElement("span");
+      size.className = "version-size";
+      size.textContent = formatVersionBytes(item.bytes);
+      main.append(time, label, size);
+      main.addEventListener("click", () => previewVersion(item.id));
+      const actions = document.createElement("span");
+      actions.className = "version-actions";
+      const restore = document.createElement("button");
+      restore.className = "btn btn-sm";
+      restore.type = "button";
+      restore.textContent = "恢复";
+      restore.dataset.act = "restore";
+      restore.dataset.id = item.id;
+      const del = document.createElement("button");
+      del.className = "btn btn-sm";
+      del.type = "button";
+      del.textContent = "删除";
+      del.dataset.act = "delete";
+      del.dataset.id = item.id;
+      actions.append(restore, del);
+      row.append(main, actions);
+      box.appendChild(row);
+    });
+  }
+  async function refreshVersionList() {
+    const items = await listVersions(currentDocKey());
+    currentItems = items;
+    if (selectedId && !items.some((v) => v.id === selectedId)) {
+      selectedId = "";
+      clearPreview();
+    }
+    renderList(items);
+    const name = $("#version-doc-name");
+    if (name) name.textContent = State.filename || "untitled.md";
+    return items;
+  }
+  function clearPreview() {
+    const pre = $("#version-preview");
+    if (pre) pre.textContent = "";
+    const meta = $("#version-preview-meta");
+    if (meta) meta.textContent = "选择左侧版本查看内容";
+  }
+  async function previewVersion(id) {
+    const rec = await getVersion(id);
+    if (!rec) return;
+    selectedId = id;
+    document.querySelectorAll("#version-list .version-item").forEach((el) => el.classList.toggle("active", el.dataset.id === id));
+    const meta = $("#version-preview-meta");
+    if (meta) meta.textContent = formatVersionTime(rec.ts) + " · " + rec.label + " · " + formatVersionBytes(rec.bytes);
+    const pre = $("#version-preview");
+    if (pre) {
+      const limit = 2e5;
+      pre.textContent = rec.md.length > limit ? rec.md.slice(0, limit) + "\n\n…（预览已截断，恢复仍使用完整内容）" : rec.md;
+      pre.scrollTop = 0;
+    }
+    return rec;
+  }
+  async function restoreVersion(id) {
+    const rec = await getVersion(id);
+    if (!rec) {
+      toast("版本不存在或已损坏");
+      return false;
+    }
+    const current = persistedMd();
+    if (contentHash(current) === rec.hash) {
+      toast("当前内容与该版本一致，无需恢复");
+      return false;
+    }
+    if (!confirm("恢复将覆盖当前编辑区内容。\n恢复前会自动保存一份“恢复前备份”，确定继续吗？")) return false;
+    await snapshotVersion("恢复前备份", current);
+    loadMarkdown(rec.md);
+    markDirty();
+    $("#version-modal").classList.remove("show");
+    toast("已恢复 " + formatVersionTime(rec.ts) + " 的版本，按 Ctrl+S 保存到磁盘", 4200);
+    return true;
+  }
+  async function deleteVersionById(id) {
+    if (!confirm("确定删除这个版本快照吗？此操作不可撤销。")) return false;
+    const ok = await deleteVersion(id);
+    if (ok) {
+      if (selectedId === id) {
+        selectedId = "";
+        clearPreview();
+      }
+      await refreshVersionList();
+      toast("已删除版本");
+    }
+    return ok;
+  }
+  async function clearVersionHistory() {
+    const key = currentDocKey();
+    const items = await listVersions(key);
+    if (!items.length) {
+      toast("当前文档没有历史版本");
+      return 0;
+    }
+    if (!confirm("确定清空当前文档的全部 " + items.length + " 个版本吗？此操作不可撤销。")) return 0;
+    const n = await clearVersions(key);
+    forgetSnapshotClock(key);
+    selectedId = "";
+    clearPreview();
+    await refreshVersionList();
+    toast("已清空 " + n + " 个版本");
+    return n;
+  }
+  async function createSnapshotNow() {
+    const res = await snapshotVersion("手动快照", persistedMd());
+    if (!res || !res.ok) {
+      toast("快照创建失败，请检查浏览器存储空间");
+      return false;
+    }
+    if (res.skipped) {
+      toast("内容与最新版本一致，未重复创建");
+      return false;
+    }
+    await refreshVersionList();
+    toast("已创建版本快照");
+    return true;
+  }
+  async function openVersionHistory() {
+    const modal = $("#version-modal");
+    if (!modal) return;
+    bindVersionUi();
+    selectedId = "";
+    clearPreview();
+    const name = $("#version-doc-name");
+    if (name) name.textContent = State.filename || "untitled.md";
+    modal.classList.add("show");
+    await refreshVersionList();
+  }
+  function closeVersionHistory() {
+    const modal = $("#version-modal");
+    if (modal) modal.classList.remove("show");
+  }
+  function bindVersionUi() {
+    const list2 = $("#version-list");
+    if (list2) list2.onclick = (e) => {
+      const btn = e.target.closest("button[data-act]");
+      if (!btn) return;
+      if (btn.dataset.act === "restore") restoreVersion(btn.dataset.id);
+      else if (btn.dataset.act === "delete") deleteVersionById(btn.dataset.id);
+    };
+    const snap = $("#version-snapshot");
+    if (snap) snap.onclick = () => createSnapshotNow();
+    const clear = $("#version-clear");
+    if (clear) clear.onclick = () => clearVersionHistory();
+  }
+
   // src/modules/commands.js
   var spyT = null;
   var _spyActive = null;
@@ -16273,6 +16831,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     cmd("showOutline", "显示大纲", "", () => switchSidebarPane("outline-pane"));
     cmd("save", "保存", "Ctrl+S", () => fileSave(false));
     cmd("saveAs", "另存为…", "Ctrl+Shift+S", () => fileSave(true));
+    cmd("versionHistory", "版本历史…", "", openVersionHistory);
     cmd("exportHtml", "导出为 HTML…", "", exportHtml);
     cmd("exportDocx", "导出为 Word（.docx）", "", exportDocx);
     cmd("exportWord", "导出为 Word（.doc 兼容旧版）", "", exportWord);
@@ -17686,6 +18245,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "toggleFold",
     "bootstrap_mobile",
     "bootstrap_io",
+    "openVersionHistory",
+    "closeVersionHistory",
+    "refreshVersionList",
+    "createSnapshotNow",
+    "previewVersion",
+    "restoreVersion",
+    "deleteVersionById",
+    "clearVersionHistory",
+    "bindVersionUi",
     "init"
   ];
   var ME_PUBLIC = [
@@ -17822,6 +18390,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "insertTextAtCaret",
     "writeImageAsset",
     "idbDraftClear",
+    "openVersionHistory",
     "openMathEditor",
     "closeLightbox",
     "openLightbox",

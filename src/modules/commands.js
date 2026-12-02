@@ -79,6 +79,8 @@ export function insertDate(){editSource(new Date().toLocaleString('zh-CN',{hour1
 import { Cmds, cmd, hotLabel, CmdMap, setCmdMap } from './commands/registry.js';
 import { openPalette, renderPalette, execPalette, openWorkspaceSearch, paintWorkspaceSearch, quickSearchInput, globalSearchInput, paletteReset, paletteMove, fileSearchReset, fileSearchMove, currentFileSearchMode, openWorkspaceSelected } from './commands/search.js';
 import { MENUS, buildMenus, renderMenuItems, refreshMenuChecks, buildSelToolbar, updateSelToolbar, handleAtPath, openRecentRecord, renderRecentPanel, copyRich, showModal, closeModal, openLinkModal, openTableModal, linkTarget, linkCaret, CTX, takeLinkState } from './commands/menus.js';
+import { openVersionHistory } from './commands/version-ui.js';
+export { openVersionHistory, closeVersionHistory, refreshVersionList, createSnapshotNow, previewVersion, restoreVersion, deleteVersionById, clearVersionHistory, bindVersionUi } from './commands/version-ui.js';
 export { Cmds, cmd, hotLabel, CmdMap } from './commands/registry.js';
 export { setTheme } from './commands/settings.js';
 export * from './commands/search.js';
@@ -325,6 +327,7 @@ cmd('showFiles','显示文件树','',()=>switchSidebarPane('files-pane'));
 cmd('showOutline','显示大纲','',()=>switchSidebarPane('outline-pane'));
 cmd('save','保存','Ctrl+S',()=>fileSave(false));
 cmd('saveAs','另存为…','Ctrl+Shift+S',()=>fileSave(true));
+cmd('versionHistory','版本历史…','',openVersionHistory);
 cmd('exportHtml','导出为 HTML…','',exportHtml);
 cmd('exportDocx','导出为 Word（.docx）','',exportDocx);
 cmd('exportWord','导出为 Word（.doc 兼容旧版）','',exportWord);

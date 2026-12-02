@@ -5,6 +5,7 @@ import { parseFragment, loadMarkdown } from './parser.js';
 import { topBlocks, nodeToMd, ensureTrailingParagraph } from './serialize.js';
 import { resolveRelativeImages, releaseImageUrls } from './io/images.js';
 import { readTextFile } from './io/encoding.js';
+import { snapshotBeforeLeave } from './io/version-snapshots.js';
 
 /* ============================================================
    粘贴与拖放
@@ -211,6 +212,7 @@ document.addEventListener('drop',async e=>{
         try{const parent=await new Promise((res,rej)=>entry.getParent(res,rej));dirHandle=wrapDirEntry(parent);}catch(_){dirHandle=null;}
         let modernHandle=null;
         if(hasRel&&item.getAsFileSystemHandle){try{modernHandle=await item.getAsFileSystemHandle();}catch(_){}}
+        snapshotBeforeLeave();
         releaseImageUrls();State.filename=file.name;State.currentPath=file.name;State.fileHandle=null;State.workspaceRoot=null;State.dirHandle=dirHandle;
         try{loadMarkdown(text);markSaved();}
         catch(err){
@@ -253,6 +255,7 @@ document.addEventListener('drop',async e=>{
     if(f.size>50*1024*1024){toast('文件过大（'+(f.size/1024/1024).toFixed(1)+'MB），建议拆分后打开');return;}
     try{
       const {text}=await readTextFile(f);
+      snapshotBeforeLeave();
       releaseImageUrls();State.filename=f.name;State.currentPath=f.name;State.fileHandle=null;State.workspaceRoot=null;State.dirHandle=null;
       loadMarkdown(text);markSaved();toast('已打开 '+f.name);
     }catch(err){toast('读取文件失败: '+(err.message||err));}

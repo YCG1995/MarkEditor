@@ -1208,6 +1208,46 @@ async function run(){
     ok('任务进度','无任务时隐藏','display:none',!!el&&el.style.display==='none');
   });
 
+  // 28f. 版本历史：去重、预览、恢复前备份、删除与清空
+  msg('版本历史','快照/去重/恢复/删除','IndexedDB',async()=>{
+    ok('版本历史','命令已注册','CmdMap.versionHistory',!!A.CmdMap.versionHistory);
+    A.State.filename='version-history-test.md';A.State.currentPath='version-history-test.md';
+    await A.clearVersionHistory();
+    load('alpha');await settle();
+    const first=await A.createSnapshotNow();
+    ok('版本历史','首次创建快照','createSnapshotNow','true',first===true);
+    let items=await A.refreshVersionList();
+    eq('版本历史','创建后列表数量','1',1,items.length);
+    await A.openVersionHistory();
+    ok('版本历史','菜单面板可打开','#version-modal.show',q('#version-modal').classList.contains('show'));
+    eq('版本历史','列表面板渲染版本','.version-item 数量',1,q('#version-list').querySelectorAll('.version-item').length);
+    A.closeVersionHistory();
+    ok('版本历史','面板可关闭','移除 show',!q('#version-modal').classList.contains('show'));
+    const second=await A.createSnapshotNow();
+    ok('版本历史','相同内容不重复创建','第二次 createSnapshotNow','false',second===false);
+    items=await A.refreshVersionList();
+    eq('版本历史','去重后仍为 1','列表数量','1',items.length);
+
+    load('beta');await settle();
+    const rec=await A.previewVersion(items[0].id);
+    eq('版本历史','预览快照内容','alpha','alpha',rec&&rec.md.trim());
+    const restored=await A.restoreVersion(items[0].id);
+    ok('版本历史','恢复成功','restoreVersion','true',restored===true);
+    await settle();
+    eq('版本历史','恢复后正文','alpha','alpha',mdTail().trim());
+    items=await A.refreshVersionList();
+    ok('版本历史','恢复前自动备份','版本数 ≥ 2',items.length>=2,'实际 '+items.length);
+    const before=items.length;
+    await A.deleteVersionById(items[0].id);
+    const after=await A.refreshVersionList();
+    ok('版本历史','删除后列表可读','Array.isArray',Array.isArray(after),Array.isArray(after)?('len '+after.length):('typeof '+typeof after));
+    eq('版本历史','删除一条后数量','列表数量',String(before-1),after.length);
+    await A.clearVersionHistory();
+    items=await A.refreshVersionList();
+    eq('版本历史','清空当前文档历史','0',0,items.length);
+    A.State.filename='untitled.md';A.State.currentPath='';
+  });
+
   // 29. 安全 / Markdown 稀有边界
   msg('安全边界','原始 HTML / javascript 链接','不执行、不导航',async()=>{
     load('<img src=x onerror="window.__xss=1">');

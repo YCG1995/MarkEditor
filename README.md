@@ -4,7 +4,7 @@
 
 一个 HTML 文件就是全部：无需安装、无需联网、无需注册，双击即用。支持数学公式、Mermaid 图表、多主题、导出 Word/HTML/PDF、本地工作区直读直写。
 
-[![version](https://img.shields.io/badge/version-1.4.0-blue)](https://github.com/YCG1995/MarkEditor/releases)
+[![version](https://img.shields.io/badge/version-1.4.1-blue)](https://github.com/YCG1995/MarkEditor/releases)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![platform](https://img.shields.io/badge/platform-cross--platform-orange)](#下载)
 [![online](https://img.shields.io/badge/在线体验-MarkEditor-brightgreen)](#在线体验)
@@ -25,13 +25,13 @@
 
 | 平台 | 下载 |
 | --- | --- |
-| Windows 10/11 x64 | [MarkEditor-1.4.0-windows-x64.zip](https://github.com/YCG1995/MarkEditor/releases/download/v1.4.0/MarkEditor-1.4.0-windows-x64.zip) |
-| macOS Intel (x64) | [MarkEditor-1.4.0-macos-x64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v1.4.0/MarkEditor-1.4.0-macos-x64.tar.gz) |
-| macOS Apple Silicon (M1+) | [MarkEditor-1.4.0-macos-arm64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v1.4.0/MarkEditor-1.4.0-macos-arm64.tar.gz) |
-| macOS 通用 (Universal) | [MarkEditor-1.4.0-macos-universal.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v1.4.0/MarkEditor-1.4.0-macos-universal.tar.gz) |
-| Linux x64 | [MarkEditor-1.4.0-linux-x64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v1.4.0/MarkEditor-1.4.0-linux-x64.tar.gz) |
-| Linux arm64 | [MarkEditor-1.4.0-linux-arm64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v1.4.0/MarkEditor-1.4.0-linux-arm64.tar.gz) |
-| Linux armhf | [MarkEditor-1.4.0-linux-armhf.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v1.4.0/MarkEditor-1.4.0-linux-armhf.tar.gz) |
+| Windows 10/11 x64 | [MarkEditor-1.4.1-windows-x64.zip](https://github.com/YCG1995/MarkEditor/releases/download/v1.4.1/MarkEditor-1.4.1-windows-x64.zip) |
+| macOS Intel (x64) | [MarkEditor-1.4.1-macos-x64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v1.4.1/MarkEditor-1.4.1-macos-x64.tar.gz) |
+| macOS Apple Silicon (M1+) | [MarkEditor-1.4.1-macos-arm64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v1.4.1/MarkEditor-1.4.1-macos-arm64.tar.gz) |
+| macOS 通用 (Universal) | [MarkEditor-1.4.1-macos-universal.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v1.4.1/MarkEditor-1.4.1-macos-universal.tar.gz) |
+| Linux x64 | [MarkEditor-1.4.1-linux-x64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v1.4.1/MarkEditor-1.4.1-linux-x64.tar.gz) |
+| Linux arm64 | [MarkEditor-1.4.1-linux-arm64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v1.4.1/MarkEditor-1.4.1-linux-arm64.tar.gz) |
+| Linux armhf | [MarkEditor-1.4.1-linux-armhf.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v1.4.1/MarkEditor-1.4.1-linux-armhf.tar.gz) |
 
 更多版本见 [Releases](https://github.com/YCG1995/MarkEditor/releases)。
 
@@ -69,6 +69,7 @@
 - 打开文件夹作为工作区，左侧文件树浏览，右键重命名/复制/删除
 - 最近文件 / 最近工作区快速恢复，`Ctrl+P` 快速打开，`Ctrl+Shift+F` 全局搜索
 - 导出 Word（.doc，带样式）、静态 HTML、可编辑 HTML、打印 / 另存 PDF
+- 本地版本历史：手动/自动快照、全文预览与一键恢复，单文档最多 50 个版本
 
 ### 编辑体验
 - 5 套主题（GitHub Light / GitHub Dark / Night / Newsprint / Pixyll）
@@ -121,7 +122,7 @@
 - 纯原生 HTML / CSS / JavaScript，零框架、零依赖
 - ContentEditable + CommonMark/GFM AST 内核（markdown-it），实现真正的所见即所得
 - File System Access API 实现本地文件直读直写
-- IndexedDB 存储最近文件 / 工作区句柄，localStorage 保存草稿与设置
+- IndexedDB 存储最近文件 / 工作区句柄与版本快照，localStorage 保存草稿与设置
 - 内置轻量 TeX 渲染器，数学公式无需联网
 - Mermaid 通过 CDN 按需加载，离线优雅降级
 - 桌面端基于 Neutralinojs 打包，自包含单文件
@@ -135,3 +136,4 @@ MIT License — 自由使用、修改、分发。
 ---
 
 **开始写作吧。** 🎉
+

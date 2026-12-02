@@ -391,6 +391,23 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .btn:hover{background:var(--ui-hover)}
 .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .btn-primary:hover{filter:brightness(1.08);background:var(--accent)}
+/* version history */
+.version-doc-name{font-weight:400;font-size:12.5px;color:var(--ui-muted);margin-left:8px;word-break:break-all}
+.version-body{display:grid;grid-template-columns:300px 1fr;gap:12px;height:52vh;min-height:320px}
+.version-list{overflow:auto;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-bg2);padding:4px}
+.version-empty{padding:24px 16px;text-align:center;color:var(--ui-muted);font-size:12.5px;line-height:1.8}
+.version-item{display:flex;align-items:center;gap:6px;padding:7px 8px;border-radius:7px}
+.version-item:hover{background:var(--ui-hover)}
+.version-item.active{background:var(--ui-hover);box-shadow:inset 2px 0 0 var(--accent)}
+.version-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:none;border:none;padding:0;text-align:left;cursor:pointer;color:var(--ui-text)}
+.version-time{font-size:12.5px;font-family:var(--mono)}
+.version-label{font-size:11.5px;color:var(--ui-muted)}
+.version-size{font-size:11px;color:var(--ui-muted)}
+.version-actions{display:flex;gap:4px;flex:0 0 auto}
+.btn-sm{padding:3px 8px;font-size:12px;border-radius:6px}
+.version-preview{display:flex;flex-direction:column;min-width:0;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-bg2);overflow:hidden}
+.version-preview-meta{padding:8px 12px;border-bottom:1px solid var(--ui-border);font-size:12px;color:var(--ui-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#version-preview{flex:1;margin:0;padding:12px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:var(--mono);font-size:12.5px;line-height:1.65;color:var(--ui-text)}
 
 /* insert table grid */
 #table-grid{display:grid;grid-template-columns:repeat(8,22px);gap:3px;padding:8px 0}
@@ -521,6 +538,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   /* modals & command palette */
   .modal-mask{padding:6vh 12px 0}
   .modal{width:100%;max-width:100%;border-radius:12px}
+  .version-body{grid-template-columns:1fr;height:62vh}
+  .version-preview{min-height:150px}
   #cmdk{padding:6vh 10px 0;align-items:flex-start}
   .cmdk-box{width:100%;max-width:100%}
   .cmdk-item{padding:13px 14px;font-size:15px}

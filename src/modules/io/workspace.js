@@ -4,11 +4,13 @@ import { loadMarkdown } from '../parser.js';
 import { copyText } from '../line-type.js';
 import { readTextFile } from './encoding.js';
 import { resolveRelativeImages, releaseImageUrls } from './images.js';
+import { snapshotBeforeLeave } from './version-snapshots.js';
 export async function openMdFile(fileHandle,path='',skipConfirm=false){
   if(!skipConfirm&&!confirmDiscard())return false;
   let file,text;
   try{file=await fileHandle.getFile();if(file.size>50*1024*1024){toast('文件过大（'+(file.size/1024/1024).toFixed(1)+'MB），建议拆分后打开');return false;}text=(await readTextFile(file)).text;}
   catch(e){toast('读取文件失败: '+(e.message||e));return false;}
+  snapshotBeforeLeave();
   releaseImageUrls();State.filename=file.name;State.fileHandle=fileHandle;State.currentPath=path||file.name;
   State.dirHandle=State.workspaceRoot||State.dirHandle;
   State.lastSavedMtime=file.lastModified;State.autosavePaused=false;
