@@ -51,7 +51,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          gh release create $env:GITHUB_REF_NAME `
-            dist/release/MarkEditor-$version-* `
+          $assets = Get-ChildItem -LiteralPath 'dist/release' -Filter "MarkEditor-$version-*" | ForEach-Object { $_.FullName }
+          gh release create $env:GITHUB_REF_NAME $assets `
             --title "MarkEditor $env:GITHUB_REF_NAME" `
             --notes-file "docs/release-notes/$version.md"
