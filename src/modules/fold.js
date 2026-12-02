@@ -1,6 +1,6 @@
 // 正文标题折叠：点击标题左侧的箭头，隐藏该节正文（直到下一个同级/更高级标题）。
 // 纯视图层：隐藏块仍在 DOM 中，序列化/自动保存/docx 导出不受影响。
-import { editor, $, $$, lsGet, lsSet, toast, State } from './core.js';
+import { editor, editorHost, $, $$, lsGet, lsSet, toast, State } from './core.js';
 import { topBlocks } from './serialize.js';
 
 const KEY = 'me-folded';
@@ -100,7 +100,7 @@ export function syncFoldButtons(){
 }
 
 export function bootstrap_fold(){
-  editor.addEventListener('click', e => {
+  editorHost.addEventListener('click', e => {
     const btn = e.target.closest && e.target.closest('.heading-fold');
     if (!btn) return;
     e.preventDefault();
@@ -109,11 +109,11 @@ export function bootstrap_fold(){
     toggleFold(h);
   });
   // 编辑标题/增删块后，按钮可见性与折叠状态跟着变
-  editor.addEventListener('input', () => {
+  editorHost.addEventListener('input', () => {
     clearTimeout(syncTimer);
     syncTimer = setTimeout(syncFoldButtons, 80);
   }, true);
-  editor.addEventListener('me:content-loaded', () => {
+  editorHost.addEventListener('me:content-loaded', () => {
     folded = null;
     applyFoldState();
     syncFoldButtons();

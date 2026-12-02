@@ -343,9 +343,10 @@ export function loadMarkdown(md,silent){
   State._serCache=null;State._serDirty=true;
   emit('load:after',{silent});
   emit('load:after-images');
+  try{editor.classList.toggle('perf-large',editor.children.length>800);}catch(e){}
   rerenderAsyncBlocks();
   // 正文折叠等视图层模块在文档重建后恢复状态
-  try{editor.dispatchEvent(new CustomEvent('me:content-loaded'));}catch(e){}
+  try{editor.dispatchEvent(new CustomEvent('me:content-loaded',{bubbles:true}));}catch(e){}
 }
 // 按需加载数学引擎：仅当文档中存在公式块时才请求 KaTeX CDN
 export function ensureMathEngine(){

@@ -12,6 +12,10 @@ import { renderMermaidBlock, loadMermaid } from './block-build.js';
 import { MathEngine, renderMath } from './tex.js';
 import { on, emit } from './events.js';
 
+/* 大文档切标签时读取 scrollTop 会强制整篇布局；滚动事件里缓存即可。 */
+let cachedScrollTop=0;
+paperScroll.addEventListener('scroll',()=>{cachedScrollTop=paperScroll.scrollTop;},{passive:true});
+
 /* ============================================================
    撤销 / 重做历史 — 模式无关的 canonical 全文快照 + 块级 diff 恢复
    ============================================================ */
@@ -53,7 +57,7 @@ export function captureCanonicalPos(){
     return visibleCanonicalBookmark();
   }catch(e){return null;}
 }
-export function currentViewSnapshot(light=false){return {mode:State.sourceMode?'source':'render',anchor:captureAnchor(),pos:light?null:captureCanonicalPos(),scroll:paperScroll.scrollTop,sourceScroll:sourceArea.scrollTop};}
+export function currentViewSnapshot(light=false){return {mode:State.sourceMode?'source':'render',anchor:light?null:captureAnchor(),pos:light?null:captureCanonicalPos(),scroll:light?cachedScrollTop:paperScroll.scrollTop,sourceScroll:light?0:sourceArea.scrollTop};}
 // 打字合并键：活动块所在的顶层块号（callout 内的嵌套块归属其顶层 callout）；源码模式为 -1
 export function typingBlockIdx(){
   if(State.sourceMode)return -1;
@@ -214,7 +218,12 @@ export function restoreEditorView(f,opts={}){
     }catch(e){console.error('[MarkEditor] 恢复撤销光标失败:',e);return false;}
   };
   if(!fast&&sameMode&&Number.isFinite(f.scroll))paperScroll.scrollTop=f.scroll;
-  if(fast){apply();if(sameMode&&Number.isFinite(f.scroll))requestAnimationFrame(()=>{paperScroll.scrollTop=f.scroll;});return;}
+  if(fast){
+    // 大文档切换只恢复滚动；不查 topBlocks、不设 Selection，避免首屏强制排版。
+    State.activeBlock=null;
+    if(sameMode&&Number.isFinite(f.scroll))requestAnimationFrame(()=>{paperScroll.scrollTop=f.scroll;});
+    return;
+  }
   apply();
   requestAnimationFrame(()=>{if(sameMode&&Number.isFinite(f.scroll))paperScroll.scrollTop=f.scroll;apply();ensureCaretVisible();});
 }
@@ -232,4 +241,3 @@ on('history:commit',kind=>commitHistory(kind));
 on('history:update-view',()=>updateCurrentHistoryView());
 on('load:before',()=>{History.locked=true;});
 on('load:after',d=>{History.locked=false;if(!(d&&d.silent))historyReset();});
-

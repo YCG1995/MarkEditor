@@ -295,6 +295,10 @@ export function ensureTrailingParagraph(){
 }
 
 /* 顶层副作用集中在此，由 main.js 在所有模块就绪后调用，规避循环依赖初始化时序问题 */
+export function bindBlockMutations(root=editor){
+  _blockMutations.disconnect();
+  _blockMutations.observe(root,{childList:true,characterData:true,attributes:true,attributeOldValue:true,subtree:true});
+}
 export function bootstrap_serialize() {
-_blockMutations.observe(editor,{childList:true,characterData:true,attributes:true,attributeOldValue:true,subtree:true});
+  bindBlockMutations(editor);
 }

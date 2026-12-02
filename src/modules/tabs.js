@@ -1,20 +1,20 @@
 /* v2.0 多标签：单编辑器 + 文档模型切换。
    文档正文、撤销栈、光标/滚动、模式、脏标记保存在 Doc；切换时把当前 editor 序列化回 Doc，
    再把目标 Doc 注入同一个 #editor。 */
-import { $, $$, State, toast, updateFileStatus, log, warnLog, sourceArea, paper, editor, lsSet, lsGet } from './core.js';
+import { $, $$, State, toast, updateFileStatus, log, warnLog, sourceArea, paper, editor, editorHost, setEditorRoot, lsSet, lsGet } from './core.js';
 import {
   DocStore, activeDoc, docById, newDoc, addDoc, removeDoc,
   captureDocFields, applyDocFields, nextUntitledName,
 } from './doc-model.js';
 import { loadMarkdown } from './parser.js';
 import { renderPendingMermaidBlocks } from './block-build.js';
-import { _blockMutations } from './serialize.js';
+import { _blockMutations, bindBlockMutations } from './serialize.js';
 import { emit } from './events.js';
 import {
   History, currentMd, currentViewSnapshot, restoreEditorView, applyFrameSource, historyReset,
 } from './history.js';
 import { encodeImages } from './commands/image-codec.js';
-import { saveDraftNow, saveDraftForDoc, draftKeyFor } from './io/drafts.js';
+import { saveDraftForDoc, deferDraftForDoc, draftKeyFor } from './io/drafts.js';
 
 let switching=false;
 
@@ -26,9 +26,13 @@ export function listTabs(){
 }
 
 /* 会话只存标签元数据与草稿键，正文由 drafts 按 docId 保存；刷新后逐个恢复。 */
-export function saveSession(){
+export function saveSession(opts={}){
   const active=activeDoc();
-  if(active){active.md=currentMd();active.view=currentViewSnapshot(editor.children.length>800);captureDocFields(active);saveDraftForDoc(active);}
+  if(active&&!opts.metaOnly){
+    if(!opts.skipActiveMd)active.md=currentMd();
+    active.view=currentViewSnapshot(editor.children.length>800);captureDocFields(active);
+    if(!opts.skipDraft)saveDraftForDoc(active);
+  }
   const data={version:2,activeId:DocStore.activeId,tabs:DocStore.docs.map(d=>({
     id:d.id,filename:d.filename,currentPath:d.currentPath||'',draftKey:draftKeyFor(d),mode:d.mode,
   }))};
@@ -78,11 +82,17 @@ export function restoreTabsFromSession(){
 
 export function captureActiveDoc(){
   const doc=activeDoc();if(!doc)return null;
-  doc.md=currentMd();
-  doc.view=currentViewSnapshot(true);
+  const savedGap=typeof State.lastSavedMd==='string'&&State.lastSavedMd!==doc.md;
+  if(!State.sourceMode&&!State.dirty&&savedGap&&!State._serDirty){
+    // 保存后未再改动：上次保存的全文就是当前内容，直接复用，省掉一次整篇序列化。
+    doc.md=State.lastSavedMd;
+  }else if(State.sourceMode||State.dirty||!doc.md||State._serDirty||savedGap){
+    doc.md=currentMd();
+  }
+  doc.view=currentViewSnapshot(editor.children.length>800);
   doc.welcome=document.body.classList.contains('welcome-doc');
-  // 源码模式编辑只写 textarea，不保证回写了 #editor，DOM 缓存必然过期。
-  if(State.sourceMode)doc.domCache=null;
+  // 源码模式编辑只写 textarea，不保证回写了 #editor；切回渲染态时重新建树。
+  if(State.sourceMode)doc.editorRoot=null;
   captureDocFields(doc);
   return doc;
 }
@@ -92,35 +102,61 @@ function syncTabModeButtons(){
   const b=$('#st-source');if(b)b.classList.toggle('on',State.sourceMode);
 }
 
+let editorShell=null;
+function makeEditorRoot(){
+  if(!editorShell)editorShell=editor.cloneNode(false);
+  return editorShell.cloneNode(false);
+}
+
 function stashEditorDom(doc){
-  if(!doc||State.sourceMode)return;
-  const count=editor.children.length;
-  const frag=document.createDocumentFragment();
-  while(editor.firstChild)frag.appendChild(editor.firstChild);
-  doc.domCache=frag;
-  doc.domCacheSize=count;
-  _blockMutations.takeRecords();
+  if(!doc)return;
+  if(State.sourceMode){
+    doc.editorRoot=null;
+    if(editor&&editor.parentNode)editor.remove();
+    return;
+  }
+  doc.editorRoot=editor;
+  doc.domCacheSize=editor.children.length;
+  _blockMutations.disconnect();
+  if(editor&&editor.parentNode)editor.remove();
 }
 
 function attachEditorDom(doc){
-  const frag=doc.domCache;
-  if(!frag)return false;
-  editor.classList.toggle('perf-large',frag.childElementCount>800);
-  editor.replaceChildren(frag);
-  doc.domCache=null;
-  _blockMutations.takeRecords();
+  const root=doc.editorRoot;
+  if(!root)return false;
+  if(editor!==root){
+    if(editor&&editor.parentNode)editor.remove();
+    setEditorRoot(root);
+    if(root.parentNode!==editorHost)editorHost.appendChild(root);
+  }
+  bindBlockMutations(root);
+  root.classList.toggle('perf-large',root.children.length>800);
   emit('load:after-structure');
   emit('load:after',{silent:true});
-  try{editor.dispatchEvent(new CustomEvent('me:content-loaded'));}catch(e){}
-  // 首次渲染在切换瞬间被移出 DOM 时，异步结果会被丢弃；重挂后补渲染。
-  try{renderPendingMermaidBlocks(editor);}catch(e){}
+  const large=root.children.length>800;
+  const afterMount=()=>{
+    if(editor!==root)return;
+    try{root.dispatchEvent(new CustomEvent('me:content-loaded',{bubbles:true}));}catch(e){}
+    try{renderPendingMermaidBlocks(root);}catch(e){}
+  };
+  // 大文档的折叠恢复/补渲染推迟到首屏之后，避免阻塞标签切换。
+  if(large)setTimeout(afterMount,0);else afterMount();
   return true;
 }
 
 function applyAndLoad(doc,opts={}){
   applyDocFields(doc);
   document.body.classList.toggle('welcome-doc',!!doc.welcome);
-  if(!attachEditorDom(doc)){loadMarkdown(doc.md,true);editor.classList.toggle('perf-large',editor.children.length>800);}
+  if(!attachEditorDom(doc)){
+    const root=makeEditorRoot();
+    doc.editorRoot=root;
+    if(editor&&editor.parentNode)editor.remove();
+    setEditorRoot(root);
+    editorHost.appendChild(root);
+    bindBlockMutations(root);
+    loadMarkdown(doc.md,true);
+    root.classList.toggle('perf-large',root.children.length>800);
+  }
   if(doc.mode==='source'){
     const display=encodeImages(doc.md);
     sourceArea.value=display;
@@ -145,9 +181,9 @@ export function switchToDoc(id,opts={}){
     const current=activeDoc();
     const wasLarge=editor.children.length>800;
     if(current&&current.id!==id){
-      captureActiveDoc();
+      const currentDoc=captureActiveDoc();
       // 切换前把当前文档草稿落盘，后台标签不会因为随后 400ms 定时器被清掉而丢内容
-      try{saveDraftNow();}catch(e){warnLog('切换标签前保存草稿失败:',e);}
+      deferDraftForDoc(currentDoc,currentDoc&&currentDoc.md);
       stashEditorDom(current);
     }
     clearTimeout(State.autoSaveTimer);clearTimeout(State.savedTimer);
@@ -155,7 +191,7 @@ export function switchToDoc(id,opts={}){
     applyAndLoad(target,{fastView:wasLarge||(target.domCacheSize||0)>800});
     if(!target.history||target.history.idx<0)historyReset();
     renderTabbar();
-    saveSession();
+    saveSession({metaOnly:true});
     log('切换标签:',target.filename,target.md.length,'字符');
     return true;
   }finally{
@@ -295,4 +331,3 @@ export function bootstrapTabs(){
 }
 
 export { DocStore };
-

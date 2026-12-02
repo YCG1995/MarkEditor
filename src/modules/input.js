@@ -1,4 +1,4 @@
-import { editor, State, $, markDirty, $$, paperScroll } from './core.js';
+import { editor, editorHost, State, $, markDirty, $$, paperScroll } from './core.js';
 import { History, undo, redo, updateCurrentHistoryView, commitHistory } from './history.js';
 import { activeBlock, isTextBlock, getCaret, setCaret, rerenderBlock, editableRoot, handleLineBreak, handleEnter, rerenderCell, scheduleMutate, rerenderCode, changeIndent, editSource, handleBackspace, typewriterScroll } from './caret.js';
 import { nodeToMd } from './serialize.js';
@@ -59,7 +59,7 @@ export function onSelectionChange(){
 }
 /* 顶层副作用集中在此，由 main.js 在所有模块就绪后调用，规避循环依赖初始化时序问题 */
 export function bootstrap_input() {
-editor.addEventListener('beforeinput',e=>{
+editorHost.addEventListener('beforeinput',e=>{
   if(e.inputType==='historyUndo'||e.inputType==='historyRedo'){
     e.preventDefault();
     if(History.undoKeyHandled){History.undoKeyHandled=false;return;}
@@ -133,7 +133,7 @@ function cleanupEmptyInline(root){
     if(!clone.textContent.trim())el.remove();
   });
 }
-editor.addEventListener('input',e=>{
+editorHost.addEventListener('input',e=>{
   if(e.target.closest&&e.target.closest('.math-inline.editing,.md-img.img-editing,.math-src-edit,.mermaid-edit'))return;
   if(State.composing)return;
   const block=activeBlock();if(!block)return;
@@ -149,8 +149,8 @@ editor.addEventListener('input',e=>{
   else if(isTextBlock(block)){if(deleting)cleanupEmptyInline(root);rerenderBlock(block,nodeToMd(block),target);}
   commitHistory('typing');
 });
-editor.addEventListener('compositionstart',e=>{if(e.target.closest&&e.target.closest('.math-inline.editing,.md-img.img-editing,.math-src-edit,.mermaid-edit'))return;updateCurrentHistoryView();State.composing=true;});
-editor.addEventListener('compositionend',e=>{
+editorHost.addEventListener('compositionstart',e=>{if(e.target.closest&&e.target.closest('.math-inline.editing,.md-img.img-editing,.math-src-edit,.mermaid-edit'))return;updateCurrentHistoryView();State.composing=true;});
+editorHost.addEventListener('compositionend',e=>{
   if(e.target.closest&&e.target.closest('.math-inline.editing,.md-img.img-editing,.math-src-edit,.mermaid-edit'))return;
   State.composing=false;
   const block=activeBlock();if(!block)return;
@@ -159,7 +159,7 @@ editor.addEventListener('compositionend',e=>{
   else if(isTextBlock(block)){const s=nodeToMd(block).length;rerenderBlock(block,nodeToMd(block),s);}
   commitHistory('typing');
 });
-editor.addEventListener('keydown',e=>{
+editorHost.addEventListener('keydown',e=>{
   if(e.isComposing||State.composing)return;
   if(['Enter','Tab','Backspace','Delete'].includes(e.key)||e.ctrlKey||e.metaKey)updateCurrentHistoryView();
   // 表格单元格内 Ctrl+Enter / Shift+Enter -> 硬换行（<br>）

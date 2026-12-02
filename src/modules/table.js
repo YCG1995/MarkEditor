@@ -1,4 +1,4 @@
-import { editor, $$, State, toast, $, markDirty } from './core.js';
+import { editor, editorHost, $$, State, toast, $, markDirty } from './core.js';
 import { cellText } from './serialize.js';
 import { copyText } from './line-type.js';
 import { buildTable, buildTextBlock } from './block-build.js';
@@ -232,7 +232,7 @@ export function importCsv(){
 
 /* 顶层副作用集中在此，由 main.js 在所有模块就绪后调用，规避循环依赖初始化时序问题 */
 export function bootstrap_table() {
-editor.addEventListener('focusin',e=>{
+editorHost.addEventListener('focusin',e=>{
   const cell=e.target.closest&&e.target.closest('.table-block th,.table-block td');
   if(cell){
     const tb=cell.closest('.table-block');tb.classList.add('has-focus');
@@ -240,23 +240,23 @@ editor.addEventListener('focusin',e=>{
     cell.classList.add('cell-active');
   }
 });
-editor.addEventListener('focusout',e=>{
+editorHost.addEventListener('focusout',e=>{
   const tb=e.target.closest&&e.target.closest('.table-block');
   if(tb&&!tb.contains(document.activeElement)){
     tb.classList.remove('has-focus');
     $$('.cell-active',tb).forEach(c=>c.classList.remove('cell-active'));
   }
 });
-editor.addEventListener('mousedown',e=>{
+editorHost.addEventListener('mousedown',e=>{
   // 点击块内工具按钮时保持编辑器选区/活动单元格不丢失
   if(e.target.closest&&e.target.closest('.table-tools,.code-actions'))e.preventDefault();
 },true);
-editor.addEventListener('click',e=>{
+editorHost.addEventListener('click',e=>{
   const btn=e.target.closest('.tt-btn');if(!btn)return;
   e.preventDefault();emit('history:update-view');tableOp(btn.dataset.act);
 });
-editor.addEventListener('pointerdown',e=>{const h=e.target.closest('.col-resizer');if(!h)return;e.preventDefault();const th=h.parentElement,table=th.closest('table'),col=th.cellIndex,startX=e.clientX,startW=th.getBoundingClientRect().width;h.setPointerCapture(e.pointerId);const move=ev=>{const w=Math.max(48,startW+ev.clientX-startX);$$('tr',table).forEach(r=>{if(r.children[col])r.children[col].style.width=w+'px';});};const up=()=>{h.removeEventListener('pointermove',move);h.removeEventListener('pointerup',up);};h.addEventListener('pointermove',move);h.addEventListener('pointerup',up);});
-editor.addEventListener('mousedown',e=>{
+editorHost.addEventListener('pointerdown',e=>{const h=e.target.closest('.col-resizer');if(!h)return;e.preventDefault();const th=h.parentElement,table=th.closest('table'),col=th.cellIndex,startX=e.clientX,startW=th.getBoundingClientRect().width;h.setPointerCapture(e.pointerId);const move=ev=>{const w=Math.max(48,startW+ev.clientX-startX);$$('tr',table).forEach(r=>{if(r.children[col])r.children[col].style.width=w+'px';});};const up=()=>{h.removeEventListener('pointermove',move);h.removeEventListener('pointerup',up);};h.addEventListener('pointermove',move);h.addEventListener('pointerup',up);});
+editorHost.addEventListener('mousedown',e=>{
   const cell=e.target.closest&&e.target.closest('.table-block th,.table-block td');
   if(!cell)return;
   // 第二次及以上的快速点击交给浏览器处理文本选择，不进入单元格范围选择
@@ -330,7 +330,7 @@ editor.addEventListener('mousedown',e=>{
   cellSel={active:true,anchor:cell,table:tb};
   activate(cell);
 });
-editor.addEventListener('keydown',e=>{
+editorHost.addEventListener('keydown',e=>{
   if(!e.target.closest||!e.target.closest('.table-block'))return;
   const hasSel=getSelectedCells().length>0;
   if((e.ctrlKey||e.metaKey)&&e.key==='c'&&hasSel){e.preventDefault();copyCellRange();return;}

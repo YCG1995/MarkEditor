@@ -52,7 +52,7 @@ const q=sel=>D.querySelector(sel);
 const qa=(sel,root=D)=>Array.from((root||D).querySelectorAll(sel));
 const raf=()=>Promise.race([new Promise(r=>W.requestAnimationFrame(()=>W.requestAnimationFrame(()=>r()))),sleep(120)]);
 const settle=async()=>{await raf();await sleep(30);await raf();};
-const load=text=>{closeUI();A.loadMarkdown(text);};
+const load=text=>{closeUI();editor=D.getElementById('editor');A.loadMarkdown(text);};
 const progress=t=>{document.getElementById('summary').textContent='RUNNING: '+t;};
 
 function inputEvent(type,init){return new W.InputEvent(type,Object.assign({bubbles:true,cancelable:true,composed:true},init));}
@@ -116,8 +116,9 @@ async function run(){
     load('# Old title\n\nold body');
     runMenu('文件','new');
     await settle();
+    editor=D.getElementById('editor');
     eq('启动与导航','新建清空正文','文件 → 新建','',mdTail());
-    eq('启动与导航','新建文件名重置','文件 → 新建','untitled.md',S().filename);
+    eq('启动与导航','新建文件名重置','文件 → 新建','untitled-2.md',S().filename);
     ok('启动与导航','新建后有可编辑块','文件 → 新建',blocks().length>=1&&!!editor.querySelector('.md-block'));
   });
 

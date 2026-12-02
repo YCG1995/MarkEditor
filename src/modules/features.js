@@ -1,4 +1,4 @@
-import { editor, $, $$, State, toast, markDirty, warnLog, unescapeHtml, escapeHtml, escapeAttr, imagePreviewSrc } from './core.js';
+import { editor, editorHost, $, $$, State, toast, markDirty, warnLog, unescapeHtml, escapeHtml, escapeAttr, imagePreviewSrc } from './core.js';
 import { saveDraft } from './io/drafts.js';
 import { relativePathParts, resolveRelativeFile, resolveRelativeImages } from './io/images.js';
 import { openMdFile } from './io/workspace.js';
@@ -206,7 +206,7 @@ export function cancelMath(mb){
 
 /* 顶层副作用集中在此，由 main.js 在所有模块就绪后调用，规避循环依赖初始化时序问题 */
 export function bootstrap_features() {
-editor.addEventListener('mousedown',e=>{
+editorHost.addEventListener('mousedown',e=>{
   const box=e.target.closest('.task-box');
   if(box){e.preventDefault();
     const li=box.closest('.list-item');const on=li.classList.toggle('checked');
@@ -216,7 +216,7 @@ editor.addEventListener('mousedown',e=>{
     saveDraft();commitHistory('struct');updateTaskProgress();
   }
 });
-editor.addEventListener('click',e=>{
+editorHost.addEventListener('click',e=>{
   const a=e.target.closest('a');
   if(a&&editor.contains(a)){
     if(a.dataset.target){e.preventDefault();const target=editor.querySelector('[id="'+a.dataset.target+'"]');if(target)target.scrollIntoView({behavior:'smooth',block:'start'});}
@@ -252,7 +252,7 @@ editor.addEventListener('click',e=>{
   const tocA=e.target.closest('.toc-block a');
   if(tocA){e.preventDefault();const id=tocA.dataset.target;const t=editor.querySelector('[id="'+id+'"]');if(t)t.scrollIntoView({behavior:'smooth',block:'start'});}
 });
-editor.addEventListener('contextmenu',e=>{
+editorHost.addEventListener('contextmenu',e=>{
   const wrap=e.target.closest('.md-img');
   if(!wrap){$('#img-ctx-menu').classList.remove('show');return;}
   e.preventDefault();e.stopImmediatePropagation();

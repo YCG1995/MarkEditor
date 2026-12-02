@@ -1,7 +1,7 @@
 import { activeBlock, isTextBlock, getCaret, rerenderBlock, reorderLists, focusBlock, afterImmediate, editSource, changeIndent, stripInline, wrapSelection, cellRender, invalidateTextNodes, ensureColResizer, setCaret, scheduleMutate, mutateDebounceMs, editableRoot, blockSource, rerenderCode, removeBlankLines, offsetFromCaret, typewriterScroll } from './caret.js';
 import { detectLine, copyText } from './line-type.js';
 import { nodeToMd, serialize, topBlockLayout, cellText, escapeCellSource, ensureTrailingParagraph, topBlocks } from './serialize.js';
-import { editor, persistedMd, toast, APP_VERSION, $, APP_REPO, APP_RELEASE, $$, warnLog, log, confirmDiscard, ensureHandlePermission, recentPut, lsSet, recentAll, escapeHtml, isMac, saveSettings, lsRemove, DEFAULT_SETTINGS, countWords, updateFileStatus, markDirty, State, APP_SITE, recentDelete, debounce, paperScroll, paper, sourceArea, applyAppearance } from './core.js';
+import { editor, editorHost, persistedMd, toast, APP_VERSION, $, APP_REPO, APP_RELEASE, $$, warnLog, log, confirmDiscard, ensureHandlePermission, recentPut, lsSet, recentAll, escapeHtml, isMac, saveSettings, lsRemove, DEFAULT_SETTINGS, countWords, updateFileStatus, markDirty, State, APP_SITE, recentDelete, debounce, paperScroll, paper, sourceArea, applyAppearance } from './core.js';
 import { buildTextBlock, buildCodeblock, buildMathBlock, buildMermaidBlock, toggleMermaidEdit, buildHr, buildToc, buildTable, renderMermaidBlock } from './blocks.js';
 import { openMathEditor, closeLightbox } from './features.js';
 import { commitHistory, undo, redo, History, updateCurrentHistoryView } from './history.js';
@@ -456,7 +456,7 @@ $('#cmdk').addEventListener('mousedown',e=>{if(e.target.id==='cmdk')e.target.cla
 $('#file-search-input').addEventListener('input',()=>{fileSearchReset();(currentFileSearchMode()==='quick'?quickSearchInput:globalSearchInput)();});
 $('#file-search').addEventListener('keydown',e=>{if(e.key==='Escape')$('#file-search').classList.remove('show');else if(e.key==='ArrowDown'){e.preventDefault();fileSearchMove(1);paintWorkspaceSearch();}else if(e.key==='ArrowUp'){e.preventDefault();fileSearchMove(-1);paintWorkspaceSearch();}else if(e.key==='Enter'){e.preventDefault();openWorkspaceSelected();}});
 $('#file-search').addEventListener('mousedown',e=>{if(e.target.id==='file-search')e.currentTarget.classList.remove('show');});
-editor.addEventListener('contextmenu',e=>{
+editorHost.addEventListener('contextmenu',e=>{
   e.preventDefault();const m=$('#ctx-menu');
   m.innerHTML='';CTX.forEach(id=>{if(id==='-'){m.insertAdjacentHTML('beforeend','<div class="mi-sep"></div>');return;}
     const c=CmdMap[id];const b=document.createElement('button');b.className='mi';
@@ -494,7 +494,7 @@ paperScroll.addEventListener('scroll',()=>{
   },60);
 });
 window.addEventListener('resize',invalidateHeadingOffsets);
-editor.addEventListener('load',e=>{if(e.target.tagName==='IMG')invalidateHeadingOffsets();},true);
+editorHost.addEventListener('load',e=>{if(e.target.tagName==='IMG')invalidateHeadingOffsets();},true);
 $('#st-file').addEventListener('click',()=>{const v=prompt('文件名',State.filename);if(v&&v.trim()){State.filename=(v.trim().endsWith('.md')||v.trim().endsWith('.markdown')||v.trim().endsWith('.txt'))?v.trim():v.trim()+'.md';updateFileStatus();saveDraft();}});
 $('#sb-backdrop').addEventListener('click',toggleSidebar);
 window.addEventListener('resize',()=>{

@@ -1,4 +1,4 @@
-import { $$, editor, State, confirmDiscard, toast, markSaved, isUnresolvedImageWrap, $ } from './core.js';
+import { $$, editor, editorHost, State, confirmDiscard, toast, markSaved, isUnresolvedImageWrap, $ } from './core.js';
 import { activeBlock, reorderLists, focusBlock, afterImmediate, scheduleMutate, editSource, isTextBlock, getCaret, rerenderBlock } from './caret.js';
 import { updateCurrentHistoryView, commitHistory } from './history.js';
 import { parseFragment, loadMarkdown } from './parser.js';
@@ -132,7 +132,7 @@ export async function readImageInsert(file){
 
 /* 顶层副作用集中在此，由 main.js 在所有模块就绪后调用，规避循环依赖初始化时序问题 */
 export function bootstrap_paste() {
-editor.addEventListener('paste',e=>{
+editorHost.addEventListener('paste',e=>{
   // 源码模式由 textarea 原生粘贴处理；渲染模式的 paste 监听只负责块内富文本/图片。
   if(State.composing||State.sourceMode)return;
   e.preventDefault();

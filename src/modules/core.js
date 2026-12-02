@@ -12,7 +12,20 @@ export const DEBUG=false;
 export const log=(...a)=>{if(DEBUG)console.info('[MarkEditor]',...a);};
 export const warnLog=(...a)=>{if(DEBUG)console.warn('[MarkEditor]',...a);};
 export const isMac=navigator.userAgentData?.platform?/mac/i.test(navigator.userAgentData.platform):/Mac|iPhone|iPad/.test(navigator.platform);
-export const editor=$('#editor'),paper=$('#paper'),paperScroll=$('#paper-scroll'),sourceArea=$('#source-area');
+export const paper=$('#paper'),paperScroll=$('#paper-scroll'),sourceArea=$('#source-area');
+/* 稳定宿主：每篇文档的 #editor 根节点在它内部换入换出，事件监听只绑一次。 */
+const initialEditor=$('#editor');
+let host=initialEditor;
+if(initialEditor&&initialEditor.parentNode){
+  host=document.createElement('div');host.id='editor-host';
+  initialEditor.parentNode.insertBefore(host,initialEditor);host.appendChild(initialEditor);
+}
+export let editor=initialEditor;
+export const editorHost=host;
+export function setEditorRoot(el){
+  editor=el;
+  if(globalThis.ME)globalThis.ME.editor=el;
+}
 
 export const State={
   composing:false, pending:null, activeBlock:null, lastCaret:null, handledEnterInBeforeInput:false, editingMath:null, editingImg:null,
