@@ -31,19 +31,44 @@ jobs:
       - name: Build web bundle
         run: npm run build:web
 
-      - name: Full test suite
-        shell: pwsh
-        run: |
-          npm test 2>&1 | Tee-Object -FilePath .devin/ci-test.log
-          exit $LASTEXITCODE
+      - name: Unit tests
+        run: npm run test:unit
 
-      - name: Summarize failures
-        if: failure()
-        shell: pwsh
-        run: |
-          if (Test-Path .devin/ci-test.log) {
-            Get-Content .devin/ci-test.log -Tail 80 | ForEach-Object { Write-Output "::error::$_" }
-          }
+      - name: E2E history
+        run: npm run test:e2e
+
+      - name: Fresh profile
+        run: npm run test:fresh
+
+      - name: Clean environment
+        run: npm run test:clean-env
+
+      - name: Edit operations
+        run: npm run test:edit-ops
+
+      - name: Mode matrix
+        run: npm run test:mode-matrix
+
+      - name: Blank lines
+        run: npm run test:blank
+
+      - name: UI smoke
+        run: npm run test:ui
+
+      - name: Mobile
+        run: npm run test:mobile
+
+      - name: DOCX export
+        run: npm run test:docx
+
+      - name: P0 paths
+        run: npm run test:p0
+
+      - name: Spec conformance
+        run: npm run test:spec
+
+      - name: User journey
+        run: npm run test:user-journey
 
       - name: Upload test artifacts
         if: always()
