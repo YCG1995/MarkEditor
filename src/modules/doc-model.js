@@ -34,6 +34,7 @@ export function newDoc(init={}){
     lastSavedMd:Object.prototype.hasOwnProperty.call(init,'lastSavedMd')?init.lastSavedMd:null,
     mode:init.mode==='source'?'source':'render',
     view:init.view||null,
+    domCache:init.domCache||null,
     history:init.history||emptyHistory(),
     draftKey:init.draftKey||('me-draft:'+id),
     lastSavedAt:init.lastSavedAt||0,
@@ -99,3 +100,4 @@ export function nextUntitledName(){
   let i=2;while(used.has(('untitled-'+i+'.md').toLowerCase()))i++;
   return 'untitled-'+i+'.md';
 }
+

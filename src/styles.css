@@ -170,6 +170,9 @@ input,textarea{font-family:inherit;color:inherit}
 
 /* ---------- Editor blocks ---------- */
 .md-block{position:relative;margin:0 0 .35em;outline:none;border-radius:4px}
+#editor.perf-large>.md-block{content-visibility:auto;contain-intrinsic-size:auto 32px}
+/* 大文档：屏幕外块跳过布局。 */
+
 .md-block:last-child{margin-bottom:0}
 .md-hidden,.md-marker{font-size:0;opacity:0;transition:opacity .12s ease;user-select:none;-webkit-user-select:none}
 .md-block.active>.md-marker{font-size:.82em;opacity:.32;color:var(--muted);font-family:var(--mono)}
@@ -605,3 +608,4 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   .table-block th,.table-block td{white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:break-word!important;padding:5px 8px!important;vertical-align:top!important}
   body{background:#fff}
 }
+

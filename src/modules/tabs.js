@@ -1,12 +1,14 @@
 /* v2.0 多标签：单编辑器 + 文档模型切换。
    文档正文、撤销栈、光标/滚动、模式、脏标记保存在 Doc；切换时把当前 editor 序列化回 Doc，
    再把目标 Doc 注入同一个 #editor。 */
-import { $, $$, State, toast, updateFileStatus, log, warnLog, sourceArea, paper, lsSet, lsGet } from './core.js';
+import { $, $$, State, toast, updateFileStatus, log, warnLog, sourceArea, paper, editor, lsSet, lsGet } from './core.js';
 import {
   DocStore, activeDoc, docById, newDoc, addDoc, removeDoc,
   captureDocFields, applyDocFields, nextUntitledName,
 } from './doc-model.js';
 import { loadMarkdown } from './parser.js';
+import { _blockMutations } from './serialize.js';
+import { emit } from './events.js';
 import {
   History, currentMd, currentViewSnapshot, restoreEditorView, applyFrameSource, historyReset,
 } from './history.js';
@@ -25,7 +27,7 @@ export function listTabs(){
 /* 会话只存标签元数据与草稿键，正文由 drafts 按 docId 保存；刷新后逐个恢复。 */
 export function saveSession(){
   const active=activeDoc();
-  if(active){active.md=currentMd();active.view=currentViewSnapshot();captureDocFields(active);saveDraftForDoc(active);}
+  if(active){active.md=currentMd();active.view=currentViewSnapshot(editor.children.length>800);captureDocFields(active);saveDraftForDoc(active);}
   const data={version:2,activeId:DocStore.activeId,tabs:DocStore.docs.map(d=>({
     id:d.id,filename:d.filename,currentPath:d.currentPath||'',draftKey:draftKeyFor(d),mode:d.mode,
   }))};
@@ -76,8 +78,10 @@ export function restoreTabsFromSession(){
 export function captureActiveDoc(){
   const doc=activeDoc();if(!doc)return null;
   doc.md=currentMd();
-  doc.view=currentViewSnapshot();
+  doc.view=currentViewSnapshot(true);
   doc.welcome=document.body.classList.contains('welcome-doc');
+  // 源码模式编辑只写 textarea，不保证回写了 #editor，DOM 缓存必然过期。
+  if(State.sourceMode)doc.domCache=null;
   captureDocFields(doc);
   return doc;
 }
@@ -87,10 +91,33 @@ function syncTabModeButtons(){
   const b=$('#st-source');if(b)b.classList.toggle('on',State.sourceMode);
 }
 
-function applyAndLoad(doc){
+function stashEditorDom(doc){
+  if(!doc||State.sourceMode)return;
+  const count=editor.children.length;
+  const frag=document.createDocumentFragment();
+  while(editor.firstChild)frag.appendChild(editor.firstChild);
+  doc.domCache=frag;
+  doc.domCacheSize=count;
+  _blockMutations.takeRecords();
+}
+
+function attachEditorDom(doc){
+  const frag=doc.domCache;
+  if(!frag)return false;
+  editor.classList.toggle('perf-large',frag.childElementCount>800);
+  editor.replaceChildren(frag);
+  doc.domCache=null;
+  _blockMutations.takeRecords();
+  emit('load:after-structure');
+  emit('load:after',{silent:true});
+  try{editor.dispatchEvent(new CustomEvent('me:content-loaded'));}catch(e){}
+  return true;
+}
+
+function applyAndLoad(doc,opts={}){
   applyDocFields(doc);
   document.body.classList.toggle('welcome-doc',!!doc.welcome);
-  loadMarkdown(doc.md,true);
+  if(!attachEditorDom(doc)){loadMarkdown(doc.md,true);editor.classList.toggle('perf-large',editor.children.length>800);}
   if(doc.mode==='source'){
     const display=encodeImages(doc.md);
     sourceArea.value=display;
@@ -100,7 +127,7 @@ function applyAndLoad(doc){
   }else{
     paper.classList.remove('source');
     State.sourceMode=false;
-    restoreEditorView(Object.assign({},doc.view||{},{md:doc.md,mode:'render'}));
+    restoreEditorView(Object.assign({},doc.view||{},{md:doc.md,mode:'render'}),{fast:!!opts.fastView});
   }
   syncTabModeButtons();
   updateFileStatus();
@@ -113,14 +140,16 @@ export function switchToDoc(id,opts={}){
   switching=true;
   try{
     const current=activeDoc();
+    const wasLarge=editor.children.length>800;
     if(current&&current.id!==id){
       captureActiveDoc();
       // 切换前把当前文档草稿落盘，后台标签不会因为随后 400ms 定时器被清掉而丢内容
       try{saveDraftNow();}catch(e){warnLog('切换标签前保存草稿失败:',e);}
+      stashEditorDom(current);
     }
     clearTimeout(State.autoSaveTimer);clearTimeout(State.savedTimer);
     DocStore.activeId=id;
-    applyAndLoad(target);
+    applyAndLoad(target,{fastView:wasLarge||(target.domCacheSize||0)>800});
     if(!target.history||target.history.idx<0)historyReset();
     renderTabbar();
     saveSession();
@@ -263,3 +292,4 @@ export function bootstrapTabs(){
 }
 
 export { DocStore };
+

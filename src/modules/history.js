@@ -53,7 +53,7 @@ export function captureCanonicalPos(){
     return visibleCanonicalBookmark();
   }catch(e){return null;}
 }
-export function currentViewSnapshot(){return {mode:State.sourceMode?'source':'render',anchor:captureAnchor(),pos:captureCanonicalPos(),scroll:paperScroll.scrollTop,sourceScroll:sourceArea.scrollTop};}
+export function currentViewSnapshot(light=false){return {mode:State.sourceMode?'source':'render',anchor:captureAnchor(),pos:light?null:captureCanonicalPos(),scroll:paperScroll.scrollTop,sourceScroll:sourceArea.scrollTop};}
 // 打字合并键：活动块所在的顶层块号（callout 内的嵌套块归属其顶层 callout）；源码模式为 -1
 export function typingBlockIdx(){
   if(State.sourceMode)return -1;
@@ -183,13 +183,15 @@ export function ensureCaretVisible(){
     else if(rect.bottom>vp.bottom-16)paperScroll.scrollTop+=(rect.bottom-(vp.bottom-16));
   }catch(e){}
 }
-export function restoreEditorView(f){
+export function restoreEditorView(f,opts={}){
+  const fast=!!(opts&&opts.fast);
   const sameMode=f.mode==='render';
-  const anchor=(sameMode&&f.anchor)||anchorFromCanonicalPos(f.pos)||f.anchor;
+  const anchor=(sameMode&&f.anchor)||(fast?null:anchorFromCanonicalPos(f.pos))||f.anchor||{i:0,off:0};
   const apply=()=>{
     const all=topBlocks();if(!all.length)return false;
     const raw=anchor&&Number.isFinite(anchor.i)?anchor.i:0,index=Math.max(0,Math.min(raw,all.length-1)),block=all[index];
     const start=Math.max(0,anchor&&Number.isFinite(anchor.off)?anchor.off:0),end=Math.max(start,anchor&&Number.isFinite(anchor.end)?anchor.end:start);
+    if(fast){State.activeBlock=block;return true;}
     try{
       let focusRoot=editableRoot(block);
       if(anchor&&anchor.table&&block.dataset.type==='table'){
@@ -198,7 +200,6 @@ export function restoreEditorView(f){
         else{focusBlock(block,start);setCaret(focusRoot,start,end);}
       }else{
         focusBlock(block,start);setCaret(focusRoot,start,end);
-        // 兜底：空段落等场景 setCaret 可能失败，手动设置 Range
         try{
           const _sel=getSelection();
           if(!_sel||!_sel.rangeCount||!block.contains(_sel.anchorNode)){
@@ -212,10 +213,9 @@ export function restoreEditorView(f){
       const sel=getSelection(),ok=!!(sel&&sel.rangeCount&&focusRoot.contains(sel.anchorNode));log('恢复撤销光标:',{index,start,end,table:!!(anchor&&anchor.table),ok});return ok;
     }catch(e){console.error('[MarkEditor] 恢复撤销光标失败:',e);return false;}
   };
-  // 同模式帧优先恢复记录的滚动位置；随后只在光标不可见时才滚动（不再强制把块顶对齐到固定偏移）
-  if(sameMode&&Number.isFinite(f.scroll))paperScroll.scrollTop=f.scroll;
+  if(!fast&&sameMode&&Number.isFinite(f.scroll))paperScroll.scrollTop=f.scroll;
+  if(fast){apply();if(sameMode&&Number.isFinite(f.scroll))requestAnimationFrame(()=>{paperScroll.scrollTop=f.scroll;});return;}
   apply();
-  // 同步立即应用一次 + 下一帧（布局完成后）再应用一次；不使用延时重试，避免迟到的重试把光标拉回旧位置
   requestAnimationFrame(()=>{if(sameMode&&Number.isFinite(f.scroll))paperScroll.scrollTop=f.scroll;apply();ensureCaretVisible();});
 }
 export function undo(){
@@ -232,3 +232,4 @@ on('history:commit',kind=>commitHistory(kind));
 on('history:update-view',()=>updateCurrentHistoryView());
 on('load:before',()=>{History.locked=true;});
 on('load:after',d=>{History.locked=false;if(!(d&&d.silent))historyReset();});
+
