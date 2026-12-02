@@ -2,7 +2,7 @@
 
 - 源码：`src/`（构建入口 `src/main.js`，CSS/模板在根目录）；`npm run build:web` 生成 `offline-markdown-editor.html`，再复制到 `resources/index.html`（Neutralino 打包用）。旧单体与旧备份已归档到 `archive/legacy-2026-11-28/src/`，不参与构建。命令层已拆到 `src/modules/commands/`（find/image-codec/settings/outline/search/menus/registry），IO 层已拆到 `src/modules/io/`（encoding/autosave/drafts/workspace/images），块构造器在 `block-build.js`、几何计算在 `geometry.js`；静态依赖图当前 44 个模块、0 个循环。`core.js` 不再 import 上层模块，`persisted.js` 通过 `bindPersistedMd` 注入持久化投影；启动编排在 `app-init.js`；`window.ME` 只暴露 157 个稳定公共 API，测试符号在 `ME_TEST`（227）、调试符号在 `ME_DEBUG`（71）。
 - 版本号：`src/modules/core.js` 的 `APP_VERSION`（关于弹窗 / Release 链接由它推导）与 `neutralino.config.json` 的 `version` 发版时一同修改。
-- v2.0 多标签进行中：M1 文档模型、M2 标签栏、M3 会话恢复已完成；M4 的快捷键与脏关闭确认已完成，10 标签 / 1 MB 切换性能实测约 7.6 s（目标 150 ms；DOM 缓存试验未达目标，已回退），详见 `docs/v2.0-multitab-proposal.md` 第 8 节。
+- v2.0 多标签进行中：M1 文档模型、M2 标签栏、M3 会话恢复已完成；M4 的快捷键与脏关闭确认已完成，性能已从 10 标签 / 1 MB 切换约 6.3 s 降到 **avg 1.47 s / max 1.87 s**（约 4.3×，DOM Fragment 缓存 + `content-visibility`），但仍未达到 150 ms；150 ms 需要虚拟化/只保留可视区 DOM，详见 `docs/v2.0-multitab-proposal.md` 第 8 节。
 
 ## 验证命令
 
