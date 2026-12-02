@@ -41,7 +41,11 @@ jobs:
         run: npm run test:fresh
 
       - name: Clean environment
-        run: npm run test:clean-env
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .devin | Out-Null
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-clean-env.ps1 2>&1 | Tee-Object -FilePath .devin/clean-env-step.log
+          exit $LASTEXITCODE
 
       - name: Clean env diagnostics
         if: failure()
@@ -56,6 +60,13 @@ jobs:
             }
           } else {
             Write-Output '::error::clean-env report missing'
+          }
+          if (Test-Path '.devin/clean-env-step.log') {
+            Get-Content '.devin/clean-env-step.log' -Tail 30 | ForEach-Object { Write-Output "::error::step: $_" }
+          }
+          Get-ChildItem .devin -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "::error::devin: $($_.Name) $($_.Length)" }
+          if (Test-Path '.devin/clean-env-edge.err') {
+            Get-Content '.devin/clean-env-edge.err' -Tail 15 | ForEach-Object { Write-Output "::error::edge: $_" }
           }
 
       - name: Edit operations
