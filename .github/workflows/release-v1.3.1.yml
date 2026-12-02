@@ -27,6 +27,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view v1.3.1 >/dev/null 2>&1 || gh release create v1.3.1 --title "MarkEditor v1.3.1" --notes-file notes.md
-          gh release upload v1.3.1 dist/* --clobber
-          gh release view v1.3.1 --json tagName,isDraft,isPrerelease,assets
+          REPO=YCG1995/MarkEditor
+          gh release view v1.3.1 --repo "$REPO" >/dev/null 2>&1 || gh release create v1.3.1 --repo "$REPO" --title "MarkEditor v1.3.1" --notes-file notes.md
+          gh release upload v1.3.1 --repo "$REPO" dist/* --clobber
+          gh release view v1.3.1 --repo "$REPO" --json tagName,isDraft,isPrerelease,assets
