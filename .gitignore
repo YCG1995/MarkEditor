@@ -1,0 +1,24 @@
+# Neutralinojs build artifacts
+node_modules/
+bin/
+dist/
+extensions/
+
+# Neutralinojs logs
+*.log
+Neutralinojs.log
+
+# OS/editor cruft
+Thumbs.db
+.DS_Store
+desktop.ini
+
+# Scratch/test files
+_*.js
+_*.html
+_*.txt
+
+# 测试运行产物（tests/run-history-tests.ps1）
+.devin/edge-profile/
+.devin/history-dump.html
+.devin/history-edge.err

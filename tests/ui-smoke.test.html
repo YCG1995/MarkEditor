@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor UI smoke</title>
+<style>
+  html,body{margin:0;padding:0;font:13px/1.5 Consolas,monospace}
+  #app{width:1200px;height:760px;border:0;display:block}
+  #result{white-space:pre-wrap;padding:12px;background:#111;color:#0f0}
+</style>
+</head>
+<body>
+<iframe id="app" src="../offline-markdown-editor.html"></iframe>
+<div id="result">PENDING</div>
+<script>
+const app = document.getElementById('app');
+const out = document.getElementById('result');
+const logs = []; let fails = 0;
+function ok(name, cond, extra){ logs.push((cond?'ok   ':'FAIL ')+name+(extra?'  | '+extra:'')); if(!cond) fails++; }
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+const frame = () => new Promise(r=>setTimeout(r,60));
+
+app.onload = async () => {
+  try{
+    const w = app.contentWindow, d = app.contentDocument;
+    await frame(); await frame();
+
+    // 1) 设置面板新增字段
+    for(const id of ['set-editor-fs','set-editor-lh','set-editor-font','set-autosave'])
+      ok('settings field '+id, !!d.querySelector('#'+id));
+    ok('selection status element', !!d.querySelector('#st-sel'));
+
+    // 2) 外观设置生效（字号 20px）
+    w.ME.State.settings.appearance.fontSize = 20;
+    w.ME.State.settings.appearance.lineHeight = 2.0;
+    w.ME.applyAppearance();
+    const rootStyle = d.documentElement.style;
+    ok('appearance font-size', rootStyle.getPropertyValue('--editor-fs') === '20.0px', rootStyle.getPropertyValue('--editor-fs'));
+    ok('appearance line-height', rootStyle.getPropertyValue('--editor-lh') === '2', rootStyle.getPropertyValue('--editor-lh'));
+
+    // 3) 选中文本 + 输入 * => 斜体环绕
+    w.ME.loadMarkdown('hello world');
+    await frame(); await frame();
+    const para = d.querySelector('#editor .md-block[data-type="paragraph"]');
+    const textNode = (function find(n){
+      if(n.nodeType===3 && n.nodeValue.trim()) return n;
+      for(const c of n.childNodes){ const r=find(c); if(r) return r; }
+      return null;
+    })(para);
+    ok('paragraph text node found', !!textNode, textNode && textNode.nodeValue);
+    const range = d.createRange();
+    range.setStart(textNode, 0); range.setEnd(textNode, textNode.nodeValue.length);
+    const sel = w.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    await frame();
+    d.querySelector('#editor').dispatchEvent(new w.InputEvent('beforeinput',{inputType:'insertText',data:'*',bubbles:true,cancelable:true}));
+    await frame(); await frame();
+    const md1 = w.ME.serialize();
+    ok('wrap selection with *', /^\*hello world\*$/m.test(md1) || md1.includes('*hello world*'), md1);
+
+    // 4) 再次输入 * => 升级为 ** 加粗（选区仍覆盖原文本）
+    d.querySelector('#editor').dispatchEvent(new w.InputEvent('beforeinput',{inputType:'insertText',data:'*',bubbles:true,cancelable:true}));
+    await frame(); await frame();
+    const md2 = w.ME.serialize();
+    ok('upgrade * to **', md2.includes('**hello world**'), md2);
+
+    // 5) 选中字数状态（独立加载纯文本文档，避免上一步包裹操作重置选区）
+    w.ME.loadMarkdown('selection test');
+    await frame(); await frame();
+    const p2 = d.querySelector('#editor .md-block[data-type="paragraph"]');
+    const tn2 = (function find(n){
+      if(n.nodeType===3 && n.nodeValue.trim()) return n;
+      for(const c of n.childNodes){ const r=find(c); if(r) return r; }
+      return null;
+    })(p2);
+    const r2 = d.createRange(); r2.setStart(tn2,0); r2.setEnd(tn2,tn2.nodeValue.length);
+    const s2 = w.getSelection(); s2.removeAllRanges(); s2.addRange(r2);
+    await sleep(120); await frame();
+    const stSel = d.querySelector('#st-sel');
+    ok('selection char count visible', stSel && stSel.style.display !== 'none' && /选中/.test(stSel.textContent), stSel && (stSel.style.display + '|' + stSel.textContent + '|' + s2.toString()));
+
+    // 6) 编码工具函数可直接调用
+    w.ME.State.eol='crlf'; w.ME.State.encoding='utf-8';
+    ok('encodeForSave CRLF', w.ME.encodeForSave('a\nb') === 'a\r\nb', JSON.stringify(w.ME.encodeForSave('a\nb')));
+    w.ME.State.eol='lf'; w.ME.State.encoding='utf-8-bom';
+    ok('encodeForSave BOM', w.ME.encodeForSave('x') === '\uFEFFx');
+
+    // 7) 自动保存开关与状态字段存在
+    ok('autosave state', typeof w.ME.State.autoSaveTimer !== 'undefined' && typeof w.ME.scheduleAutoSave === 'function');
+
+    // 8) 富文本复制函数存在（headless 下不实际写剪贴板）
+    ok('copyRich exported', typeof w.ME.copyRich === 'function');
+
+    // 9) 真 docx 导出入口存在
+    ok('exportDocx exported', typeof w.ME.exportDocx === 'function');
+    ok('buildDocx exported', typeof w.ME.buildDocx === 'function');
+
+    // 10) 正文标题折叠：H1 折叠到下一个 H1 之前的所有块，并在重新加载后恢复
+    const FOLD_MD = '# A\n\npara1\n\n## B\n\npara2\n\n# C\n\npara3';
+    w.ME.expandAllFolds();
+    w.ME.loadMarkdown(FOLD_MD);
+    await frame(); await frame();
+    let h1 = d.querySelector('#editor .md-block[data-type="heading"][data-level="1"]');
+    const foldBtn = h1 && h1.querySelector('.heading-fold');
+    ok('heading fold button', !!foldBtn);
+    foldBtn.dispatchEvent(new w.MouseEvent('click', {bubbles:true, cancelable:true}));
+    await frame();
+    ok('fold marks heading collapsed', h1.classList.contains('is-collapsed'), h1.className);
+    const hidden = d.querySelectorAll('#editor .fold-hidden').length;
+    ok('fold hides body until next h1', hidden === 7, hidden + ' hidden blocks');
+    foldBtn.dispatchEvent(new w.MouseEvent('click', {bubbles:true, cancelable:true}));
+    await frame();
+    ok('unfold restores blocks', d.querySelectorAll('#editor .fold-hidden').length === 0);
+
+    // 再折叠一次，验证重新加载后按标题文本恢复
+    foldBtn.dispatchEvent(new w.MouseEvent('click', {bubbles:true, cancelable:true}));
+    await frame();
+    w.ME.loadMarkdown(FOLD_MD);
+    await frame(); await frame();
+    h1 = d.querySelector('#editor .md-block[data-type="heading"][data-level="1"]');
+    ok('fold state persists after reload', h1.classList.contains('is-collapsed') && d.querySelectorAll('#editor .fold-hidden').length === 7, h1.className + '|' + d.querySelectorAll('#editor .fold-hidden').length + '|' + w.localStorage.getItem('me-folded'));
+    w.ME.expandAllFolds();
+  }catch(e){
+    ok('exception', false, e && (e.stack || e.message || String(e)));
+  }finally{
+    out.textContent = (fails ? 'FAIL ' : 'PASS ') + logs.length + ' checks\n' + logs.join('\n');
+  }
+};
+</script>
+</body>
+</html>

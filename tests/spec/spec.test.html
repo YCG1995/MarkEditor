@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CommonMark / GFM spec tests</title>
+<style>
+body{font:13px/1.5 monospace;margin:12px;background:#fff;color:#222}
+#result{font-weight:bold;font-size:16px;padding:8px 0}
+#summary{white-space:pre-wrap;margin:8px 0;color:#555}
+li.ok{color:#2a7}li.fail{color:#c33}
+iframe{width:1100px;height:700px;border:1px solid #ccc;display:block;margin-top:12px}
+</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<div id="summary"></div>
+<ul id="log"></ul>
+<iframe id="f" src="../../offline-markdown-editor.html"></iframe>
+<script src="spec-data.js"></script>
+<script>
+// CommonMark 0.31.2 + GFM 0.29 规范用例基线。
+// 运行：powershell -NoProfile -File tests/run-spec-tests.ps1
+const results=[];
+const MAX_LOG=80;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');
+let W,D;
+let normalizer;
+
+function record(ok,scope,example,section,detail){
+  results.push({ok,scope,example,section,detail});
+  if(!ok&&results.filter(r=>!r.ok).length<=MAX_LOG){
+    const li=document.createElement('li');li.className='fail';
+    li.textContent='✘ '+scope+' #'+example+' ['+section+'] — '+detail;
+    document.getElementById('log').appendChild(li);
+  }
+}
+function semanticActual(html){
+  // 去掉编辑器专用的可视包装，只保留规范语义节点。
+  const tpl=document.createElement('template');tpl.innerHTML=String(html||'');
+  const unwrap=['.block-content','.li-body','.md-esc'];
+  for(const sel of unwrap){
+    for(const el of Array.from(tpl.content.querySelectorAll(sel))){
+      if(!el.parentNode)continue;
+      el.replaceWith(...Array.from(el.childNodes));
+    }
+  }
+  for(const el of Array.from(tpl.content.querySelectorAll('.heading-fold,.task-box,.col-resizer,.code-actions,.table-tools,.math-hint,.md-marker,.md-hidden'))){
+    el.remove();
+  }
+  for(const el of Array.from(tpl.content.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li'))){
+    if(!el.textContent.trim()&&!el.querySelector('img,svg,table'))el.innerHTML='';
+  }
+  for(const el of Array.from(tpl.content.querySelectorAll('*'))){
+    el.removeAttribute('contenteditable');
+    el.removeAttribute('data-blank');
+    el.removeAttribute('data-type');
+    el.removeAttribute('data-level');
+    el.removeAttribute('data-depth');
+    el.removeAttribute('data-indent');
+    el.removeAttribute('data-order');
+    const cls=el.getAttribute('class')||'';
+    if(!(el.tagName==='CODE'&&/^language-/.test(cls)))el.removeAttribute('class');
+  }
+  return tpl.innerHTML;
+}
+function normalize(html){
+  normalizer.innerHTML=semanticActual(html);
+  // 统一浏览器对自闭合标签/实体的序列化差异；只去掉块标签之间的纯空白。
+  return normalizer.innerHTML.replace(/>\s+</g,'><').trim();
+}
+function failDetail(expected,actual){
+  const e=normalize(expected),a=normalize(actual);
+  let i=0;while(i<e.length&&i<a.length&&e[i]===a[i])i++;
+  const from=Math.max(0,i-40);
+  return 'first diff at '+i+'\n  expected: '+JSON.stringify(e.slice(from,i+80))+'\n  actual:   '+JSON.stringify(a.slice(from,i+80));
+}
+function renderSpec(md,gfm,section){
+  const M=Object.assign({},W.ME,W.ME_TEST||{},W.ME_DEBUG||{});
+  M.editor.innerHTML='';
+  const frag=M.parseMarkdown(md,{fragment:true,gfm:!!gfm,section:section||''});
+  M.editor.appendChild(frag);
+  // 规范输出没有空段落；编辑器的文末/空行占位不属于语义结果。
+  for(const b of M.topBlocks()){
+    if(b.dataset.type==='paragraph'&&!M.nodeToMd(b).trim())b.remove();
+  }
+  return M.buildExportBody();
+}
+function runCase(scope,ex){
+  try{
+    const actual=renderSpec(ex.markdown,scope==='GFM',ex.section);
+    const expected=ex.html;
+    const ok=normalize(actual)===normalize(expected);
+    record(ok,scope,ex.example,ex.section,ok?'':failDetail(expected,actual));
+  }catch(e){
+    record(false,scope,ex.example,ex.section,'EXCEPTION: '+(e&&e.stack||e));
+  }
+}
+function summarize(){
+  const groups={};
+  for(const r of results){const k=r.scope+': '+(r.section||'(none)');groups[k]=groups[k]||{pass:0,total:0};groups[k].total++;if(r.ok)groups[k].pass++;}
+  let text='';for(const k of Object.keys(groups).sort()){const g=groups[k];text+=k+'  '+g.pass+'/'+g.total+'\n';}
+  document.getElementById('summary').textContent=text;
+  const pass=results.filter(r=>r.ok).length,total=results.length;
+  document.getElementById('result').textContent=(pass===total?'PASS ':'FAIL ')+pass+'/'+total;
+}
+async function run(){
+  W=F.contentWindow;D=W.document;
+  normalizer=D.createElement('template');
+  if(!W.ME)throw new Error('window.ME 未就绪');
+  W.Object.assign(W,W.ME);W.Object.assign(W,W.ME_TEST||{});W.Object.assign(W,W.ME_DEBUG||{});
+  W.requestAnimationFrame=cb=>W.setTimeout(()=>cb(W.performance.now()),16);
+  W.cancelAnimationFrame=id=>W.clearTimeout(id);
+  await sleep(50);
+  for(const ex of (window.CM_SPEC||[]))runCase('CommonMark',ex);
+  for(const ex of (window.GFM_SPEC||[]))runCase('GFM',ex);
+  summarize();
+}
+F.addEventListener('load',()=>{setTimeout(()=>run().catch(e=>{
+  document.getElementById('result').textContent='ERROR '+e.message;
+  document.getElementById('log').innerHTML='<li class="fail">'+String(e.stack||e).replace(/</g,'&lt;')+'</li>';
+}),300);});
+</script>
+</body>
+</html>

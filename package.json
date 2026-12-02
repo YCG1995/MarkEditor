@@ -1,0 +1,40 @@
+{
+  "name": "markeditor-desktop",
+  "version": "1.3.1",
+  "description": "MarkEditor — 单文件离线 Markdown 编辑器的 Neutralinojs 桌面打包工程",
+  "scripts": {
+    "dev": "neu run",
+    "update:bin": "neu update",
+    "build": "neu build --release --embed-resources",
+    "build:separate": "neu build --release",
+    "build:web": "node build/build.mjs",
+    "check:undef": "node scripts/check-undeclared.mjs",
+    "test:unit": "node --test tests/unit/core.test.js tests/unit/serialize.test.js tests/unit/io.test.js tests/unit/block-parser.test.js tests/unit/inline-parser.test.js",
+    "test:e2e": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-history-tests.ps1",
+    "test:edit-ops": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-edit-ops.ps1",
+    "test:user-journey": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-user-journey.ps1",
+    "report:user-journey": "node tests/build-user-journey-report.mjs",
+    "test:mode-matrix": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-mode-matrix.ps1",
+    "report:mode-matrix": "node tests/build-mode-matrix-report.mjs",
+    "test:blank": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-blank-lines.ps1",
+    "test:p0": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-p0-tests.ps1",
+    "test:ui": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-ui-smoke.ps1",
+    "test:spec": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-spec-tests.ps1",
+    "test:mobile": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-mobile-test.ps1",
+    "test:docx": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-docx-test.ps1",
+    "test:fresh": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-fresh-profile.ps1",
+    "test:clean-env": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-clean-env.ps1",
+    "test": "npm run check:undef && npm run test:unit && npm run test:e2e && npm run test:fresh && npm run test:clean-env && npm run test:edit-ops && npm run test:mode-matrix && npm run test:blank && npm run test:ui && npm run test:mobile && npm run test:docx && npm run test:p0 && npm run test:spec && npm run test:user-journey"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@neutralinojs/neu": "^11.7.2",
+    "acorn": "^8.19.0",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.3"
+  },
+  "dependencies": {
+    "commonmark": "^0.31.2",
+    "markdown-it": "^15.0.3"
+  }
+}

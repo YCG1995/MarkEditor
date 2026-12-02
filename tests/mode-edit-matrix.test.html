@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor 源码/渲染编辑矩阵</title>
+<style>
+body{font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0;background:#f6f8fa;color:#24292f}
+#wrap{max-width:1100px;margin:24px auto;background:#fff;border:1px solid #d0d7de;border-radius:12px;padding:22px}
+h1{font-size:22px;margin:0 0 6px}
+#summary{font-size:16px;font-weight:700;margin:10px 0}
+#log{list-style:none;padding:0;margin:10px 0;max-height:420px;overflow:auto}
+#log li{padding:7px 10px;border-bottom:1px solid #eee}
+#log li.ok{color:#1a7f3d}#log li.fail{color:#cf222e}
+iframe{width:100%;height:500px;border:1px solid #d0d7de;border-radius:8px;margin-top:14px}
+#report-data{display:none}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>MarkEditor 源码/渲染编辑矩阵</h1>
+  <div>验证两种视图之间的文本切换、光标映射、选区往返、编辑动作与全部快捷键。</div>
+  <div id="summary">RUNNING</div>
+  <ul id="log"></ul>
+  <div id="report-data"></div>
+  <iframe id="f" src="../offline-markdown-editor.html"></iframe>
+</div>
+<script>
+const results=[];
+const journey={name:'MarkEditor 源码/渲染编辑矩阵', startedAt:new Date().toISOString(), checks:[]};
+function add(category,name,steps,expected,actual,ok,detail){
+  const r={category,name,steps,expected,actual,ok:!!ok,detail:detail||'',at:performance.now()};
+  results.push(r);journey.checks.push(r);
+  const li=document.createElement('li');li.className=ok?'ok':'fail';
+  li.textContent=(ok?'✔ ':'✘ ')+category+' / '+name+' — '+(ok?'通过':'预期：'+expected+'；实际：'+actual);
+  document.getElementById('log').appendChild(li);
+}
+function eq(category,name,steps,expected,actual){const a=String(actual==null?'':actual),e=String(expected==null?'':expected);add(category,name,steps,e,a,a===e);}
+function ok(category,name,steps,cond,detail){add(category,name,steps,'条件成立',cond?'条件成立':'条件不成立',!!cond,detail||'');}
+function assert(category,name,steps,cond,detail){ok(category,name,steps,cond,detail);}
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let F=document.getElementById('f');
+let W,D,editor,ta;
+const ev=expr=>W.eval(expr);
+const S=()=>ev('State');
+const md=()=>ev('currentMd()');
+const mdTail=()=>String(md()).replace(/\n+$/,'');
+const blocks=()=>ev('topBlocks()');
+const vb=()=>blocks().filter(b=>W.blockToMd(b).trim()!=='');
+const q=sel=>D.querySelector(sel);
+const qa=(sel,root=D)=>Array.from((root||D).querySelectorAll(sel));
+const raf=()=>Promise.race([new Promise(r=>W.requestAnimationFrame(()=>W.requestAnimationFrame(()=>r()))),sleep(80)]);
+const settle=async()=>{await raf();await sleep(45);await raf();await sleep(15);};
+const progress=t=>{document.getElementById('summary').textContent='RUNNING: '+t;};
+function inputEvent(type,init){return new W.InputEvent(type,Object.assign({bubbles:true,cancelable:true,composed:true},init));}
+function keydown(target,key,init){target.dispatchEvent(new W.KeyboardEvent('keydown',Object.assign({key,bubbles:true,cancelable:true},init||{})));}
+function load(text){W.loadMarkdown(text);}
+function focusBlock(i,off){const b=vb()[i];W.focusBlock(b,off);S().activeBlock=b;return b;}
+function selectBlock(i,s,e){const b=vb()[i];W.setCaret(b,s,e);S().activeBlock=b;return b;}
+function selectVisible(i,needle){
+  const b=vb()[i];const walker=D.createTreeWalker(b,NodeFilter.SHOW_TEXT);let n;
+  while((n=walker.nextNode())){const idx=n.nodeValue.indexOf(needle);if(idx>=0){const r=D.createRange();r.setStart(n,idx);r.setEnd(n,idx+needle.length);const sel=W.getSelection();sel.removeAllRanges();sel.addRange(r);S().activeBlock=b;return b;}}
+  throw new Error('找不到可见文字: '+needle);
+}
+function typeText(text){
+  for(const ch of text){
+    const notCanceled=editor.dispatchEvent(inputEvent('beforeinput',{inputType:'insertText',data:ch}));
+    if(!notCanceled)continue;
+    const sel=W.getSelection();const r=sel.getRangeAt(0);r.deleteContents();
+    if(r.startContainer.nodeType===3){const tn=r.startContainer,o=r.startOffset;tn.nodeValue=tn.nodeValue.slice(0,o)+ch+tn.nodeValue.slice(o);r.setStart(tn,o+1);r.collapse(true);}
+    else{const tn=D.createTextNode(ch);r.insertNode(tn);r.setStartAfter(tn);r.collapse(true);}
+    sel.removeAllRanges();sel.addRange(r);
+    editor.dispatchEvent(inputEvent('input',{inputType:'insertText',data:ch}));
+  }
+}
+function pressHot(c,target=editor){const h=c&&c._hot;if(!h)throw new Error('没有快捷键: '+(c&&c.id));target.dispatchEvent(new W.KeyboardEvent('keydown',{key:h.key,ctrlKey:!!h.ctrl,altKey:!!h.alt,shiftKey:!!h.shift,bubbles:true,cancelable:true}));}
+function pressHotId(id,target){return pressHot(W.CmdMap[id],target);}
+function taSet(pos,end=pos){ta.focus();ta.setSelectionRange(pos,end);}
+function taReplace(start,end,text){
+  ta.focus();ta.setSelectionRange(start,end);
+  ta.value=ta.value.slice(0,start)+text+ta.value.slice(end);
+  ta.setSelectionRange(start+text.length,start+text.length);
+  ta.dispatchEvent(inputEvent('input',{inputType:text?'insertText':'deleteContentBackward'}));
+}
+function blockRange(b){return W.canonicalBlockRanges().find(x=>x.block===b);}
+function blockPrefix(b,r){return b.dataset.type==='codeblock'?r.text.indexOf('\n')+1:0;}
+
+async function renderCaretCase(src,blockIndex,offset,label){
+  load(src);
+  const b=vb()[blockIndex];W.focusBlock(b,offset);S().activeBlock=b;
+  const r=blockRange(b);const c=W.getCaret(W.editableRoot(b))||{s:offset,e:offset};
+  const expected=r.start+blockPrefix(b,r)+c.s;
+  W.toggleSource();await settle();
+  eq('渲染光标→源码','渲染→源码：'+label,'块内偏移 '+c.s,expected,ta.selectionStart);
+  W.toggleSource();await settle();
+  const b2=vb()[blockIndex];const c2=W.getCaret(W.editableRoot(b2));
+  eq('渲染光标→源码','回渲染：'+label,'再切回块内偏移',c.s,c2&&c2.s);
+}
+
+async function sourceCaretCase(src,pos,label,want){
+  load(src);W.toggleSource();await settle();
+  ta.setSelectionRange(pos,pos);
+  W.toggleSource();await settle();
+  const bm=W.visibleCanonicalBookmark();
+  eq('源码光标→渲染','源码→渲染：'+label,'源码偏移 '+pos,want===undefined?pos:want,bm.start);
+  W.toggleSource();await settle();
+  eq('源码光标→渲染','回到源码：'+label,'再切回源码偏移',pos,ta.selectionStart);
+  W.toggleSource();await settle();
+}
+
+async function sourceRangeCase(src,start,end,label){
+  load(src);W.toggleSource();await settle();
+  ta.setSelectionRange(start,end);
+  W.toggleSource();await settle();
+  const bm=W.visibleCanonicalBookmark();
+  eq('选区往返','源码选区→渲染：'+label,'选区起点',start,bm.start);
+  eq('选区往返','源码选区→渲染：'+label+'（终点）','选区终点',end,bm.end);
+  W.toggleSource();await settle();
+  eq('选区往返','回源码选区：'+label,'起点',start,ta.selectionStart);
+  eq('选区往返','回源码选区：'+label+'（终点）','终点',end,ta.selectionEnd);
+  W.toggleSource();await settle();
+}
+
+async function renderRangeCase(src,blockIndex,start,end,label){
+  load(src);const b=vb()[blockIndex];W.setCaret(b,start,end);S().activeBlock=b;
+  const before=W.visibleCanonicalBookmark();
+  W.toggleSource();await settle();
+  eq('选区往返','渲染选区→源码：'+label,'起点',before.start,ta.selectionStart);
+  eq('选区往返','渲染选区→源码：'+label+'（终点）','终点',before.end,ta.selectionEnd);
+  W.toggleSource();await settle();
+  const bm=W.visibleCanonicalBookmark();
+  eq('选区往返','回渲染选区：'+label,'起点',before.start,bm.start);
+  eq('选区往返','回渲染选区：'+label+'（终点）','终点',before.end,bm.end);
+}
+
+async function renderCrossBlockCase(src,middle,end,label){
+  load(src);const b0=vb()[0],b1=vb()[1];
+  const n0=D.createTreeWalker(b0,NodeFilter.SHOW_TEXT).nextNode();
+  const n1=D.createTreeWalker(b1,NodeFilter.SHOW_TEXT).nextNode();
+  if(!n0||!n1)throw new Error('跨块选区缺少文本节点');
+  const r=D.createRange();r.setStart(n0,middle);r.setEnd(n1,end);
+  const sel=W.getSelection();sel.removeAllRanges();sel.addRange(r);S().activeBlock=b0;
+  const before=W.visibleCanonicalBookmark();
+  W.toggleSource();await settle();
+  eq('选区往返','渲染跨块→源码：'+label,'起点',before.start,ta.selectionStart);
+  eq('选区往返','渲染跨块→源码：'+label+'（终点）','终点',before.end,ta.selectionEnd);
+  W.toggleSource();await settle();
+  const bm=W.visibleCanonicalBookmark();
+  eq('选区往返','回渲染跨块：'+label,'起点',before.start,bm.start);
+  eq('选区往返','回渲染跨块：'+label+'（终点）','终点',before.end,bm.end);
+}
+
+function firstTextNode(root){
+  const w=D.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
+  while((n=w.nextNode())){if(n.nodeValue.length)return n;}
+  return null;
+}
+function setDirectionalSelection(anchorNode,anchorOffset,focusNode,focusOffset){
+  const sel=W.getSelection();sel.setBaseAndExtent(anchorNode,anchorOffset,focusNode,focusOffset);
+}
+function compStart(){editor.dispatchEvent(new W.CompositionEvent('compositionstart',{bubbles:true,data:''}));}
+function compUpdate(text){editor.dispatchEvent(new W.CompositionEvent('compositionupdate',{bubbles:true,data:text}));}
+function compEnd(text){editor.dispatchEvent(new W.CompositionEvent('compositionend',{bubbles:true,data:text}));}
+async function imeCase(src,offset,text,label,want,bi=0){
+  load(src);focusBlock(bi,offset);compStart();typeText(text);compUpdate(text);compEnd(text);
+  await sleep(30);await settle();
+  eq('输入法组合',label,'composition+输入',''+want,mdTail());
+}
+async function modeStableCase(src,label){
+  load(src);const before=mdTail(),n=blocks().length;
+  W.toggleSource();await settle();
+  const s1=mdTail();
+  W.toggleSource();await settle();
+  const r1=mdTail();
+  W.toggleSource();await settle();
+  const s2=mdTail();
+  eq('嵌套语法',label,'源码首次往返',before,s1);
+  eq('嵌套语法',label,'回渲染一致',before,r1);
+  eq('嵌套语法',label,'第二次源码往返',s1,s2);
+}
+async function reloadApp(){
+  const old=F;
+  const nf=D.createElement('iframe');
+  nf.id='f';nf.src='../offline-markdown-editor.html?reload='+Date.now();
+  const done=new Promise(resolve=>nf.addEventListener('load',()=>resolve(),{once:true}));
+  try{const os=old.contentWindow.State;os.dirty=false;os.lastSavedMd='';}catch(e){}
+  old.replaceWith(nf);F=nf;  await Promise.race([done,sleep(5000)]);await sleep(260);
+  W=F.contentWindow;D=W.document;editor=D.getElementById('editor');ta=D.getElementById('source-area');
+  if(!W.ME)throw new Error('reload 后 window.ME 未就绪');
+  W.Object.assign(W,W.ME);W.Object.assign(W,W.ME_TEST||{});W.Object.assign(W,W.ME_DEBUG||{});
+  W.requestAnimationFrame=cb=>W.setTimeout(()=>cb(W.performance.now()),16);
+  W.cancelAnimationFrame=id=>W.clearTimeout(id);
+  W.confirm=()=>true;
+  await settle();
+}
+
+
+
+function withDefaultMode(fn){return async()=>{try{await fn();}finally{if(S().sourceMode){W.toggleSource();await settle();}}};}
+
+async function run(){
+  const started=performance.now();
+  W=F.contentWindow;D=W.document;editor=D.getElementById('editor');ta=D.getElementById('source-area');
+  if(!W.ME)throw new Error('window.ME 未就绪');
+  W.Object.assign(W,W.ME);W.Object.assign(W,W.ME_TEST||{});W.Object.assign(W,W.ME_DEBUG||{});
+  W.requestAnimationFrame=cb=>W.setTimeout(()=>cb(W.performance.now()),16);
+  W.cancelAnimationFrame=id=>W.clearTimeout(id);
+  W.confirm=()=>true;
+  ev('History.mergeMs=1000');
+  const T=[];const test=(category,name,steps,fn)=>T.push({category,name,steps,fn});
+  const msg=(cat,name,steps,fn)=>test(cat,name,steps,withDefaultMode(fn));
+
+  // 1. 全部带快捷键的命令：至少证明每个 hot 都能被 matchHotkey 命中
+  msg('快捷键映射','45 个快捷键逐项匹配','读取 Cmds._hot → matchHotkey',async()=>{
+    const hots=W.Cmds.filter(c=>c._hot);
+    ok('快捷键映射','快捷键数量','Cmds.filter(_hot)',hots.length>=40,'实际 '+hots.length+' 个');
+    for(const c of hots){
+      const matched=W.matchHotkey({key:c._hot.key,ctrlKey:!!c._hot.ctrl,altKey:!!c._hot.alt,shiftKey:!!c._hot.shift});
+      eq('快捷键映射',(c.hot||'')+' '+c.title,'matchHotkey',c.id,matched&&matched.id);
+    }
+  });
+
+  // 2. 模式切换文本一致性
+  msg('模式切换','格式文本双向往返','渲染→源码→渲染',async()=>{
+    const cases=[
+      ['段落','alpha\n\nbeta'],
+      ['标题','# 标题\n\n正文'],
+      ['无序列表','- one\n- two'],
+      ['有序列表','1. one\n2. two'],
+      ['任务列表','- [ ] todo\n- [x] done'],
+      ['引用','> quote\n> para2'],
+      ['代码块','```js\nlet x=1;\n```'],
+      ['块公式','$$\nE=mc^2\n$$'],
+      ['表格','| A | B |\n| --- | --- |\n| 1 | 2 |'],
+      ['行内格式','alpha **bold** *italic* ~~strike~~ ==mark== `code`'],
+      ['链接','[官网](https://example.com)'],
+      ['脚注','正文[^1]\n\n[^1]: 注释'],
+      ['Callout','> [!NOTE]\n> callout 正文'],
+      ['Front Matter','---\ntitle: Test\n---\n\n# 标题'],
+      ['HTML 块','<div>raw html</div>'],
+      ['TOC','[TOC]\n\n# 标题'],
+      ['空文档',''],
+      ['文末空行','A\n'],
+    ];
+    for(const [label,src] of cases){
+      load(src);const before=md();const n=blocks().length;
+      W.toggleSource();await settle();
+      eq('模式切换',label+' 渲染→源码','切换后文本',before,md());
+      eq('模式切换',label+' 渲染→源码（textarea）','切换后 textarea',encodeURIComponent(before),encodeURIComponent(ta.value));
+      W.toggleSource();await settle();
+      eq('模式切换',label+' 源码→渲染','切回文本',before,md());
+      eq('模式切换',label+' 源码→渲染（块数）','切回块数',n,blocks().length);
+    }
+    // 图片使用源码占位符，不在正文里塞 base64
+    const img='data:image/png;base64,'+'A'.repeat(2200);
+    const src='pic ![alt]('+img+')';
+    load(src);const before=md();
+    W.toggleSource();await settle();
+    assert('模式切换','图片 渲染→源码占位','图片源码使用 <image:0>',/<image:0>/.test(ta.value),ta.value.slice(0,80));
+    eq('模式切换','图片源码可解码','decodeImages',before,md());
+    W.toggleSource();await settle();
+    eq('模式切换','图片切回渲染完整','base64 不丢失',before,md());
+  });
+
+  // 3. 渲染光标 → 源码
+  msg('渲染光标→源码','段落/标题/列表/引用/代码块','焦点块内偏移 → 切源码 → 回渲染',async()=>{
+    const cases=[
+      ['段落开头','alpha\n\nbeta',0,0],
+      ['段落中间','alpha\n\nbeta',0,2],
+      ['段落结尾','alpha\n\nbeta',0,5],
+      ['第二段','alpha\n\nbeta',1,2],
+      ['标题内容起点','# 标题\n\n正文',0,2],
+      ['标题中间','# 标题\n\n正文',0,3],
+      ['标题后段落','# 标题\n\n正文',1,1],
+      ['无序列表项','- one\n- two',0,2],
+      ['有序列表内容起点','1. one\n2. two',1,3],
+      ['引用内容起点','> quote\n> para2',0,2],
+      ['引用中间','> quote\n> para2',0,3],
+      ['代码块开头','```js\nlet x=1;\n```',0,0],
+      ['代码块中间','```js\nlet x=1;\n```',0,3],
+      ['代码块结尾','```js\nlet x=1;\n```',0,7],
+    ];
+    for(const [label,src,bi,off] of cases)await renderCaretCase(src,bi,off,label);
+  });
+
+  msg('渲染光标→源码','行内格式','在标记内部/边界处切源码',async()=>{
+    const cases=[
+      ['加粗内','alpha **bold** beta',0,9],
+      ['加粗后','alpha **bold** beta',0,13],
+      ['斜体内','alpha *italic* beta',0,7],
+      ['高亮内','alpha ==mark== beta',0,9],
+      ['行内代码内','alpha `code` beta',0,8],
+    ];
+    for(const [label,src,bi,off] of cases)await renderCaretCase(src,bi,off,label);
+  });
+
+  // 4. 源码光标 → 渲染
+  msg('源码光标→渲染','段落/标题/列表/引用/代码/表格/公式/空行','源码偏移 → 切渲染 → 回源码',async()=>{
+    const cases=[
+      ['段落开头','alpha\n\nbeta',0],
+      ['段落中间','alpha\n\nbeta',8],
+      ['标题内容起点','# 标题\n\n正文',2],
+      ['标题内容','# 标题\n\n正文',3],
+      ['无序列表','- one\n- two',3],
+      ['有序列表','1. one\n2. two',4],
+      ['引用','> quote\n> para2',3],
+      ['代码块内','```js\nlet x=1;\n```',10],
+      ['表格首格','| A | B |\n| --- | --- |\n| 1 | 2 |',2],
+      ['块公式内','$$\nE=mc^2\n$$',5],
+      ['空行','A\n\n\n\nB',3],
+      ['文末空行','A\n',2],
+    ];
+    for(const [label,src,pos,want] of cases)await sourceCaretCase(src,pos,label,want);
+  });
+
+  msg('源码光标→渲染','行内格式内部/边界','源码偏移落在标记与文字之间',async()=>{
+    const cases=[
+      ['加粗文字内','alpha **bold** beta',11],
+      ['加粗标记后','alpha **bold** beta',13],
+      ['斜体文字内','alpha *italic* beta',9],
+      ['高亮文字内','alpha ==mark== beta',10],
+      ['行内代码内','alpha `code` beta',9],
+    ];
+    for(const [label,src,pos] of cases)await sourceCaretCase(src,pos,label,pos);
+  });
+
+  // 5. 选区往返
+  msg('选区往返','渲染/源码选区端点','选区起点终点同时校验',async()=>{
+    await sourceRangeCase('alpha **bold** beta',7,15,'段落内跨格式选区');
+    await sourceRangeCase('| Alpha | B |\n| --- | --- |\n| 1 | 2 |',2,7,'表格单元格多字符选区');
+    await sourceRangeCase('```js\nlet x=1;\n```',7,13,'代码块内选区');
+    await sourceRangeCase('alpha\n\nbeta',2,8,'跨块选区');
+    await renderRangeCase('alpha **bold** beta',0,7,15,'渲染跨格式选区');
+    await renderCrossBlockCase('alpha\n\nbeta',2,1,'渲染跨块选区');
+  });
+
+  // 6. 编辑动作后切换
+  msg('编辑后切换','渲染输入 → 源码 → 渲染','输入后不丢内容与光标',async()=>{
+    load('alpha');focusBlock(0,5);typeText('X');await settle();
+    W.toggleSource();await settle();
+    eq('编辑后切换','渲染输入后源码文本','含 X', 'alphaX', mdTail());
+    eq('编辑后切换','渲染输入后源码光标','光标在插入后',6,ta.selectionStart);
+    W.toggleSource();await settle();
+    eq('编辑后切换','回渲染光标','块内偏移',6,W.getCaret(vb()[0]).s);
+  });
+
+  msg('编辑后切换','源码输入 → 渲染 → 源码','源码输入后不丢内容与光标',async()=>{
+    load('alpha');W.toggleSource();await settle();
+    taReplace(5,5,'X');await sleep(30);await settle();
+    eq('编辑后切换','源码输入文本','含 X','alphaX',mdTail());
+    W.toggleSource();await settle();
+    eq('编辑后切换','源码输入回到渲染','含 X','alphaX',mdTail());
+    eq('编辑后切换','源码输入回渲染光标','偏移 6',6,W.visibleCanonicalBookmark().start);
+    W.toggleSource();await settle();
+    eq('编辑后切换','源码输入再回源码光标','偏移 6',6,ta.selectionStart);
+  });
+
+  msg('编辑后切换','源码删除 → 渲染','删除一个字符后光标',async()=>{
+    load('alphaX');W.toggleSource();await settle();
+    taReplace(5,6,'');await sleep(30);await settle();
+    W.toggleSource();await settle();
+    eq('编辑后切换','源码删除回渲染','alpha','alpha',mdTail());
+    eq('编辑后切换','源码删除回渲染光标','偏移 5',5,W.visibleCanonicalBookmark().start);
+  });
+
+  msg('编辑后切换','渲染格式 → 源码 → 渲染','加粗后源码标记与光标',async()=>{
+    load('alpha beta');selectBlock(0,6,10);pressHotId('bold');await settle();
+    eq('编辑后切换','渲染加粗文本','alpha **beta**','alpha **beta**',mdTail());
+    W.toggleSource();await settle();
+    eq('编辑后切换','渲染加粗后源码','标记保留','alpha **beta**',mdTail());
+    eq('编辑后切换','渲染加粗后源码光标','光标在选区末端',12,ta.selectionEnd);
+    W.toggleSource();await settle();
+    eq('编辑后切换','加粗回渲染文本','标记保留','alpha **beta**',mdTail());
+  });
+
+  msg('编辑后切换','源码格式 → 渲染 → 源码','源码加粗后 DOM 与光标',async()=>{
+    load('alpha beta');W.toggleSource();await settle();taSet(6,10);pressHotId('bold',ta);await settle();
+    eq('编辑后切换','源码加粗文本','alpha **beta**','alpha **beta**',mdTail());
+    W.toggleSource();await settle();
+    eq('编辑后切换','源码加粗回渲染','alpha **beta**','alpha **beta**',mdTail());
+    ok('编辑后切换','渲染 DOM 有 strong','源码加粗后',!!vb()[0].querySelector('strong'));
+    W.toggleSource();await settle();
+    eq('编辑后切换','源码加粗回源码选区','起点/终点',8,ta.selectionStart);
+  });
+
+  // 7. 快捷键执行：渲染格式
+  msg('快捷键执行·渲染','行内格式六键','选中 beta → 快捷键',async()=>{
+    const cases=[
+      ['bold','Ctrl+B','alpha **beta**',8,12],
+      ['italic','Ctrl+I','alpha *beta*',7,11],
+      ['underline','Ctrl+U','alpha <u>beta</u>',9,13],
+      ['strike','Alt+Shift+5','alpha ~~beta~~',8,12],
+      ['mark','Ctrl+E','alpha ==beta==',8,12],
+      ['inlineCode','Ctrl+Shift+`','alpha `beta`',7,11],
+    ];
+    for(const [id,label,want,cancelStart,cancelEnd] of cases){
+      load('alpha beta');selectBlock(0,6,10);pressHotId(id);await settle();
+      eq('快捷键执行·渲染',label+' 加格式','选中 beta',want,mdTail());
+      selectVisible(0,'beta');pressHotId(id);await settle();
+      eq('快捷键执行·渲染',label+' 取消格式','再次按键','alpha beta',mdTail());
+    }
+  });
+
+  // 8. 快捷键执行：源码格式
+  msg('快捷键执行·源码','行内格式六键','源码 textarea 选中 beta → 快捷键',async()=>{
+    const cases=[
+      ['bold','Ctrl+B','alpha **beta**',8,12],
+      ['italic','Ctrl+I','alpha *beta*',7,11],
+      ['underline','Ctrl+U','alpha <u>beta</u>',9,13],
+      ['strike','Alt+Shift+5','alpha ~~beta~~',8,12],
+      ['mark','Ctrl+E','alpha ==beta==',8,12],
+      ['inlineCode','Ctrl+Shift+`','alpha `beta`',7,11],
+    ];
+    for(const [id,label,want,cs,ce] of cases){
+      load('alpha beta');W.toggleSource();await settle();taSet(6,10);pressHotId(id,ta);await settle();
+      eq('快捷键执行·源码',label+' 加格式','选中 beta',want,mdTail());
+      taSet(cs,ce);pressHotId(id,ta);await settle();
+      eq('快捷键执行·源码',label+' 取消格式','再次按键','alpha beta',mdTail());
+      W.toggleSource();await settle();
+    }
+  });
+
+  // 9. 快捷键执行：段落块
+  msg('快捷键执行·渲染','标题/段落/引用/列表','正文快捷键',async()=>{
+    const cases=[
+      ['h1','Ctrl+1','# alpha'],
+      ['h2','Ctrl+2','## alpha'],
+      ['h3','Ctrl+3','### alpha'],
+      ['h4','Ctrl+4','#### alpha'],
+      ['h5','Ctrl+5','##### alpha'],
+      ['h6','Ctrl+6','###### alpha'],
+      ['quote','Ctrl+Shift+Q','> alpha'],
+      ['ul','Ctrl+Shift+]','- alpha'],
+      ['ol','Ctrl+Shift+[','1. alpha'],
+    ];
+    for(const [id,label,want] of cases){
+      load('alpha');focusBlock(0,0);pressHotId(id);await settle();
+      eq('快捷键执行·渲染',label,'普通段落',want,mdTail());
+    }
+    load('# alpha');focusBlock(0,0);pressHotId('text');await settle();
+    eq('快捷键执行·渲染','Ctrl+0 正文','标题转正文','alpha',mdTail());
+  });
+
+  msg('快捷键执行·源码','标题/引用/列表','源码行首快捷键',async()=>{
+    const cases=[
+      ['h1','Ctrl+1','# alpha'],
+      ['h2','Ctrl+2','## alpha'],
+      ['h3','Ctrl+3','### alpha'],
+      ['quote','Ctrl+Shift+Q','> alpha'],
+      ['ul','Ctrl+Shift+]','- alpha'],
+      ['ol','Ctrl+Shift+[','1. alpha'],
+    ];
+    for(const [id,label,want] of cases){
+      load('alpha');W.toggleSource();await settle();taSet(0);
+      pressHotId(id,ta);await settle();
+      eq('快捷键执行·源码',label,'源码行首',want,mdTail());
+      W.toggleSource();await settle();
+    }
+  });
+
+  // 10. 视图/模式快捷键
+  msg('快捷键执行·视图','源码/侧栏/专注/打字机/缩放/设置/查找','状态切换',async()=>{
+    load('alpha');
+    pressHotId('source');await settle();
+    eq('快捷键执行·视图','Ctrl+/ 渲染→源码','Enter source',true,S().sourceMode);
+    pressHotId('source',ta);await settle();
+    eq('快捷键执行·视图','Ctrl+/ 源码→渲染','Leave source',false,S().sourceMode);
+
+    const beforeSide=q('#sidebar').classList.contains('collapsed');
+    pressHotId('sidebar');await settle();
+    ok('快捷键执行·视图','Ctrl+Shift+L 侧栏切换','状态翻转',q('#sidebar').classList.contains('collapsed')!==beforeSide);
+    pressHotId('sidebar');await settle();
+
+    pressHotId('focus');await settle();
+    ok('快捷键执行·视图','F8 专注模式','State/class',S().focusMode===true&&q('#app').classList.contains('focus-mode'));
+    pressHotId('focus');await settle();
+
+    pressHotId('typewriter');await settle();
+    eq('快捷键执行·视图','F9 打字机模式','State.typewriter',true,S().typewriter);
+    pressHotId('typewriter');await settle();
+
+    const z0=S().zoom;
+    pressHotId('zoomIn');await settle();ok('快捷键执行·视图','Ctrl+Shift+= 放大','zoom 增加',S().zoom>z0);
+    pressHotId('zoomReset');await settle();eq('快捷键执行·视图','Ctrl+Shift+0 重置缩放','zoom=1',1,S().zoom);
+
+    pressHotId('find');await settle();ok('快捷键执行·视图','Ctrl+F 查找','findbar 打开',q('#findbar').classList.contains('show'));
+  });
+
+  msg('快捷键执行·视图2','替换/命令面板/设置','弹窗类状态',async()=>{
+    load('alpha alpha');
+    pressHotId('replace');await settle();
+    ok('快捷键执行·视图2','Ctrl+H 替换','findbar 打开且替换框可见',q('#findbar').classList.contains('show')&&!!q('#find-rep'));
+    pressHotId('palette');await settle();
+    ok('快捷键执行·视图2','Ctrl+Shift+P 命令面板','cmdk 打开',q('#cmdk').classList.contains('show'));
+    pressHotId('settings');await settle();
+    ok('快捷键执行·视图2','Ctrl+, 设置','settings 打开',q('#settings-modal').classList.contains('show'));
+    q('#settings-modal').classList.remove('show');
+  });
+
+  // 11. 撤销/重做跨模式
+  msg('撤销重做','渲染编辑→源码→撤销/重做','两模式内容与光标',async()=>{
+    load('alpha');focusBlock(0,5);typeText('X');await settle();
+    pressHotId('undo');await settle();
+    eq('撤销重做','渲染撤销','alpha','alpha',mdTail());
+    pressHotId('redo');await settle();
+    eq('撤销重做','渲染重做','alphaX','alphaX',mdTail());
+    W.toggleSource();await settle();
+    pressHotId('undo',ta);await settle();
+    eq('撤销重做','源码撤销','alpha','alpha',mdTail());
+    pressHotId('redo',ta);await settle();
+    eq('撤销重做','源码重做','alphaX','alphaX',mdTail());
+  });
+
+  // 12. 源码输入软换行/空行
+  msg('编辑后切换','源码软换行 → 渲染','保留用户换行',async()=>{
+    load('A\nB');W.toggleSource();await settle();
+    ta.value='A\nC\nB';ta.setSelectionRange(4,4);
+    ta.dispatchEvent(inputEvent('input',{inputType:'insertText'}));await sleep(30);await settle();
+    eq('编辑后切换','源码软换行','源码内容', 'A\nC\nB', mdTail());
+    W.toggleSource();await settle();
+    eq('编辑后切换','源码软换行切渲染','保留行结构', 'A\nC\nB', mdTail());
+    W.toggleSource();await settle();
+    eq('编辑后切换','软换行回源码','源码内容', 'A\nC\nB', ta.value.replace(/\n+$/,''));
+  });
+
+  // 13. 多步编辑操作顺序：不是单步动作，而是“前一步改变后，后一步是否落在正确的文本/光标/撤销栈”
+  msg('操作顺序','输入→加粗→继续输入→撤销/重做','连续动作栈',async()=>{
+    load('alpha');selectBlock(0,0,5);pressHotId('bold');await settle();
+    eq('操作顺序','第 1 步 加粗整段','加粗','**alpha**',mdTail());
+    focusBlock(0,7);typeText('X');await settle();
+    eq('操作顺序','第 2 步 在格式后继续输入','光标在闭合标记前','**alphaX**',mdTail());
+    pressHotId('undo');await settle();
+    eq('操作顺序','撤销 1：只回退输入','保留加粗','**alpha**',mdTail());
+    pressHotId('undo');await settle();
+    eq('操作顺序','撤销 2：再回退加粗','原始文本','alpha',mdTail());
+    pressHotId('redo');await settle();
+    eq('操作顺序','重做 1：恢复加粗','**alpha**','**alpha**',mdTail());
+    pressHotId('redo');await settle();
+    eq('操作顺序','重做 2：恢复输入','**alphaX**','**alphaX**',mdTail());
+  });
+
+  msg('操作顺序','连续行内格式：加粗→斜体→取消加粗→取消斜体','嵌套格式与取消顺序',async()=>{
+    load('alpha beta');selectBlock(0,6,10);pressHotId('bold');await settle();
+    eq('操作顺序','第 1 步 加粗 beta','alpha **beta**','alpha **beta**',mdTail());
+    selectVisible(0,'beta');pressHotId('italic');await settle();
+    eq('操作顺序','第 2 步 在加粗内套斜体','三层标记','alpha ***beta***',mdTail());
+    selectVisible(0,'beta');pressHotId('bold');await settle();
+    eq('操作顺序','第 3 步 取消外层加粗','只留斜体','alpha *beta*',mdTail());
+    selectVisible(0,'beta');pressHotId('italic');await settle();
+    eq('操作顺序','第 4 步 取消斜体','恢复原文','alpha beta',mdTail());
+  });
+
+  msg('操作顺序','块类型连续切换：段落→H1→无序列表→引用→正文','块级动作顺序',async()=>{
+    load('alpha');focusBlock(0,0);pressHotId('h1');await settle();
+    eq('操作顺序','第 1 步 段落转 H1','# alpha','# alpha',mdTail());
+    focusBlock(0,0);pressHotId('ul');await settle();
+    eq('操作顺序','第 2 步 H1 转无序列表','- alpha','- alpha',mdTail());
+    focusBlock(0,0);pressHotId('quote');await settle();
+    eq('操作顺序','第 3 步 列表转引用','> alpha','> alpha',mdTail());
+    focusBlock(0,0);pressHotId('text');await settle();
+    eq('操作顺序','第 4 步 引用转正文','alpha','alpha',mdTail());
+  });
+
+  msg('操作顺序','源码块类型连续切换：H1→H2→引用→正文','源码行首动作顺序',async()=>{
+    load('alpha');W.toggleSource();await settle();taSet(0);
+    pressHotId('h1',ta);await settle();eq('操作顺序','源码第 1 步 H1','# alpha','# alpha',mdTail());
+    taSet(0);pressHotId('h2',ta);await settle();eq('操作顺序','源码第 2 步 H2','## alpha','## alpha',mdTail());
+    taSet(0);pressHotId('quote',ta);await settle();eq('操作顺序','源码第 3 步 引用','> alpha','> alpha',mdTail());
+    taSet(0);pressHotId('text',ta);await settle();eq('操作顺序','源码第 4 步 正文','alpha','alpha',mdTail());
+  });
+
+  msg('操作顺序','跨模式输入链：渲染→源码→渲染→撤销/重做','每种模式各输入一次后按栈回退',async()=>{
+    load('alpha');ev('History.mergeMs=0');
+    try{
+      focusBlock(0,5);typeText('R');await settle();
+      eq('操作顺序','第 1 步 渲染输入 R','alphaR','alphaR',mdTail());
+      W.toggleSource();await settle();taSet(6);taReplace(6,6,'S');await sleep(30);
+      eq('操作顺序','第 2 步 源码输入 S','alphaRS','alphaRS',mdTail());
+      W.toggleSource();await settle();focusBlock(0,7);typeText('T');await settle();
+      eq('操作顺序','第 3 步 渲染输入 T','alphaRST','alphaRST',mdTail());
+      pressHotId('undo');await settle();eq('操作顺序','撤销 1 回退 T','alphaRS','alphaRS',mdTail());
+      pressHotId('undo');await settle();eq('操作顺序','撤销 2 回退 S','alphaR','alphaR',mdTail());
+      pressHotId('undo');await settle();eq('操作顺序','撤销 3 回退 R','alpha','alpha',mdTail());
+      pressHotId('redo');await settle();eq('操作顺序','重做 1 恢复 R','alphaR','alphaR',mdTail());
+      pressHotId('redo');await settle();eq('操作顺序','重做 2 恢复 S','alphaRS','alphaRS',mdTail());
+      pressHotId('redo');await settle();eq('操作顺序','重做 3 恢复 T','alphaRST','alphaRST',mdTail());
+    }finally{ev('History.mergeMs=1000');}
+  });
+
+  msg('操作顺序','跨块加粗→切源码→切回渲染','跨块格式后再切模式',async()=>{
+    load('alpha\n\nbeta');
+    const b0=vb()[0],b1=vb()[1];
+    const n0=D.createTreeWalker(b0,NodeFilter.SHOW_TEXT).nextNode();
+    const n1=D.createTreeWalker(b1,NodeFilter.SHOW_TEXT).nextNode();
+    const r=D.createRange();r.setStart(n0,0);r.setEnd(n1,n1.nodeValue.length);
+    const sel=W.getSelection();sel.removeAllRanges();sel.addRange(r);S().activeBlock=b0;
+    pressHotId('bold');await settle();
+    eq('操作顺序','第 1 步 跨块加粗','**alpha** / **beta**','**alpha**\n\n**beta**',mdTail());
+    W.toggleSource();await settle();
+    eq('操作顺序','第 2 步 切源码','标记保留','**alpha**\n\n**beta**',mdTail());
+    W.toggleSource();await settle();
+    eq('操作顺序','第 3 步 切回渲染','标记保留','**alpha**\n\n**beta**',mdTail());
+  });
+
+  // 14. 输入法组合输入：compositionstart/update/end 的中间态
+  msg('输入法组合','中文单字/候选/加粗内/标题/源码','composition 事件链',async()=>{
+    await imeCase('alpha',5,'中','正文末尾组合中文','alpha中');
+    await imeCase('alpha',5,'中文','候选连续输入','alpha中文');
+    await imeCase('alpha',5,'，','中文标点','alpha，');
+    await imeCase('alpha **beta**',9,'中','加粗内部组合','alpha **b中eta**');
+    await imeCase('# alpha',7,'中','标题内容组合','# alpha中');
+    load('alpha');W.toggleSource();await settle();taSet(5);compStart();
+    ta.value='alpha中';ta.setSelectionRange(6,6);ta.dispatchEvent(inputEvent('input',{inputType:'insertCompositionText',data:'中'}));
+    compUpdate('中');compEnd('中');await sleep(30);await settle();
+    eq('输入法组合','源码 textarea 组合输入','compositionend 后提交','alpha中',mdTail());
+  });
+
+  msg('输入法组合','组合后撤销/重做','组合结束作为一个 typing 步骤',async()=>{
+    await imeCase('alpha',5,'中','准备','alpha中');
+    pressHotId('undo');await settle();
+    eq('输入法组合','组合后撤销','回到 alpha','alpha',mdTail());
+    pressHotId('redo');await settle();
+    eq('输入法组合','组合后重做','恢复组合文本','alpha中',mdTail());
+  });
+
+  // 15. 真实选区方向/扩选
+  msg('真实选区','反向选择与 word 扩选','DOM Selection 方向',async()=>{
+    load('alpha beta');const n=firstTextNode(vb()[0]);
+    setDirectionalSelection(n,10,n,6);
+    eq('真实选区','反向选择 anchor','anchor 在 beta 末尾',10,W.getSelection().anchorOffset);
+    eq('真实选区','反向选择 focus','focus 在 beta 开头',6,W.getSelection().focusOffset);
+    const bm=W.visibleCanonicalBookmark();eq('真实选区','反向选择起点','规范化起点',6,bm.start);eq('真实选区','反向选择终点','规范化终点',10,bm.end);
+    pressHotId('bold');await settle();
+    eq('真实选区','反向选择后加粗','alpha **beta**','alpha **beta**',mdTail());
+
+    load('alpha beta');const n2=firstTextNode(vb()[0]);const sel=W.getSelection();sel.collapse(n2,10);
+    sel.modify('extend','backward','word');
+    const c=W.getCaret(vb()[0]);
+    eq('真实选区','Ctrl/Shift+方向键按词扩选','选区起点',6,c.s);
+    eq('真实选区','Ctrl/Shift+方向键按词扩选','选区终点',10,c.e);
+    pressHotId('bold');await settle();
+    eq('真实选区','按词扩选后加粗','alpha **beta**','alpha **beta**',mdTail());
+  });
+
+  msg('真实选区','标题内容选区与跨内联标记选区','块内选区',async()=>{
+    load('# alpha');selectBlock(0,2,7);pressHotId('bold');await settle();
+    eq('真实选区','标题内容加粗','# **alpha**','# **alpha**',mdTail());
+    load('alpha **bold** beta');const b=vb()[0];W.setCaret(b,8,12);S().activeBlock=b;
+    pressHotId('italic');await settle();
+    eq('真实选区','跨标记选区套斜体','外层加斜体','alpha ***bold*** beta',mdTail());
+  });
+
+  // 16. 块边界编辑
+  msg('块边界','段落/标题/列表/引用 Enter 拆分','块首块中块尾',async()=>{
+    load('alpha');focusBlock(0,2);keydown(editor,'Enter');await settle();
+    eq('块边界','段落中间 Enter','拆成两段','al\n\npha',mdTail());
+    load('alpha');focusBlock(0,5);keydown(editor,'Enter');await settle();
+    eq('块边界','段落末尾 Enter','新增空段','alpha',mdTail());
+    load('# alpha');focusBlock(0,3);keydown(editor,'Enter');await settle();
+    eq('块边界','标题内容中间 Enter','标题保留前缀','# a\n\nlpha',mdTail());
+    load('1. one');focusBlock(0,6);keydown(editor,'Enter');await settle();
+    eq('块边界','有序列表 Enter 自动编号','1. one / 2.','1. one\n2. ',mdTail());
+    load('> quote');focusBlock(0,7);keydown(editor,'Enter');await settle();
+    eq('块边界','引用 Enter 续引用','> quote / >','> quote\n> ',mdTail());
+  });
+
+  msg('块边界','空列表退出/列表首 Backspace/标题降级','结构边界',async()=>{
+    load('- ');focusBlock(0,2);keydown(editor,'Enter');await settle();
+    eq('块边界','空列表项 Enter 退出列表','空段落','',mdTail());
+    load('- alpha');focusBlock(0,0);keydown(editor,'Backspace');await settle();
+    eq('块边界','列表首 Backspace 降级','alpha','alpha',mdTail());
+    load('# alpha');focusBlock(0,2);keydown(editor,'Backspace');await settle();
+    eq('块边界','标题内容首 Backspace 降级','alpha','alpha',mdTail());
+  });
+
+  msg('块边界','段落合并/软换行 Backspace/代码块 Enter','删除与代码边界',async()=>{
+    load('alpha\n\nbeta');focusBlock(1,0);keydown(editor,'Backspace');await settle();
+    eq('块边界','第二段首 Backspace 合并','alpha\\nbeta','alpha\nbeta',mdTail());
+    load('A\nB');focusBlock(0,2);keydown(editor,'Backspace');await settle();
+    eq('块边界','软换行首 Backspace','去掉换行','AB',mdTail());
+    load('```js\nlet x=1;\n```');const code=q('#editor code');W.setCaret(code,3);S().activeBlock=vb()[0];
+    keydown(editor,'Enter');await settle();
+    eq('块边界','代码块 Enter 插入换行','let\\n x=1','```js\nlet\n x=1;\n```',mdTail());
+  });
+
+  msg('块边界','Tab 缩进/Shift+Tab/表格 Tab','缩进与表格移动',async()=>{
+    load('- alpha');focusBlock(0,2);keydown(editor,'Tab');await settle();
+    eq('块边界','列表 Tab 缩进','两空格缩进','  - alpha',mdTail());
+    focusBlock(0,4);keydown(editor,'Tab',{shiftKey:true});await settle();
+    eq('块边界','Shift+Tab 减少缩进','回到顶层','- alpha',mdTail());
+    load('| A | B |\n| --- | --- |\n| 1 | 2 |');const first=q('#editor td, #editor th');W.setCaret(first,0);S().activeBlock=vb()[0];
+    keydown(first,'Tab');await settle();
+    const cell=W.activeCell&&W.activeCell();
+    eq('块边界','表格 Tab 移到下一格','cellIndex=1',1,cell&&cell.cellIndex);
+    load('| A | B |\n| --- | --- |\n| 1 | 2 |');const first2=q('#editor td, #editor th');W.setCaret(first2,0);S().activeBlock=vb()[0];
+    const rows0=qa('#editor tr').length;
+    keydown(editor,'Enter');await settle();
+    eq('块边界','表格 Enter 插入行','行数 +1',rows0+1,qa('#editor tr').length);
+  });
+
+  // 17. 撤销栈语义
+  msg('撤销语义','typing 合并/拆分与 redo 失效','History.mergeMs',async()=>{
+    load('alpha');focusBlock(0,5);typeText('A');await sleep(20);typeText('B');await settle();
+    pressHotId('undo');await settle();
+    eq('撤销语义','mergeMs 内连续输入合并','一次撤销回到 alpha','alpha',mdTail());
+    pressHotId('redo');await settle();
+    eq('撤销语义','重做恢复合并输入','alphaAB','alphaAB',mdTail());
+    load('alpha');ev('History.mergeMs=0');try{
+      focusBlock(0,5);typeText('A');await settle();typeText('B');await settle();
+      pressHotId('undo');await settle();
+      eq('撤销语义','mergeMs=0 第一次撤销','只回退 B','alphaA',mdTail());
+      pressHotId('undo');await settle();
+      eq('撤销语义','mergeMs=0 第二次撤销','回退 A','alpha',mdTail());
+    }finally{ev('History.mergeMs=1000');}
+    load('alpha');focusBlock(0,5);typeText('A');await settle();pressHotId('undo');await settle();
+    focusBlock(0,5);typeText('B');await settle();pressHotId('redo');await settle();
+    eq('撤销语义','撤销后新编辑清空 redo','保持 alphaB','alphaB',mdTail());
+  });
+
+  msg('撤销语义','格式撤销/列表编号撤销/表格行撤销','结构操作历史',async()=>{
+    load('alpha beta');selectBlock(0,6,10);pressHotId('bold');await settle();
+    pressHotId('undo');await settle();
+    eq('撤销语义','加粗后撤销','alpha beta','alpha beta',mdTail());
+    load('1. one');focusBlock(0,6);keydown(editor,'Enter');await settle();
+    const before=mdTail();
+    pressHotId('undo');await settle();
+    eq('撤销语义','列表 Enter 后撤销','回到单项','1. one',mdTail());
+    load('| A | B |\n| --- | --- |\n| 1 | 2 |');const first=q('#editor td, #editor th');W.setCaret(first,0);S().activeBlock=vb()[0];
+    const rows0=qa('#editor tr').length;W.tableOp('row-add-below');await settle();
+    const rows1=qa('#editor tr').length;
+    pressHotId('undo');await settle();
+    eq('撤销语义','表格加行后撤销','行数回退',rows0,qa('#editor tr').length);
+  });
+
+  // 18. 随机操作序列（固定种子，可复现）
+  function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+  const badMarkers=s=>/\*\*\s*\*\*|__\s*__|~~\s*~~|``\s*``/.test(s)||/[\uFFFD]/.test(s)||/\[object Object\]/.test(s)||/undefined/.test(s);
+  async function randomCase(seed,steps,label){
+    load('alpha beta gamma\n\ndelta epsilon');
+    const rng=mulberry32(seed);
+    const tokens=['x','中','Z','1',' ','-','_','*','`','😀'];
+    for(let i=0;i<steps;i++){
+      const kind=Math.floor(rng()*7),b=vb()[Math.floor(rng()*vb().length)];
+      if(kind===0){
+        const src=W.blockToMd(b),pos=Math.floor(rng()*(src.length+1));
+        W.focusBlock(b,pos);S().activeBlock=b;typeText(tokens[Math.floor(rng()*tokens.length)]);
+      }else if(kind===1){
+        const src=W.blockToMd(b);if(src.length){const pos=Math.floor(rng()*src.length);W.focusBlock(b,pos+1);S().activeBlock=b;keydown(editor,'Backspace');}
+      }else if(kind===2){
+        const src=W.blockToMd(b);const a=Math.floor(rng()*(src.length+1));W.setCaret(b,a,Math.min(src.length,a+1+Math.floor(rng()*3)));S().activeBlock=b;
+        pressHotId(['bold','italic','strike','underline'][Math.floor(rng()*4)]);await settle();
+      }else if(kind===3){
+        W.setCaret(b,0,0);S().activeBlock=b;pressHotId(['h1','h2','ul','ol','quote','text'][Math.floor(rng()*6)]);await settle();
+      }else if(kind===4){
+        W.setCaret(b,0,0);S().activeBlock=b;keydown(editor,'Enter');await settle();
+      }else if(kind===5){
+        W.focusBlock(b,0);S().activeBlock=b;pressHotId(rng()<0.5?'undo':'redo');await settle();
+      }else{
+        if(S().sourceMode){W.toggleSource();await settle();}else{W.toggleSource();await settle();W.toggleSource();await settle();}
+      }
+      ok('随机序列',label+' 第'+(i+1)+'步无空标记/坏字符','canonical 不出现空标记或替换符',!badMarkers(mdTail()));
+    }
+    if(S().sourceMode){W.toggleSource();await settle();}
+    const final=mdTail();
+    ok('随机序列',label+' 收尾非空','内容仍存在',!!final.trim());
+    load(final);
+    eq('随机序列',label+' 收尾重解析稳定','canonical 重新加载不变',final,mdTail());
+  }
+
+  msg('随机序列','固定种子随机编辑 01/02/03','插入/删除/格式/块类型/Enter/撤销/模式切换',async()=>{
+    await randomCase(20260911,14,'seed-20260911');
+    await randomCase(42,14,'seed-0042');
+    await randomCase(777,14,'seed-0777');
+  });
+
+  // 19. 嵌套语法稳定性
+  msg('嵌套语法','Callout/引用/列表/代码/表格/脚注/HTML/公式','源码↔渲染往返不漂移',async()=>{
+    await modeStableCase(':::info\n- one\n- two\n:::', 'callout+list');
+    await modeStableCase('> - one\n> - two', 'quote+list');
+    await modeStableCase('- item\n\n    ```js\n    x\n    ```', 'list+code');
+    await modeStableCase('alpha[^1]\n\n[^1]: [link](https://example.com)', 'footnote+link');
+    await modeStableCase('<div class="note">alpha</div>', 'HTML block');
+    await modeStableCase('alpha &amp; beta', 'HTML entity');
+    await modeStableCase('$x+y$ and $$z$$', 'inline+block math');
+    await modeStableCase('> | A | B |\n> | --- | --- |\n> | 1 | 2 |', 'quote+table');
+  });
+
+  msg('嵌套语法','行内嵌套组合','强调/删除线/链接/图片/代码',async()=>{
+    for(const [src,label] of [
+      ['***both***','bold+italic'],
+      ['~~strike **bold**~~','strike+bold'],
+      ['[**bold** link](https://example.com)','link+bold'],
+      ['![alt *x*](img.png)','image+italic'],
+      ['`**not bold**`','code literal'],
+      ['**alpha *beta* gamma**','bold+italic inner'],
+    ])await modeStableCase(src,label);
+  });
+
+  // 20. Unicode / 序列化
+  msg('Unicode/序列化','emoji/代理对/组合字符/零宽/制表/CRLF/BOM','canonical 与 DOM 稳定',async()=>{
+    for(const [src,want,label] of [
+      ['alpha 😀 beta','alpha 😀 beta','emoji'],
+      ['👨‍👩‍👧‍👦 family','👨‍👩‍👧‍👦 family','ZWJ family'],
+      ['e\u0301','e\u0301','combining accent'],
+      ['a\u200Bb','a\u200Bb','zero width space'],
+      ['a\tb','a\tb','tab'],
+      ['a\r\n\r\nb','a\n\nb','CRLF'],
+      ['\uFEFFalpha','alpha','BOM'],
+    ]){load(src);eq('Unicode/序列化',label,'canonical',want,mdTail());}
+    load('| a \\| b | c |\n| --- | --- |\n| 1 | 2 |');
+    eq('Unicode/序列化','表格转义竖线','保留 \\|','| a \\| b | c |\n| --- | --- |\n| 1 | 2 |',mdTail());
+    load('```\n😀\n```');
+    eq('Unicode/序列化','代码块 emoji','原样保留','```\n😀\n```',mdTail());
+    const long='x'.repeat(12000);load(long);
+    eq('Unicode/序列化','12k 超长单行','长度不截断',12000,mdTail().length);
+  });
+
+  // 21. 大文档与滚动性能
+  msg('大文档/滚动','10k 块加载/模式切换/底部滚动','性能与位置',async()=>{
+    const huge=Array.from({length:10000},(_,i)=>'line '+i+' 中文内容').join('\n\n');
+    const t0=performance.now();load(huge);await settle();const loadMs=performance.now()-t0;
+    eq('大文档/滚动','10k 块加载','块数 10000',10000,vb().length);
+    ok('大文档/滚动','10k 块加载耗时','< 5000ms',loadMs<5000,loadMs.toFixed(0)+'ms');
+    const last=vb()[9999];last.scrollIntoView({block:'end'});await settle();
+    const t1=performance.now();W.toggleSource();await settle();W.toggleSource();await settle();
+    const switchMs=performance.now()-t1;
+    ok('大文档/滚动','10k 块双切耗时','< 5000ms',switchMs<5000,switchMs.toFixed(0)+'ms');
+    const rect=last.getBoundingClientRect();
+    ok('大文档/滚动','底部滚动位置恢复','最后块仍在视口附近',rect.top<W.innerHeight+200&&rect.bottom>-200,Math.round(rect.top)+'/'+W.innerHeight);
+  });
+
+  msg('大文档/滚动','1MB 文档/长距离跨块选区/撤销栈','大文本与端点',async()=>{
+    let big='';for(let i=0;i<12000;i++)big+='para '+i+' '+('x'.repeat(80))+'\n\n';
+    const t0=performance.now();load(big);await settle();const ms=performance.now()-t0;
+    ok('大文档/滚动','1MB 文档加载','完成且 < 8000ms',ms<8000,ms.toFixed(0)+'ms');
+    ok('大文档/滚动','1MB 文档长度','canonical > 900k',mdTail().length>900000,mdTail().length);
+    const b0=vb()[0],b1=vb()[vb().length-1];
+    W.setCaret(b0,0,0);W.setCaret(b0,0,mdTail().length);S().activeBlock=b0;
+    // 用真实 Range 覆盖首个到最后一个块，验证书签不丢失终点
+    const n0=firstTextNode(b0),n1=firstTextNode(b1);
+    const r=D.createRange();r.setStart(n0,0);r.setEnd(n1,n1.nodeValue.length);
+    const sel=W.getSelection();sel.removeAllRanges();sel.addRange(r);
+    const bm=W.visibleCanonicalBookmark();
+    W.toggleSource();await settle();
+    eq('大文档/滚动','长距离跨块选区→源码','起点 0',0,ta.selectionStart);
+    ok('大文档/滚动','长距离跨块选区→源码','终点在文末',ta.selectionEnd>900000,ta.selectionEnd);
+    W.toggleSource();await settle();
+    const back=W.visibleCanonicalBookmark();
+    eq('大文档/滚动','长距离跨块选区回渲染','起点 0',0,back.start);
+    ok('大文档/滚动','长距离跨块选区回渲染','终点保持',back.end>900000,back.end);
+  });
+
+  // 22. 真实剪贴板/拖放（合成 ClipboardEvent/DataTransfer，非系统剪贴板）
+  function makeDT(data){
+    const dt=new DataTransfer();
+    if(data.text!=null)dt.setData('text/plain',data.text);
+    if(data.html!=null)dt.setData('text/html',data.html);
+    if(data.uri!=null)dt.setData('text/uri-list',data.uri);
+    return dt;
+  }
+  function synPaste(data,target=editor){
+    const e=new Event('paste',{bubbles:true,cancelable:true});
+    Object.defineProperty(e,'clipboardData',{value:makeDT(data)});
+    target.dispatchEvent(e);
+  }
+  function synDrop(data,target=editor){
+    const e=new Event('drop',{bubbles:true,cancelable:true});
+    Object.defineProperty(e,'dataTransfer',{value:makeDT(data)});
+    target.dispatchEvent(e);
+  }
+
+  msg('剪贴板/拖放','富文本/嵌套列表/表格/图片/代码/XSS','paste DataTransfer → Markdown',async()=>{
+    load('alpha');focusBlock(0,5);synPaste({html:'<p>Hello <b>world</b></p>'});await settle();
+    eq('剪贴板/拖放','Word 加粗富文本','行内粘贴','alphaHello **world**',mdTail());
+    load('alpha');focusBlock(0,5);synPaste({html:'<ul><li>one<ul><li>two</li></ul></li></ul>'});await settle();
+    eq('剪贴板/拖放','飞书/网页嵌套列表','列表粘连','alpha\n\n- one\n  - two',mdTail());
+    load('alpha');focusBlock(0,5);synPaste({html:'<table><tr><td>A</td><td>B</td></tr><tr><td>1</td><td>2</td></tr></table>'});await settle();
+    eq('剪贴板/拖放','HTML 表格','转 Markdown 表格','alpha\n\n| A | B |\n| --- | --- |\n| 1 | 2 |',mdTail());
+    load('alpha');focusBlock(0,5);synPaste({html:'<img src="https://example.com/x.png" alt="x">'});await settle();
+    eq('剪贴板/拖放','图片 HTML','保留路径/alt','alpha![x](https://example.com/x.png)',mdTail());
+    load('alpha');focusBlock(0,5);synPaste({html:'<pre><code>a &lt; b</code></pre>'});await settle();
+    eq('剪贴板/拖放','代码块字面量','不执行 HTML','alpha\n\n```\na < b\n```',mdTail());
+    load('alpha');focusBlock(0,5);synPaste({html:'<img src=x onerror=alert(1)><script>alert(1)<\/script><p>safe</p>'});await settle();
+    ok('剪贴板/拖放','XSS HTML 清洗','无 script/onerror 节点',!q('#editor script')&&!q('#editor [onerror]'),q('#editor').innerHTML.slice(0,160));
+  });
+
+  msg('剪贴板/拖放','纯文本/源码模式/拖放文本与图片 URI','事件入口',async()=>{
+    load('alpha');focusBlock(0,5);synPaste({text:'a\n\nb'});await settle();
+    eq('剪贴板/拖放','纯文本段落粘贴','段落切分','alphaa\n\nb',mdTail());
+    load('alpha');W.toggleSource();await settle();taSet(5);const before=ta.value;
+    const e=new Event('paste',{bubbles:true,cancelable:true});Object.defineProperty(e,'clipboardData',{value:makeDT({text:'ZZ'})});ta.dispatchEvent(e);await settle();
+    eq('剪贴板/拖放','源码 textarea paste 不被渲染 handler 接管','值不变（交给原生）',before,ta.value);
+    W.toggleSource();await settle();
+    load('alpha');focusBlock(0,5);synDrop({text:'DROP'});await settle();
+    eq('剪贴板/拖放','拖放纯文本','插入到光标','alphaDROP',mdTail());
+    load('alpha');focusBlock(0,5);synDrop({uri:'https://example.com/y.png'});await settle();
+    eq('剪贴板/拖放','拖放图片 URI','生成图片语法','alpha![](https://example.com/y.png)',mdTail());
+    load('alpha');const n=firstTextNode(vb()[0]);const r=D.createRange();r.setStart(n,1);r.setEnd(n,4);const sel=W.getSelection();sel.removeAllRanges();sel.addRange(r);S().activeBlock=vb()[0];
+    synDrop({text:'http://example.com'});await settle();
+    eq('剪贴板/拖放','拖放 URL 替换选区','纯 URL','ahttp://example.coma',mdTail());
+  });
+
+  // 23. 移动端触摸/软键盘（headless 只能验证事件不破坏状态，真实手势/软键盘需真机）
+  msg('移动端触摸/软键盘','合成触摸事件与源码组合输入','无崩溃/不误改文本',async()=>{
+    load('alpha beta');
+    const b=vb()[0],n=firstTextNode(b);
+    const touch=new W.Touch({identifier:1,target:b,clientX:10,clientY:10});
+    const ts=new W.TouchEvent('touchstart',{bubbles:true,cancelable:true,touches:[touch],changedTouches:[touch]});ts.preventDefault();
+    b.dispatchEvent(ts);
+    const te=new W.TouchEvent('touchend',{bubbles:true,cancelable:true,touches:[],changedTouches:[touch]});te.preventDefault();
+    b.dispatchEvent(te);
+    await settle();
+    ok('移动端触摸/软键盘','touchstart/end 合成事件链','无异常（真实手势/选择手柄需真机）',true,'DOM='+editor.textContent.slice(0,40));
+    ok('移动端触摸/软键盘','touch 事件后 editor 仍存在','DOM 未崩溃',!!D.getElementById('editor'),'editor='+!!D.getElementById('editor'));
+    const pe=new W.PointerEvent('pointerdown',{bubbles:true,cancelable:true,pointerType:'touch',clientX:10,clientY:10});pe.preventDefault();
+    n.parentElement.dispatchEvent(pe);await settle();
+    ok('移动端触摸/软键盘','pointerdown 触摸事件链','无异常（真实点选需真机）',true,'DOM='+editor.textContent.slice(0,40));
+    ok('移动端触摸/软键盘','pointer 事件后 editor 仍存在','DOM 未崩溃',!!D.getElementById('editor'),'editor='+!!D.getElementById('editor'));
+    W.toggleSource();await settle();taSet(5);compStart();ta.value='alpha中';ta.setSelectionRange(6,6);
+    ta.dispatchEvent(inputEvent('input',{inputType:'insertCompositionText',data:'中'}));compEnd('中');await settle();
+    eq('移动端触摸/软键盘','移动端源码 textarea 组合输入','alpha中', 'alpha中',mdTail());
+  });
+
+  // 24. 用户刁钻角度：草稿/自动保存/退出
+  msg('草稿生命周期','自动保存草稿 → 刷新恢复','内容/文件名/路径/主题/缩放/dirty',async()=>{
+    W.State.settings.markdown.autoDraft=true;
+    W.localStorage.removeItem('me-draft');
+    load('draft alpha');W.State.filename='草稿.md';W.State.currentPath='docs/草稿.md';W.State.theme='night';W.State.zoom=1.25;
+    W.ME.saveDraft();await sleep(700);
+    const raw=JSON.parse(W.localStorage.getItem('me-draft')||'null');
+    eq('草稿生命周期','me-draft 写入正文','JSON.md','draft alpha',raw&&String(raw.md).replace(/\n+$/,''));
+    eq('草稿生命周期','me-draft 写入文件名','JSON.filename','草稿.md',raw&&raw.filename);
+    eq('草稿生命周期','me-draft 写入路径','JSON.currentPath','docs/草稿.md',raw&&raw.currentPath);
+    await reloadApp();
+    eq('草稿生命周期','刷新后恢复正文','加载后的正文','draft alpha',mdTail());
+    eq('草稿生命周期','刷新后恢复文件名','加载后的文件名','草稿.md',S().filename);
+    eq('草稿生命周期','刷新后恢复路径','加载后的路径','docs/草稿.md',S().currentPath);
+    eq('草稿生命周期','刷新后恢复主题','加载后的主题','night',S().theme);
+    eq('草稿生命周期','刷新后恢复缩放','加载后的缩放','1.25',String(S().zoom));
+    ok('草稿生命周期','恢复草稿标记 dirty','不冒充已保存',S().dirty===true&&S().lastSavedMd===null);
+    W.localStorage.removeItem('me-draft');
+  });
+
+  msg('草稿生命周期','损坏的 me-draft 不阻塞启动','坏 JSON 回退欢迎文档',async()=>{
+    W.localStorage.setItem('me-draft','{"md":');
+    await reloadApp();
+    ok('草稿生命周期','损坏草稿不崩溃','editor 仍存在',!!D.getElementById('editor'));
+    ok('草稿生命周期','损坏草稿回退欢迎文档','包含欢迎标题',mdTail().includes('欢迎使用 MarkEditor'));
+    eq('草稿生命周期','损坏草稿未标记 dirty','加载后 State.dirty','false',S().dirty);
+    W.localStorage.removeItem('me-draft');
+  });
+
+  msg('草稿生命周期','localStorage 配额溢出降级','不丢失/不崩溃',async()=>{
+    W.State.settings.markdown.autoDraft=true;
+    const proto=W.Storage&&W.Storage.prototype,origSet=proto&&proto.setItem;
+    const ls=W.localStorage,origOwn=Object.getOwnPropertyDescriptor(ls,'setItem');
+    try{
+      const thrower=function(){throw new W.DOMException('quota','QuotaExceededError');};
+      if(proto)proto.setItem=thrower;
+      try{Object.defineProperty(ls,'setItem',{value:thrower,configurable:true});}catch(e){}
+      W.localStorage.removeItem('me-draft');load('quota alpha');W.ME.saveDraft();await sleep(700);
+      for(let i=0;i<10&&!W.State.draftErrorShown;i++)await sleep(250);
+      ok('草稿生命周期','配额溢出不崩溃','editor 仍存在',!!D.getElementById('editor'));
+      ok('草稿生命周期','配额溢出进入降级标记','draftErrorShown=true',W.State.draftErrorShown===true);
+    }finally{
+      if(proto)proto.setItem=origSet;
+      try{Object.defineProperty(ls,'setItem',origOwn);}catch(e){}
+      W.ME.idbDraftClear&&W.ME.idbDraftClear();W.localStorage.removeItem('me-draft');
+    }
+  });
+
+  msg('草稿生命周期','dirty / beforeunload / confirmDiscard','保存标记与离开提示',async()=>{
+    W.State.dirty=true;W.State.lastSavedMd='x';
+    const e1=new W.Event('beforeunload',{cancelable:true});W.dispatchEvent(e1);
+    ok('草稿生命周期','未保存 beforeunload 阻止','defaultPrevented',e1.defaultPrevented);
+    ok('草稿生命周期','未保存 beforeunload 返回提示','returnValue 非正常值',e1.returnValue===false||typeof e1.returnValue==='string');
+    W.ME.markSaved(W.ME.currentMd());
+    eq('草稿生命周期','markSaved 清除 dirty','调用 markSaved 后','false',W.State.dirty);
+    const e2=new W.Event('beforeunload',{cancelable:true});W.dispatchEvent(e2);
+    ok('草稿生命周期','已保存 beforeunload 不阻止','defaultPrevented=false',!e2.defaultPrevented);
+    W.State.dirty=true;W.confirm=()=>false;
+    eq('草稿生命周期','confirmDiscard 用户取消','confirm 返回 false','false',W.ME.confirmDiscard());
+    W.confirm=()=>true;
+    eq('草稿生命周期','confirmDiscard 用户确认','confirm 返回 true','true',W.ME.confirmDiscard());
+    W.confirm=()=>true;
+  });
+
+  // 25. 自动保存到磁盘的状态机（假文件句柄）
+  msg('自动保存','外部修改暂停/正常写入/权限拒绝','autoSaveToDisk 状态',async()=>{
+    const makeHandle=(mtime,permission='granted')=>({
+      lastModified:mtime,
+      queryPermission:async()=>permission,
+      getFile:async()=>({lastModified:mtime,size:10}),
+      createWritable:async()=>({write:async()=>{W.__writes=(W.__writes||0)+1;},close:async()=>{}})
+    });
+    W.State.settings.markdown.autoSave=true;W.State.settings.markdown.autoDraft=true;
+    W.__writes=0;W.State.fileHandle=makeHandle(2000);W.State.lastSavedMtime=1000;W.State.autosavePaused=false;W.State.dirty=true;W.State.lastSavedMd='old';
+    const paused=await W.ME.autoSaveToDisk();
+    eq('自动保存','外部修改检测','调用 autoSaveToDisk','false',paused);
+    eq('自动保存','外部修改暂停标记','检查 State.autosavePaused','true',W.State.autosavePaused);
+    eq('自动保存','外部修改不写盘','统计 createWritable.write','0',W.__writes);
+    W.__writes=0;W.State.fileHandle=makeHandle(1000);W.State.lastSavedMtime=1000;W.State.autosavePaused=false;W.State.dirty=true;W.State.lastSavedMd='old';
+    const okWrite=await W.ME.autoSaveToDisk();
+    eq('自动保存','mtime 一致正常写入','调用 autoSaveToDisk','true',okWrite);
+    eq('自动保存','正常写入一次','统计 write','1',W.__writes);
+    eq('自动保存','写入后 dirty 清除','检查 State.dirty','false',W.State.dirty);
+    W.State.dirty=true;W.State.fileHandle=makeHandle(1000,'denied');W.State.autosavePaused=false;
+    const denied=await W.ME.autoSaveToDisk();
+    eq('自动保存','只读/权限拒绝不写','调用 autoSaveToDisk','false',denied);
+    W.State.fileHandle=null;W.State.dirty=false;W.State.autosavePaused=false;
+  });
+
+  // 26. 浏览器原生编辑事件（替换/全选删除/按词删除）
+  msg('浏览器输入','拼写替换 / 全选删除 / deleteWordBackward','beforeinput 非 insertText 分支',async()=>{
+    if(S().sourceMode){W.toggleSource();await settle();}
+    function browserReplace(text,inputType){
+      const sel=W.getSelection();if(!sel.rangeCount)throw new Error('没有选区');
+      const r=sel.getRangeAt(0);r.deleteContents();const tn=D.createTextNode(text);r.insertNode(tn);
+      const nr=D.createRange();nr.setStartAfter(tn);nr.collapse(true);sel.removeAllRanges();sel.addRange(nr);
+      editor.dispatchEvent(inputEvent('input',{inputType:inputType||'insertReplacementText',data:text}));
+    }
+    load('alpha beta');const b=selectVisible(0,'alpha');const ev=inputEvent('beforeinput',{inputType:'insertReplacementText',data:'beta'});b.dispatchEvent(ev);
+    ok('浏览器输入','拼写替换 beforeinput 不被接管','不 preventDefault',!ev.defaultPrevented);
+    browserReplace('beta','insertReplacementText');await settle();
+    eq('浏览器输入','拼写替换结果','替换 alpha 为 beta','beta beta',mdTail());
+    load('alpha');const b2=selectVisible(0,'alpha');const ev2=inputEvent('beforeinput',{inputType:'deleteContentBackward'});b2.dispatchEvent(ev2);
+    browserReplace('','deleteContentBackward');await settle();
+    eq('浏览器输入','全选删除结果','删除整段','',mdTail());
+    pressHotId('undo');await settle();eq('浏览器输入','全选删除后撤销','撤销一次','alpha',mdTail());
+    load('alpha beta');const b3=selectVisible(0,'beta');const ev3=inputEvent('beforeinput',{inputType:'deleteWordBackward'});b3.dispatchEvent(ev3);
+    browserReplace('','deleteWordBackward');await settle();
+    eq('浏览器输入','deleteWordBackward 结果','删除 beta','alpha ',mdTail());
+  });
+
+  // 27. 结构编辑
+  msg('结构编辑','任务勾选/表格末格 Tab/删行撤销','用户点击与键盘结构操作',async()=>{
+    load('- [ ] alpha');const box=q('#editor .task-box');box.dispatchEvent(new W.MouseEvent('mousedown',{bubbles:true,cancelable:true}));await settle();
+    eq('结构编辑','点击任务框','mousedown .task-box','- [x] alpha',mdTail());
+    pressHotId('undo');await settle();eq('结构编辑','任务勾选撤销','按 Ctrl+Z','- [ ] alpha',mdTail());
+    load('| A | B |\n| --- | --- |\n| 1 | 2 |');const cells=qa('#editor td, #editor th');const last=cells[cells.length-1];W.setCaret(last,0);S().activeBlock=vb()[0];const rows0=qa('#editor tr').length;
+    keydown(last,'Tab');await settle();eq('结构编辑','表格末格 Tab 自动加行','末格按 Tab',''+ (rows0+1),qa('#editor tr').length);
+    load('| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |');const cell2=qa('#editor td')[0];W.setCaret(cell2,0);S().activeBlock=vb()[0];const rows1=qa('#editor tr').length;
+    W.tableOp('row-del');await settle();eq('结构编辑','表格删行','tableOp(row-del)',''+ (rows1-1),qa('#editor tr').length);
+    pressHotId('undo');await settle();eq('结构编辑','表格删行撤销','按 Ctrl+Z',''+rows1,qa('#editor tr').length);
+    load('| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |');
+    const grid=qa('#editor td, #editor th');const cellA=grid[0],cellD=grid[3];
+    const ra=cellA.getBoundingClientRect(),rb=cellD.getBoundingClientRect();
+    cellA.dispatchEvent(new W.MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:ra.left+ra.width/2,clientY:ra.top+ra.height/2}));
+    D.dispatchEvent(new W.MouseEvent('mousemove',{bubbles:true,clientX:rb.left+rb.width/2,clientY:rb.top+rb.height/2}));
+    D.dispatchEvent(new W.MouseEvent('mouseup',{bubbles:true,clientX:rb.left+rb.width/2,clientY:rb.top+rb.height/2}));
+    eq('结构编辑','单元格内部拖动多选','拖动 2×2 范围','4',W.getSelectedCells().length);
+    load('| A | B |\n| --- | --- |\n| 1 | 2 |');
+    const clickCell=qa('#editor td, #editor th')[0];const rc=clickCell.getBoundingClientRect();
+    clickCell.dispatchEvent(new W.MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:rc.left+rc.width/2,clientY:rc.top+rc.height/2}));
+    D.dispatchEvent(new W.MouseEvent('mouseup',{bubbles:true,clientX:rc.left+rc.width/2,clientY:rc.top+rc.height/2}));
+    eq('结构编辑','单击单元格不误选','单击后无范围高亮','0',W.getSelectedCells().length);
+    load('| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |');
+    const quick=qa('#editor td, #editor th');const qa0=quick[0],qb0=quick[3];
+    const rqa=qa0.getBoundingClientRect(),rqb=qb0.getBoundingClientRect();
+    qa0.dispatchEvent(new W.MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:rqa.left+rqa.width/2,clientY:rqa.top+rqa.height/2,detail:1}));
+    D.dispatchEvent(new W.MouseEvent('mouseup',{bubbles:true,clientX:rqa.left+rqa.width/2,clientY:rqa.top+rqa.height/2}));
+    qb0.dispatchEvent(new W.MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:rqb.left+rqb.width/2,clientY:rqb.top+rqb.height/2,detail:1}));
+    D.dispatchEvent(new W.MouseEvent('mouseup',{bubbles:true,clientX:rqb.left+rqb.width/2,clientY:rqb.top+rqb.height/2}));
+    eq('结构编辑','快速连点两格不残留范围','连续单击后无高亮','0',W.getSelectedCells().length);
+    load('| A | B |\n| --- | --- |\n| 1 | 2 |');
+    const dbl=qa('#editor td, #editor th')[0];const rdb=dbl.getBoundingClientRect();
+    dbl.dispatchEvent(new W.MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:rdb.left+rdb.width/2,clientY:rdb.top+rdb.height/2,detail:2}));
+    D.dispatchEvent(new W.MouseEvent('mouseup',{bubbles:true,clientX:rdb.left+rdb.width/2,clientY:rdb.top+rdb.height/2}));
+    eq('结构编辑','双击单元格不触发范围选择','双击后无范围高亮','0',W.getSelectedCells().length);
+  });
+
+  // 28. 查找替换边界
+  msg('查找替换','正则/代码块/表格/全替换撤销','runFind 与 replaceAll',async()=>{
+    load('alpha beta alpha');W.ME.openFind(false);await sleep(30);q('#find-q').value='alpha';q('#find-case').classList.remove('on');q('#find-regex').classList.remove('on');W.ME.runFind(true);
+    ok('查找替换','基础匹配数','查找 alpha','2 个',(q('#find-count').textContent||'').includes('/ 2'));
+    q('#find-rep').value='X';W.ME.replaceAll();await settle();eq('查找替换','全部替换结果','replaceAll','X beta X',mdTail());
+    pressHotId('undo');await settle();eq('查找替换','全部替换撤销','按 Ctrl+Z','alpha beta alpha',mdTail());
+    load('```js\nalpha\n```\n\n| A | B |\n| --- | --- |\n| alpha | 2 |');W.ME.openFind(false);await sleep(30);q('#find-q').value='alpha';q('#find-case').classList.remove('on');q('#find-regex').classList.remove('on');W.ME.runFind(true);
+    ok('查找替换','代码块+表格命中','查找 alpha','2 个',(q('#find-count').textContent||'').includes('/ 2'));
+    load('alpha\n\nbeta');W.ME.openFind(false);await sleep(30);q('#find-q').value='^';q('#find-regex').classList.add('on');q('#find-case').classList.remove('on');const t0=performance.now();W.ME.runFind(true);const ms=performance.now()-t0;
+    ok('查找替换','零长度正则不死循环','正则 ^','< 1000ms',ms<1000,ms.toFixed(0)+'ms');
+    load('Alpha alpha');W.ME.openFind(false);await sleep(30);q('#find-q').value='alpha';q('#find-case').classList.remove('on');q('#find-regex').classList.remove('on');W.ME.runFind(true);
+    q('#find-case').classList.add('on');W.ME.runFind(true);
+    ok('查找替换','区分大小写命中减少','打开 Aa','1 个',(q('#find-count').textContent||'').includes('/ 1'));
+    q('#find-close').click();
+  });
+
+  // 29. 安全 / Markdown 稀有边界
+  msg('安全边界','原始 HTML / javascript 链接','不执行、不导航',async()=>{
+    load('<img src=x onerror="window.__xss=1">');
+    ok('安全边界','原始 HTML img 不进入 DOM','load 原始 img','无 img 执行',!q('#editor img')&&!q('#editor [onerror]'),'html='+q('#editor').innerHTML.slice(0,80));
+    load('[x](javascript:alert(1))');const a=q('#editor a');
+    ok('安全边界','javascript 链接被安全降级','load javascript: 链接','href 非 javascript',!a||!/^javascript:/i.test(a.getAttribute('href')||''),a?a.getAttribute('href'):'no anchor');
+  });
+
+  msg('Markdown边界','Setext/FrontMatter/硬换行','用户常见但少测的语法',async()=>{
+    load('Title\n===');const setext=mdTail();
+    ok('Markdown边界','Setext 标题保留','load Title\\n===','以 Title 和 = 行结尾',setext.startsWith('Title\n')&&/=+$/.test(setext),setext);
+    load('---\ntitle: x\n---\n\nalpha');const fm=vb()[0];
+    eq('Markdown边界','Front Matter 块类型','load frontmatter','frontmatter',fm&&fm.dataset.type);
+    ok('Markdown边界','Front Matter 内容保留','title/alpha 均存在','内容保留',mdTail().includes('title: x')&&mdTail().includes('alpha'),mdTail().slice(0,80));
+    load('a  \nb');
+    ok('Markdown边界','两空格硬换行保留','load a  \\n b','canonical 含两空格',/a  \nb/.test(mdTail()),JSON.stringify(mdTail()));
+  });
+
+  // 30. 会话性能
+  msg('会话性能','大文档末尾输入延迟','2000 块内键入',async()=>{
+    const doc=Array.from({length:2000},(_,i)=>'line '+i).join('\n\n');load(doc);
+    const last=vb()[vb().length-1];W.focusBlock(last,last.textContent.length);S().activeBlock=last;
+    const t=performance.now();typeText('abcde');await settle();const ms=performance.now()-t;
+    ok('会话性能','2000 块末尾输入 5 字符','末尾键入 abcde','< 1500ms',ms<1500,ms.toFixed(0)+'ms');
+  });
+  for(const t of T){
+    progress(t.category+' / '+t.name);
+    const before=results.length;
+    try{await t.fn();}
+    catch(e){add(t.category,t.name,t.steps,'测试执行完成','异常：'+(e&&e.message||e),false,String(e&&e.stack||e));}
+    if(results.length===before)add(t.category,t.name,t.steps,'至少执行一项检查','未产生检查',false);
+  }
+
+  if(S().sourceMode){W.toggleSource();await settle();}
+  const fails=results.filter(r=>!r.ok);
+  const duration=((performance.now()-started)/1000).toFixed(2);
+  const summary=(fails.length?'FAIL ':'PASS ')+(results.length-fails.length)+'/'+results.length+' ('+duration+'s)';
+  document.getElementById('summary').textContent=summary;
+  journey.version=ev('APP_VERSION');
+  journey.summary=summary;journey.passed=results.length-fails.length;journey.failed=fails.length;
+  journey.duration=duration;journey.finishedAt=new Date().toISOString();
+  journey.environment={userAgent:W.navigator.userAgent,viewport:W.innerWidth+'×'+W.innerHeight};
+  journey.checks=results;
+  document.getElementById('report-data').textContent=JSON.stringify(journey);
+  console.log('[mode-matrix] '+summary);
+}
+let _matrixStarted=false;
+function _startMatrix(){if(_matrixStarted)return;_matrixStarted=true;setTimeout(()=>run().catch(e=>{document.getElementById('summary').textContent='FAIL (runner error) '+e;console.error(e);}),300);}
+F.addEventListener('load',_startMatrix);
+// 复用 Edge profile 时 iframe 可能已从缓存完成加载，load 事件早于本脚本注册；补一次就绪检查。
+if(F.contentDocument&&F.contentDocument.readyState==='complete'&&F.contentWindow&&F.contentWindow.ME)_startMatrix();
+</script>
+</body>
+</html>

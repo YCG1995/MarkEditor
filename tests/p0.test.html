@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P0 markdown conformance regressions</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1000px;height:600px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+// Phase 1 P0 回归。运行：powershell -NoProfile -File tests/run-p0-tests.ps1
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✘ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function eq(a,b,name){record(a===b,name,a===b?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');
+let W,D;
+const load=md=>W.ME.loadMarkdown(md);
+const md=()=>W.ME.serialize();
+const first=sel=>W.ME.editor.querySelector(sel);
+
+const T=[];const test=(name,fn)=>T.push({name,fn});
+function textOf(b){return b?b.textContent:'';}
+
+async function run(){
+  W=F.contentWindow;D=W.document;
+  if(!W.ME)throw new Error('window.ME 未就绪');
+
+  test('引用定义不污染 fenced code',async()=>{
+    const src='```\n[x]: https://e.com\n```';
+    load(src);
+    eq(W.ME.State.referenceDefinitions.length,0,'代码块内定义不进入 referenceDefinitions');
+    eq(Object.keys(W.ME.CurrentParseContext.references||{}).length,0,'代码块内定义不进入 references');
+    eq(md(),src+'\n','代码块源码不被追加定义');
+    const code=first('.codeblock code');
+    record(!!code&&textOf(code).includes('[x]: https://e.com'),'代码块仍保留定义文本');
+  });
+
+  test('链接/图片 title',async()=>{
+    load('[x](https://e.com "title")');
+    const a=first('a');
+    record(!!a,'双引号 title 生成链接');
+    eq(a&&a.getAttribute('href'),'https://e.com','链接 href');
+    eq(a&&a.getAttribute('title'),'title','链接 title');
+    eq(md(),'[x](https://e.com "title")\n','双引号 title 精确往返');
+
+    load("[x](https://e.com 'title')");
+    const a2=first('a');
+    eq(a2&&a2.getAttribute('title'),'title','单引号 title');
+    eq(md(),"[x](https://e.com 'title')\n",'单引号 title 精确往返');
+
+    load('![alt](https://e.com "title")');
+    const im=first('.md-img img');
+    record(!!im,'图片 title 生成图片');
+    eq(im&&im.getAttribute('title'),'title','图片 title');
+    eq(md(),'![alt](https://e.com "title")\n','图片 title 精确往返');
+  });
+
+  test('链接目标括号/尖括号',async()=>{
+    load('[x](https://e.com/a_(b))');
+    eq(first('a')&&first('a').getAttribute('href'),'https://e.com/a_(b)','平衡括号完整保留');
+    eq(md(),'[x](https://e.com/a_(b))\n','平衡括号精确往返');
+
+    load('[x](<https://e.com/a b>)');
+    eq(first('a')&&first('a').getAttribute('href'),'https://e.com/a b','尖括号内空格完整保留');
+    eq(md(),'[x](<https://e.com/a b>)\n','尖括号目标精确往返');
+  });
+
+  test('shortcut reference',async()=>{
+    load('[x]\n\n[x]: https://e.com');
+    const a=first('a');
+    record(!!a,'[x] 生成链接');
+    eq(a&&a.getAttribute('href'),'https://e.com','shortcut href');
+    eq(md(),'[x]\n\n[x]: https://e.com','shortcut 精确往返');
+  });
+
+  test('缩进代码块',async()=>{
+    load('    # foo');
+    const cb=first('.codeblock');
+    record(!!cb&&cb.dataset.indented==='1','4 空格起首识别为缩进代码');
+    eq(md(),'    # foo\n','缩进代码精确往返');
+    load('    - a');
+    record(!!first('.codeblock')&&first('.codeblock').dataset.indented==='1','4 空格列表标记识别为代码');
+    load('    ```\n    x\n    ```');
+    record(!!first('.codeblock')&&first('.codeblock').dataset.indented==='1','4 空格 fence 识别为缩进代码');
+    const t=first('.codeblock code')&&first('.codeblock code').textContent;
+    record(!!t&&t.startsWith('```'),'fence 字面保留在代码内容中');
+  });
+
+  test('普通引用定义仍工作',async()=>{
+    load('[x]\n\n[x]: https://e.com');
+    eq(W.ME.State.referenceDefinitions.length,1,'普通定义被收集');
+    eq(md(),'[x]\n\n[x]: https://e.com','普通定义仍在文末');
+  });
+
+  for(const t of T){
+    try{await t.fn();}catch(e){record(false,t.name,'异常: '+(e&&e.stack||e));}
+  }
+  const fails=results.filter(r=>!r.ok);
+  const txt=(fails.length?'FAIL ':'PASS ')+(results.length-fails.length)+'/'+results.length;
+  document.getElementById('result').textContent=txt;document.title=txt;
+  console.log('[p0.test] '+txt);fails.forEach(f=>console.log('[p0.test] FAIL '+f.name+' — '+f.detail));
+}
+F.addEventListener('load',()=>{setTimeout(()=>run().catch(e=>{document.getElementById('result').textContent='FAIL (runner error) '+e;console.error(e);}),300);});
+</script>
+</body>
+</html>

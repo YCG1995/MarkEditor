@@ -1,0 +1,231 @@
+/* 工作区：目录树、文件打开/重命名/删除、工作区索引与相对图片解析。 */
+import { State, $, $$, toast, markSaved, confirmDiscard, escapeHtml, ensureHandlePermission, getRecent, lsGet, recentPut, recordRecent, updateFileStatus } from '../core.js';
+import { loadMarkdown } from '../parser.js';
+import { copyText } from '../line-type.js';
+import { readTextFile } from './encoding.js';
+import { resolveRelativeImages, releaseImageUrls } from './images.js';
+export async function openMdFile(fileHandle,path='',skipConfirm=false){
+  if(!skipConfirm&&!confirmDiscard())return false;
+  let file,text;
+  try{file=await fileHandle.getFile();if(file.size>50*1024*1024){toast('文件过大（'+(file.size/1024/1024).toFixed(1)+'MB），建议拆分后打开');return false;}text=(await readTextFile(file)).text;}
+  catch(e){toast('读取文件失败: '+(e.message||e));return false;}
+  releaseImageUrls();State.filename=file.name;State.fileHandle=fileHandle;State.currentPath=path||file.name;
+  State.dirHandle=State.workspaceRoot||State.dirHandle;
+  State.lastSavedMtime=file.lastModified;State.autosavePaused=false;
+  try{loadMarkdown(text);markSaved();}
+  catch(err){const m=err&&err.message?err.message:String(err);toast(/Data URL|malformed|exceeded/i.test(m)?'打开失败：文件可能包含超大内嵌图片，建议用相对路径引用图片':'解析失败: '+m);return false;}
+  refreshFileTreeActive();
+  await recordRecent('file',fileHandle,{path:State.currentPath,dirHandle:State.workspaceRoot||State.dirHandle,workspace:!!State.workspaceRoot});
+  if(State.workspaceRoot){const id=lsGet('me-last-workspace'),rec=id&&await getRecent(id);if(rec){rec.currentPath=State.currentPath;rec.expanded=Array.from(State.expandedDirs);rec.ts=Date.now();await recentPut(rec);}}
+  const hasRel=/!\[[^\]]*\]\((?!https?:|data:|\/|file:|#)[^)]+\)/.test(text);
+  toast(hasRel?'已打开 '+file.name+'（正在加载相对路径图片）':'已打开 '+file.name);return true;
+}
+/* ---------- 文件树右键菜单 ---------- */
+export let ctxFileInfo=null;
+export async function parentDirHandle(path){
+  if(!State.workspaceRoot)return null;
+  const parts=String(path||'').split('/').filter(Boolean).slice(0,-1);
+  let dir=State.workspaceRoot;
+  for(const p of parts){try{dir=await dir.getDirectoryHandle(p);}catch(e){return null;}}
+  return dir;
+}
+export function showFileContextMenu(row,entry,path,kind,x,y){
+  $$('#file-tree .tree-row.context-target').forEach(r=>r.classList.remove('context-target'));
+  row.classList.add('context-target');
+  ctxFileInfo={row,entry,path,kind};
+  const menu=$('#file-ctx-menu');
+  const items=[];
+  const it=(ico,label,act,extra='')=>'<div class="ctx-item" data-act="'+act+'" '+extra+'><span class="ctx-ico">'+ico+'</span><span>'+label+'</span></div>';
+  const sep='<div class="ctx-sep"></div>';
+  if(kind==='file'){
+    items.push(it('📄','打开','open'));
+    items.push(it('🗔','在新窗口中打开','open-new'));
+    items.push(sep);
+    items.push(it('✏️','重命名','rename'));
+    items.push(it('📋','创建副本','duplicate'));
+    items.push(it('🗑','删除','delete','class="ctx-item danger"'));
+    items.push(sep);
+    items.push(it('🔗','复制文件路径','copy-path'));
+    items.push(it('📂','打开文件位置','open-location'));
+    items.push(it('ℹ️','属性','properties'));
+  }else{
+    items.push(it('📁','打开','open'));
+    items.push(sep);
+    items.push(it('📄','新建文件','new-file'));
+    items.push(it('📁','新建文件夹','new-folder'));
+    items.push(sep);
+    items.push(it('✏️','重命名','rename'));
+    items.push(it('🗑','删除','delete','class="ctx-item danger"'));
+    items.push(sep);
+    items.push(it('🔗','复制路径','copy-path'));
+    items.push(it('📂','打开位置','open-location'));
+    items.push(it('ℹ️','属性','properties'));
+  }
+  menu.innerHTML=items.join('');
+  menu.classList.add('show');
+  const mw=menu.offsetWidth||200,mh=menu.offsetHeight||300;
+  menu.style.left=Math.min(x,window.innerWidth-mw-4)+'px';
+  menu.style.top=Math.min(y,window.innerHeight-mh-4)+'px';
+}
+export function hideFileContextMenu(){
+  $('#file-ctx-menu').classList.remove('show');
+  $$('#file-tree .tree-row.context-target').forEach(r=>r.classList.remove('context-target'));
+  ctxFileInfo=null;
+}
+async function ctxOpen({entry,path,kind,row}){
+  hideFileContextMenu();
+  if(kind==='file')openMdFile(entry,path);
+  else row.click();
+}
+async function ctxOpenNew({entry}){
+  const file=await entry.getFile();const url=URL.createObjectURL(file);
+  window.open(url,'_blank');setTimeout(()=>URL.revokeObjectURL(url),60000);
+  hideFileContextMenu();
+}
+async function ctxRename({entry,path,kind}){
+  const oldName=entry.name;
+  const newName=prompt('重命名为：',oldName);
+  if(!newName||newName===oldName){hideFileContextMenu();return;}
+  if(!/^[\w\u4e00-\u9fa5.\- ]+$/.test(newName)||newName.startsWith('.')){toast('文件名包含非法字符');return;}
+  if(kind==='file'&&!/\.(md|markdown|txt)$/i.test(newName)){toast('仅支持 .md / .markdown / .txt 文件');return;}
+  if(entry.move){try{await entry.move(newName);}catch(e){await renameViaCopy(entry,path,newName,kind);}}
+  else await renameViaCopy(entry,path,newName,kind);
+  if(State.currentPath===path){State.currentPath=path.replace(/[^/]+$/,newName);State.filename=newName;updateFileStatus();}
+  toast('已重命名为 '+newName);await refreshFileTree();hideFileContextMenu();
+}
+async function ctxDuplicate({entry,path}){
+  const file=await entry.getFile();const text=await file.text();
+  const dir=await parentDirHandle(path);if(!dir){toast('无法定位父目录');return;}
+  const base=entry.name.replace(/\.(md|markdown|txt)$/i,'');
+  const ext=entry.name.match(/\.(md|markdown|txt)$/i)?.[0]||'.md';
+  let name=base+' 副本'+ext,i=2;
+  while(true){try{await dir.getFileHandle(name);name=base+' 副本 ('+i+')'+ext;i++;}catch(e){break;}}
+  const fh=await dir.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(text);await w.close();
+  toast('已创建副本：'+name);await refreshFileTree();hideFileContextMenu();
+}
+async function ctxDelete({entry,path,kind}){
+  if(!confirm('确定删除 "'+entry.name+'" 吗？此操作不可撤销。')){hideFileContextMenu();return;}
+  if(kind==='file'){await entry.remove();if(State.currentPath===path){State.currentPath='';State.filename='untitled.md';State.fileHandle=null;loadMarkdown('');markSaved('');}}
+  else{try{await entry.remove({recursive:true});}catch(e){toast('删除文件夹失败：'+(e.message||e));return;}}
+  toast('已删除 '+entry.name);await refreshFileTree();hideFileContextMenu();
+}
+async function ctxCreateEntry({entry,path},isFolder){
+  const label=isFolder?'文件夹名':'文件名（含扩展名）';
+  const def=isFolder?'新建文件夹':'untitled.md';
+  const name=prompt(label+'：',def);
+  if(!name){hideFileContextMenu();return;}
+  if(!/^[\w\u4e00-\u9fa5.\- ]+$/.test(name)||name.startsWith('.')){toast('名称包含非法字符');return;}
+  if(!isFolder&&!/\.(md|markdown|txt)$/i.test(name)){toast('仅支持 .md / .markdown / .txt 文件');return;}
+  try{
+    if(isFolder)await entry.getDirectoryHandle(name,{create:true});
+    else{const fh=await entry.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write('');await w.close();}
+    State.expandedDirs.add(path);
+    toast('已创建 '+name);await refreshFileTree();
+  }catch(e){toast('创建失败：'+(e.message||e));}
+  hideFileContextMenu();
+}
+async function ctxCopyPath({path}){
+  const full=State.workspaceRoot?(State.workspaceRoot.name+'/'+path):path;
+  try{await copyText(full);toast('已复制路径：'+full);}catch(e){toast('复制失败：'+(e.message||e));}
+  hideFileContextMenu();
+}
+async function ctxOpenLocation({path}){
+  const parent=path.split('/').filter(Boolean).slice(0,-1).join('/');
+  const full=State.workspaceRoot?(State.workspaceRoot.name+(parent?'/'+parent:'')):(parent||'/');
+  try{await copyText(full);toast('已复制所在目录路径：'+full+'（浏览器无法直接打开资源管理器）');}catch(e){toast(full);}
+  hideFileContextMenu();
+}
+async function ctxProperties({entry,path,kind}){
+  let info='名称：'+entry.name+'\n类型：'+(kind==='file'?'Markdown 文件':'文件夹')+'\n路径：'+(State.workspaceRoot?State.workspaceRoot.name+'/':'')+path;
+  if(kind==='file'){try{const f=await entry.getFile();info+='\n大小：'+(f.size<1024?f.size+' B':(f.size/1024).toFixed(1)+' KB')+'\n修改时间：'+new Date(f.lastModified).toLocaleString();}catch(e){}}
+  else{let count=0;try{for await(const e of entry.values())count++;}catch(err){}info+='\n项目数：'+count;}
+  alert(info);hideFileContextMenu();
+}
+const FILE_CTX_ACTIONS={
+  open:ctxOpen,
+  'open-new':ctxOpenNew,
+  rename:ctxRename,
+  duplicate:ctxDuplicate,
+  delete:ctxDelete,
+  'new-file':info=>ctxCreateEntry(info,false),
+  'new-folder':info=>ctxCreateEntry(info,true),
+  'copy-path':ctxCopyPath,
+  'open-location':ctxOpenLocation,
+  properties:ctxProperties,
+};
+export async function fileCtxAction(act){
+  const info=ctxFileInfo;if(!info)return;
+  const handler=FILE_CTX_ACTIONS[act];if(!handler)return;
+  try{await handler(info);}
+  catch(e){toast('操作失败：'+(e.message||e));hideFileContextMenu();}
+}export async function renameViaCopy(entry,path,newName,kind){
+  const dir=await parentDirHandle(path);if(!dir)throw new Error('无法定位父目录');
+  if(kind==='file'){
+    const file=await entry.getFile();const text=await file.text();
+    const fh=await dir.getFileHandle(newName,{create:true});const w=await fh.createWritable();await w.write(text);await w.close();
+    await entry.remove();
+  }else{
+    const nd=await dir.getDirectoryHandle(newName,{create:true});
+    for await(const child of entry.values()){
+      if(child.kind==='file'){const f=await child.getFile();const t=await f.text();const nfh=await nd.getFileHandle(child.name,{create:true});const w=await nfh.createWritable();await w.write(t);await w.close();}
+    }
+    await entry.remove({recursive:true});
+  }
+}
+export async function listDirectory(handle,path,host,depth){
+  host.innerHTML='';const entries=[];
+  try{for await(const entry of handle.values())if(entry.kind==='directory'||/\.(md|markdown|txt)$/i.test(entry.name))entries.push(entry);}
+  catch(e){host.innerHTML='<div class="file-empty">无法读取目录：'+escapeHtml(e.message||e)+'</div>';return;}
+  entries.sort((a,b)=>a.kind===b.kind?a.name.localeCompare(b.name,'zh-CN'):(a.kind==='directory'?-1:1));
+  for(const entry of entries){
+    const childPath=path?path+'/'+entry.name:entry.name;
+    const node=document.createElement('div');node.className='tree-node';
+    const row=document.createElement('div');row.className='tree-row '+(entry.kind==='directory'?'dir':'file');row.style.paddingLeft=(7+depth*14)+'px';row.dataset.path=childPath;
+    row.innerHTML='<span class="tree-caret">'+(entry.kind==='directory'?'▸':'')+'</span><span class="tree-icon">'+(entry.kind==='directory'?'▱':'·')+'</span><span class="tree-name">'+escapeHtml(entry.name)+'</span>';
+    node.appendChild(row);host.appendChild(node);
+    if(entry.kind==='directory'){
+      const children=document.createElement('div');children.className='tree-children';node.appendChild(children);
+      row.addEventListener('click',async()=>{const open=node.classList.toggle('open');$('.tree-caret',row).textContent=open?'▾':'▸';if(open){State.expandedDirs.add(childPath);await listDirectory(entry,childPath,children,depth+1);}else State.expandedDirs.delete(childPath);saveWorkspaceState();});
+      row.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();showFileContextMenu(row,entry,childPath,'directory',e.clientX,e.clientY);});
+      if(State.expandedDirs.has(childPath)){node.classList.add('open');$('.tree-caret',row).textContent='▾';await listDirectory(entry,childPath,children,depth+1);}
+    }else{row.addEventListener('click',()=>openMdFile(entry,childPath));
+      row.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();showFileContextMenu(row,entry,childPath,'file',e.clientX,e.clientY);});}
+  }
+  if(!entries.length)host.innerHTML='<div class="file-empty">此目录没有 Markdown 文件。</div>';
+}
+export const WORKSPACE_FILE_LIMIT=2000;
+export async function collectWorkspaceFiles(dir=State.workspaceRoot,path='',out=[]){
+  if(!dir)return out;
+  if(out.length>=WORKSPACE_FILE_LIMIT){State.workspaceIndexTruncated=true;return out;}
+  const entries=[];try{for await(const entry of dir.values())entries.push(entry);}catch(e){return out;}
+  entries.sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
+  for(const entry of entries){
+    if(out.length>=WORKSPACE_FILE_LIMIT){State.workspaceIndexTruncated=true;break;}
+    const p=path?path+'/'+entry.name:entry.name;
+    if(entry.kind==='directory')await collectWorkspaceFiles(entry,p,out);
+    else if(/\.(md|markdown|txt)$/i.test(entry.name))out.push({path:p,name:entry.name,handle:entry});
+  }
+  return out;
+}
+export async function refreshWorkspaceIndex(){
+  State.workspaceIndexTruncated=false;
+  State.workspaceFiles=await collectWorkspaceFiles();
+  if(State.workspaceIndexTruncated){
+    toast('工作区文件超过 '+WORKSPACE_FILE_LIMIT+' 个，搜索/索引仅覆盖前 '+WORKSPACE_FILE_LIMIT+' 个 Markdown 文件；文件树仍可浏览，建议缩小工作区或使用快速打开',6500);
+  }
+  return State.workspaceFiles;
+}
+export async function refreshFileTree(){
+  const tree=$('#file-tree');if(!State.workspaceRoot){tree.innerHTML='<div class="file-empty">打开文件夹后可在这里浏览 Markdown 文件。</div>';State.workspaceFiles=[];return;}
+  await listDirectory(State.workspaceRoot,'',tree,0);refreshFileTreeActive();refreshWorkspaceIndex();
+}
+export function refreshFileTreeActive(){
+  $$('#file-tree .tree-row.file').forEach(row=>{const active=!!State.currentPath&&row.dataset.path===State.currentPath;row.classList.toggle('active',active);row.classList.toggle('dirty',active&&State.dirty);});
+}
+export async function saveWorkspaceState(){const id=lsGet('me-last-workspace'),rec=id&&await getRecent(id);if(rec){rec.currentPath=State.currentPath;rec.expanded=Array.from(State.expandedDirs);rec.ts=Date.now();await recentPut(rec);}}
+ export async function restoreLastWorkspace(){
+  const id=lsGet('me-last-workspace');if(!id)return;const rec=await getRecent(id);if(!rec||!await ensureHandlePermission(rec.handle,'read',false))return;
+  State.workspaceRoot=rec.handle;State.dirHandle=rec.handle;State.workspaceWritable=await ensureHandlePermission(rec.handle,'readwrite',false);State.expandedDirs=new Set(rec.expanded||['']);
+  if(!State.currentPath)State.currentPath=rec.currentPath||'';$('#workspace-name').textContent=rec.name;await refreshFileTree();if(State.currentPath)resolveRelativeImages();
+}
+

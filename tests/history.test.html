@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>history tests</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1100px;height:700px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+// 撤销/重做 + 源码切换 回归测试。
+// 运行：msedge --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=30000 --dump-dom file:///<path>/tests/history.test.html
+// 结果在 #result（PASS n/n 或 FAIL）；也可直接在浏览器中打开本页查看。
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✘ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function assert(cond,name,detail){record(!!cond,name,cond?'':String(detail||''));}
+function eq(a,b,name){record(a===b,name,a===b?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');
+let W,D,editor,ta;
+const ev=expr=>W.eval(expr);
+// headless/后台标签页里 rAF 可能不触发：与定时器竞速
+const raf=()=>Promise.race([new Promise(r=>W.requestAnimationFrame(()=>W.requestAnimationFrame(()=>r()))),sleep(120)]);
+const settle=async()=>{await raf();await sleep(30);await raf();};
+const H=()=>ev('History');
+const S=()=>ev('State');
+const PS=()=>ev('paperScroll');
+const md=()=>ev('currentMd()');
+const mdTail=()=>String(md()).replace(/\n+$/,'');
+const blocks=()=>ev('topBlocks()');
+// 非空块（跳过空行占位块）
+const vb=()=>blocks().filter(b=>W.blockToMd(b).trim()!=='');
+const stackLen=()=>H().stack.length;
+
+function inputEvent(type,init){return new W.InputEvent(type,Object.assign({bubbles:true,cancelable:true,composed:true},init));}
+function keydown(target,key,init){return target.dispatchEvent(new W.KeyboardEvent('keydown',Object.assign({key,bubbles:true,cancelable:true},init||{})));}
+function stripBr(container){const el=container.nodeType===3?container.parentElement:container;if(!el)return;el.querySelectorAll&&el.querySelectorAll(':scope > br').forEach(b=>b.remove());}
+// 模拟真实键入：beforeinput(insertText) → 未被拦截则在选区处插入字符 → input
+function typeText(text){
+  for(const ch of text){
+    const ok=editor.dispatchEvent(inputEvent('beforeinput',{inputType:'insertText',data:ch}));
+    if(!ok)continue;
+    const sel=W.getSelection();const r=sel.getRangeAt(0);r.deleteContents();
+    if(r.startContainer.nodeType===3){const tn=r.startContainer,o=r.startOffset;tn.nodeValue=tn.nodeValue.slice(0,o)+ch+tn.nodeValue.slice(o);r.setStart(tn,o+1);r.collapse(true);}
+    else{stripBr(r.startContainer);const tn=D.createTextNode(ch);r.insertNode(tn);r.setStartAfter(tn);r.collapse(true);}
+    sel.removeAllRanges();sel.addRange(r);
+    editor.dispatchEvent(inputEvent('input',{inputType:'insertText',data:ch}));
+  }
+}
+function backspace(n=1){
+  for(let k=0;k<n;k++){
+    const ok=editor.dispatchEvent(inputEvent('beforeinput',{inputType:'deleteContentBackward'}));
+    if(!ok)continue;
+    const sel=W.getSelection();const r=sel.getRangeAt(0);
+    let node=r.startContainer,off=r.startOffset;
+    if(node.nodeType!==3){const tn=lastText(node,off);if(!tn)continue;node=tn;off=tn.nodeValue.length;}
+    if(off===0)continue;
+    node.nodeValue=node.nodeValue.slice(0,off-1)+node.nodeValue.slice(off);
+    r.setStart(node,off-1);r.collapse(true);sel.removeAllRanges();sel.addRange(r);
+    editor.dispatchEvent(inputEvent('input',{inputType:'deleteContentBackward'}));
+  }
+}
+function lastText(el,idx){const w=D.createTreeWalker(el,NodeFilter.SHOW_TEXT);let last=null,n;while((n=w.nextNode()))last=n;return last;}
+function pressEnter(){keydown(editor,'Enter');}
+function undo(){keydown(editor,'z',{ctrlKey:true});}
+function redo(){keydown(editor,'y',{ctrlKey:true});}
+function focusBlockAt(i,off){const b=vb()[i];W.focusBlock(b,off);S().activeBlock=b;return b;}
+// 模拟"停顿"：把栈顶帧时间往前拨，超过合并窗口
+function pause(){const h=H();const top=h.stack[h.idx];if(top)top.time-=h.mergeMs+500;}
+function load(text){W.loadMarkdown(text);}
+// 源码模式编辑：设置 textarea 内容并派发 input
+function taInsert(pos,text){
+  ta.focus();ta.setSelectionRange(pos,pos);
+  ta.dispatchEvent(inputEvent('beforeinput',{inputType:'insertText',data:text}));
+  ta.value=ta.value.slice(0,pos)+text+ta.value.slice(pos);ta.setSelectionRange(pos+text.length,pos+text.length);
+  ta.dispatchEvent(inputEvent('input',{inputType:'insertText',data:text}));
+}
+
+const progress=t=>{document.getElementById('result').textContent='RUNNING: '+t;};
+async function run(){
+  const startedAt=performance.now();
+  progress('iframe loaded');
+  W=F.contentWindow;D=W.document;editor=D.getElementById('editor');ta=D.getElementById('source-area');
+  // 模块化适配：编辑器把所有符号收敛在 window.ME；将其展开到 iframe 全局，复用本测试既有的全局访问写法。
+  if(!W.ME) throw new Error('window.ME 未就绪（编辑器可能初始化失败）');
+  W.Object.assign(W,W.ME);W.Object.assign(W,W.ME_TEST||{});W.Object.assign(W,W.ME_DEBUG||{});
+  // headless/后台标签页里原生 rAF 可能长时间不触发、然后在后续用例中间迟到执行（把光标拉到旧位置）。
+  // 统一改为 16ms 定时器：所有 rAF 回调在 settle() 期间确定性执行。
+  W.requestAnimationFrame=cb=>W.setTimeout(()=>cb(W.performance.now()),16);
+  W.cancelAnimationFrame=id=>W.clearTimeout(id);
+  ev('History.mergeMs=1000');
+  const T=[];const test=(name,fn)=>T.push({name,fn});
+
+  test('跨块打字后撤销：最后一块的输入被撤掉', async()=>{
+    load('alpha\n\nbeta\n\ngamma');
+    focusBlockAt(0,5);typeText('111');pause();
+    focusBlockAt(1,4);typeText('222');
+    eq(md().split('\n')[0],'alpha111','块A已输入');
+    assert(/^beta222/.test(md().split('\n')[2]),'块B已输入',md());
+    undo();await settle();
+    eq(md().split('\n')[2],'beta','撤销一次：块B输入被撤掉');
+    eq(md().split('\n')[0],'alpha111','撤销一次：块A保持');
+    undo();await settle();
+    eq(md().split('\n')[0],'alpha','撤销两次：块A输入被撤掉');
+    redo();await settle();redo();await settle();
+    eq(md().split('\n')[0],'alpha111','重做两次：块A');eq(md().split('\n')[2],'beta222','重做两次：块B');
+  });
+
+  test('代码块内分两段打字后撤销：仍为代码块', async()=>{
+    load('# t\n\n```js\nlet a=1;\n```\n\ntail');
+    const cb=vb()[1];eq(cb.dataset.type,'codeblock','初始为代码块');
+    W.focusBlock(cb,8);S().activeBlock=cb;typeText('X');pause();typeText('Y');
+    assert(/let a=1;XY/.test(md()),'代码块已输入',md());
+    undo();await settle();
+    eq(vb()[1].dataset.type,'codeblock','撤销后仍是代码块');
+    assert(/```js\nlet a=1;X\n```/.test(md()),'撤销一段后内容正确',md());
+    undo();await settle();
+    eq(vb()[1].dataset.type,'codeblock','撤销两次后仍是代码块');
+    assert(/```js\nlet a=1;\n```/.test(md()),'撤销两段后内容正确',md());
+    redo();await settle();
+    assert(/let a=1;X\n/.test(md()),'重做恢复第一段',md());
+    eq(vb()[1].dataset.type,'codeblock','重做后仍是代码块');
+  });
+
+  test('表格单元格分两段打字后撤销：仍为表格', async()=>{
+    load('| a | b |\n| --- | --- |\n| 1 | 2 |\n\nend');
+    const tb=blocks()[0];eq(tb.dataset.type,'table','初始为表格');
+    const cell=tb.querySelectorAll('td')[0];
+    const sel=W.getSelection();const r=D.createRange();const tn=lastText(cell);r.setStart(tn,tn.nodeValue.length);r.collapse(true);sel.removeAllRanges();sel.addRange(r);S().activeBlock=tb;
+    typeText('Q');pause();typeText('R');
+    assert(/\| 1QR \| 2 \|/.test(md()),'单元格已输入',md());
+    undo();await settle();
+    eq(blocks()[0].dataset.type,'table','撤销后仍是表格');
+    assert(/\| 1Q \| 2 \|/.test(md()),'撤销一段内容正确',md());
+    undo();await settle();
+    eq(blocks()[0].dataset.type,'table','撤销两次后仍是表格');
+    assert(/\| 1 \| 2 \|/.test(md()),'撤销两段内容正确',md());
+  });
+
+  test('右键菜单命令（引用）与撤销：内容与光标位置', async()=>{
+    load('alpha\n\nbeta');
+    focusBlockAt(1,2);typeText('X');pause();           // 上一次编辑在 beta 块
+    const a=focusBlockAt(0,3);                          // 光标移到 alpha 块 offset 3 后右键
+    const r=a.getBoundingClientRect();
+    editor.dispatchEvent(new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+10,clientY:r.top+5}));
+    const btn=Array.from(D.querySelectorAll('#ctx-menu .mi')).find(x=>x.textContent.startsWith('引用'));
+    assert(btn,'右键菜单含“引用”');
+    const md0=md();
+    const defaultPrevented=!btn.dispatchEvent(new W.MouseEvent('mousedown',{bubbles:true,cancelable:true}));
+    assert(defaultPrevented,'菜单项 mousedown 不抢编辑器焦点');
+    btn.click();
+    eq(md(),'> alpha\n\nbeXta\n','应用引用');
+    eq(W.getCaret(W.activeBlock()).s,5,'应用后光标随前缀后移');
+    undo();await settle();
+    eq(md(),md0,'撤销恢复内容');
+    eq(vb().indexOf(W.activeBlock()),0,'撤销后光标回到右键所在块');
+    eq(W.getCaret(W.activeBlock()).s,3,'撤销后光标回到右键时的偏移');
+    redo();await settle();
+    eq(md(),'> alpha\n\nbeXta\n','重做');
+    btn.click();eq(md(),md0,'再次应用切回段落');
+  });
+
+  test('表格单元格源码缓存随 DOM 变更失效', async()=>{
+    load('| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |');
+    const tb=blocks()[0];const td=tb.querySelectorAll('td')[0];
+    const put=(cell,off)=>{const sel=W.getSelection();const r=D.createRange();const tn=lastText(cell);r.setStart(tn,off);r.collapse(true);sel.removeAllRanges();sel.addRange(r);S().activeBlock=tb;};
+    put(td,1);typeText('X');
+    assert(/\| 1X \| 2 \|/.test(md()),'键入后单元格源码更新',md());
+    W.tableOp('align-center');
+    assert(/\|\s*:---:\s*\|\s*---\s*\|/.test(md()),'对齐变更后分隔行更新',md());
+    S().cellClipboard=[['p','q']];W.pasteCellRange(tb.querySelectorAll('td')[2]);
+    assert(/\| p \| q \|/.test(md()),'粘贴网格后单元格源码更新',md());
+    W.tableOp('row-add-below');
+    eq(md().split('\n').length,6,'加行后行数更新');
+    // 直接改 DOM（不经 rerenderCell）也能被 MutationObserver 捕获而失效缓存
+    td.firstChild.nodeValue='ZZ';
+    assert(/\| ZZ \| 2 \|/.test(md()),'直接改文本节点后源码更新',md());
+  });
+
+  test('渲染模式编辑 → 切源码 → 撤销：textarea 是整篇文档', async()=>{
+    load('one\n\ntwo\n\nthree');
+    focusBlockAt(1,3);typeText('ZZ');
+    W.toggleSource();await settle();
+    eq(S().sourceMode,true,'已进入源码模式');
+    assert(/twoZZ/.test(ta.value),'源码含输入',ta.value);
+    undo();await settle();
+    eq(ta.value.trim(),'one\n\ntwo\n\nthree','源码模式撤销后为整篇原文');
+    redo();await settle();
+    assert(/twoZZ/.test(ta.value),'源码模式重做',ta.value);
+    W.toggleSource();await settle();eq(S().sourceMode,false,'切回渲染');
+  });
+
+  test('源码模式编辑 → 切渲染 → 撤销：文档不重复、内容正确', async()=>{
+    load('one\n\ntwo\n\nthree');
+    W.toggleSource();await settle();
+    const p=ta.value.indexOf('two')+3;taInsert(p,'!!');
+    assert(/two!!/.test(ta.value),'源码已输入',ta.value);
+    W.toggleSource();await settle();
+    eq(S().sourceMode,false,'已切回渲染');
+    assert(/two!!/.test(md()),'渲染模式含输入',md());
+    const before=blocks().length;
+    undo();await settle();
+    eq(md().trim(),'one\n\ntwo\n\nthree','渲染模式撤销源码帧：内容正确');
+    eq(blocks().length,before,'块数不变（未重复插入）');
+    redo();await settle();
+    assert(/two!!/.test(md()),'重做恢复',md());
+  });
+
+  test('含 base64 图片跨模式撤销不丢图', async()=>{
+    const data='data:image/png;base64,'+'A'.repeat(2100);
+    load('pic\n\n![x]('+data+')\n\nend');
+    W.toggleSource();await settle();
+    assert(/<image:0>/.test(ta.value),'源码模式使用图片占位符');
+    taInsert(3,'Q');
+    W.toggleSource();await settle();
+    undo();await settle();
+    assert(md().includes(data),'渲染模式撤销后 base64 完整',md().slice(0,80));
+    assert(!/<image:/.test(md()),'渲染模式无占位符残留');
+    W.toggleSource();await settle();
+    redo();await settle();
+    assert(/^picQ/.test(ta.value),'源码模式重做内容',ta.value.slice(0,20));
+    assert(/<image:0>/.test(ta.value),'源码模式重做仍用占位符');
+    eq(W.decodeImages(ta.value).includes(data),true,'占位符可解码回 base64');
+    W.toggleSource();await settle();
+  });
+
+  test('引用式链接定义在切模式与撤销后保留', async()=>{
+    load('see [doc][d1]\n\n[d1]: https://example.com\n\npara');
+    assert(/\[d1\]: https:\/\/example\.com/.test(md()),'初始含定义',md());
+    W.toggleSource();await settle();
+    assert(/\[d1\]: https:\/\/example\.com/.test(ta.value),'源码模式含定义',ta.value);
+    W.toggleSource();await settle();
+    assert(/\[d1\]: https:\/\/example\.com/.test(md()),'切回渲染仍含定义',md());
+    const pi=vb().findIndex(b=>/para/.test(b.textContent));
+    focusBlockAt(pi,4);typeText('X');
+    undo();await settle();
+    assert(/\[d1\]: https:\/\/example\.com/.test(md()),'撤销打字后仍含定义',md());
+    assert(!/paraX/.test(md()),'打字被撤销');
+  });
+
+  test('多行粘贴不清空引用定义', async()=>{
+    load('see [doc][d1]\n\n[d1]: https://example.com\n\npara');
+    const pi=vb().findIndex(b=>/para/.test(b.textContent));
+    focusBlockAt(pi,4);
+    W.insertTextAtCaret('L1\nL2\nL3');
+    assert(/L2\n\nL3/.test(md()),'粘贴内容已插入（多行粘贴每行成段，块间 1 空行）',md());
+    assert(/\[d1\]: https:\/\/example\.com/.test(md()),'粘贴后仍含定义',md());
+  });
+
+  test('撤销后光标回到改动前位置、视口不跳', async()=>{
+    let big='';for(let i=0;i<80;i++)big+='line '+i+'\n\n';
+    load(big.trim());await settle();
+    const idx=60;
+    const b=focusBlockAt(idx,4);
+    PS().scrollTop=Math.max(0,b.offsetTop-200);const immediate=PS().scrollTop;
+    await settle();
+    const scroll=PS().scrollTop;
+    assert(immediate>100,'测试前置：scrollTop 赋值立即生效','immediate='+immediate+' offsetTop='+b.offsetTop+' overflowY='+W.getComputedStyle(PS()).overflowY);
+    assert(scroll>100,'测试前置：视口已滚动','scrollTop='+scroll+' scrollHeight='+PS().scrollHeight+' clientHeight='+PS().clientHeight);
+    focusBlockAt(idx,4);
+    // 刷新当前帧视图（真实键入时由 beforeinput/keydown 触发）
+    typeText('#');
+    undo();await settle();
+    const ab=W.activeBlock();eq(vb().indexOf(ab),idx,'光标回到被改块');
+    const c=W.getCaret(ab);eq(c&&c.s,4,'光标偏移为改动前位置');
+    assert(Math.abs(PS().scrollTop-scroll)<40,'滚动位置基本不变','before='+scroll+' after='+PS().scrollTop);
+  });
+
+  test('合并粒度：连续输入一步、停顿分段、删除同规则、IME 一步', async()=>{
+    load('abc');
+    focusBlockAt(0,3);
+    const n0=stackLen();
+    typeText('defgh');
+    eq(stackLen(),n0+1,'连续 5 字符合并为 1 步');
+    pause();typeText('ij');
+    eq(stackLen(),n0+2,'停顿后开新步');
+    backspace(2);
+    eq(stackLen(),n0+2,'紧接着的删除合并进当前步');
+    eq(md().trim(),'abcdefgh','删除结果正确');
+    pause();
+    // IME：compositionstart → 直接改 DOM → compositionend
+    editor.dispatchEvent(new W.CompositionEvent('compositionstart',{bubbles:true}));
+    const sel=W.getSelection();const r=sel.getRangeAt(0);const tn=D.createTextNode('中文');r.insertNode(tn);r.setStartAfter(tn);r.collapse(true);sel.removeAllRanges();sel.addRange(r);
+    editor.dispatchEvent(new W.CompositionEvent('compositionend',{bubbles:true,data:'中文'}));
+    eq(stackLen(),n0+3,'IME 合成为 1 步');
+    eq(md().trim(),'abcdefgh中文','IME 结果正确');
+    undo();await settle();eq(md().trim(),'abcdefgh','撤销 IME');
+    undo();await settle();eq(md().trim(),'abcdefgh','撤销停顿段（ij 被删空后内容等价，帧已去重）');
+  });
+
+  test('结构操作（Enter 拆块）与撤销/重做', async()=>{
+    load('hello world');
+    focusBlockAt(0,5);
+    pressEnter();
+    eq(blocks().filter(b=>b.textContent.trim()).length,2,'Enter 拆成两块');
+    undo();await settle();
+    eq(md().trim(),'hello world','撤销 Enter');
+    redo();await settle();
+    assert(/^hello\n\n world|^hello\n\nworld/.test(md()),'重做 Enter',md());
+  });
+
+  // ---------- 空行模型：每个源码空行 → 1 个可见空段落；块间空行由 data-blank 精确记录 ----------
+  const empties=()=>blocks().filter(b=>W.isEmptyPara(b)).length;
+  const roundtrip=(src,name)=>{load(src);const once=md();load(once);eq(md(),once,name+'：二次往返稳定');return once;};
+
+  test('空行精确往返（每个空行一个空段落）', async()=>{
+    const cases=[['A\nB',0,'A\nB\n'],['A\n\nB',1,'A\n\nB\n'],['A\n\n\nB',2,'A\n\n\nB\n'],['A\n\n\n\nB',3,'A\n\n\n\nB\n'],['A\n\n\n\n\nB',4,'A\n\n\n\n\nB\n'],['A\n\n\n\n\n\nB',5,'A\n\n\n\n\n\nB\n']];
+    for(const [src,k,out] of cases){
+      load(src);
+      eq(empties()-1,k,JSON.stringify(src)+' → 空段落数');
+      eq(md(),out,JSON.stringify(src)+' → 序列化');
+      roundtrip(src,JSON.stringify(src));
+    }
+  });
+
+  test('文首 / 文末 / 引用定义 / 空文档', async()=>{
+    load('A');eq(md(),'A\n','无结尾换行补占位');eq(blocks().length,2,'A + 占位');
+    load('A\n');eq(md(),'A\n','结尾换行 → 占位');eq(blocks().length,2,'A + 占位');
+    load('A\n\n\n');eq(md(),'A\n\n\n','文末 2 空行 → 占位记录 2');eq(blocks().length,2,'A + 占位');
+    load('\n\nA');eq(md(),'\n\nA\n','文首 2 空行保留');eq(blocks()[0].dataset.blank,'2','首块 data-blank=2');
+    load('');eq(blocks().length,1,'空文档 1 个占位块');eq(md(),'','空文档序列化为空');
+    roundtrip('A\n\n[d]: http://x','ref 在末尾');eq(md(),'A\n\n[d]: http://x','ref 前恰好 1 个空行');
+    roundtrip('A\n\n[d]: http://x\n\nB','ref 在中间');
+  });
+
+  test('列表 / 引用 / 硬换行 / 分割线 分隔符', async()=>{
+    eq(roundtrip('- a\n- b','紧凑列表'),'- a\n- b\n','列表项间单换行');
+    eq(roundtrip('1. a\n2. b','有序列表'),'1. a\n2. b\n','有序列表项间单换行');
+    eq(roundtrip('> a\n> b','引用'),'> a\n> b\n','引用行间单换行');
+    eq(roundtrip('> a\n\n> b','引用块间空行'),'> a\n\n> b\n','两个引用块保留空行');
+    eq(roundtrip('> [!NOTE]\n> a\n>\n> b','callout 正文空行'),'> [!NOTE]\n> a\n>\n> b\n','callout 正文空行保留');
+    eq(roundtrip('A  \nB','硬换行'),'A  \nB\n','硬换行续行保留');
+    load('- a\n\n- b');eq(md(),'- a\n\n- b\n','松散列表保留');
+    eq(roundtrip('- a\n\n\n\n- b','列表间空段落'),'- a\n\n\n\n- b\n','列表项间 3 个空行');
+    load('A\n\n---');eq(md(),'A\n\n---\n','段落 + 分割线');eq(blocks().find(b=>b.dataset.type==='hr').dataset.type,'hr','存在 hr 块而非 setext 标题');
+    eq(roundtrip('- a\n\nB','列表后段落'),'- a\n\nB\n','列表 → 段落一个空行');
+  });
+
+  test('移除空行：渲染/源码结果一致', async()=>{
+    for(const src of ['A\n\n\n\nB','- a\n\n\n\n- b','\n\nA','A\n\n\n']){
+      load(src);W.removeBlankLines();const render=md();
+      load(src);W.toggleSource();W.removeBlankLines();W.toggleSource();const source=md();
+      eq(render,source,JSON.stringify(src)+'：渲染/源码一致');
+    }
+  });
+
+  test('渲染编辑：Enter / Backspace 与源码空行数', async()=>{
+    load('A');focusBlockAt(0,1);pressEnter();typeText('B');W.ensureTrailingParagraph();
+    eq(md(),'A\n\nB\n','Enter×1 → 1 个空行');
+    load('A');focusBlockAt(0,1);pressEnter();pressEnter();typeText('B');W.ensureTrailingParagraph();
+    eq(md(),'A\n\nB\n','Enter×2 → 1 个空行（A 与 B 之间只隔 1 行）');
+    eq(empties()-1,1,'1 个可见空段落');
+    const b=vb()[1];W.focusBlock(b,0);S().activeBlock=b;keydown(editor,'Backspace');
+    eq(md(),'A\nB\n','Backspace 删除空段落 → 0 空行');
+    const b2=vb()[1];W.focusBlock(b2,0);S().activeBlock=b2;keydown(editor,'Backspace');
+    eq(md(),'AB\n','再 Backspace 合并两段');
+  });
+
+  test('撤销 / 重做：空段落增删与块级 diff', async()=>{
+    load('A');focusBlockAt(0,1);pressEnter();pressEnter();typeText('B');W.ensureTrailingParagraph();
+    const full=md();eq(full,'A\n\nB\n','前置');
+    undo();await settle();undo();await settle();undo();await settle();
+    eq(md(),'A\n','撤销回起点');
+    redo();await settle();redo();await settle();redo();await settle();
+    eq(md(),full,'重做恢复');eq(empties()-1,1,'重做后 1 个可见空段落');
+    load('A\n\n\n\nB');const keepA=vb()[0],keepB=vb()[1],keepPh=blocks()[blocks().length-1];
+    W.focusBlock(keepB,0);S().activeBlock=keepB;keydown(editor,'Backspace');
+    eq(md(),'A\n\n\nB\n','删除 1 个空段落（3 空行 → 2 空行）');
+    undo();await settle();
+    eq(md(),'A\n\n\n\nB\n','撤销恢复空段落');eq(empties()-1,3,'撤销后 3 个可见空段落');
+    // Backspace 只删除紧邻的空段落，不移动 A / B / 文末占位节点
+    eq(vb()[0],keepA,'A 节点保持');eq(blocks()[blocks().length-1],keepPh,'占位段落节点保持');
+  });
+
+  test('源码切换一致性（同步、无渲染延时）', async()=>{
+    load('A\n\n\n\nB\n\n\n\n\n\nC');
+    const m0=md(),n0=blocks().length,e0=empties();
+    W.toggleSource();
+    eq(ta.value,m0,'渲染→源码 文本一致');
+    W.toggleSource();
+    eq(blocks().length,n0,'切回后块数同步一致');eq(empties(),e0,'切回后空段落数一致');eq(md(),m0,'切回后文本一致');
+    await settle();
+    W.toggleSource();await settle();W.toggleSource();
+    eq(blocks().length,n0,'二次往返块数不变');eq(md(),m0,'二次往返文本不变');
+    await settle();
+    W.toggleSource();await settle();ta.value='A\nB';ta.dispatchEvent(inputEvent('input',{inputType:'insertText'}));
+    W.toggleSource();await settle();
+    eq(md(),'A\nB\n','源码软换行原样保留');
+  });
+
+  // 找到源码光标标记所在块（rAF 未触发时标记仍在 DOM），否则用 activeBlock
+  const markerBlock=()=>{const w=D.createTreeWalker(editor,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())){if(n.nodeValue.indexOf('\uE000')>=0)return n.parentElement.closest('.md-block');}return W.activeBlock();};
+  test('源码光标 ↔ 渲染块 映射', async()=>{
+    load('A\n\n\n\nB');W.toggleSource();await settle();
+    ta.setSelectionRange(3,3);W.toggleSource();
+    const mb=markerBlock();assert(mb&&W.isEmptyPara(mb),'中间空行 → 空段落',mb&&mb.outerHTML);
+    await settle();
+    load('A\n\nB');W.toggleSource();await settle();
+    ta.setSelectionRange(3,3);W.toggleSource();
+    const mb2=markerBlock();assert(mb2&&/^B/.test(mb2.textContent.replace(/[\uE000\uE001]/g,'')),'唯一空行后的 B 开头',mb2&&mb2.outerHTML);
+    await settle();
+    load('A\n');W.toggleSource();await settle();
+    ta.setSelectionRange(ta.value.length,ta.value.length);W.toggleSource();
+    const mb3=markerBlock();assert(mb3&&mb3===blocks()[blocks().length-1]&&W.isEmptyPara(mb3),'文末 → 占位块',mb3&&mb3.outerHTML);
+    await settle();
+    load('A\n\n\n\nB');const emp=blocks()[1];W.focusBlock(emp,0);S().activeBlock=emp;
+    // 光标在空段落上切源码再切回：空段落必须仍然存在且带 <br> 占位（标记删除后不能留下无高度的空文本节点）
+    load('A\n\n\n\nB');const emp0=blocks()[1];W.focusBlock(emp0,0);S().activeBlock=emp0;
+    const m0=md();W.toggleSource();await settle();W.toggleSource();
+    W.placeCanonicalMarkers(true,0); // rAF 在 headless 下不触发，手动执行标记落位
+    eq(md(),m0,'空段落上切换往返文本不变');eq(blocks().length,6,'块数不变');
+    const emp1=blocks()[1];assert(W.isEmptyPara(emp1)&&emp1.querySelector('br')&&!emp1.textContent,'空段落保留且含 <br> 占位',emp1.outerHTML);
+    eq(W.activeBlock(),emp1,'光标回到该空段落');
+    await settle();
+    eq(W.visibleCanonicalBookmark().start,2,'渲染空段落 → 源码中间空行（书签）');
+    W.toggleSource();await settle();eq(ta.selectionStart,2,'渲染空段落 → 源码中间空行（textarea 选区）');
+    W.toggleSource();await settle();eq(W.activeBlock(),blocks()[1],'切回后光标仍在该空段落');
+    const emp2=blocks()[blocks().length-1];W.focusBlock(emp2,0);S().activeBlock=emp2;
+    eq(W.visibleCanonicalBookmark().start,7,'渲染占位段落 → 源码文末');
+  });
+
+  // 源码→渲染→源码：验证 textarea 偏移在各类块中能对应回同一块/同一位置。
+  async function sourceCaretStable(src,pos,name,want=pos){
+    load(src);
+    W.toggleSource();await settle();
+    ta.setSelectionRange(pos,pos);
+    W.toggleSource();await settle();
+    const bm=W.visibleCanonicalBookmark();
+    eq(bm.start,want,name+'：源码→渲染');
+    W.toggleSource();await settle();
+    eq(ta.selectionStart,want,name+'：再回源码');
+    W.toggleSource();await settle();
+  }
+
+  // 源码选区（非折叠）跨块内多个字符时，起点/终点都要保持。
+  async function sourceRangeStable(src,start,end,name){
+    load(src);
+    W.toggleSource();await settle();
+    ta.setSelectionRange(start,end);
+    W.toggleSource();await settle();
+    const bm=W.visibleCanonicalBookmark();
+    eq(bm.start,start,name+'：选区起点');
+    eq(bm.end,end,name+'：选区终点');
+    W.toggleSource();await settle();
+    eq(ta.selectionStart,start,name+'：再回源码起点');
+    eq(ta.selectionEnd,end,name+'：再回源码终点');
+    W.toggleSource();await settle();
+  }
+
+  // 渲染→源码：按块内 DOM 偏移计算 canonical 偏移，再验证切回后落回同一块内偏移。
+  async function renderCaretStable(src,blockIndex,offset,name){
+    load(src);
+    const b=vb()[blockIndex];W.focusBlock(b,offset);S().activeBlock=b;
+    const ranges=W.canonicalBlockRanges(),r=ranges.find(x=>x.block===b);
+    const prefix=b.dataset.type==='codeblock'?r.text.indexOf('\n')+1:0;
+    const expected=r.start+prefix+offset;
+    W.toggleSource();await settle();
+    eq(ta.selectionStart,expected,name+'：渲染→源码');
+    W.toggleSource();await settle();
+    const b2=vb()[blockIndex],c=W.getCaret(W.editableRoot(b2));
+    eq(c.s,offset,name+'：再回渲染块内偏移');
+  }
+
+  test('源码光标位置矩阵：段落/标题/列表/引用/代码/公式/表格/空行/文末', async()=>{
+    const p='alpha\n\nbeta';
+    const h='# 标题\n\n正文';
+    const list='- one\n- two';
+    const quote='> quote\n> para2';
+    const code='```js\nlet x=1;\n```';
+    const math='$$\nE=mc^2\n$$';
+    const table='| A | B |\n|---|---|\n| 1 | 2 |';
+    const blank='A\n\n\nB';
+    const trailing='A\n';
+    const fm='---\ntitle: Test\n---\n\n# 标题';
+    const cases=[
+      ['段落开头',p,0],
+      ['段落中间',p,p.indexOf('beta')+2],
+      ['第二段',p,p.indexOf('beta')],
+      ['标题前缀',h,0,2],
+      ['标题内容',h,h.indexOf('标题')+1],
+      ['标题后段落',h,h.indexOf('正文')+1],
+      ['列表项',list,list.indexOf('one')+1],
+      ['第二列表项',list,list.indexOf('two')+1],
+      ['引用行',quote,quote.indexOf('quote')+2],
+      ['代码块内容',code,code.indexOf('let')+2],
+      ['块公式内容',math,math.indexOf('E')+1],
+      ['表格首格',table,table.indexOf('A')+1],
+      ['表格第二格',table,table.indexOf('B')+1],
+      ['Front Matter',fm,fm.indexOf('title')+2],
+      ['空行',blank,2],
+      ['空行后段落',blank,blank.indexOf('B')],
+      ['文末',trailing,trailing.length],
+    ];
+    for(const [name,src,pos,want] of cases)await sourceCaretStable(src,pos,name,want===undefined?pos:want);
+  });
+
+  test('源码选区位置矩阵：段落内选区与表格单元格选区', async()=>{
+    const p='alpha\n\nbeta';
+    await sourceRangeStable(p,p.indexOf('beta'),p.indexOf('beta')+3,'段落内选区');
+    const table='| A | B |\n|---|---|\n| 1 | 2 |';
+    await sourceRangeStable(table,table.indexOf('A'),table.indexOf('A')+1,'表格单元格选区');
+    const code='```js\nlet x=1;\n```';
+    await sourceRangeStable(code,code.indexOf('let'),code.indexOf('let')+3,'代码块内选区');
+  });
+
+  test('渲染光标位置矩阵：段落/标题/列表/引用/代码', async()=>{
+    await renderCaretStable('alpha\n\nbeta',0,2,'段落内');
+    await renderCaretStable('# 标题\n\n正文',0,2,'标题前缀后');
+    await renderCaretStable('- one\n- two',0,3,'列表项内');
+    await renderCaretStable('> quote\n> para2',0,3,'引用行内');
+    await renderCaretStable('```js\nlet x=1;\n```',0,3,'代码块内');
+  });
+
+  test('块级 diff：撤销后未变化块的 DOM 节点保持', async()=>{
+    load('p0\n\np1\n\np2\n\np3');
+    const keep0=vb()[0],keep3=vb()[3];
+    focusBlockAt(1,2);typeText('ZZ');
+    undo();await settle();
+    eq(vb()[0],keep0,'首块节点未替换');
+    eq(vb()[3],keep3,'尾块节点未替换');
+    eq(md().trim(),'p0\n\np1\n\np2\n\np3','内容正确');
+  });
+
+  test('callout 内嵌套块打字与撤销', async()=>{
+    load('> [!NOTE]\n> inner text\n\nafter');
+    const co=vb()[0];eq(co.dataset.type,'callout','初始为 callout');
+    const inner=co.querySelector('.callout-body .md-block');assert(inner,'找到嵌套块');
+    W.focusBlock(inner,5);S().activeBlock=inner;
+    const n0=stackLen();
+    typeText('QQ');
+    eq(stackLen(),n0+1,'嵌套块输入产生 1 步');
+    assert(/> innerQQ text/.test(md()),'callout 内容已更新',md());
+    undo();await settle();
+    assert(/> inner text/.test(md())&&!/QQ/.test(md()),'撤销 callout 内输入',md());
+    eq(vb()[0].dataset.type,'callout','撤销后仍是 callout');
+    redo();await settle();
+    assert(/> innerQQ text/.test(md()),'重做 callout 内输入',md());
+  });
+
+  test('无内容变化的结构提交不产生新步', async()=>{
+    load('same');
+    const n0=stackLen();
+    W.commitHistory('struct');W.commitHistory('struct');W.commitHistory('typing');
+    eq(stackLen(),n0,'重复提交被去重');
+  });
+
+  test('大量撤销/重做往返一致', async()=>{
+    load('start');
+    const init=md();
+    for(let i=0;i<30;i++){focusBlockAt(0,md().split('\n')[0].length);typeText('x');pause();}
+    const full=md();
+    eq(stackLen(),31,'30 步历史');
+    for(let i=0;i<30;i++){undo();}
+    await settle();
+    eq(md(),init,'撤销 30 次回到初始');
+    for(let i=0;i<30;i++){redo();}
+    await settle();
+    eq(md(),full,'重做 30 次回到最终');
+    undo();await settle();
+    eq(H().idx,29,'idx 正确');
+  });
+
+  test('容量/字节钳制', async()=>{
+    load('cap');
+    const h=H();const oldMax=h.maxBytes;h.maxBytes=5000;
+    const big='y'.repeat(1500);
+    for(let i=0;i<8;i++){editor.appendChild(W.buildTextBlock(big));W.commitHistory('struct');}
+    assert(h.stack.length>=2&&h.stack.length<8,'字节钳制生效','len='+h.stack.length);
+    eq(h.idx,h.stack.length-1,'idx 指向栈顶');
+    h.maxBytes=oldMax;
+  });
+
+  test('textarea 原生撤销（右键菜单）接管', async()=>{
+    load('one\n\ntwo');
+    W.toggleSource();await settle();
+    taInsert(3,'X');
+    assert(/oneX/.test(ta.value),'源码已输入');
+    ta.dispatchEvent(inputEvent('beforeinput',{inputType:'historyUndo'}));await settle();
+    eq(ta.value.trim(),'one\n\ntwo','historyUndo 触发撤销');
+    ta.dispatchEvent(inputEvent('beforeinput',{inputType:'historyRedo'}));await settle();
+    assert(/oneX/.test(ta.value),'historyRedo 触发重做');
+    W.toggleSource();await settle();
+  });
+
+  // toggleSource 是同步的（源码↔渲染的文本转换不依赖 rAF），成对调用后直接读 md。
+  async function sourceRoundtrip(src, rounds=2){
+    load(src);
+    const base=mdTail();
+    for(let i=0;i<rounds;i++){W.toggleSource();W.toggleSource();}
+    return {base,final:mdTail()};
+  }
+
+  test('行内 HTML 切换源码往返不叠加标签', async()=>{
+    const src='<kbd>Ctrl</kbd>+<kbd>B</kbd>';
+    const {base,final}=await sourceRoundtrip(src,3);
+    eq(base,src,'首次序列化保持原始标签');
+    eq(final,src,'三次源码切换后标签不叠加');
+    eq((final.match(/<\/kbd>/g)||[]).length,2,'闭合标签数量稳定');
+    const html=W.buildExportBody();
+    assert(!html.includes('data-md-html'),'导出 HTML 不泄露内部标记',html);
+  });
+
+  test('源码往返语法矩阵（31 类）', async()=>{
+    const cases=[
+      ['kbd','<kbd>Ctrl</kbd>'],
+      ['u','<u>下划线</u>'],
+      ['mark-raw','<mark>原始标记</mark>'],
+      ['sub-raw','H<sub>2</sub>O'],
+      ['sup-raw','x<sup>2</sup>'],
+      ['small','<small>小字</small>'],
+      ['abbr','<abbr title="HyperText">HTML</abbr>'],
+      ['br-raw','a<br>b'],
+      ['pandoc-sup','x^2^'],
+      ['pandoc-sub','H~2~O'],
+      ['highlight','==高亮=='],
+      ['strong-em-del','**粗体** *斜体* ~~删除~~'],
+      ['code','`行内代码`'],
+      ['link','[链接](https://example.com)'],
+      ['autolink','<https://example.com>'],
+      ['image','![alt](img.png)'],
+      ['math-inline','$E=mc^2$'],
+      ['math-block','$$\nE=mc^2\n$$'],
+      ['footnote','正文[^1]\n\n[^1]: 注释'],
+      ['emoji',':smile:'],
+      ['toc','[TOC]\n\n# 标题'],
+      ['frontmatter','---\ntitle: Test\n---\n\n# 标题'],
+      ['callout','> [!NOTE]\n> callout 正文'],
+      ['table','| A | B |\n|---|---|\n| 1 | 2 |'],
+      ['list','- one\n- two'],
+      ['nested-list','- one\n  - two'],
+      ['quote','> quote\n>\n> para2'],
+      ['html-block','<div>raw html</div>'],
+      ['kbd-with-attrs','<kbd class="key">Ctrl</kbd>'],
+      ['kbd-spaces','<kbd> Ctrl </kbd>'],
+      ['kbd-nested','<kbd><u>Ctrl</u></kbd>'],
+    ];
+    for(const [name,src] of cases){
+      const {base,final}=await sourceRoundtrip(src,2);
+      assert(final===src, name+'：两次往返', 'base='+JSON.stringify(base)+' final='+JSON.stringify(final));
+    }
+  });
+
+  test('源码光标标记不进入块内容', async()=>{
+    const A='\uE000';
+    const cases=[
+      ['围栏代码','```js\n'+A+'let x=1;\n```','```js\nlet x=1;\n```'],
+      ['表格','| '+A+'A | B |\n|---|---|\n| 1 | 2 |','| A | B |\n|---|---|\n| 1 | 2 |'],
+      ['Front Matter',A+'---\ntitle: Test\n---\n\n# 标题','---\ntitle: Test\n---\n\n# 标题'],
+      ['分割线',A+'---','---'],
+      ['块公式','$$\n'+A+'E=mc^2\n$$','$$\nE=mc^2\n$$'],
+      ['标题','# '+A+'标题','# 标题'],
+      ['列表','- '+A+'item','- item'],
+      ['引用','> '+A+'quote','> quote'],
+      ['Callout','> [!NOTE]\n> '+A+'body','> [!NOTE]\n> body'],
+      ['脚注','text[^1]\n\n[^1]: '+A+'note','text[^1]\n\n[^1]: note'],
+      ['缩进代码','    '+A+'let x=1;','    let x=1;'],
+      ['HTML 段落','<p>'+A+'raw</p>','<p>raw</p>'],
+      ['HTML 块','<div>\n'+A+'raw\n</div>','<div>\nraw\n</div>'],
+      ['行内公式','公式 $'+A+'E=mc^2$','公式 $E=mc^2$'],
+      ['行内块公式','公式 $$'+A+'E=mc^2$$','公式 $$E=mc^2$$'],
+      ['Mermaid','```mermaid\ngraph TD\n'+A+'A-->B\n```','```mermaid\ngraph TD\nA-->B\n```'],
+    ];
+    for(const [name,src,want] of cases){
+      load(src);
+      eq(mdTail(),want,name+' 不泄漏光标标记');
+    }
+  });
+
+  for(const t of T){
+    progress(t.name);
+    const before=results.length;
+    try{await t.fn();}catch(e){record(false,t.name,'异常: '+(e&&e.stack||e));}
+    if(results.length===before)record(true,t.name,'(no assertions)');
+    if(S().sourceMode){W.toggleSource();await settle();}
+  }
+  const fails=results.filter(r=>!r.ok);
+  const elapsed=((performance.now()-startedAt)/1000).toFixed(2);
+  const txt=(fails.length?'FAIL ':'PASS ')+(results.length-fails.length)+'/'+results.length+' ('+elapsed+'s)';
+  document.getElementById('result').textContent=txt;document.title=txt;
+  console.log('[history.test] '+txt);fails.forEach(f=>console.log('[history.test] FAIL '+f.name+' — '+f.detail));
+}
+F.addEventListener('load',()=>{setTimeout(()=>run().catch(e=>{document.getElementById('result').textContent='FAIL (runner error) '+e;console.error(e);}),300);});
+</script>
+</body>
+</html>

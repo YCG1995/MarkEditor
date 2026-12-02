@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor mobile layout test</title>
+<style>
+  html,body{margin:0;padding:0;font:12px/1.5 Consolas,monospace}
+  #app{width:390px;height:844px;border:0;display:block}
+  #result{white-space:pre-wrap;padding:10px;background:#111;color:#0f0}
+</style>
+</head>
+<body>
+<iframe id="app" src="../offline-markdown-editor.html"></iframe>
+<div id="result">PENDING</div>
+<script>
+const app=document.getElementById('app'), out=document.getElementById('result');
+const logs=[]; let fails=0;
+function ok(name,cond,extra){logs.push((cond?'ok   ':'FAIL ')+name+(extra?'  | '+extra:''));if(!cond)fails++;}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const frame=()=>new Promise(r=>setTimeout(r,70));
+
+const MD='# 手机端标题\n\n这是一段很长的正文，用来验证在 390px 宽度下会自动换行，而不是被横向裁切。ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789 继续写一些内容。\n\n## 二级标题\n\n- 列表一\n- 列表二\n\n```js\nconst a = 1;\n```\n\n| 列A | 列B |\n| --- | --- |\n| 单元格1 | 单元格2 |\n\n![像素](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC)';
+
+const start=async()=>{
+  try{
+    const w=app.contentWindow,d=app.contentDocument;
+    await sleep(900); await frame();
+    w.ME.loadMarkdown(MD);
+    await sleep(500); await frame();
+
+    const vw=d.documentElement.clientWidth;
+    const paper=d.querySelector('#paper'), editor=d.querySelector('#editor');
+    const status=d.querySelector('#statusbar'), mbar=d.querySelector('#mobile-bar');
+
+    ok('viewport is 390', vw===390, vw);
+    ok('mobile bar visible', mbar && mbar.getBoundingClientRect().height>40, mbar && mbar.getBoundingClientRect().height);
+    ok('mobile bar fits one screen', mbar && mbar.scrollWidth<=mbar.clientWidth+1, mbar && (mbar.scrollWidth+'/'+mbar.clientWidth));
+    ok('mobile bar 9 buttons', d.querySelectorAll('#mobile-bar .mbar-btn').length===9, d.querySelectorAll('#mobile-bar .mbar-btn').length);
+    ok('mobile bar above statusbar', mbar && status && Math.abs(mbar.getBoundingClientRect().bottom-status.getBoundingClientRect().top)<=1);
+    ok('paper fits viewport', paper && paper.getBoundingClientRect().right<=vw+1, paper && Math.round(paper.getBoundingClientRect().right));
+    ok('editor no horizontal overflow', editor && editor.scrollWidth<=editor.clientWidth+2, editor && (editor.scrollWidth+'/'+editor.clientWidth));
+
+    const fold=d.querySelector('#editor .heading-fold');
+    const fr=fold&&fold.getBoundingClientRect();
+    ok('fold button inside viewport', !!fr && fr.left>=0 && fr.right<=vw+1, fr && (Math.round(fr.left)+'..'+Math.round(fr.right)));
+    ok('fold touch target >=28px', !!fr && fr.width>=28 && fr.height>=28, fr && (Math.round(fr.width)+'x'+Math.round(fr.height)));
+
+    const sbBtn=d.querySelector('#st-sidebar'), sr=sbBtn&&sbBtn.getBoundingClientRect();
+    ok('sidebar button touch target', !!sr && sr.width>=40 && sr.height>=34, sr && (Math.round(sr.width)+'x'+Math.round(sr.height)));
+    ok('editor font >=16px', parseFloat(w.getComputedStyle(editor).fontSize)>=16, w.getComputedStyle(editor).fontSize);
+
+    // 打开侧栏，不应压住状态栏
+    const sidebar=d.querySelector('#sidebar');
+    if(!sidebar.classList.contains('collapsed')){
+      sbBtn.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true}));
+      await frame();
+    }
+    sbBtn.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true}));
+    await frame();
+    const srect=sidebar.getBoundingClientRect(), strect=status.getBoundingClientRect();
+    ok('sidebar open', !sidebar.classList.contains('collapsed'));
+    ok('sidebar does not cover statusbar', srect.bottom<=strect.top+1, Math.round(srect.bottom)+' vs '+Math.round(strect.top));
+    const backdrop=d.querySelector('#sb-backdrop');
+    ok('sidebar backdrop shown', backdrop && backdrop.classList.contains('show'));
+    backdrop.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true}));
+    await frame();
+    ok('sidebar closes by backdrop', sidebar.classList.contains('collapsed'));
+
+    // 表格容器内部滚动，不把正文撑宽
+    const tableWrap=d.querySelector('.table-block');
+    ok('table wrapper width fits', tableWrap && tableWrap.getBoundingClientRect().width<=vw, tableWrap && Math.round(tableWrap.getBoundingClientRect().width));
+    ok('table scrollable inside', tableWrap && tableWrap.scrollWidth>=tableWrap.clientWidth, tableWrap && (tableWrap.scrollWidth+'/'+tableWrap.clientWidth));
+
+    // 快捷栏：选中文本 -> 加粗
+    w.ME.loadMarkdown('hello world');
+    await sleep(300); await frame();
+    const para=d.querySelector('#editor .md-block[data-type="paragraph"]');
+    const tn=(function find(n){if(n.nodeType===3&&n.nodeValue.trim())return n;for(const c of n.childNodes){const r=find(c);if(r)return r;}return null;})(para);
+    const range=d.createRange(); range.setStart(tn,0); range.setEnd(tn,tn.nodeValue.length);
+    const sel=w.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    await frame();
+    const tb=d.querySelector('#sel-toolbar');
+    const tbRect=tb&&tb.getBoundingClientRect();
+    ok('selection toolbar fits viewport', !!tb && tb.classList.contains('show') && tbRect.width<=vw, tbRect && Math.round(tbRect.width));
+    const visibleSelBtns=tb?Array.from(tb.querySelectorAll('.sel-btn')).filter(b=>b.offsetParent!==null).length:0;
+    ok('selection toolbar compact on mobile', visibleSelBtns===5, visibleSelBtns);
+    const boldBtn=d.querySelector('#mobile-bar .mbar-btn[data-cmd="bold"]');
+    ok('bold button exists', !!boldBtn);
+    boldBtn.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true}));
+    await sleep(120); await frame();
+    const md1=w.ME.serialize();
+    ok('mobile bold applies', md1.includes('**hello world**'), md1);
+
+    // 快捷栏：H1
+    w.ME.loadMarkdown('title here');
+    await sleep(300); await frame();
+    const p2=d.querySelector('#editor .md-block[data-type="paragraph"]');
+    const tn2=(function find(n){if(n.nodeType===3&&n.nodeValue.trim())return n;for(const c of n.childNodes){const r=find(c);if(r)return r;}return null;})(p2);
+    const r2=d.createRange(); r2.setStart(tn2,0); r2.setEnd(tn2,tn2.nodeValue.length);
+    const s2=w.getSelection(); s2.removeAllRanges(); s2.addRange(r2);
+    await frame();
+    d.querySelector('#mobile-bar .mbar-btn[data-cmd="h1"]').dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true}));
+    await sleep(120); await frame();
+    const md2=w.ME.serialize();
+    ok('mobile h1 applies', md2.startsWith('# title here'), md2);
+
+    // 状态栏不再显示“约 N 分钟”
+    w.ME.updateStatus();
+    await sleep(700);
+    const count=d.querySelector('#st-count').textContent;
+    ok('mobile status compact', !count.includes('分钟'), count);
+  }catch(e){
+    ok('exception', false, e && (e.stack||e.message||String(e)));
+  }finally{
+    out.textContent=(fails?'FAIL ':'PASS ')+logs.length+' checks\n'+logs.join('\n');
+  }
+};
+let started=false;
+const run=()=>{if(started)return;started=true;start();};
+app.onload=run;
+if(app.contentWindow && app.contentWindow.ME) run();
+const bootTimer=setInterval(()=>{
+  try{ if(app.contentWindow && app.contentWindow.ME){ clearInterval(bootTimer); run(); } }catch(e){}
+},200);
+</script>
+</body>
+</html>

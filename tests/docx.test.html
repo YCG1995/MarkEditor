@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor docx export test</title>
+<style>
+  #app{width:1200px;height:760px;border:0;display:block}
+  #result{white-space:pre-wrap;padding:12px;background:#111;color:#0f0;font:13px/1.5 Consolas,monospace}
+  #payload{display:none}
+</style>
+</head>
+<body>
+<iframe id="app" src="../offline-markdown-editor.html"></iframe>
+<div id="result">PENDING</div>
+<div id="payload"></div>
+<script>
+const app = document.getElementById('app');
+const out = document.getElementById('result');
+const payload = document.getElementById('payload');
+const logs = []; let fails = 0;
+function ok(name, cond, extra){ logs.push((cond?'ok   ':'FAIL ')+name+(extra?'  | '+extra:'')); if(!cond) fails++; }
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+const frame = () => new Promise(r=>setTimeout(r,60));
+
+const IMG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC';
+const SRC = `# 一级标题
+
+这是一个段落，包含 **加粗**、*斜体*、~~删除线~~、\`行内代码\`、[链接](https://example.com) 和 ==高亮==。
+
+> 这是一段引用文字。
+
+- 项目一
+- 项目二
+- [x] 已完成任务
+  - 缩进子项
+
+1. 有序一
+2. 有序二
+
+\`\`\`js
+const a = 1;
+function f(){ return a + 2; }
+\`\`\`
+
+| 列A | 列B |
+| --- | --- |
+| 单元格1 | 单元格2 |
+| 单元格3 | 单元格4 |
+
+![像素图](${IMG})
+
+$$
+x^2 + y^2 = z^2
+$$
+`;
+
+app.onload = async () => {
+  try{
+    const w = app.contentWindow, d = app.contentDocument;
+    await frame(); await frame();
+    w.ME.loadMarkdown(SRC);
+    await sleep(600);
+    await frame();
+    w.ME.State.settings.export.header = 'MarkEditor 测试 {page}/{pages}';
+    w.ME.State.settings.export.footer = '第 {page} 页';
+
+    ok('buildDocx exported', typeof w.ME.buildDocx === 'function');
+    const bytes = await w.ME.buildDocx();
+    ok('docx is Uint8Array', bytes instanceof w.Uint8Array, Object.prototype.toString.call(bytes));
+    ok('docx size > 2KB', bytes.length > 2000, bytes.length + ' bytes');
+    ok('zip magic PK\\x03\\x04', bytes[0]===0x50 && bytes[1]===0x4b && bytes[2]===0x03 && bytes[3]===0x04);
+
+    const latin = new w.TextDecoder('latin1').decode(bytes);
+    for(const name of ['[Content_Types].xml','_rels/.rels','word/document.xml','word/styles.xml','word/_rels/document.xml.rels','word/media/image1.png','word/header1.xml','word/footer1.xml'])
+      ok('zip entry '+name, latin.includes(name));
+
+    // base64 供外部 python 解包校验
+    let bin=''; const chunk=4096;
+    for(let i=0;i<bytes.length;i+=chunk) bin += String.fromCharCode.apply(null, bytes.subarray(i,i+chunk));
+    payload.textContent = w.btoa(bin);
+  }catch(e){
+    ok('exception', false, e && (e.stack || e.message || String(e)));
+  }finally{
+    out.textContent = (fails ? 'FAIL ' : 'PASS ') + logs.length + ' checks\n' + logs.join('\n');
+  }
+};
+</script>
+</body>
+</html>

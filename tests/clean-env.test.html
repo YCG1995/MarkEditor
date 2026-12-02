@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor 干净环境回归</title>
+<style>
+body{font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0;background:#f6f8fa;color:#24292f}
+#wrap{max-width:1000px;margin:24px auto;background:#fff;border:1px solid #d0d7de;border-radius:12px;padding:22px}
+h1{font-size:22px;margin:0 0 6px}
+#summary{font-size:16px;font-weight:700;margin:10px 0}
+#log{list-style:none;padding:0;margin:10px 0;max-height:460px;overflow:auto}
+#log li{padding:7px 10px;border-bottom:1px solid #eee}
+#log li.ok{color:#1a7f3d}#log li.fail{color:#cf222e}
+#report-data{display:none}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>MarkEditor 干净环境回归</h1>
+  <div>不向 iframe 的 window 注入任何内部 API，只通过菜单、DOM 事件与公开命名空间验证真实用户路径。</div>
+  <div id="summary">RUNNING</div>
+  <ul id="log"></ul>
+  <div id="report-data"></div>
+</div>
+<script>
+const results=[];
+const logEl=document.getElementById('log');
+function add(category,name,ok,detail){
+  const r={category,name,ok:!!ok,detail:detail||'',at:performance.now()};
+  results.push(r);
+  const li=document.createElement('li');li.className=ok?'ok':'fail';
+  li.textContent=(ok?'✔ ':'✘ ')+category+' / '+name+(ok?' — 通过':' — '+(detail||'失败'));
+  logEl.appendChild(li);
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function waitLoad(frame){
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(new Error('iframe 加载超时')),15000);
+    frame.addEventListener('load',()=>{clearTimeout(timer);resolve();},{once:true});
+  });
+}
+function newFrame(src){
+  const f=document.createElement('iframe');
+  f.style.cssText='width:100%;height:420px;border:1px solid #d0d7de;border-radius:8px;margin-top:12px';
+  f.src=src;
+  document.getElementById('wrap').appendChild(f);
+  return f;
+}
+function menuRoot(D,label){
+  return Array.from(D.querySelectorAll('.menu-root')).find(r=>{
+    const t=r.querySelector('.menu-trigger');return t&&t.textContent===label;
+  });
+}
+function mouse(W,el,type){
+  el.dispatchEvent(new W.MouseEvent(type,{bubbles:true,cancelable:true}));
+}
+
+async function checkTable(W,D){
+  const errors=[];
+  W.addEventListener('error',e=>errors.push(String(e.message||e.error)));
+  const before=D.querySelectorAll('#editor table').length;
+
+  add('启动','ME 公开命名空间存在',!!W.ME);
+  add('启动','菜单根节点数量为 7',D.querySelectorAll('.menu-root').length===7,'实际 '+D.querySelectorAll('.menu-root').length);
+
+  const root=menuRoot(D,'插入');
+  add('表格选择器','插入菜单存在',!!root);
+  if(!root)return;
+  mouse(W,root.querySelector('.menu-trigger'),'mousedown');
+  const btn=root.querySelector('[data-cmd="table"]');
+  add('表格选择器','菜单项 table 存在',!!btn);
+  if(!btn)return;
+  btn.click();
+  add('表格选择器','弹窗打开',D.querySelector('#table-modal').classList.contains('show'));
+
+  const cell=D.querySelector('#table-grid .tg-cell[data-r="2"][data-c="2"]');
+  add('表格选择器','3×3 网格单元存在',!!cell);
+  if(!cell)return;
+  mouse(W,cell,'mousemove');
+  mouse(W,cell,'click');
+  await sleep(350);
+
+  const tables=Array.from(D.querySelectorAll('#editor table'));
+  const table=tables[tables.length-1];
+  add('表格选择器','插入一张新表',tables.length===before+1,'插入前 '+before+'，插入后 '+tables.length);
+  add('表格选择器','表头 3 列',!!table&&table.querySelectorAll('thead th').length===3,'实际 '+(table?table.querySelectorAll('thead th').length:0));
+  add('表格选择器','表体 2 行',!!table&&table.querySelectorAll('tbody tr').length===2,'实际 '+(table?table.querySelectorAll('tbody tr').length:0));
+  const sel=W.getSelection();
+  const firstTh=table&&table.querySelector('thead th');
+  add('表格选择器','光标落在首格',!!(firstTh&&sel&&sel.anchorNode&&firstTh.contains(sel.anchorNode)));
+  add('表格选择器','弹窗已关闭',!D.querySelector('#table-modal').classList.contains('show'));
+  add('表格选择器','无未捕获异常',errors.length===0,errors.join(' | '));
+}
+
+async function checkBrokenExport(url){
+  if(!url){
+    add('损坏导出文件','提供测试夹具',false,'缺少 ?broken= 参数');
+    return;
+  }
+  const f=newFrame(url);
+  try{
+    await waitLoad(f);
+    await sleep(600);
+    const W=f.contentWindow,D=W.document;
+    const errs=Array.isArray(W.__errs)?W.__errs:[];
+    add('损坏导出文件','应用仍完成初始化',!!W.ME);
+    add('损坏导出文件','菜单已构建',D.querySelectorAll('.menu-root').length===7,'实际 '+D.querySelectorAll('.menu-root').length);
+    add('损坏导出文件','编辑器有可编辑内容',D.querySelectorAll('#editor .md-block').length>0,'实际 '+D.querySelectorAll('#editor .md-block').length);
+    add('损坏导出文件','无未捕获异常',errs.length===0,errs.join(' | '));
+  }catch(e){
+    add('损坏导出文件','加载并检查',false,String(e&&e.message||e));
+  }
+}
+
+async function run(){
+  const started=performance.now();
+  const broken=new URLSearchParams(location.search).get('broken');
+  try{
+    const f=newFrame('../offline-markdown-editor.html');
+    await waitLoad(f);
+    await sleep(700);
+    await checkTable(f.contentWindow,f.contentWindow.document);
+    f.remove();
+    await checkBrokenExport(broken);
+  }catch(e){
+    add('运行器','执行完成',false,String(e&&e.stack||e));
+  }
+  const fails=results.filter(r=>!r.ok);
+  const summary=(fails.length?'FAIL ':'PASS ')+(results.length-fails.length)+'/'+results.length;
+  document.getElementById('summary').textContent=summary;
+  document.getElementById('report-data').textContent=JSON.stringify({
+    name:'MarkEditor 干净环境回归',
+    summary,passed:results.length-fails.length,failed:fails.length,
+    duration:((performance.now()-started)/1000).toFixed(2),
+    checks:results
+  });
+  console.log('[clean-env] '+summary);
+}
+run();
+</script>
+</body>
+</html>

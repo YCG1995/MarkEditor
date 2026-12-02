@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor 用户视角测试</title>
+<style>
+body{font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0;background:#f6f8fa;color:#24292f}
+#wrap{max-width:1100px;margin:24px auto;background:#fff;border:1px solid #d0d7de;border-radius:12px;padding:22px}
+h1{font-size:22px;margin:0 0 6px}
+#summary{font-size:16px;font-weight:700;margin:10px 0}
+#log{list-style:none;padding:0;margin:10px 0;max-height:420px;overflow:auto}
+#log li{padding:7px 10px;border-bottom:1px solid #eee}
+#log li.ok{color:#1a7f3d}#log li.fail{color:#cf222e}
+iframe{width:100%;height:500px;border:1px solid #d0d7de;border-radius:8px;margin-top:14px}
+#report-data{display:none}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>MarkEditor 用户视角测试</h1>
+  <div>模拟点击菜单、工具栏、键盘与剪贴板事件，覆盖用户可见的核心操作。</div>
+  <div id="summary">RUNNING</div>
+  <ul id="log"></ul>
+  <div id="report-data"></div>
+  <iframe id="f" src="../offline-markdown-editor.html"></iframe>
+</div>
+<script>
+const results=[];
+const journey={name:'MarkEditor 用户操作旅程', startedAt:new Date().toISOString(), checks:[]};
+function add(category,name,steps,expected,actual,ok,detail){
+  const r={category,name,steps,expected,actual,ok:!!ok,detail:detail||'',
+    at:performance.now()};
+  results.push(r);journey.checks.push(r);
+  const li=document.createElement('li');li.className=ok?'ok':'fail';
+  li.textContent=(ok?'✔ ':'✘ ')+category+' / '+name+' — '+(ok?'通过':'预期：'+expected+'；实际：'+actual);
+  document.getElementById('log').appendChild(li);
+}
+function eq(category,name,steps,expected,actual){const a=String(actual==null?'':actual),e=String(expected==null?'':expected);add(category,name,steps,e,a,a===e);}
+function ok(category,name,steps,cond,detail){add(category,name,steps,'条件成立',cond?'条件成立':'条件不成立',!!cond,detail||'');}
+function assert(category,name,steps,cond,detail){ok(category,name,steps,cond,detail);}
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');
+let W,D,editor,ta;
+const ev=expr=>W.eval(expr);
+const S=()=>ev('State');
+const md=()=>ev('currentMd()');
+const mdTail=()=>String(md()).replace(/\n+$/,'');
+const blocks=()=>ev('topBlocks()');
+const vb=()=>blocks().filter(b=>W.blockToMd(b).trim()!=='');
+const q=sel=>D.querySelector(sel);
+const qa=(sel,root=D)=>Array.from((root||D).querySelectorAll(sel));
+const raf=()=>Promise.race([new Promise(r=>W.requestAnimationFrame(()=>W.requestAnimationFrame(()=>r()))),sleep(120)]);
+const settle=async()=>{await raf();await sleep(30);await raf();};
+const load=text=>{closeUI();W.loadMarkdown(text);};
+const progress=t=>{document.getElementById('summary').textContent='RUNNING: '+t;};
+
+function inputEvent(type,init){return new W.InputEvent(type,Object.assign({bubbles:true,cancelable:true,composed:true},init));}
+function keydown(target,key,init){target.dispatchEvent(new W.KeyboardEvent('keydown',Object.assign({key,bubbles:true,cancelable:true},init||{})));}
+function typeText(text){
+  for(const ch of text){
+    const notCanceled=editor.dispatchEvent(inputEvent('beforeinput',{inputType:'insertText',data:ch}));
+    if(!notCanceled)continue;
+    const sel=W.getSelection();const r=sel.getRangeAt(0);r.deleteContents();
+    if(r.startContainer.nodeType===3){const tn=r.startContainer,o=r.startOffset;tn.nodeValue=tn.nodeValue.slice(0,o)+ch+tn.nodeValue.slice(o);r.setStart(tn,o+1);r.collapse(true);}
+    else{const tn=D.createTextNode(ch);r.insertNode(tn);r.setStartAfter(tn);r.collapse(true);}
+    sel.removeAllRanges();sel.addRange(r);
+    editor.dispatchEvent(inputEvent('input',{inputType:'insertText',data:ch}));
+  }
+}
+function focusAt(i,off){const list=vb();const b=list[i]||blocks()[i];if(!b)throw new Error('没有可聚焦块');W.focusBlock(b,off);S().activeBlock=b;return b;}
+function selectBlock(i,s,e){const b=vb()[i];W.setCaret(b,s,e);S().activeBlock=b;D.dispatchEvent(new W.Event('selectionchange'));return b;}
+function clickEl(el){if(!el)throw new Error('元素不存在');el.dispatchEvent(new W.MouseEvent('mousedown',{bubbles:true,cancelable:true}));el.dispatchEvent(new W.MouseEvent('mouseup',{bubbles:true,cancelable:true}));el.click();}
+function closeUI(){
+  ['#settings-modal','#about-modal','#table-modal','#link-modal','#cmdk','#lightbox'].forEach(sel=>{const el=q(sel);if(el)el.classList.remove('show');});
+  qa('.menu-root.open').forEach(x=>x.classList.remove('open'));
+  const fb=q('#findbar');if(fb)fb.classList.remove('show');
+  const tb=q('#sel-toolbar');if(tb)tb.classList.remove('show');
+}
+function menuRoot(label){
+  closeUI();
+  const root=qa('.menu-root').find(r=>{const t=r.querySelector('.menu-trigger');return t&&t.textContent===label;});
+  if(!root)throw new Error('菜单不存在: '+label);
+  const trig=root.querySelector('.menu-trigger');
+  trig.dispatchEvent(new W.MouseEvent('mousedown',{bubbles:true,cancelable:true}));
+  return root;
+}
+function runMenu(label,cmd){
+  const root=menuRoot(label);
+  const btn=qa('[data-cmd="'+cmd+'"]',root)[0];
+  if(!btn)throw new Error(label+' 菜单中找不到命令 '+cmd);
+  btn.click();
+  return btn;
+}
+function themeMenu(label){
+  const root=menuRoot('视图');
+  const sub=qa('.mi-sub',root).find(x=>x.textContent.includes('主题'));
+  if(!sub)throw new Error('主题子菜单不存在');
+  sub.dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));
+  const item=qa('.mi-sub-panel .mi',sub).find(x=>x.textContent.includes(label));
+  if(!item)throw new Error('主题不存在: '+label);
+  item.click();
+}
+
+async function run(){
+  const started=performance.now();
+  W=F.contentWindow;D=W.document;editor=D.getElementById('editor');ta=D.getElementById('source-area');
+  if(!W.ME)throw new Error('window.ME 未就绪');
+  W.Object.assign(W,W.ME);W.Object.assign(W,W.ME_TEST||{});W.Object.assign(W,W.ME_DEBUG||{});
+  W.requestAnimationFrame=cb=>W.setTimeout(()=>cb(W.performance.now()),16);
+  W.cancelAnimationFrame=id=>W.clearTimeout(id);
+  W.confirm=()=>true; // 测试里不弹系统确认
+  const T=[];const test=(category,name,steps,fn)=>T.push({category,name,steps,fn});
+
+  test('启动与导航','打开应用后新建文档','文件 → 新建',async()=>{
+    load('# Old title\n\nold body');
+    runMenu('文件','new');
+    await settle();
+    eq('启动与导航','新建清空正文','文件 → 新建','',mdTail());
+    eq('启动与导航','新建文件名重置','文件 → 新建','untitled.md',S().filename);
+    ok('启动与导航','新建后有可编辑块','文件 → 新建',blocks().length>=1&&!!editor.querySelector('.md-block'));
+  });
+
+  test('启动与导航','打开关于与侧栏','帮助 → 关于；视图 → 显示大纲；状态栏侧栏按钮',async()=>{
+    load('# 一章\n\n正文\n\n## 小节');
+    runMenu('帮助','about');await settle();
+    ok('启动与导航','关于弹窗打开','帮助 → 关于',q('#about-modal').classList.contains('show'));
+    eq('启动与导航','关于版本号','帮助 → 关于','V'+ev('APP_VERSION'),q('#about-version').textContent);
+    clickEl(q('#about-modal [data-close]'));
+    runMenu('视图','showOutline');await settle();
+    ok('启动与导航','大纲面板激活','视图 → 显示大纲',q('#outline-pane').classList.contains('active'));
+    await sleep(220);
+    ok('启动与导航','大纲生成标题项','视图 → 显示大纲',!!q('#outline .ol-item'),'当前大纲项 '+qa('#outline .ol-item').length);
+    const side=q('#st-sidebar');const beforeCollapsed=q('#sidebar').classList.contains('collapsed');
+    clickEl(side);const afterCollapsed=q('#sidebar').classList.contains('collapsed');
+    ok('启动与导航','侧栏按钮切换状态','点击状态栏侧栏按钮',afterCollapsed!==beforeCollapsed,'点击前 '+beforeCollapsed+'，点击后 '+afterCollapsed);
+    clickEl(side);ok('启动与导航','再次点击恢复原状态','再次点击状态栏侧栏按钮',q('#sidebar').classList.contains('collapsed')===beforeCollapsed);
+  });
+
+  test('编辑与格式','输入、换行、撤销重做','点击正文输入 → Enter → Ctrl+Z/Ctrl+Y',async()=>{
+    load('');
+    focusAt(0,0);typeText('hello');keydown(editor,'Enter');typeText('world');await settle();
+    eq('编辑与格式','输入与换行','输入 hello + Enter + world','hello\n\nworld',mdTail());
+    keydown(editor,'z',{ctrlKey:true});await settle();
+    eq('编辑与格式','Ctrl+Z 撤销','键盘 Ctrl+Z','hello',mdTail());
+    keydown(editor,'y',{ctrlKey:true});await settle();
+    eq('编辑与格式','Ctrl+Y 重做','键盘 Ctrl+Y','hello\n\nworld',mdTail());
+  });
+
+  test('编辑与格式','选区浮动工具栏与加粗','选中 world → 浮动工具栏 B → 取消格式',async()=>{
+    load('hello world');
+    selectBlock(0,6,11);await sleep(80);
+    ok('编辑与格式','选区工具栏显示','选中 world',q('#sel-toolbar')&&q('#sel-toolbar').classList.contains('show'));
+    const b=q('#sel-toolbar .sel-btn[data-cmd="bold"]');clickEl(b);await settle();
+    eq('编辑与格式','浮动工具栏加粗','点击 B','hello **world**',mdTail());
+    // 选中整个带标记的片段，再点一次取消
+    selectBlock(0,6,15);await sleep(80);
+    clickEl(q('#sel-toolbar .sel-btn[data-cmd="bold"]'));await settle();
+    eq('编辑与格式','再次点击取消加粗','点击 B','hello world',mdTail());
+  });
+
+  test('编辑与格式','菜单格式：斜体/清除格式/链接','段落菜单与格式菜单',async()=>{
+    load('hello world');
+    selectBlock(0,6,11);
+    runMenu('格式','italic');await settle();
+    eq('编辑与格式','格式菜单斜体','格式 → 斜体','hello *world*',mdTail());
+    selectBlock(0,0,mdTail().length);
+    runMenu('格式','clearInline');await settle();
+    eq('编辑与格式','清除格式','格式 → 清除格式','hello world',mdTail());
+
+    load('访问');
+    focusAt(0,2);
+    runMenu('格式','link');await settle();
+    ok('编辑与格式','链接弹窗打开','格式 → 链接',q('#link-modal').classList.contains('show'));
+    q('#link-text').value='官网';q('#link-url').value='https://example.com';
+    clickEl(q('#link-ok'));await settle();
+    eq('编辑与格式','链接插入','填写文字与地址 → 确定','访问[官网](https://example.com)',mdTail());
+  });
+
+  test('编辑与格式','源码模式往返','视图 → 源码模式 → 编辑 → 切回渲染',async()=>{
+    load('# 标题\n\n正文');
+    const before=mdTail();
+    runMenu('视图','source');await settle();
+    ok('编辑与格式','进入源码模式','视图 → 源码模式',S().sourceMode===true);
+    eq('编辑与格式','源码内容与正文一致','视图 → 源码模式',before,ta.value.replace(/\n+$/,''));
+    ta.focus();ta.setSelectionRange(0,0);ta.value='# 新标题\n\n正文';ta.dispatchEvent(inputEvent('input',{inputType:'insertText'}));
+    runMenu('视图','source');await settle();
+    eq('编辑与格式','源码编辑回到渲染','切回渲染','# 新标题\n\n正文',mdTail());
+  });
+
+  test('剪贴板','粘贴纯文本/富文本/表格 Ctrl+V','ClipboardEvent 粘贴与表格内部剪贴板',async()=>{
+    load('hello world');
+    selectBlock(0,6,11);
+    const dt=new W.DataTransfer();dt.setData('text/plain','Markdown');
+    editor.dispatchEvent(new W.ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));await settle();
+    eq('剪贴板','纯文本粘贴替换选区','粘贴 Markdown','hello Markdown',mdTail());
+
+    load('start');
+    focusAt(0,5);
+    const dt2=new W.DataTransfer();dt2.setData('text/html','<p><strong>粗</strong> <em>斜</em></p>');dt2.setData('text/plain','粗 斜');
+    editor.dispatchEvent(new W.ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt2}));await settle();
+    eq('剪贴板','富文本粘贴转换','粘贴 HTML','start**粗** *斜*',mdTail());
+
+    load('| A | B |\n| --- | --- |\n| 1 | 2 |');
+    const tb=vb()[0];S().cellClipboard=[['x','y']];
+    const cell=tb.querySelectorAll('td')[0];W.setCaret(cell,1);S().activeBlock=tb;
+    cell.dispatchEvent(new W.KeyboardEvent('keydown',{key:'v',ctrlKey:true,bubbles:true,cancelable:true}));await settle();
+    assert('剪贴板','表格内 Ctrl+V 粘贴','表格单元格 Ctrl+V',/\| x \| y \|/.test(md()),md());
+  });
+
+  test('表格','表格选择器插入 3×3 表格','插入 → 表格… → 选 3×3 → 插入',async()=>{
+    load('前');
+    focusAt(0,1);
+    runMenu('插入','table');await settle();
+    ok('表格','表格选择器打开','插入 → 表格…',q('#table-modal').classList.contains('show'));
+    const c=qa('#table-grid .tg-cell').find(x=>x.dataset.r==='2'&&x.dataset.c==='2');
+    c.dispatchEvent(new W.MouseEvent('mousemove',{bubbles:true,cancelable:true}));
+    eq('表格','选择器尺寸提示','移动到 3×3','3 行 × 3 列（含表头）',q('#table-size').textContent);
+    c.dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));await settle();
+    const tb=vb().find(b=>b.dataset.type==='table');
+    ok('表格','插入表格块','点击选择器',!!tb);
+    eq('表格','表头 3 列','点击选择器',3,tb&&tb.querySelectorAll('th').length);
+    eq('表格','表体 2 行','点击选择器',2,tb&&tb.querySelectorAll('tbody tr').length);
+    ok('表格','首格获得焦点','点击选择器',tb&&tb.querySelector('th')===W.activeCell());
+  });
+
+  test('表格','表格工具栏增删行/列','聚焦单元格 → + 行 / − 列 / 删除表',async()=>{
+    load('| A | B |\n| --- | --- |\n| 1 | 2 |');
+    const tb=vb()[0];W.setCaret(tb.querySelectorAll('td')[0],1);S().activeBlock=tb;
+    clickEl(tb.querySelector('.tt-btn[data-act="row-add-below"]'));await settle();
+    eq('表格','工具栏加行','点击 + 行',3,qa('tr',tb).length);
+    clickEl(tb.querySelector('.tt-btn[data-act="col-del"]'));await settle();
+    eq('表格','工具栏删列','点击 − 列',1,tb.querySelectorAll('th').length);
+    clickEl(tb.querySelector('.tt-btn[data-act="delete"]'));await settle();
+    ok('表格','工具栏删除整表','点击删除表',!editor.querySelector('.table-block'));
+  });
+
+  test('图片','粘贴图片文件','向空段落粘贴 PNG 文件',async()=>{
+    load('图片：');
+    focusAt(0,3);
+    const b64='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';
+    const bin=W.atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+    const file=new W.File([bytes],'user.png',{type:'image/png'});
+    const dt=new W.DataTransfer();dt.items.add(file);
+    editor.dispatchEvent(new W.ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));
+    await sleep(500);await settle();
+    ok('图片','粘贴后生成图片节点','Ctrl+V 粘贴 PNG',!!editor.querySelector('.md-img img'),'图片节点 '+(editor.querySelectorAll('.md-img').length));
+    ok('图片','图片 Markdown 已嵌入','Ctrl+V 粘贴 PNG',/!\[user\.png\]\(data:image\/png;base64,/.test(md()),md().slice(0,120));
+  });
+
+  test('公式','插入块公式并提交','插入 → 公式块 → 输入 → Shift+Enter',async()=>{
+    load('正文');
+    focusAt(0,2);
+    runMenu('插入','mathblock');await settle();
+    ok('公式','公式块进入编辑','插入 → 公式块',!!editor.querySelector('.math-block'),'');
+    const mb=editor.querySelector('.math-block');ok('公式','公式编辑器获得焦点','插入 → 公式块',S().editingMath===mb);
+    const ta2=mb.querySelector('.math-src-edit');ta2.value='E=mc^2';
+    ta2.dispatchEvent(new W.KeyboardEvent('keydown',{key:'Enter',shiftKey:true,bubbles:true,cancelable:true}));await settle();
+    ok('公式','公式块提交','Shift+Enter',md().includes('$$\nE=mc^2\n$$'),md());
+  });
+
+  test('查找与替换','菜单查找与全部替换','编辑 → 查找；输入 alpha；替换为 beta',async()=>{
+    load('alpha alpha\n\nend');
+    runMenu('编辑','find');await settle();
+    ok('查找与替换','查找栏打开','编辑 → 查找',q('#findbar').classList.contains('show'));
+    q('#find-q').value='alpha';q('#find-q').dispatchEvent(inputEvent('input',{inputType:'insertText'}));await sleep(200);
+    eq('查找与替换','匹配计数','输入 alpha','1 / 2',q('#find-count').textContent);
+    clickEl(q('#find-next'));eq('查找与替换','下一处','点击下一条','2 / 2',q('#find-count').textContent);
+    q('#find-rep').value='beta';clickEl(q('#find-replace-all'));await settle();
+    eq('查找与替换','全部替换结果','替换为 beta','beta beta\n\nend',mdTail());
+    eq('查找与替换','替换后无匹配','替换为 beta','无结果',q('#find-count').textContent);
+  });
+
+  test('设置与主题','设置字号与主题切换','帮助 → 设置；视图 → 主题',async()=>{
+    runMenu('帮助','settings');await settle();
+    ok('设置与主题','设置弹窗打开','帮助 → 设置',q('#settings-modal').classList.contains('show'));
+    q('#set-editor-fs').value='20';clickEl(q('#settings-ok'));await settle();
+    ok('设置与主题','字号设置生效','设置 20px',parseFloat(D.documentElement.style.getPropertyValue('--editor-fs'))===20,D.documentElement.style.getPropertyValue('--editor-fs'));
+    runMenu('帮助','settings');q('#set-editor-fs').value='16';clickEl(q('#settings-ok'));await settle();
+    themeMenu('GitHub Dark');await settle();
+    eq('设置与主题','主题切换','视图 → 主题 → GitHub Dark','github-dark',D.documentElement.dataset.theme);
+    themeMenu('GitHub Light');await settle();
+    eq('设置与主题','主题恢复','视图 → 主题 → GitHub Light','github-light',D.documentElement.dataset.theme);
+  });
+
+  test('文件操作','模拟保存文件','文件 → 保存（替换系统文件选择器）',async()=>{
+    let written='';
+    const handle={name:'user-test.md',createWritable:async()=>({write:async c=>{written=String(c);},close:async()=>{}}),getFile:async()=>({lastModified:123})};
+    W.showSaveFilePicker=async()=>handle;
+    load('save me\n');
+    runMenu('文件','save');await sleep(150);await settle();
+    eq('文件操作','保存内容写入','文件 → 保存','save me\n',written);
+    eq('文件操作','保存文件名更新','文件 → 保存','user-test.md',S().filename);
+    delete W.showSaveFilePicker;S().fileHandle=null;S().lastSavedMtime=0;
+  });
+
+  test('导出','导出 HTML 菜单','文件 → 导出为 HTML',async()=>{
+    load('# 报告\n\n正文');
+    const oldClick=W.HTMLAnchorElement.prototype.click;
+    W.HTMLAnchorElement.prototype.click=function(){};
+    try{
+      runMenu('文件','exportHtml');await sleep(200);await settle();
+      ok('导出','导出 HTML 提示','文件 → 导出为 HTML',qa('#toast-wrap .toast').some(x=>x.textContent.includes('HTML 已导出')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+    }finally{W.HTMLAnchorElement.prototype.click=oldClick;}
+  });
+
+  test('命令面板','命令面板搜索执行','编辑 → 命令面板 → 输入“加粗”',async()=>{
+    load('hello');selectBlock(0,0,5);
+    runMenu('编辑','palette');await settle();
+    ok('命令面板','命令面板打开','编辑 → 命令面板',q('#cmdk').classList.contains('show'));
+    q('#cmdk-input').value='加粗';q('#cmdk-input').dispatchEvent(inputEvent('input',{inputType:'insertText'}));await settle();
+    ok('命令面板','命令过滤','输入 加粗',qa('#cmdk-list .cmdk-item').some(x=>x.textContent.includes('加粗')),qa('#cmdk-list .cmdk-item').map(x=>x.textContent).join('|'));
+    q('#cmdk-list .cmdk-item').dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));await settle();
+    eq('命令面板','命令执行加粗','点击结果','**hello**',mdTail());
+  });
+
+  // 运行全部测试
+  for(const t of T){
+    progress(t.category+' / '+t.name);
+    const before=results.length;
+    try{await t.fn();}
+    catch(e){add(t.category,t.name,t.steps,'测试执行完成','异常：'+(e&&e.message||e),false,String(e&&e.stack||e));}
+    if(results.length===before)add(t.category,t.name,t.steps,'至少执行一项检查','未产生检查',false);
+    if(S().sourceMode){W.toggleSource();await settle();}
+  }
+
+  const fails=results.filter(r=>!r.ok);
+  const duration=((performance.now()-started)/1000).toFixed(2);
+  const summary=(fails.length?'FAIL ':'PASS ')+(results.length-fails.length)+'/'+results.length+' ('+duration+'s)';
+  document.getElementById('summary').textContent=summary;
+  journey.version=ev('APP_VERSION');
+  journey.summary=summary; journey.passed=results.length-fails.length; journey.failed=fails.length;
+  journey.duration=duration;
+  journey.finishedAt=new Date().toISOString();
+  journey.environment={userAgent:W.navigator.userAgent,viewport:W.innerWidth+'×'+W.innerHeight};
+  journey.checks=results;
+  document.getElementById('report-data').textContent=JSON.stringify(journey);
+  console.log('[user-journey] '+summary);
+}
+F.addEventListener('load',()=>{setTimeout(()=>run().catch(e=>{document.getElementById('summary').textContent='FAIL (runner error) '+e;console.error(e);}),300);});
+</script>
+</body>
+</html>

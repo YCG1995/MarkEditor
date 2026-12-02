@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>blank line tests</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1100px;height:700px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+// 空行模型专项回归：精确往返、引用定义、callout 末尾空行、移除空行后的光标。
+// 运行：msedge --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=20000 --dump-dom file:///<path>/tests/blank-lines.test.html
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✘ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function assert(cond,name,detail){record(!!cond,name,cond?'':String(detail||''));}
+function eq(a,b,name){record(a===b,name,a===b?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');
+let W,D,editor;
+const ev=expr=>W.eval(expr);
+const md=()=>ev('serialize()');
+const load=text=>ev('loadMarkdown('+JSON.stringify(text)+')');
+const blocks=()=>ev('topBlocks()');
+
+const key=(k,init)=>editor.dispatchEvent(new W.KeyboardEvent('keydown',Object.assign({key:k,bubbles:true,cancelable:true},init||{})));
+const enter=()=>key('Enter');
+const backspace=()=>key('Backspace');
+const undo=()=>key('z',{ctrlKey:true});
+const redo=()=>key('y',{ctrlKey:true});
+function focusText(text,offset){
+  let b=blocks().find(x=>x.textContent===text);
+  // AST 内核会把软换行合并进同一段落：直接定位到对应文本节点，模拟真实点击行首。
+  if(!b){
+    b=blocks().find(x=>W.blockToMd(x).includes(text));
+    if(b){
+      const tn=W.textNodes(W.editableRoot(b)).find(t=>t.nodeValue.includes(text));
+      if(tn){
+        const r=D.createRange(),at=tn.nodeValue.indexOf(text)+offset;
+        r.setStart(tn,at);r.collapse(true);
+        const s=W.getSelection();s.removeAllRanges();s.addRange(r);
+        W.State.activeBlock=b;return b;
+      }
+    }
+  }
+  W.focusBlock(b,offset);W.State.activeBlock=b;return b;
+}
+function focusBlank(){
+  const b=blocks().find(x=>x.dataset.type==='paragraph'&&x.textContent==='');
+  W.focusBlock(b,0);W.State.activeBlock=b;return b;
+}
+function typeText(text){
+  for(const ch of text){
+    const ok=editor.dispatchEvent(new W.InputEvent('beforeinput',{inputType:'insertText',data:ch,bubbles:true,cancelable:true,composed:true}));
+    if(!ok)continue;
+    const sel=W.getSelection();const r=sel.getRangeAt(0);r.deleteContents();
+    if(r.startContainer.nodeType===3){const tn=r.startContainer,o=r.startOffset;tn.nodeValue=tn.nodeValue.slice(0,o)+ch+tn.nodeValue.slice(o);r.setStart(tn,o+1);r.collapse(true);}
+    else{const tn=D.createTextNode(ch);r.insertNode(tn);r.setStartAfter(tn);r.collapse(true);}
+    sel.removeAllRanges();sel.addRange(r);
+    editor.dispatchEvent(new W.InputEvent('input',{inputType:'insertText',data:ch,bubbles:true,cancelable:true,composed:true}));
+  }
+}
+
+const T=[];const test=(name,fn)=>T.push({name,fn});
+const progress=t=>{document.getElementById('result').textContent='RUNNING: '+t;};
+
+async function run(){
+  progress('iframe loaded');
+  W=F.contentWindow;D=W.document;editor=D.getElementById('editor');
+  if(!W.ME)throw new Error('window.ME 未就绪（编辑器可能初始化失败）');
+  W.Object.assign(W,W.ME);W.Object.assign(W,W.ME_TEST||{});W.Object.assign(W,W.ME_DEBUG||{});
+  W.requestAnimationFrame=cb=>W.setTimeout(()=>cb(W.performance.now()),16);
+  W.cancelAnimationFrame=id=>W.clearTimeout(id);
+
+  // 加载 → 序列化 → 再加载 → 再序列化，必须逐字节一致。
+  async function roundtrip(name,src,expected){
+    load(src);
+    eq(md(),expected,name+'：首次序列化');
+    load(md());
+    eq(md(),expected,name+'：二次往返稳定');
+  }
+
+  test('段落前后 0–5 个空行精确往返',async()=>{
+    for(let n=0;n<=5;n++){
+      const src='A'+'\n'.repeat(n+1)+'B';
+      await roundtrip('段落 '+n+' 空行',src,src+'\n');
+    }
+  });
+
+  test('文首 / 文末 / 纯空行',async()=>{
+    await roundtrip('文首 2 空行','\n\nA','\n\nA\n');
+    await roundtrip('文末 2 空行','A\n\n\n','A\n\n\n');
+    await roundtrip('纯空行 3 行','\n\n\n','\n\n\n');
+  });
+
+  test('各类块后 2 个空行',async()=>{
+    const cases=[
+      ['标题','# H\n\n\nA','# H\n\n\nA\n'],
+      ['代码块','```js\na\n```\n\n\nB','```js\na\n```\n\n\nB\n'],
+      ['表格','|a|b|\n|--|--|\n|1|2|\n\n\nB','| a | b |\n|--|--|\n| 1 | 2 |\n\n\nB\n'],
+      ['分割线','---\n\n\nB','---\n\n\nB\n'],
+      ['TOC','[TOC]\n\n\nB','[TOC]\n\n\nB\n'],
+      ['frontmatter','---\ntitle: x\n---\n\n\nA','---\ntitle: x\n---\n\n\nA\n'],
+      ['脚注定义','[^1]: note\n\n\nA','[^1]: note\n\n\nA\n'],
+      ['列表','- a\n\n\nB','- a\n\n\nB\n'],
+      ['两个引用块','> a\n\n> b','> a\n\n> b\n'],
+      ['有序列表','1. a\n\n2. b','1. a\n\n2. b\n'],
+    ];
+    for(const [name,src,expected] of cases)await roundtrip(name,src,expected);
+  });
+
+  test('callout 正文空行',async()=>{
+    await roundtrip('callout 正文 1 空行','> [!NOTE]\n> a\n>\n> b','> [!NOTE]\n> a\n>\n> b\n');
+    await roundtrip('callout 正文 2 空行','> [!NOTE]\n> a\n>\n>\n> b','> [!NOTE]\n> a\n>\n>\n> b\n');
+    await roundtrip('callout 末尾 1 空行','> [!NOTE]\n> a\n>','> [!NOTE]\n> a\n>\n');
+    await roundtrip('callout 后的空行','> [!NOTE]\n> a\n\nB','> [!NOTE]\n> a\n\nB\n');
+  });
+
+  test('callout 内仅图片段落不被当作空行',async()=>{
+    load('> [!NOTE]\n> a\n>\n> ![图片](img.png)');
+    const co=blocks()[0];const kids=Array.from(co.querySelectorAll('.callout-body .md-block'));
+    assert(kids.length>=2,'callout 保留图片段落',kids.length);
+    assert(!kids[kids.length-1].classList.contains('callout-blank'),'图片段落未被隐藏',kids[kids.length-1].className);
+    eq(md(),'> [!NOTE]\n> a\n>\n> ![图片](img.png)\n','图片段落序列化保持');
+  });
+
+  test('引用定义边界',async()=>{
+    await roundtrip('只有引用定义','[d]: http://x','[d]: http://x');
+    await roundtrip('引用定义开头 + 2 空行','[d]: http://x\n\n\nA','A\n\n[d]: http://x');
+    await roundtrip('引用定义居中 + 2 空行','A\n\n[d]: http://x\n\n\nB','A\n\nB\n\n[d]: http://x');
+    await roundtrip('引用定义前 2 空行','A\n\n\n[d]: http://x','A\n\n[d]: http://x');
+    await roundtrip('多个引用定义','[d]: http://x\n[e]: http://y\n\nA','A\n\n[d]: http://x\n[e]: http://y');
+  });
+
+  test('软换行 / 硬换行',async()=>{
+    await roundtrip('软换行','A\nB','A\nB\n');
+    await roundtrip('硬换行','A  \nB','A  \nB\n');
+  });
+
+  test('CRLF 输入的空行数保持',async()=>{
+    load('\r\nA\r\n\r\nB');
+    eq(md(),'\nA\n\nB\n','CRLF 归一化后空行数保持');
+    load(md());
+    eq(md(),'\nA\n\nB\n','CRLF 二次往返稳定');
+  });
+
+  test('data-blank 变更使序列化缓存失效',async()=>{
+    load('A\n\nB');
+    eq(md(),'A\n\nB\n','初始序列化');
+    const b=blocks().find(x=>x.textContent==='B');
+    b.dataset.blank='3';
+    eq(md(),'A\n\n\n\n\nB\n','直接改 data-blank 后立即生效');
+  });
+
+  test('移除空行：光标在空段落时落到最近内容块',async()=>{
+    load('A\n\n\n\nB');
+    const bs=blocks();const blank=bs[2];
+    W.focusBlock(blank,0);W.State.activeBlock=blank;
+    ev('removeBlankLines()');
+    eq(md(),'A\n\nB\n','空行已移除');
+    const active=ev('activeBlock()');
+    assert(active&&active.parentElement,'活动块仍在 DOM 中',active&&active.outerHTML);
+    eq(active&&active.textContent,'B','光标落到后一个内容块');
+  });
+
+  test('移除空行：没有空行时不变',async()=>{
+    load('A\n\nB');
+    const before=md();
+    ev('removeBlankLines()');
+    eq(md(),before,'没有多余空行时内容不变');
+  });
+
+  test('模拟编辑：Enter 在段落/空段落上的空行语义',async()=>{
+    load('A\n\nB');focusText('A',1);enter();
+    eq(md(),'A\n\n\nB\n','段落末尾 Enter 新增一个空段落');
+    load('A\n\nB');focusBlank();typeText('X');
+    eq(md(),'A\n\nX\n\nB\n','在空段落中键入变成内容块');
+    load('A\n\nB');focusBlank();enter();
+    eq(md(),'A\n\n\nB\n','空段落上 Enter 增加空行');
+  });
+
+  test('模拟编辑：Backspace 逐个减少空行',async()=>{
+    load('A\n\n\nB');focusText('B',0);backspace();
+    eq(md(),'A\n\nB\n','2 个空行退格后剩 1 个');
+    load('A\n\nB');focusText('B',0);backspace();
+    eq(md(),'A\nB\n','1 个空行退格后变成软换行');
+    load('A\nB');focusText('B',0);backspace();
+    eq(md(),'AB\n','无空行时退格合并段落');
+  });
+
+  test('模拟编辑：列表与引用的 Enter',async()=>{
+    load('- a\n- b');focusText('- a',3);enter();typeText('X');
+    eq(md(),'- a\n- X\n- b\n','列表续项');
+    load('- a');focusText('- a',0);backspace();
+    eq(md(),'a\n','列表首退格降级为段落');
+    load('> a');focusText('> a',3);enter();typeText('X');
+    eq(md(),'> a\n> X\n','引用续行');
+  });
+
+  test('模拟编辑：撤销 / 重做恢复空行结构',async()=>{
+    load('A\n\nB');focusText('A',1);enter();
+    eq(md(),'A\n\n\nB\n','Enter 后结构');
+    undo();
+    eq(md(),'A\n\nB\n','撤销恢复原结构');
+    redo();
+    eq(md(),'A\n\n\nB\n','重做恢复 Enter 后结构');
+  });
+
+  test('模拟编辑：源码切换保持空行',async()=>{
+    load('A\n\nB');focusText('A',1);typeText('X');
+    ev('toggleSource()');
+    eq(ev('State.sourceMode'),true,'已进入源码模式');
+    eq(D.getElementById('source-area').value,'AX\n\nB\n','源码空行精确');
+    ev('toggleSource()');
+    eq(md(),'AX\n\nB\n','切回渲染后空行不变');
+  });
+
+  test('模拟编辑：多行粘贴保留空行',async()=>{
+    load('A\n\nB');focusText('A',1);
+    const dt=new W.DataTransfer();dt.setData('text/plain','X\n\nY');
+    editor.dispatchEvent(new W.ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));
+    eq(md(),'AX\n\nY\n\nB\n','粘贴的 1 个空行保留');
+  });
+
+  test('模拟编辑：callout 正文空行',async()=>{
+    load('> [!NOTE]\n> a\n>\n> b');
+    const co=blocks()[0];const kids=co.querySelectorAll('.callout-body .md-block');
+    W.focusBlock(kids[kids.length-1],0);W.State.activeBlock=kids[kids.length-1];
+    backspace();
+    eq(md(),'> [!NOTE]\n> a\n> b\n','callout 正文退格减少一个空行');
+    load('> [!NOTE]\n> a');
+    const co2=blocks()[0];const first=co2.querySelector('.callout-body .md-block');
+    W.focusBlock(first,1);W.State.activeBlock=first;enter();
+    eq(md(),'> [!NOTE]\n> a\n>\n','callout 正文 Enter 增加空段落');
+  });
+
+  for(const t of T){
+    progress(t.name);
+    const before=results.length;
+    try{await t.fn();}catch(e){record(false,t.name,'异常: '+(e&&e.stack||e));}
+    if(results.length===before)record(true,t.name,'(no assertions)');
+  }
+  const fails=results.filter(r=>!r.ok);
+  const txt=(fails.length?'FAIL ':'PASS ')+(results.length-fails.length)+'/'+results.length;
+  document.getElementById('result').textContent=txt;document.title=txt;
+  console.log('[blank-lines.test] '+txt);fails.forEach(f=>console.log('[blank-lines.test] FAIL '+f.name+' — '+f.detail));
+}
+F.addEventListener('load',()=>{setTimeout(()=>run().catch(e=>{document.getElementById('result').textContent='FAIL (runner error) '+e;console.error(e);}),300);});
+</script>
+</body>
+</html>
