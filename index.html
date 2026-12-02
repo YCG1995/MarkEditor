@@ -868,11 +868,11 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     uid: () => uid,
     unescapeHtml: () => unescapeHtml,
     updateFileStatus: () => updateFileStatus,
-    warnLog: () => warnLog2
+    warnLog: () => warnLog
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "1.3.0";
+  var APP_VERSION = "1.3.1";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -880,7 +880,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   var log = (...a) => {
     if (DEBUG) console.info("[MarkEditor]", ...a);
   };
-  var warnLog2 = (...a) => {
+  var warnLog = (...a) => {
     if (DEBUG) console.warn("[MarkEditor]", ...a);
   };
   var isMac = navigator.userAgentData?.platform ? /mac/i.test(navigator.userAgentData.platform) : /Mac|iPhone|iPad/.test(navigator.platform);
@@ -973,7 +973,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     try {
       localStorage.setItem(k, v);
     } catch (e) {
-      warnLog2("localStorage write failed:", k, e);
+      warnLog("localStorage write failed:", k, e);
     }
   }
   function lsGet(k) {
@@ -1100,7 +1100,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       });
       return true;
     } catch (e) {
-      warnLog2("IndexedDB 草稿写入失败:", e);
+      warnLog("IndexedDB 草稿写入失败:", e);
       return false;
     }
   }
@@ -1197,7 +1197,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   }
   async function ensureHandlePermission(handle, mode = "read", ask = false) {
     if (!handle) {
-      warnLog2("权限检查失败：句柄为空");
+      warnLog("权限检查失败：句柄为空");
       return false;
     }
     if (!handle.queryPermission) {
@@ -1425,8 +1425,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     buildMathBlock: () => buildMathBlock,
     buildMathInlineChildren: () => buildMathInlineChildren,
     buildMermaidBlock: () => buildMermaidBlock,
-    buildTable: () => buildTable2,
-    buildTextBlock: () => buildTextBlock2,
+    buildTable: () => buildTable,
+    buildTextBlock: () => buildTextBlock,
     buildToc: () => buildToc,
     cleanupMermaidArtifacts: () => cleanupMermaidArtifacts,
     createBlock: () => createBlock,
@@ -1550,7 +1550,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     const delim = display ? "$$" : "$";
     return '<span class="md-marker md-hidden math-delim" contenteditable="false">' + delim + '</span><span class="math-src md-hidden" contenteditable="false">' + escapeHtml(raw) + '</span><span class="md-marker md-hidden math-delim" contenteditable="false">' + delim + '</span><span class="math-out" contenteditable="false">' + renderMath(raw, display) + "</span>";
   }
-  function buildTextBlock2(raw) {
+  function buildTextBlock(raw) {
     let pm = String(raw).match(/^\s*<p(\s[^>]*)?>(.*)$/i);
     if (pm) {
       const content = (pm[2] || "").replace(/<\/(p|font|span|div)>\s*$/i, "").trim();
@@ -1633,7 +1633,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       }
       bl.classList.add("callout-blank");
     });
-    if (!body.firstElementChild) body.appendChild(buildTextBlock2(""));
+    if (!body.firstElementChild) body.appendChild(buildTextBlock(""));
     return el;
   }
   function buildHtmlP(attrs, content) {
@@ -1946,7 +1946,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   function isSepRow(line) {
     return /^\s*\|?[\s:|-]+\|?\s*$/.test(line) && line.includes("-");
   }
-  function buildTable2(rows) {
+  function buildTable(rows) {
     const header = splitTableRow(rows[0]);
     const sepRow = String(rows[1] || "").replace(/[\uE000\uE001]/g, "");
     const aligns = splitTableRow(sepRow).map((c) => {
@@ -8108,7 +8108,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     const last = editor.lastElementChild;
     if (last && last.dataset.type === "paragraph" && !nodeToMd(last).trim() && last.dataset.blank === void 0) last.dataset.blank = "0";
     if (!last || ["codeblock", "math", "mermaid", "table", "hr", "toc", "callout"].includes(last.dataset.type) || nodeToMd(last).trim()) {
-      const p = buildTextBlock2("");
+      const p = buildTextBlock("");
       p.dataset.blank = "0";
       editor.appendChild(p);
     }
@@ -8365,7 +8365,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     return k - start;
   }
   function addEmpty(frag) {
-    frag.appendChild(buildTextBlock2(""));
+    frag.appendChild(buildTextBlock(""));
   }
   function projectAstNode(n, frag) {
     const add = (el) => {
@@ -8388,7 +8388,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         if (/^\s*\[TOC\]\s*$/i.test(raw)) return add(buildToc());
         const fn = /^\[\^([^\]\s]+)\]:\s*([\s\S]*)$/.exec(raw);
         if (fn) return add(buildFootnoteDefinition(fn[1], fn[2]));
-        return add(buildTextBlock2(raw));
+        return add(buildTextBlock(raw));
       }
       case "code": {
         const code2 = String(n.literal || "").replace(/\n$/, "");
@@ -8403,7 +8403,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       case "thematic_break":
         return add(buildHr((n.raw || n.literal || "---").trim()));
       case "table":
-        return add(buildTable2(String(n.raw || "").split("\n")));
+        return add(buildTable(String(n.raw || "").split("\n")));
       case "blockquote":
       case "list": {
         const lines = String(n.raw || "").replace(/\n+$/, "").split("\n");
@@ -8413,10 +8413,10 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
             addEmpty(frag);
             continue;
           }
-          add(buildTextBlock2(line));
+          add(buildTextBlock(line));
           pushed = true;
         }
-        if (!pushed) add(buildTextBlock2(""));
+        if (!pushed) add(buildTextBlock(""));
         return;
       }
       case "item": {
@@ -8428,7 +8428,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
           for (const c of n.children) projectAstNode(c, frag);
           return;
         }
-        if (n.raw) return add(buildTextBlock2(n.raw));
+        if (n.raw) return add(buildTextBlock(n.raw));
         return;
       }
     }
@@ -8507,11 +8507,11 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (fragment) {
       for (let i2 = 0; i2 < (doc.trailingBlank || 0); i2++) addEmpty(frag);
     } else {
-      const p = buildTextBlock2("");
+      const p = buildTextBlock("");
       p.dataset.blank = String(doc.trailingBlank || 0);
       frag.appendChild(p);
     }
-    if (!frag.firstChild) frag.appendChild(buildTextBlock2(""));
+    if (!frag.firstChild) frag.appendChild(buildTextBlock(""));
     return frag;
   }
   function parseMarkdownLegacy(md, opts) {
@@ -8599,7 +8599,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
           rows.push(lines[i2]);
           i2++;
         }
-        push(buildTable2(rows));
+        push(buildTable(rows));
         continue;
       }
       const ref = clean.match(REF_DEF_RE);
@@ -8614,7 +8614,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         const mm = line.match(/[\uE000\uE001]/g);
         if (mm) {
           if (i2 + 1 < lines.length) lines[i2 + 1] = mm.join("") + lines[i2 + 1];
-          else if (!fragment) push(buildTextBlock2(mm.join("")));
+          else if (!fragment) push(buildTextBlock(mm.join("")));
         }
         i2++;
         afterRef = i2;
@@ -8646,12 +8646,12 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       }
       const isPlainText = !clean.match(/^\s*(>|[-*+]\s|\d+[.)]\s|`{3,}|~{3,})/);
       if (i2 + 1 < lines.length && /^=+\s*$/.test(lines[i2 + 1]) && clean.trim() && isPlainText) {
-        push(buildTextBlock2("# " + line));
+        push(buildTextBlock("# " + line));
         i2 += 2;
         continue;
       }
       if (i2 + 1 < lines.length && /^-+\s*$/.test(lines[i2 + 1]) && clean.trim() && isPlainText) {
-        push(buildTextBlock2("## " + line));
+        push(buildTextBlock("## " + line));
         i2 += 2;
         continue;
       }
@@ -8672,10 +8672,10 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         }
         if (atEnd) {
           if (fragment) {
-            for (let z = 0; z < Math.max(0, cnt - 1); z++) push(buildTextBlock2(marks[z] + (z === cnt - 2 ? marks[cnt - 1] : "")));
+            for (let z = 0; z < Math.max(0, cnt - 1); z++) push(buildTextBlock(marks[z] + (z === cnt - 2 ? marks[cnt - 1] : "")));
           } else {
             const blank = i2 === 0 && lines.length === 1 ? 0 : cnt - 1;
-            const p = buildTextBlock2(marks.join(""));
+            const p = buildTextBlock(marks.join(""));
             p.dataset.blank = String(Math.max(0, blank));
             frag.appendChild(p);
           }
@@ -8684,7 +8684,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
           const carry = marks.join("");
           if (carry && i2 + cnt < lines.length) lines[i2 + cnt] = carry + lines[i2 + cnt];
         } else {
-          for (let z = 0; z < cnt; z++) push(buildTextBlock2(marks[z]));
+          for (let z = 0; z < cnt; z++) push(buildTextBlock(marks[z]));
         }
         i2 += cnt;
         continue;
@@ -8696,10 +8696,10 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         i2++;
         continue;
       }
-      push(buildTextBlock2(line));
+      push(buildTextBlock(line));
       i2++;
     }
-    if (!frag.firstChild) push(buildTextBlock2(""));
+    if (!frag.firstChild) push(buildTextBlock(""));
     return frag;
   }
   function parseFragment(md) {
@@ -8818,7 +8818,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     _scheduleImages: () => _scheduleImages,
     _textNodeCache: () => _textNodeCache,
     activeBlock: () => activeBlock,
-    afterImmediate: () => afterImmediate2,
+    afterImmediate: () => afterImmediate,
     blockSig: () => blockSig,
     blockSigFromDom: () => blockSigFromDom,
     blockSource: () => blockSource,
@@ -8844,7 +8844,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     rerenderCell: () => rerenderCell,
     rerenderCode: () => rerenderCode,
     scheduleMutate: () => scheduleMutate,
-    setCaret: () => setCaret2,
+    setCaret: () => setCaret,
     setRangePoint: () => setRangePoint,
     snapCaretOutOfMarkers: () => snapCaretOutOfMarkers,
     stripBlockFormat: () => stripBlockFormat,
@@ -8931,7 +8931,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       log("自动保存完成:", State.filename, md.length, "字符");
       return true;
     } catch (e) {
-      warnLog2("自动保存失败:", e);
+      warnLog("自动保存失败:", e);
       return false;
     }
   }
@@ -9174,7 +9174,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     }
     r[method](node2, off);
   }
-  function setCaret2(root, s, e) {
+  function setCaret(root, s, e) {
     if (e === void 0) e = s;
     const a = caretFromOffset(root, s), b = caretFromOffset(root, e);
     if (!a[0]) return;
@@ -9191,8 +9191,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     editor.focus();
     if (offset === void 0) {
       const nodes = textNodes(root);
-      setCaret2(root, nodes.reduce((a, n) => a + n.nodeValue.length, 0));
-    } else setCaret2(root, offset);
+      setCaret(root, nodes.reduce((a, n) => a + n.nodeValue.length, 0));
+    } else setCaret(root, offset);
   }
   function hiddenMarkerParent(p) {
     return p && p.classList && (p.classList.contains("md-marker") || p.classList.contains("md-hidden") || p.classList.contains("math-src") || p.classList.contains("md-back"));
@@ -9243,7 +9243,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         info = detectLine(src);
       }
     }
-    const fresh = buildTextBlock2(src);
+    const fresh = buildTextBlock(src);
     if (oldSig === blockSig(info) && oldType !== "paragraph") {
       invalidateTextNodes(block2);
       block2.innerHTML = fresh.innerHTML;
@@ -9259,7 +9259,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     }
     if (cStart !== void 0) {
       const root = editableRoot(block2);
-      setCaret2(root, cStart, cEnd === void 0 ? cStart : cEnd);
+      setCaret(root, cStart, cEnd === void 0 ? cStart : cEnd);
     }
     scheduleMutate();
     markDirty();
@@ -9282,7 +9282,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     const pre = $("pre", block2);
     pre.innerHTML = highlightCode(code2, block2.dataset.lang || "text");
     invalidateTextNodes($("code", block2));
-    if (cStart !== void 0) setCaret2($("code", block2), cStart, cEnd === void 0 ? cStart : cEnd);
+    if (cStart !== void 0) setCaret($("code", block2), cStart, cEnd === void 0 ? cStart : cEnd);
     scheduleMutate();
     markDirty();
   }
@@ -9306,7 +9306,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (cur !== html) {
       cell.innerHTML = html;
       ensureColResizer(cell);
-      setCaret2(cell, c.s, c.e);
+      setCaret(cell, c.s, c.e);
     }
     markDirty();
   }
@@ -9325,7 +9325,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       invalidateTextNodes(cell);
       ensureColResizer(cell);
       const pos2 = c2.s + insText.length;
-      setCaret2(cell, selectLen ? pos2 - selectLen : pos2, pos2);
+      setCaret(cell, selectLen ? pos2 - selectLen : pos2, pos2);
       emit("history:commit", "struct");
       return block2;
     }
@@ -9434,7 +9434,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       invalidateTextNodes(cell);
       ensureColResizer(cell);
       const a = c2.s + l.length, b = a + piece.length;
-      setCaret2(cell, piece ? b : a, piece ? b : a);
+      setCaret(cell, piece ? b : a, piece ? b : a);
       markDirty();
       scheduleMutate();
       emit("history:commit", "struct");
@@ -9532,7 +9532,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       cell.innerHTML = cellRender2(ns);
       invalidateTextNodes(cell);
       ensureColResizer(cell);
-      setCaret2(cell, c2.s, c2.s + clean2.length);
+      setCaret(cell, c2.s, c2.s + clean2.length);
       markDirty();
       scheduleMutate();
       emit("history:commit", "struct");
@@ -9614,7 +9614,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (!block2) return;
     const t = block2.dataset.type;
     if (t === "hr" || t === "toc") {
-      const p = buildTextBlock2("");
+      const p = buildTextBlock("");
       p.dataset.blank = "0";
       block2.after(p);
       focusBlock(p, 0);
@@ -9628,7 +9628,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       const ins = tableInsertRowBelow();
       if (ins && ins.target) {
         ins.target.focus();
-        setCaret2(ins.target, 0);
+        setCaret(ins.target, 0);
       }
       scheduleMutate();
       return;
@@ -9650,7 +9650,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       const lang = fm[3].trim();
       const cb = /^mermaid$/i.test(lang) ? buildMermaidBlock("") : buildCodeblock(lang, "");
       block2.replaceWith(cb);
-      const p = buildTextBlock2("");
+      const p = buildTextBlock("");
       p.dataset.blank = "0";
       cb.after(p);
       if (cb.dataset.type === "mermaid") toggleMermaidEdit(cb);
@@ -9663,7 +9663,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (/^\s*\$\$\s*$/.test(left) && right === "") {
       const mb = buildMathBlock("");
       block2.replaceWith(mb);
-      const p = buildTextBlock2("");
+      const p = buildTextBlock("");
       p.dataset.blank = "0";
       mb.after(p);
       emit("math:open", mb);
@@ -9674,7 +9674,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(left) && right === "") {
       const hr2 = buildHr(left.trim());
       block2.replaceWith(hr2);
-      const p = buildTextBlock2("");
+      const p = buildTextBlock("");
       p.dataset.blank = "0";
       hr2.after(p);
       focusBlock(p, 0);
@@ -9684,7 +9684,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     const info = detectLine(src);
     if (info.type === "list") {
       if (info.content.trim() === "" && right.trim() === "") {
-        const nb3 = buildTextBlock2("");
+        const nb3 = buildTextBlock("");
         nb3.dataset.blank = "0";
         block2.replaceWith(nb3);
         focusBlock(nb3, 0);
@@ -9704,7 +9704,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         checked: false
       };
       const prefix = makePrefix(ni);
-      const nb2 = buildTextBlock2(prefix + right);
+      const nb2 = buildTextBlock(prefix + right);
       nb2.dataset.blank = "0";
       block2.after(nb2);
       reorderLists();
@@ -9714,7 +9714,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     }
     if (info.type === "quote") {
       if (info.content.trim() === "" && right.trim() === "") {
-        const nb3 = buildTextBlock2("");
+        const nb3 = buildTextBlock("");
         nb3.dataset.blank = "0";
         block2.replaceWith(nb3);
         focusBlock(nb3, 0);
@@ -9723,7 +9723,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       }
       block2 = rerenderBlock(block2, left, c.s, c.s);
       const prefix = ">".repeat(info.depth) + " ";
-      const nb2 = buildTextBlock2(prefix + right);
+      const nb2 = buildTextBlock(prefix + right);
       nb2.dataset.blank = "0";
       block2.after(nb2);
       focusBlock(nb2, prefix.length);
@@ -9731,7 +9731,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       return;
     }
     block2 = rerenderBlock(block2, left, c.s, c.s);
-    const nb = buildTextBlock2(right);
+    const nb = buildTextBlock(right);
     nb.dataset.blank = src.trim() === "" ? "0" : "1";
     block2.after(nb);
     if (info.type === "heading") ensureTrailingParagraph();
@@ -9762,7 +9762,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (t === "codeblock") {
       const root = $("code", block2), c2 = getCaret(root);
       if (c2 && c2.collapsed && c2.s === 0 && root.textContent === "") {
-        const nb = buildTextBlock2("");
+        const nb = buildTextBlock("");
         block2.replaceWith(nb);
         focusBlock(nb, 0);
         scheduleMutate();
@@ -9829,7 +9829,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       return true;
     } else if (prev.dataset.type === "codeblock") {
       const code2 = $("code", prev);
-      setCaret2(code2, code2.textContent.length);
+      setCaret(code2, code2.textContent.length);
       return true;
     } else {
       focusBlock(prev);
@@ -9898,7 +9898,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       requestAnimationFrame(resolveRelativeImages);
     }
   }, 150);
-  function afterImmediate2() {
+  function afterImmediate() {
     ensureTrailingParagraph();
     emit("view:refresh");
     markDirty();
@@ -10296,18 +10296,18 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
             editor.focus({ preventScroll: true });
             cell.focus({ preventScroll: true });
             focusRoot = cell;
-            setCaret2(cell, start, end);
+            setCaret(cell, start, end);
             cell.classList.add("cell-active");
             cell.style.caretColor = "transparent";
             void cell.offsetHeight;
             cell.style.caretColor = "var(--text)";
           } else {
             focusBlock(block2, start);
-            setCaret2(focusRoot, start, end);
+            setCaret(focusRoot, start, end);
           }
         } else {
           focusBlock(block2, start);
-          setCaret2(focusRoot, start, end);
+          setCaret(focusRoot, start, end);
           try {
             const _sel = getSelection();
             if (!_sel || !_sel.rangeCount || !block2.contains(_sel.anchorNode)) {
@@ -10594,7 +10594,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     const rows = $$("tr", tb);
     if (ri >= rows.length) return;
     const target = $$("th,td", rows[ri])[ci];
-    if (target) setCaret2(target, target.textContent.length);
+    if (target) setCaret(target, target.textContent.length);
   }
   function tableOp(act) {
     const cell = activeCell();
@@ -10651,14 +10651,14 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     }
     if (act === "row-add-below") {
       const ins = tableInsertRowBelow();
-      if (ins && ins.target) setCaret2(ins.target, 0);
+      if (ins && ins.target) setCaret(ins.target, 0);
     }
     if (act === "row-del") {
       if (tr.parentElement.tagName === "TBODY" && $$("tbody tr", block2).length > 1) {
         const neighbor = tr.nextElementSibling || tr.previousElementSibling;
         const targetCell = neighbor ? $$("th,td", neighbor)[col] : null;
         tr.remove();
-        if (targetCell) setCaret2(targetCell, Math.min(targetCell.textContent.length, 1));
+        if (targetCell) setCaret(targetCell, Math.min(targetCell.textContent.length, 1));
       } else toast("表头不可删除");
     }
     if (act === "col-add-right") {
@@ -10688,7 +10688,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         const cs = $$("th,td", r);
         if (cs[col]) cs[col].remove();
       });
-      if (neighbor && document.contains(neighbor)) setCaret2(neighbor, 0);
+      if (neighbor && document.contains(neighbor)) setCaret(neighbor, 0);
     }
     if (act === "align" || act === "align-left" || act === "align-center" || act === "align-right") {
       let nx;
@@ -10728,7 +10728,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (act === "delete") {
       block2.remove();
       scheduleMutate();
-      const p = buildTextBlock2("");
+      const p = buildTextBlock("");
       editor.appendChild(p);
       focusBlock(p, 0);
       markDirty();
@@ -11577,7 +11577,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         const last2 = topBlocks().pop();
         if (last2) focusBlock(last2);
       }
-      afterImmediate2();
+      afterImmediate();
       scheduleMutate();
       commitHistory("struct");
       return;
@@ -11604,7 +11604,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         const first2 = frag2.firstElementChild;
         reorderLists();
         if (first2 && isTextBlock(first2)) focusBlock(first2, 0);
-        afterImmediate2();
+        afterImmediate();
         scheduleMutate();
         commitHistory("struct");
         return;
@@ -11973,7 +11973,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         await navigator.clipboard.writeText(md);
       } catch (e) {
       }
-      warnLog2("系统图片剪贴板不可用，已保留内部图片剪贴板:", err2);
+      warnLog("系统图片剪贴板不可用，已保留内部图片剪贴板:", err2);
       return !!md;
     }
   }
@@ -11989,7 +11989,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         }
       }
     } catch (err2) {
-      warnLog2("读取系统图片剪贴板失败，尝试内部剪贴板:", err2);
+      warnLog("读取系统图片剪贴板失败，尝试内部剪贴板:", err2);
     }
     if (State.imageClipboard) {
       editSource(State.imageClipboard);
@@ -12188,7 +12188,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       if (wasBlock) {
         const top = Array.from(editor.children).filter((c) => c.classList && c.classList.contains("md-block"));
         if (!top.length) {
-          const p = buildTextBlock2("");
+          const p = buildTextBlock("");
           editor.appendChild(p);
           focusBlock(p, 0);
         }
@@ -14423,7 +14423,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       const gt = bi >= 0 ? html.indexOf(">", bi) : -1;
       if (gt >= 0) html = html.slice(0, gt + 1) + "\n" + fallback + html.slice(gt + 1);
     } catch (e) {
-      warnLog2("静态兜底生成失败:", e);
+      warnLog("静态兜底生成失败:", e);
     }
     return html;
   }
@@ -14517,7 +14517,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const m = findMatches[findIdx];
     const root = m.kind === "table" ? m.target : m.target.dataset.type === "codeblock" ? $("code", m.target) : m.target;
     m.target.scrollIntoView({ block: "center" });
-    setCaret2(root, m.start, m.end);
+    setCaret(root, m.start, m.end);
     $("#find-count").textContent = findIdx + 1 + " / " + findMatches.length;
   }
   function replaceOne() {
@@ -14532,7 +14532,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       cell.innerHTML = cellRender2(ns);
       invalidateTextNodes(cell);
       ensureColResizer(cell);
-      setCaret2(cell, m.start + rep.length);
+      setCaret(cell, m.start + rep.length);
       scheduleMutate();
       markDirty();
     } else if (m.target.dataset.type === "codeblock") {
@@ -14544,7 +14544,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       rerenderBlock(m.target, src.slice(0, m.start) + rep + src.slice(m.end), m.start + rep.length);
     }
     commitHistory("struct");
-    afterImmediate2();
+    afterImmediate();
     const keep = findIdx < 0 ? 0 : findIdx;
     runFind(false);
     if (findMatches.length) gotoMatch(Math.min(keep, findMatches.length - 1));
@@ -14609,7 +14609,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (n) {
       markDirty();
       commitHistory("struct");
-      afterImmediate2();
+      afterImmediate();
     }
     toast("已替换 " + n + " 处");
     runFind(true);
@@ -15060,7 +15060,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
   async function openRecentRecord(record, ask = true) {
     if (!record) {
-      warnLog2("历史记录为空");
+      warnLog("历史记录为空");
       return;
     }
     log("准备打开历史记录:", record.kind, record.name);
@@ -15070,7 +15070,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
     const mode = record.kind === "workspace" ? "readwrite" : "read";
     if (!await ensureHandlePermission(record.handle, mode, ask)) {
-      warnLog2("历史记录权限被拒绝:", record.name);
+      warnLog("历史记录权限被拒绝:", record.name);
       toast("未获得访问权限");
       return;
     }
@@ -15501,11 +15501,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       editor.appendChild(nb);
       b = nb;
     }
-    const tail = buildTextBlock2("");
+    const tail = buildTextBlock("");
     b.after(tail);
     if (focusFn) focusFn(b);
     else focusBlock(tail, 0);
-    afterImmediate2();
+    afterImmediate();
     return b;
   }
   function insertCodeblock() {
@@ -15685,7 +15685,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         paperScroll.scrollTop += selectionViewportY() - oldY;
       });
     } else {
-      warnLog2("源码光标标记未能映射回可视 DOM");
+      warnLog("源码光标标记未能映射回可视 DOM");
       State._serDirty = true;
     }
     const w2 = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT), stale = [];
@@ -15705,7 +15705,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         const oldY = textareaCaretY(sourceArea, sourceArea.selectionStart), projection = decodeProjection(sourceArea.value), start = projection.map(sourceArea.selectionStart), end = projection.map(sourceArea.selectionEnd);
         restoreCanonicalMarkers(projection.text, start, end, oldY);
       } catch (err2) {
-        warnLog2("源码→渲染光标映射失败，回退到文档开头:", err2);
+        warnLog("源码→渲染光标映射失败，回退到文档开头:", err2);
         const md = decodeImages(sourceArea.value);
         loadMarkdown(md, true);
         paper.classList.remove("source");
@@ -15830,7 +15830,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     saveDraft();
     refreshMenuChecks();
     toast(State.hn.enabled ? "已开启标题自动编号" : "已关闭标题自动编号");
-    afterImmediate2();
+    afterImmediate();
   }
   function setHeadingStartLevel(l) {
     State.hn.startLevel = l;
@@ -15838,7 +15838,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     updateHeadingNumbering();
     saveDraft();
     refreshMenuChecks();
-    afterImmediate2();
+    afterImmediate();
   }
   function wrapTextarea(pair) {
     const ta = sourceArea, [a, b] = [ta.selectionStart, ta.selectionEnd];
@@ -16036,7 +16036,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         root.innerHTML = cellRender2(ns);
         invalidateTextNodes(root);
         ensureColResizer(root);
-        setCaret2(root, end, end);
+        setCaret(root, end, end);
         scheduleMutate();
       } else {
         rerenderBlock(root, ns, c.s, end);
@@ -16390,7 +16390,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         }
         if (c2 && c2.collapsed && c2.s < src.length && Object.values(pairs).includes(e.data) && src[c2.s] === e.data) {
           e.preventDefault();
-          setCaret2(block2, c2.s + 1);
+          setCaret(block2, c2.s + 1);
           return;
         }
         if (c2 && close && e.data.length === 1) {
