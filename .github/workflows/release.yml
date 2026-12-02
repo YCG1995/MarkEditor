@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web bundle
+        run: npm run build:web
+
+      - name: Sync embedded resources
+        run: cp offline-markdown-editor.html resources/index.html
+
+      - name: Download Neutralino runtimes
+        run: npx neu update
+
+      - name: Build desktop binaries
+        run: npx neu build --release --embed-resources
+
+      - name: Pack platform archives
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          python scripts/pack_release.py \
+            --version "$VERSION" \
+            --src dist/MarkEditor \
+            --out dist/release \
+            --app-name MarkEditor
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" \
+            dist/release/MarkEditor-"$VERSION"-* \
+            --title "MarkEditor $GITHUB_REF_NAME" \
+            --notes-file "docs/release-notes/$VERSION.md"
