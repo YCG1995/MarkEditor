@@ -19,6 +19,10 @@ _*.html
 _*.txt
 
 # 测试运行产物（tests/run-history-tests.ps1）
+.devin/
 .devin/edge-profile/
 .devin/history-dump.html
 .devin/history-edge.err
+
+# 本地构建产物（resources/index.html 是唯一入库的构建产物）
+offline-markdown-editor.html

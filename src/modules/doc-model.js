@@ -36,6 +36,7 @@ export function newDoc(init={}){
     view:init.view||null,
     editorRoot:init.editorRoot||null,
     domCacheSize:init.domCacheSize||0,
+    rootLastUsed:init.rootLastUsed||0,
     history:init.history||emptyHistory(),
     draftKey:init.draftKey||('me-draft:'+id),
     lastSavedAt:init.lastSavedAt||0,

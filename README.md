@@ -33,7 +33,7 @@
 | Linux arm64 | [MarkEditor-2.0.0-linux-arm64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.0.0/MarkEditor-2.0.0-linux-arm64.tar.gz) |
 | Linux armhf | [MarkEditor-2.0.0-linux-armhf.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.0.0/MarkEditor-2.0.0-linux-armhf.tar.gz) |
 
-更多版本见 [Releases](https://github.com/YCG1995/MarkEditor/releases)。
+更多版本见 [Releases](https://github.com/YCG1995/MarkEditor/releases)。SHA256 校验和见 [SHA256SUMS.txt](https://github.com/YCG1995/MarkEditor/releases/download/v2.0.0/SHA256SUMS.txt)。
 
 ### 运行方式
 

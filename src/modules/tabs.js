@@ -14,9 +14,30 @@ import {
   History, currentMd, currentViewSnapshot, restoreEditorView, applyFrameSource, historyReset,
 } from './history.js';
 import { encodeImages } from './commands/image-codec.js';
+import { MAX_EDITOR_ROOTS, selectEvictedRoots } from './editor-root-cache.js';
 import { saveDraftForDoc, deferDraftForDoc, draftKeyFor } from './io/drafts.js';
 
 let switching=false;
+let rootUseSeq=0;
+
+function touchEditorRoot(doc){
+  if(doc)doc.rootLastUsed=++rootUseSeq;
+}
+
+function releaseEditorRoot(doc){
+  if(!doc)return;
+  const root=doc.editorRoot;
+  if(root&&root.parentNode){try{root.remove();}catch(e){}}
+  doc.editorRoot=null;
+  doc.domCacheSize=0;
+}
+
+/* 只淘汰非活动文档的 DOM 根；正文、撤销栈、光标/滚动仍在 Doc 上。 */
+function trimEditorRootCache(){
+  const evicted=selectEvictedRoots(DocStore.docs,DocStore.activeId,MAX_EDITOR_ROOTS);
+  for(const doc of evicted)releaseEditorRoot(doc);
+  return evicted.length;
+}
 
 export function listTabs(){
   return DocStore.docs.map(d=>({
@@ -117,6 +138,7 @@ function stashEditorDom(doc){
   }
   doc.editorRoot=editor;
   doc.domCacheSize=editor.children.length;
+  touchEditorRoot(doc);
   _blockMutations.disconnect();
   if(editor&&editor.parentNode)editor.remove();
 }
@@ -124,6 +146,7 @@ function stashEditorDom(doc){
 function attachEditorDom(doc){
   const root=doc.editorRoot;
   if(!root)return false;
+  touchEditorRoot(doc);
   if(editor!==root){
     if(editor&&editor.parentNode)editor.remove();
     setEditorRoot(root);
@@ -150,6 +173,7 @@ function applyAndLoad(doc,opts={}){
   if(!attachEditorDom(doc)){
     const root=makeEditorRoot();
     doc.editorRoot=root;
+    touchEditorRoot(doc);
     if(editor&&editor.parentNode)editor.remove();
     setEditorRoot(root);
     editorHost.appendChild(root);
@@ -189,6 +213,7 @@ export function switchToDoc(id,opts={}){
     clearTimeout(State.autoSaveTimer);clearTimeout(State.savedTimer);
     DocStore.activeId=id;
     applyAndLoad(target,{fastView:wasLarge||(target.domCacheSize||0)>800});
+    trimEditorRootCache();
     if(!target.history||target.history.idx<0)historyReset();
     renderTabbar();
     saveSession({metaOnly:true});
@@ -224,6 +249,8 @@ export function tabClose(id=DocStore.activeId){
     addDoc(fresh);
     switchToDoc(fresh.id);
     removeDoc(doc.id);
+    releaseEditorRoot(doc);
+    trimEditorRootCache();
     if(DocStore.docs.length===1){
       const only=DocStore.docs[0];
       only.filename=nextUntitledName();
@@ -240,6 +267,8 @@ export function tabClose(id=DocStore.activeId){
     if(!switchToDoc(next.id))return false;
   }
   removeDoc(doc.id);
+  releaseEditorRoot(doc);
+  trimEditorRootCache();
   renderTabbar();
   saveSession();
   return true;

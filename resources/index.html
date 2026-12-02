@@ -8947,6 +8947,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       view: init2.view || null,
       editorRoot: init2.editorRoot || null,
       domCacheSize: init2.domCacheSize || 0,
+      rootLastUsed: init2.rootLastUsed || 0,
       history: init2.history || emptyHistory(),
       draftKey: init2.draftKey || "me-draft:" + id,
       lastSavedAt: init2.lastSavedAt || 0,
@@ -11862,7 +11863,42 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     tabNew: () => tabNew,
     tabNext: () => tabNext
   });
+
+  // src/modules/editor-root-cache.js
+  var MAX_EDITOR_ROOTS = 20;
+  function selectEvictedRoots(docs, activeId, maxRoots = MAX_EDITOR_ROOTS) {
+    const list2 = Array.isArray(docs) ? docs.filter(Boolean) : [];
+    const limit = Math.max(1, Number(maxRoots) || MAX_EDITOR_ROOTS);
+    const active = list2.find((d) => d.id === activeId);
+    const keepInactive = Math.max(0, limit - (active && active.editorRoot ? 1 : 0));
+    const candidates = list2.filter((d) => d.id !== activeId && d.editorRoot);
+    candidates.sort((a, b) => (b.rootLastUsed || 0) - (a.rootLastUsed || 0));
+    return candidates.slice(keepInactive);
+  }
+
+  // src/modules/tabs.js
   var switching = false;
+  var rootUseSeq = 0;
+  function touchEditorRoot(doc) {
+    if (doc) doc.rootLastUsed = ++rootUseSeq;
+  }
+  function releaseEditorRoot(doc) {
+    if (!doc) return;
+    const root = doc.editorRoot;
+    if (root && root.parentNode) {
+      try {
+        root.remove();
+      } catch (e) {
+      }
+    }
+    doc.editorRoot = null;
+    doc.domCacheSize = 0;
+  }
+  function trimEditorRootCache() {
+    const evicted = selectEvictedRoots(DocStore.docs, DocStore.activeId, MAX_EDITOR_ROOTS);
+    for (const doc of evicted) releaseEditorRoot(doc);
+    return evicted.length;
+  }
   function listTabs() {
     return DocStore.docs.map((d) => ({
       id: d.id,
@@ -11974,12 +12010,14 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     }
     doc.editorRoot = editor;
     doc.domCacheSize = editor.children.length;
+    touchEditorRoot(doc);
     _blockMutations.disconnect();
     if (editor && editor.parentNode) editor.remove();
   }
   function attachEditorDom(doc) {
     const root = doc.editorRoot;
     if (!root) return false;
+    touchEditorRoot(doc);
     if (editor !== root) {
       if (editor && editor.parentNode) editor.remove();
       setEditorRoot(root);
@@ -12011,6 +12049,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (!attachEditorDom(doc)) {
       const root = makeEditorRoot();
       doc.editorRoot = root;
+      touchEditorRoot(doc);
       if (editor && editor.parentNode) editor.remove();
       setEditorRoot(root);
       editorHost.appendChild(root);
@@ -12050,6 +12089,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       clearTimeout(State.savedTimer);
       DocStore.activeId = id;
       applyAndLoad(target, { fastView: wasLarge || (target.domCacheSize || 0) > 800 });
+      trimEditorRootCache();
       if (!target.history || target.history.idx < 0) historyReset();
       renderTabbar();
       saveSession({ metaOnly: true });
@@ -12083,6 +12123,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       addDoc(fresh);
       switchToDoc(fresh.id);
       removeDoc(doc.id);
+      releaseEditorRoot(doc);
+      trimEditorRootCache();
       if (DocStore.docs.length === 1) {
         const only = DocStore.docs[0];
         only.filename = nextUntitledName();
@@ -12099,6 +12141,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       if (!switchToDoc(next.id)) return false;
     }
     removeDoc(doc.id);
+    releaseEditorRoot(doc);
+    trimEditorRootCache();
     renderTabbar();
     saveSession();
     return true;

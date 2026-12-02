@@ -73,7 +73,37 @@ jobs:
         run: npm run test:edit-ops
 
       - name: Mode matrix
-        run: npm run test:mode-matrix
+        id: mode_matrix
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          New-Item -ItemType Directory -Force .devin | Out-Null
+          npm run test:mode-matrix 2>&1 | Tee-Object -FilePath .devin/mode-matrix-step.log
+          exit $LASTEXITCODE
+
+      - name: Mode matrix diagnostics
+        if: failure() && steps.mode_matrix.outcome == 'failure'
+        shell: pwsh
+        run: |
+          $p = '.devin/mode-matrix-report.json'
+          if (Test-Path $p) {
+            $r = Get-Content $p -Raw -Encoding UTF8 | ConvertFrom-Json
+            Write-Output "SUMMARY: $($r.summary)"
+            foreach ($c in @($r.checks)) {
+              if (-not $c.ok) { Write-Output "::error::$($c.category) / $($c.name) - $($c.detail)" }
+            }
+          } else {
+            Write-Output '::error::mode-matrix report missing'
+          }
+          if (Test-Path '.devin/mode-matrix-step.log') {
+            Get-Content '.devin/mode-matrix-step.log' -Tail 60 | ForEach-Object { Write-Output "::error::step: $_" }
+          }
+          if (Test-Path '.devin/mode-matrix-edge.err') {
+            Get-Content '.devin/mode-matrix-edge.err' -Tail 40 | ForEach-Object { Write-Output "::error::edge: $_" }
+          }
+          if (Test-Path '.devin/mode-matrix-dump.html') {
+            Get-Item '.devin/mode-matrix-dump.html' | ForEach-Object { Write-Output "dump: $($_.Length) bytes" }
+          }
 
       - name: Blank lines
         run: npm run test:blank
@@ -104,5 +134,6 @@ jobs:
           path: |
             .devin/*.json
             .devin/*.log
+            .devin/*.err
             .devin/*.html
           if-no-files-found: ignore

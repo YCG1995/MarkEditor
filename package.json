@@ -9,7 +9,7 @@
     "build:separate": "neu build --release",
     "build:web": "node build/build.mjs",
     "check:undef": "node scripts/check-undeclared.mjs",
-    "test:unit": "node --test tests/unit/core.test.js tests/unit/serialize.test.js tests/unit/io.test.js tests/unit/block-parser.test.js tests/unit/inline-parser.test.js tests/unit/replace-expand.test.js tests/unit/csv.test.js tests/unit/tasks.test.js tests/unit/version-history.test.js tests/unit/doc-model.test.js",
+    "test:unit": "node --test tests/unit/core.test.js tests/unit/serialize.test.js tests/unit/io.test.js tests/unit/block-parser.test.js tests/unit/inline-parser.test.js tests/unit/replace-expand.test.js tests/unit/csv.test.js tests/unit/tasks.test.js tests/unit/version-history.test.js tests/unit/doc-model.test.js tests/unit/editor-root-cache.test.js",
     "test:e2e": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-history-tests.ps1",
     "test:edit-ops": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-edit-ops.ps1",
     "test:user-journey": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-user-journey.ps1",

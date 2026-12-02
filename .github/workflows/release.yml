@@ -4,7 +4,6 @@ on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -45,12 +44,20 @@ jobs:
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
           python scripts/pack_release.py --version $version --src dist/MarkEditor --out dist/release --app-name MarkEditor
 
+      - name: Verify release archives
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          python scripts/check_release_assets.py --dir dist/release --version $version --app-name MarkEditor
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           name: MarkEditor ${{ github.ref_name }}
           body_path: docs/release-notes/${{ github.ref_name }}.md
-          files: dist/release/MarkEditor-*
+          files: |
+            dist/release/MarkEditor-*
+            dist/release/SHA256SUMS.txt
           fail_on_unmatched_files: true
           make_latest: true
