@@ -108,7 +108,6 @@ async function run(){
   W=F.contentWindow;D=W.document;
   normalizer=D.createElement('template');
   if(!W.ME)throw new Error('window.ME 未就绪');
-  W.Object.assign(W,W.ME);W.Object.assign(W,W.ME_TEST||{});W.Object.assign(W,W.ME_DEBUG||{});
   W.requestAnimationFrame=cb=>W.setTimeout(()=>cb(W.performance.now()),16);
   W.cancelAnimationFrame=id=>W.clearTimeout(id);
   await sleep(50);

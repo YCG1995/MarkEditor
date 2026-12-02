@@ -104,7 +104,7 @@ export async function fileOpenFile(){
   ensureFileInput();fileInput.value='';fileInput.click();
 }
 export async function fileSave(saveAs){
-  const md=persistedMd();let handle=!saveAs&&State.fileHandle?State.fileHandle:null;
+  const md=persistedMd();const rev=State.rev;let handle=!saveAs&&State.fileHandle?State.fileHandle:null;
   if(window.showSaveFilePicker&&(!handle||saveAs)){
     try{
       handle=await window.showSaveFilePicker({suggestedName:State.filename,types:[{description:'Markdown',accept:{'text/markdown':['.md','.markdown','.txt']}}]});
@@ -126,7 +126,7 @@ export async function fileSave(saveAs){
       State.fileHandle=handle;State.filename=handle.name||State.filename;
       State.lastSavedMtime=(await handle.getFile()).lastModified;
       State.autosavePaused=false;
-      markSaved(md);saveDraft();idbDraftClear();
+      markSaved(md,rev);saveDraft();idbDraftClear();
       if(State.encoding==='gb18030')toast('已保存 '+State.filename+'（编码已转为 UTF-8）',3200);
       else toast('已写入 '+State.filename);
       return;
@@ -134,7 +134,7 @@ export async function fileSave(saveAs){
   }
   let name=State.filename;
   if(saveAs&&!window.showSaveFilePicker){const v=prompt('文件名',name);if(v===null)return;name=/\.(md|markdown|txt)$/i.test(v)?v:v+'.md';State.filename=name;}
-  download(name,'text/markdown;charset=utf-8',encodeForSave(md));markSaved(md);saveDraft();idbDraftClear();toast('已下载 '+name);
+  download(name,'text/markdown;charset=utf-8',encodeForSave(md));markSaved(md,rev);saveDraft();idbDraftClear();toast('已下载 '+name);
 }
 export let imgInput=null;
 function ensureImgInput(){
@@ -158,25 +158,24 @@ export async function embedImagesBase64(){
     if(/^data:image\//.test(src))continue;
     try{
       let blob=null;
-      // 策略 1：canvas — 图片已在浏览器渲染时最可靠。
-      // 适用于 blob:、相对 file:// 和同源 http(s): URL。
-      if(img.complete&&img.naturalWidth>0){
+      // 策略 1：直接取原始字节（blob:/http(s):），保留 JPEG/PNG/GIF/WebP 原始格式
+      if(/^blob:|^https?:/.test(src)){
+        try{const r=await fetch(src);if(r.ok)blob=await r.blob();}catch(_){}
+      }
+      // 策略 2：dirHandle 解析相对路径（File 自带 MIME，同样保留原格式）
+      if(!blob&&State.dirHandle){
+        const md=wrap.dataset.md||'';
+        const m=md.match(/!\[[^\]]*\]\(([^)]+)\)/);
+        if(m){try{const fh=await resolveRelativeFile(m[1]);blob=await fh.getFile();}catch(_){}}
+      }
+      // 策略 3：canvas 兜底（跨域污染或图片未加载时；只能输出 PNG）
+      if(!blob&&img.complete&&img.naturalWidth>0){
         try{
           const cv=document.createElement('canvas');
           cv.width=img.naturalWidth;cv.height=img.naturalHeight;
           cv.getContext('2d').drawImage(img,0,0);
           blob=await new Promise(res=>cv.toBlob(res,'image/png'));
         }catch(_){}
-      }
-      // 策略 2：fetch blob: 或 http(s):（canvas 在跨域污染时可能失败）
-      if(!blob&&/^blob:|^https?:/.test(src)){
-        try{const r=await fetch(src);if(r.ok)blob=await r.blob();}catch(_){}
-      }
-      // 策略 3：dirHandle 解析相对路径（canvas 失败或图片未加载时）
-      if(!blob&&State.dirHandle){
-        const md=wrap.dataset.md||'';
-        const m=md.match(/!\[[^\]]*\]\(([^)]+)\)/);
-        if(m){try{const fh=await resolveRelativeFile(m[1]);blob=await fh.getFile();}catch(_){}}
       }
       if(blob){
         const dataUrl=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(blob);});

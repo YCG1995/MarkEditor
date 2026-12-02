@@ -1,6 +1,6 @@
 # MarkEditor 项目说明
 
-- 源码：`src/`（构建入口 `src/main.js`，CSS/模板在根目录）；`npm run build:web` 生成 `offline-markdown-editor.html`，再复制到 `resources/index.html`（Neutralino 打包用）。旧单体与旧备份已归档到 `archive/legacy-2026-11-28/src/`，不参与构建。命令层已拆到 `src/modules/commands/`（find/image-codec/settings/outline/search/menus/registry），IO 层已拆到 `src/modules/io/`（encoding/autosave/drafts/workspace/images），块构造器在 `block-build.js`、几何计算在 `geometry.js`；静态依赖图当前 44 个模块、0 个循环。`core.js` 不再 import 上层模块，`persisted.js` 通过 `bindPersistedMd` 注入持久化投影；启动编排在 `app-init.js`；`window.ME` 只暴露 154 个稳定公共 API，测试符号在 `ME_TEST`、调试符号在 `ME_DEBUG`。
+- 源码：`src/`（构建入口 `src/main.js`，CSS/模板在根目录）；`npm run build:web` 生成 `offline-markdown-editor.html`，再复制到 `resources/index.html`（Neutralino 打包用）。旧单体与旧备份已归档到 `archive/legacy-2026-11-28/src/`，不参与构建。命令层已拆到 `src/modules/commands/`（find/image-codec/settings/outline/search/menus/registry），IO 层已拆到 `src/modules/io/`（encoding/autosave/drafts/workspace/images），块构造器在 `block-build.js`、几何计算在 `geometry.js`；静态依赖图当前 44 个模块、0 个循环。`core.js` 不再 import 上层模块，`persisted.js` 通过 `bindPersistedMd` 注入持久化投影；启动编排在 `app-init.js`；`window.ME` 只暴露 152 个稳定公共 API，测试符号在 `ME_TEST`、调试符号在 `ME_DEBUG`。
 - 版本号：`src/modules/core.js` 的 `APP_VERSION`（关于弹窗 / Release 链接由它推导）与 `neutralino.config.json` 的 `version` 发版时一同修改。
 
 ## 验证命令
@@ -23,7 +23,7 @@
   ```powershell
   powershell -NoProfile -File tests/run-fresh-profile.ps1
   ```
-  输出 `RESULT: PASS errors=[] ME=154 ME_TEST=207 ME_DEBUG=67 blocks=n` 即通过。
+  输出 `RESULT: PASS errors=[] ME=152 ME_TEST=210 ME_DEBUG=68 blocks=n` 即通过。
   注意：headless 下原生 `requestAnimationFrame` 不可靠（可能迟到在后续用例中间触发），测试页在 iframe 内把 rAF 替换为 16ms 定时器，`settle()` 后所有 rAF 回调（光标恢复、源码标记落位）都已执行，可直接断言光标/选区。
 - 复制/粘贴/删除/修改 编辑操作回归（Edge headless，60 项）：
   ```powershell
@@ -74,7 +74,7 @@
 - 原始行内 HTML（`<kbd>`、`<u>` 等）在 DOM 上标 `data-md-html="1"`：`serialize()` 只回写内容，开闭标签由两侧 `md-marker` 精确还原，避免源码切换时标签叠加；导出 HTML 时清除该内部标记。原始 `<br>` 同样走该分支；pandoc 上下标直接回写带定界符的 marker；autolink 先剥离隐藏尖括号再包一层。
 - 块级构造（围栏代码、表格、Front Matter、分割线、块公式）要剥离 `\uE000/\uE001`，避免源码光标标记写入 `data-src`/`data-tex`；表格单元格序列化时去掉首尾空格。
 - 性能基准（Edge headless，AST 默认）：1 MB 文档 load+layout ≈ 5.4 s，10 万行 ≈ 0.84 s；标题折叠状态恢复已改为单次块索引，避免 O(n²)。
-- 构建产物 `offline-markdown-editor.html` 已包含 markdown-it 运行时，当前源码构建 721,325 字节（SHA256 `2D5EF91D54CA2A197C5CF62D33D6B94D02DABC362D0248D9C517C2CB0356D843`）；`resources/index.html` 已同步。v1.3.1 为热修复版本（表格选择器缺失导入、`warnLog` 启动健壮性），新增 `test:clean-env` 干净环境回归；v1.3.0 发布产物为 721,407 字节，v1.2.3 发布产物为 694,962 字节。
+- 构建产物 `offline-markdown-editor.html` 已包含 markdown-it 运行时，当前源码构建 733,820 字节（SHA256 `12E7B00A9FEEC8432BA461DB553AA1AF9BB06A08FE38A7BB4D3F5236F4F7F439`）；`resources/index.html` 已同步。v1.4.0 新增保存竞态修复、正则替换分组、查找全文高亮、CSV 导入、任务进度、图片原格式导出与打印修复；v1.3.1 为热修复版本（表格选择器缺失导入、`warnLog` 启动健壮性），新增 `test:clean-env` 干净环境回归；v1.3.0 发布产物为 721,407 字节，v1.2.3 发布产物为 694,962 字节。
 - 第一轮结构整理：旧单体和旧模块备份已移到 `archive/legacy-2026-11-28/src/`；`fileInput`/`imgInput` 改为首次使用时创建；工作区索引上限 2000，截断时标记 `State.workspaceIndexTruncated` 并提示，不再静默漏文件。
 - 欢迎页使用标准 Markdown 空行，通过 `body.welcome-doc` 隐藏非活动纯空段落，不再依赖“源码刻意不留空行”；旧版欢迎页草稿通过 `me-welcome-rev` 自动失效一次并备份到 `me-draft-backup-welcome`。
 - 可编辑 HTML 导出的正文通过 `<script type="application/json" id="me-export-doc">` payload 注入；`init()` 检测到 `me-exported` meta 或 payload 即按导出文件加载，不再搜索自身源码里的欢迎页字符串。导出实现拆分在 `src/modules/export/shared.js`、`html.js`、`word.js`。

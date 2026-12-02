@@ -19,8 +19,8 @@ function eq(a,b,name){record(a===b,name,a===b?'':'expected '+JSON.stringify(b)+'
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const F=document.getElementById('f');
-let W,D,editor;
-const ev=expr=>W.eval(expr);
+let W,D,editor,A;
+const ev=expr=>new W.Function('A','with(A){return ('+expr+')}')(A);
 const md=()=>ev('serialize()');
 const load=text=>ev('loadMarkdown('+JSON.stringify(text)+')');
 const blocks=()=>ev('topBlocks()');
@@ -34,22 +34,22 @@ function focusText(text,offset){
   let b=blocks().find(x=>x.textContent===text);
   // AST 内核会把软换行合并进同一段落：直接定位到对应文本节点，模拟真实点击行首。
   if(!b){
-    b=blocks().find(x=>W.blockToMd(x).includes(text));
+    b=blocks().find(x=>A.blockToMd(x).includes(text));
     if(b){
-      const tn=W.textNodes(W.editableRoot(b)).find(t=>t.nodeValue.includes(text));
+      const tn=A.textNodes(A.editableRoot(b)).find(t=>t.nodeValue.includes(text));
       if(tn){
         const r=D.createRange(),at=tn.nodeValue.indexOf(text)+offset;
         r.setStart(tn,at);r.collapse(true);
         const s=W.getSelection();s.removeAllRanges();s.addRange(r);
-        W.State.activeBlock=b;return b;
+        A.State.activeBlock=b;return b;
       }
     }
   }
-  W.focusBlock(b,offset);W.State.activeBlock=b;return b;
+  A.focusBlock(b,offset);A.State.activeBlock=b;return b;
 }
 function focusBlank(){
   const b=blocks().find(x=>x.dataset.type==='paragraph'&&x.textContent==='');
-  W.focusBlock(b,0);W.State.activeBlock=b;return b;
+  A.focusBlock(b,0);A.State.activeBlock=b;return b;
 }
 function typeText(text){
   for(const ch of text){
@@ -70,7 +70,7 @@ async function run(){
   progress('iframe loaded');
   W=F.contentWindow;D=W.document;editor=D.getElementById('editor');
   if(!W.ME)throw new Error('window.ME 未就绪（编辑器可能初始化失败）');
-  W.Object.assign(W,W.ME);W.Object.assign(W,W.ME_TEST||{});W.Object.assign(W,W.ME_DEBUG||{});
+  A=W.Object.assign({},W.ME,W.ME_TEST||{},W.ME_DEBUG||{});
   W.requestAnimationFrame=cb=>W.setTimeout(()=>cb(W.performance.now()),16);
   W.cancelAnimationFrame=id=>W.clearTimeout(id);
 
@@ -157,7 +157,7 @@ async function run(){
   test('移除空行：光标在空段落时落到最近内容块',async()=>{
     load('A\n\n\n\nB');
     const bs=blocks();const blank=bs[2];
-    W.focusBlock(blank,0);W.State.activeBlock=blank;
+    A.focusBlock(blank,0);A.State.activeBlock=blank;
     ev('removeBlankLines()');
     eq(md(),'A\n\nB\n','空行已移除');
     const active=ev('activeBlock()');
@@ -227,12 +227,12 @@ async function run(){
   test('模拟编辑：callout 正文空行',async()=>{
     load('> [!NOTE]\n> a\n>\n> b');
     const co=blocks()[0];const kids=co.querySelectorAll('.callout-body .md-block');
-    W.focusBlock(kids[kids.length-1],0);W.State.activeBlock=kids[kids.length-1];
+    A.focusBlock(kids[kids.length-1],0);A.State.activeBlock=kids[kids.length-1];
     backspace();
     eq(md(),'> [!NOTE]\n> a\n> b\n','callout 正文退格减少一个空行');
     load('> [!NOTE]\n> a');
     const co2=blocks()[0];const first=co2.querySelector('.callout-body .md-block');
-    W.focusBlock(first,1);W.State.activeBlock=first;enter();
+    A.focusBlock(first,1);A.State.activeBlock=first;enter();
     eq(md(),'> [!NOTE]\n> a\n>\n','callout 正文 Enter 增加空段落');
   });
 

@@ -368,6 +368,9 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .find-ic{width:26px;height:26px;border-radius:5px;color:var(--muted);display:flex;align-items:center;justify-content:center}
 .find-ic:hover{background:var(--ui-hover);color:var(--accent)}
 .find-count{font-size:12px;color:var(--muted);min-width:44px;text-align:center}
+/* 查找命中高亮：全部命中淡黄，当前命中橙色（不支持的浏览器自动忽略） */
+::highlight(me-find){background-color:rgba(255,214,64,.38)}
+::highlight(me-find-current){background-color:rgba(255,150,40,.62)}
 
 /* ---------- Modals ---------- */
 .modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:200;display:none;align-items:flex-start;justify-content:center;padding-top:14vh}
@@ -559,7 +562,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   .md-hidden,.md-marker,.math-src{display:none!important}
   .fold-hidden{display:revert!important}.heading-fold{display:none!important}
   .md-block,.table-block,.codeblock{break-inside:auto;page-break-inside:auto}.heading{break-after:avoid-page;page-break-after:avoid}
-  @page{@top-left{content:normal}@top-center{content:normal}@top-right{content:normal}@bottom-left{content:normal}@bottom-center{content:counter(page);font-size:9pt;color:#666}@bottom-right{content:normal}}
+  /* 浏览器不支持 @page 边距框（页码需在系统打印对话框里开启页眉页脚），此处不再声明无效页码 */
   .table-block{overflow:visible!important}
   .table-block table{min-width:0!important;width:calc(100% - 4pt)!important;margin:0 auto!important;table-layout:fixed!important;font-size:.9em}
   .table-block thead{display:table-header-group}

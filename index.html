@@ -375,6 +375,9 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .find-ic{width:26px;height:26px;border-radius:5px;color:var(--muted);display:flex;align-items:center;justify-content:center}
 .find-ic:hover{background:var(--ui-hover);color:var(--accent)}
 .find-count{font-size:12px;color:var(--muted);min-width:44px;text-align:center}
+/* 查找命中高亮：全部命中淡黄，当前命中橙色（不支持的浏览器自动忽略） */
+::highlight(me-find){background-color:rgba(255,214,64,.38)}
+::highlight(me-find-current){background-color:rgba(255,150,40,.62)}
 
 /* ---------- Modals ---------- */
 .modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:200;display:none;align-items:flex-start;justify-content:center;padding-top:14vh}
@@ -566,7 +569,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   .md-hidden,.md-marker,.math-src{display:none!important}
   .fold-hidden{display:revert!important}.heading-fold{display:none!important}
   .md-block,.table-block,.codeblock{break-inside:auto;page-break-inside:auto}.heading{break-after:avoid-page;page-break-after:avoid}
-  @page{@top-left{content:normal}@top-center{content:normal}@top-right{content:normal}@bottom-left{content:normal}@bottom-center{content:counter(page);font-size:9pt;color:#666}@bottom-right{content:normal}}
+  /* 浏览器不支持 @page 边距框（页码需在系统打印对话框里开启页眉页脚），此处不再声明无效页码 */
   .table-block{overflow:visible!important}
   .table-block table{min-width:0!important;width:calc(100% - 4pt)!important;margin:0 auto!important;table-layout:fixed!important;font-size:.9em}
   .table-block thead{display:table-header-group}
@@ -664,6 +667,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     <span class="st-label" id="st-block-type">段落</span>
     <span class="st-sep"></span>
     <span class="st-label" id="st-count">0 字</span>
+    <span class="st-label" id="st-tasks" style="display:none" title="任务完成进度"></span>
     <span class="st-label" id="st-sel" style="display:none"></span>
     <span class="st-label" id="st-file" title="点击重命名">untitled.md</span>
     <span class="st-btn" id="st-hn" title="标题自动编号起始级别，点击循环切换" style="display:none"></span>
@@ -872,7 +876,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "1.3.1";
+  var APP_VERSION = "1.4.0";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -908,6 +912,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     pageWidth: "standard",
     hn: { enabled: false, startLevel: 1 },
     dirty: false,
+    rev: 0,
     lastSavedMd: null,
     draftErrorShown: false,
     imageUrls: /* @__PURE__ */ new Set(),
@@ -995,6 +1000,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   function markDirty() {
     State._astSource = null;
     State._serDirty = true;
+    State.rev++;
     if (State.dirty) return;
     State.dirty = true;
     updateFileStatus();
@@ -1006,9 +1012,9 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   function persistedMd() {
     return _persistedMd();
   }
-  function markSaved(md = persistedMd()) {
+  function markSaved(md = persistedMd(), rev2 = State.rev) {
     State.lastSavedMd = md;
-    State.dirty = false;
+    if (rev2 === State.rev) State.dirty = false;
     updateFileStatus();
   }
   function updateFileStatus() {
@@ -1960,7 +1966,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     wrap.id = uid();
     wrap.dataset.sep = sepRow;
     wrap.setAttribute("contenteditable", "false");
-    let html = '<div class="table-tools" contenteditable="false"><button class="tt-btn" data-act="resize" type="button">尺寸…</button><button class="tt-btn" data-act="row-add-below" type="button">+ 行</button><button class="tt-btn" data-act="row-del" type="button">− 行</button><button class="tt-btn" data-act="col-add-right" type="button">+ 列</button><button class="tt-btn" data-act="col-del" type="button">− 列</button><button class="tt-btn" data-act="align-left" type="button">左对齐</button><button class="tt-btn" data-act="align-center" type="button">居中</button><button class="tt-btn" data-act="align-right" type="button">右对齐</button><button class="tt-btn" data-act="export-csv" type="button">导出CSV</button><button class="tt-btn danger" data-act="delete" type="button">删除表</button></div><table><thead><tr>';
+    let html = '<div class="table-tools" contenteditable="false"><button class="tt-btn" data-act="resize" type="button">尺寸…</button><button class="tt-btn" data-act="row-add-below" type="button">+ 行</button><button class="tt-btn" data-act="row-del" type="button">− 行</button><button class="tt-btn" data-act="col-add-right" type="button">+ 列</button><button class="tt-btn" data-act="col-del" type="button">− 列</button><button class="tt-btn" data-act="align-left" type="button">左对齐</button><button class="tt-btn" data-act="align-center" type="button">居中</button><button class="tt-btn" data-act="align-right" type="button">右对齐</button><button class="tt-btn" data-act="import-csv" type="button">导入CSV</button><button class="tt-btn" data-act="export-csv" type="button">导出CSV</button><button class="tt-btn danger" data-act="delete" type="button">删除表</button></div><table><thead><tr>';
     header.forEach((h, i2) => html += '<th contenteditable="true" data-align="' + (aligns[i2] || "") + '">' + cellRender(h) + "</th>");
     html += "</tr></thead><tbody>";
     body.forEach((r) => {
@@ -8910,6 +8916,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         return false;
       }
       const md = persistedMd();
+      const rev2 = State.rev;
       if (md === State.lastSavedMd) {
         State.dirty = false;
         updateFileStatus();
@@ -8920,7 +8927,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       await writable.close();
       State.lastSavedMtime = (await State.fileHandle.getFile()).lastModified;
       State.lastAutoSaveAt = Date.now();
-      markSaved(md);
+      markSaved(md, rev2);
       const se = $("#st-file");
       if (se) {
         se.textContent = "✓ 已自动保存";
@@ -10379,6 +10386,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     clearCellSelection: () => clearCellSelection,
     copyCellRange: () => copyCellRange,
     getSelectedCells: () => getSelectedCells,
+    importCsv: () => importCsv,
+    importCsvText: () => importCsvText,
     paintCellRangeTo: () => paintCellRangeTo,
     pasteCellRange: () => pasteCellRange,
     tableInsertRowBelow: () => tableInsertRowBelow,
@@ -10457,6 +10466,97 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       x2.replaceWith(img);
     });
     return c.innerHTML;
+  }
+
+  // src/modules/csv.js
+  function detectDelimiter(text2) {
+    const sample = String(text2 || "").replace(/^\uFEFF/, "").slice(0, 8192);
+    const counts = { ",": 0, ";": 0, "	": 0 };
+    let inQuotes = false;
+    for (let i2 = 0; i2 < sample.length; i2++) {
+      const ch = sample[i2];
+      if (ch === '"') {
+        if (inQuotes && sample[i2 + 1] === '"') i2++;
+        else inQuotes = !inQuotes;
+      } else if (!inQuotes && Object.prototype.hasOwnProperty.call(counts, ch)) {
+        counts[ch]++;
+      }
+    }
+    let best = ",", bestN = 0;
+    for (const [d, n] of Object.entries(counts)) if (n > bestN) {
+      best = d;
+      bestN = n;
+    }
+    return bestN > 0 ? best : ",";
+  }
+  function parseCsv(text2, options = {}) {
+    const src = String(text2 == null ? "" : text2).replace(/^\uFEFF/, "");
+    const delimiter2 = options.delimiter || detectDelimiter(src);
+    const rows = [];
+    let row = [], field = "", inQuotes = false;
+    for (let i2 = 0; i2 < src.length; i2++) {
+      const ch = src[i2];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (src[i2 + 1] === '"') {
+            field += '"';
+            i2++;
+          } else inQuotes = false;
+        } else field += ch;
+        continue;
+      }
+      if (ch === '"') {
+        inQuotes = true;
+        continue;
+      }
+      if (ch === delimiter2) {
+        row.push(field);
+        field = "";
+        continue;
+      }
+      if (ch === "\r" || ch === "\n") {
+        if (ch === "\r" && src[i2 + 1] === "\n") i2++;
+        row.push(field);
+        field = "";
+        rows.push(row);
+        row = [];
+        continue;
+      }
+      field += ch;
+    }
+    if (field !== "" || row.length) {
+      row.push(field);
+      rows.push(row);
+    }
+    while (rows.length && rows[rows.length - 1].length === 1 && rows[rows.length - 1][0] === "") rows.pop();
+    return { rows, delimiter: delimiter2 };
+  }
+  function mdCell(value) {
+    return String(value == null ? "" : value).replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r\n?/g, "\n").replace(/\n/g, "<br>");
+  }
+  function toMarkdownTable(rows, options = {}) {
+    if (!rows || !rows.length) return [];
+    const header = options.header !== false;
+    const cols = Math.max(1, ...rows.map((r) => r.length));
+    const pad = (r) => {
+      const a = r.slice();
+      while (a.length < cols) a.push("");
+      return a;
+    };
+    const headerRow = header ? pad(rows[0]) : Array(cols).fill("");
+    const body = header ? rows.slice(1).map(pad) : rows.map(pad);
+    const lines = [
+      "| " + headerRow.map(mdCell).join(" | ") + " |",
+      "| " + Array(cols).fill("---").join(" | ") + " |"
+    ];
+    for (const r of body) lines.push("| " + r.map(mdCell).join(" | ") + " |");
+    return lines;
+  }
+  function csvToMarkdownTable(text2, options = {}) {
+    const { rows, delimiter: delimiter2 } = parseCsv(text2, options);
+    const cols = rows.length ? Math.max(...rows.map((r) => r.length)) : 0;
+    const ragged = rows.some((r) => r.length !== cols);
+    return { lines: toMarkdownTable(rows, options), rows: rows.length, cols, ragged, delimiter: delimiter2 };
   }
 
   // src/modules/table.js
@@ -10705,6 +10805,10 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       });
       toast("整列对齐：" + (nx === "left" ? "左对齐" : nx === "center" ? "居中" : "右对齐"));
     }
+    if (act === "import-csv") {
+      importCsv();
+      return;
+    }
     if (act === "export-csv") {
       const rows = $$("tr", table2);
       const esc = (v) => {
@@ -10738,6 +10842,64 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     markDirty();
     saveDraft();
     emit("history:commit", "struct");
+  }
+  var _csvInput = null;
+  function importCsvText(text2, name) {
+    const { lines, rows, cols, ragged, delimiter: delimiter2 } = csvToMarkdownTable(text2, { header: true });
+    if (!rows || !cols) {
+      toast("CSV 为空，未导入");
+      return false;
+    }
+    const table2 = buildTable(lines);
+    const cell = activeCell();
+    const host = cell && cell.isConnected ? cell.closest(".table-block") : null;
+    if (host && editor.contains(host)) {
+      host.replaceWith(table2);
+    } else {
+      const b = activeBlock();
+      if (b && b.isConnected && b.dataset.type !== "table" && !b.textContent.trim()) b.replaceWith(table2);
+      else if (b) b.after(table2);
+      else editor.appendChild(table2);
+      if (!table2.isConnected) editor.appendChild(table2);
+      if (!table2.nextElementSibling) table2.after(buildTextBlock(""));
+    }
+    const first = $("th", table2);
+    if (first) setCaret(first, 0);
+    markDirty();
+    saveDraft();
+    emit("history:commit", "struct");
+    const dname = delimiter2 === "	" ? "Tab" : delimiter2 === ";" ? "分号" : "逗号";
+    toast("已导入 " + rows + " 行 × " + cols + " 列（" + dname + "分隔）" + (ragged ? "；列数不一致已补齐" : "") + (cols === 1 ? "；仅 1 列，请确认分隔符" : ""));
+    return true;
+  }
+  function importCsv() {
+    if (!_csvInput) {
+      _csvInput = document.createElement("input");
+      _csvInput.type = "file";
+      _csvInput.accept = ".csv,text/csv";
+      _csvInput.style.display = "none";
+      document.body.appendChild(_csvInput);
+      _csvInput.addEventListener("change", async () => {
+        const f = _csvInput.files && _csvInput.files[0];
+        _csvInput.value = "";
+        if (!f) return;
+        try {
+          const buf = await f.arrayBuffer();
+          let text2 = new TextDecoder("utf-8").decode(buf);
+          if (text2.includes("�")) {
+            try {
+              text2 = new TextDecoder("gb18030").decode(buf);
+            } catch (e) {
+            }
+          }
+          importCsvText(text2, f.name);
+        } catch (e) {
+          toast("读取 CSV 失败: " + (e && e.message || e), 4e3);
+        }
+      });
+    }
+    _csvInput.value = "";
+    _csvInput.click();
   }
   function bootstrap_table() {
     editor.addEventListener("focusin", (e) => {
@@ -10902,7 +11064,9 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     buildSelToolbar: () => buildSelToolbar,
     canonicalBlockRanges: () => canonicalBlockRanges,
     canonicalToDisplayOffset: () => canonicalToDisplayOffset,
+    clearFindHighlights: () => clearFindHighlights,
     closeAllPopups: () => closeAllPopups,
+    closeFind: () => closeFind,
     closeModal: () => closeModal,
     cmd: () => cmd,
     commitSettings: () => commitSettings,
@@ -11002,6 +11166,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     updateHeadingStatus: () => updateHeadingStatus,
     updateSelToolbar: () => updateSelToolbar,
     updateStatus: () => updateStatus,
+    updateTaskProgress: () => updateTaskProgress,
     visibleCanonicalBookmark: () => visibleCanonicalBookmark,
     wrapTextarea: () => wrapTextarea,
     wrapTextareaSel: () => wrapTextareaSel
@@ -11905,6 +12070,255 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     });
   }
 
+  // src/modules/task-stats.js
+  var TASK_RE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+/gm;
+  function taskStats(md) {
+    let total = 0, done = 0, m;
+    TASK_RE.lastIndex = 0;
+    while (m = TASK_RE.exec(md || "")) {
+      total++;
+      if (m[1] !== " ") done++;
+    }
+    return { done, total };
+  }
+
+  // src/modules/commands/outline.js
+  function computeHasChild(heads) {
+    const hasChild = new Array(heads.length).fill(false);
+    const stack = [];
+    for (let i2 = 0; i2 < heads.length; i2++) {
+      const lv = +heads[i2].dataset.level;
+      while (stack.length && stack[stack.length - 1].lv >= lv) stack.pop();
+      if (stack.length) hasChild[stack[stack.length - 1].i] = true;
+      stack.push({ i: i2, lv });
+    }
+    return hasChild;
+  }
+  var refreshOutline = debounce(() => {
+    const all = $$(".heading", editor), q = ($("#outline-filter").value || "").trim().toLowerCase(), heads = all.filter((h) => +h.dataset.level <= State.outlineMaxLevel && (!q || headingPlainText(h).toLowerCase().includes(q)));
+    const nav = $("#outline");
+    nav.innerHTML = "";
+    $("#outline-count").textContent = all.length ? heads.length + "/" + all.length : "";
+    if (!heads.length) {
+      nav.innerHTML = '<div class="ol-empty">' + (all.length ? "没有匹配标题" : "暂无标题<br>输入 # 开头创建标题后，大纲会自动生成") + "</div>";
+      return;
+    }
+    const numMap = buildHeadingNumberMap();
+    const hasChild = computeHasChild(heads);
+    ensureOutlineDefaultCollapsed(heads, hasChild);
+    const collapsed = State.outlineCollapsed;
+    const hiddenStack = [];
+    heads.forEach((h, i2) => {
+      const lv = +h.dataset.level;
+      while (hiddenStack.length && hiddenStack[hiddenStack.length - 1] >= lv) hiddenStack.pop();
+      const isHidden = hiddenStack.length > 0;
+      const isCollapsed = collapsed.has(h.id);
+      const b = document.createElement("div");
+      b.className = "ol-item ol-l" + lv + (isCollapsed ? " ol-collapsed" : "") + (hasChild[i2] ? "" : " ol-leaf") + (isHidden ? " ol-hidden" : "");
+      b.dataset.target = h.id;
+      b.dataset.lv = lv;
+      b.dataset.haschild = hasChild[i2] ? "1" : "0";
+      const caret = document.createElement("span");
+      caret.className = "ol-caret";
+      caret.textContent = "▾";
+      caret.title = isCollapsed ? "展开" : "折叠";
+      const label = document.createElement("span");
+      label.className = "ol-label";
+      label.textContent = (numMap.get(h) || "") + headingPlainText(h);
+      b.appendChild(caret);
+      b.appendChild(label);
+      if (hasChild[i2]) {
+        caret.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          if (collapsed.has(h.id)) collapsed.delete(h.id);
+          else collapsed.add(h.id);
+          syncOutlineVisibility();
+        });
+      }
+      b.addEventListener("click", () => h.scrollIntoView({ behavior: "smooth", block: "start" }));
+      nav.appendChild(b);
+      if (isCollapsed) hiddenStack.push(lv);
+    });
+    syncOutlineVisibility();
+    invalidateHeadingOffsets();
+  }, 100);
+  function syncOutlineVisibility() {
+    const items = $$("#outline .ol-item");
+    if (!items.length) return;
+    const collapsed = State.outlineCollapsed;
+    const hiddenStack = [];
+    items.forEach((b) => {
+      const lv = +b.dataset.lv;
+      while (hiddenStack.length && hiddenStack[hiddenStack.length - 1] >= lv) hiddenStack.pop();
+      const isHidden = hiddenStack.length > 0;
+      const isCollapsed = collapsed.has(b.dataset.target);
+      b.classList.toggle("ol-collapsed", isCollapsed);
+      b.classList.toggle("ol-hidden", isHidden);
+      const caret = $(".ol-caret", b);
+      if (caret) caret.title = isCollapsed ? "展开" : "折叠";
+      if (isCollapsed) hiddenStack.push(lv);
+    });
+    const toggleAll = $("#outline-toggle-all");
+    if (toggleAll) {
+      const anyExpanded = items.some((b) => b.dataset.haschild === "1" && !collapsed.has(b.dataset.target));
+      toggleAll.textContent = anyExpanded ? "折叠" : "展开";
+    }
+  }
+  function ensureOutlineDefaultCollapsed(heads, hasChild) {
+    if (State.outlineDefaultCollapsed !== null) return;
+    const narrow = window.matchMedia("(max-width:820px)").matches;
+    State.outlineDefaultCollapsed = narrow;
+    if (narrow) {
+      for (let i2 = 0; i2 < heads.length; i2++) if (hasChild[i2]) State.outlineCollapsed.add(heads[i2].id);
+    }
+  }
+  var _headingOffsetCache = null;
+  function invalidateHeadingOffsets() {
+    _headingOffsetCache = null;
+  }
+  function getHeadingOffsets() {
+    if (_headingOffsetCache) return _headingOffsetCache;
+    const heads = $$(".heading", editor);
+    const paperTop = paperScroll.getBoundingClientRect().top;
+    const tops = heads.map((h) => h.getBoundingClientRect().top - paperTop + paperScroll.scrollTop);
+    _headingOffsetCache = { tops, heads };
+    return _headingOffsetCache;
+  }
+  function refreshTocAll() {
+    const tocs = $$(".toc-block", editor);
+    if (!tocs.length) return;
+    const heads = $$(".heading", editor);
+    const numMap = buildHeadingNumberMap();
+    const tpl = document.createDocumentFragment();
+    heads.forEach((h) => {
+      const a = document.createElement("a");
+      a.className = "toc-l" + h.dataset.level;
+      a.dataset.target = h.id;
+      a.textContent = (numMap.get(h) || "") + headingPlainText(h);
+      a.href = "#";
+      tpl.appendChild(a);
+    });
+    tocs.forEach((toc) => {
+      const list2 = $(".toc-list", toc);
+      if (!list2) return;
+      list2.innerHTML = "";
+      list2.appendChild(tpl.cloneNode(true));
+    });
+  }
+  var updateTaskProgress = debounce(() => {
+    const el = $("#st-tasks");
+    if (!el) return;
+    let s = { done: 0, total: 0 };
+    const src = State.sourceMode ? $("#source-area") : null;
+    if (src && typeof src.value === "string") s = taskStats(src.value);
+    else {
+      const items = $$("#editor .md-block.task");
+      if (items.length) {
+        s.total = items.length;
+        items.forEach((b) => {
+          if (b.classList.contains("checked") || b.dataset.checked === "1") s.done++;
+        });
+      }
+    }
+    if (!s.total) {
+      el.style.display = "none";
+      el.textContent = "";
+      el.removeAttribute("title");
+      return;
+    }
+    el.style.display = "";
+    el.textContent = "✓ " + s.done + "/" + s.total;
+    el.title = "任务完成 " + s.done + " / " + s.total + (s.done === s.total ? "（全部完成）" : "");
+    el.classList.toggle("all-done", s.done === s.total);
+  }, 200);
+  var updateStatus = debounce(() => {
+    const md = serialize();
+    const w = countWords(md), n = w.cjk + w.words;
+    const narrow = window.matchMedia && window.matchMedia("(max-width:820px)").matches;
+    const blocks = $$("#editor .md-block").length;
+    const mins = Math.max(1, Math.round(n / 300));
+    $("#st-count").textContent = n + " 字 · " + w.chars + " 字符" + (n && !narrow ? " · 约 " + mins + " 分钟" : "");
+    $("#st-count").title = "字数 " + n + " · 字符 " + w.chars + " · 段落 " + blocks + " · 预计阅读 " + mins + " 分钟";
+    updateTaskProgress();
+  }, () => Math.max(mutateDebounceMs() * 4, 500));
+  function updateBlockType(b) {
+    const el = $("#st-block-type");
+    if (!b) {
+      el.textContent = "段落";
+      return;
+    }
+    const t = b.dataset.type;
+    const map2 = { paragraph: "段落", heading: "H" + b.dataset.level, quote: "引用", list: b.classList.contains("ordered") ? "有序列表" : b.classList.contains("task") ? "任务列表" : "无序列表", codeblock: "代码 · " + (b.dataset.lang || "text"), table: "表格", math: "公式", hr: "分割线", toc: "目录", frontmatter: "Front Matter", footnote: "脚注" };
+    el.textContent = map2[t] || t;
+  }
+  function updateHeadingNumbering() {
+    let el = document.getElementById("heading-number-style");
+    if (!el) {
+      el = document.createElement("style");
+      el.id = "heading-number-style";
+      document.head.appendChild(el);
+    }
+    if (!State.hn.enabled) {
+      el.textContent = "";
+      updateHeadingStatus();
+      return;
+    }
+    const s = State.hn.startLevel;
+    let css = "#editor{counter-reset:";
+    for (let i2 = 1; i2 <= 6; i2++) css += "h" + i2 + " 0 ";
+    css += ";}";
+    for (let i2 = 1; i2 <= 6; i2++) {
+      let rules = "";
+      if (i2 >= s) rules += "counter-increment:h" + i2 + ";";
+      if (i2 < 6) rules += "counter-set:h" + (i2 + 1) + " 0;";
+      if (rules) css += ".heading.h" + i2 + "{" + rules + "}";
+      if (i2 >= s) {
+        let content = "";
+        for (let j = s; j <= i2; j++) content += "counter(h" + j + ')"."';
+        css += ".heading.h" + i2 + "::before{content:" + content + '" ";opacity:.85;}';
+      }
+    }
+    el.textContent = css;
+    updateHeadingStatus();
+  }
+  function updateHeadingStatus() {
+    const el = $("#st-hn");
+    if (!el) return;
+    if (State.hn && State.hn.enabled) {
+      el.style.display = "";
+      el.textContent = "编号 · H" + State.hn.startLevel;
+    } else el.style.display = "none";
+  }
+  function buildHeadingNumberMap() {
+    const map2 = /* @__PURE__ */ new Map();
+    if (!State.hn.enabled) return map2;
+    const s = State.hn.startLevel, c = [0, 0, 0, 0, 0, 0];
+    $$(".heading", editor).forEach((h) => {
+      const lv = +h.dataset.level;
+      if (lv >= s) c[lv - 1]++;
+      for (let i2 = lv; i2 < 6; i2++) c[i2] = 0;
+      let num = "";
+      if (lv >= s) {
+        for (let j = s - 1; j < lv; j++) num += c[j] + ".";
+        num += " ";
+      }
+      map2.set(h, num);
+    });
+    return map2;
+  }
+  on("view:refresh", () => {
+    refreshOutline();
+    refreshTocAll();
+    updateStatus();
+    updateTaskProgress();
+  });
+  on("load:after-structure", () => {
+    refreshOutline();
+    refreshTocAll();
+    updateStatus();
+    updateTaskProgress();
+  });
+
   // src/modules/features.js
   function headingSlug(text2) {
     return String(text2 || "").trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s+/g, "-").replace(/-+/g, "-");
@@ -12247,6 +12661,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         if (marker) marker.textContent = marker.textContent.replace(/\[[ xX]\]/, on2 ? "[x]" : "[ ]");
         saveDraft();
         commitHistory("struct");
+        updateTaskProgress();
       }
     });
     editor.addEventListener("click", (e) => {
@@ -13386,34 +13801,69 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     }).join("");
     return '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>' + borders + "</w:tblBorders></w:tblPr>" + grid + trs + "</w:tbl>";
   }
-  async function imageToPng(img) {
-    const src = img.getAttribute("src") || "";
-    let blob = null, outW = img.naturalWidth || img.width || 800, outH = img.naturalHeight || img.height || 600;
-    if (img.complete && img.naturalWidth > 0) {
-      try {
-        const maxPx = 4096;
-        const scale = Math.min(1, maxPx / Math.max(img.naturalWidth, img.naturalHeight));
-        const cv = document.createElement("canvas");
-        cv.width = Math.max(1, Math.round(img.naturalWidth * scale));
-        cv.height = Math.max(1, Math.round(img.naturalHeight * scale));
-        cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
-        blob = await new Promise((res) => cv.toBlob(res, "image/png"));
-        outW = cv.width;
-        outH = cv.height;
-      } catch (e) {
-        blob = null;
-      }
+  var DOCX_IMAGE_EXT = { "image/png": "png", "image/jpeg": "jpeg", "image/jpg": "jpeg", "image/gif": "gif" };
+  function canvasToPng(img) {
+    if (!(img.complete && img.naturalWidth > 0)) return Promise.resolve(null);
+    try {
+      const maxPx = 4096;
+      const scale = Math.min(1, maxPx / Math.max(img.naturalWidth, img.naturalHeight));
+      const cv = document.createElement("canvas");
+      cv.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      cv.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      return new Promise((res) => cv.toBlob(res, "image/png"));
+    } catch (e) {
+      return Promise.resolve(null);
     }
-    if (!blob) {
+  }
+  function dataUrlBytes(src) {
+    const m = /^data:(image\/(?:png|jpeg|jpg|gif));base64,([\s\S]+)$/i.exec(src);
+    if (!m) return null;
+    try {
+      const bin = atob(m[2]);
+      const u = new Uint8Array(bin.length);
+      for (let i2 = 0; i2 < bin.length; i2++) u[i2] = bin.charCodeAt(i2);
+      return { buf: u, type: m[1].toLowerCase() };
+    } catch (e) {
+      return null;
+    }
+  }
+  async function imageToBlob(img) {
+    const src = img.getAttribute("src") || "";
+    const outW = img.naturalWidth || img.width || 800;
+    const outH = img.naturalHeight || img.height || 600;
+    let buf = null, type = "";
+    const d = dataUrlBytes(src);
+    if (d) {
+      buf = d.buf;
+      type = d.type;
+    }
+    if (!buf && /^blob:|^https?:/.test(src)) {
       try {
         const r = await fetch(src);
-        if (r.ok) blob = await r.blob();
+        if (r.ok) {
+          const b = await r.blob();
+          buf = new Uint8Array(await b.arrayBuffer());
+          type = (b.type || "").toLowerCase();
+        }
       } catch (e) {
-        blob = null;
       }
     }
-    if (!blob) return null;
-    return { buf: new Uint8Array(await blob.arrayBuffer()), width: outW, height: outH };
+    if (!buf) {
+      const b = await canvasToPng(img);
+      if (!b) return null;
+      buf = new Uint8Array(await b.arrayBuffer());
+      type = "image/png";
+    }
+    let ext = DOCX_IMAGE_EXT[type];
+    if (!ext) {
+      const b = await canvasToPng(img);
+      if (!b) return null;
+      buf = new Uint8Array(await b.arrayBuffer());
+      ext = "png";
+      type = "image/png";
+    }
+    return { buf, ext, width: outW, height: outH };
   }
   async function collectImages(maxWidthEmu) {
     const map2 = /* @__PURE__ */ new Map();
@@ -13422,10 +13872,10 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     for (const img of $$("#editor img")) {
       const src = img.getAttribute("src") || "";
       if (!src || map2.has(src)) continue;
-      const buf = await imageToPng(img);
-      if (!buf) continue;
-      const nw = buf.width || 800;
-      const nh = buf.height || 600;
+      const info = await imageToBlob(img);
+      if (!info) continue;
+      const nw = info.width || 800;
+      const nh = info.height || 600;
       const zoom = (() => {
         const z = img.style.zoom;
         if (!z) return 1;
@@ -13438,12 +13888,12 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         cx = maxWidthEmu;
       }
       n++;
-      map2.set(src, { relId: "rIdImg" + n, file: "image" + n + ".png", buf: buf.buf, cx, cy, id: idCounter.n });
+      map2.set(src, { relId: "rIdImg" + n, file: "image" + n + "." + info.ext, buf: info.buf, cx, cy, id: idCounter.n });
     }
     return { map: map2, idCounter };
   }
   function contentTypes(hasHeader, hasFooter) {
-    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' + (hasHeader ? '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>' : "") + (hasFooter ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : "") + "</Types>";
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' + (hasHeader ? '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>' : "") + (hasFooter ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : "") + "</Types>";
   }
   function rootRels() {
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
@@ -14182,6 +14632,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
   async function fileSave(saveAs) {
     const md = persistedMd();
+    const rev2 = State.rev;
     let handle = !saveAs && State.fileHandle ? State.fileHandle : null;
     if (window.showSaveFilePicker && (!handle || saveAs)) {
       try {
@@ -14210,7 +14661,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         State.filename = handle.name || State.filename;
         State.lastSavedMtime = (await handle.getFile()).lastModified;
         State.autosavePaused = false;
-        markSaved(md);
+        markSaved(md, rev2);
         saveDraft();
         idbDraftClear();
         if (State.encoding === "gb18030") toast("已保存 " + State.filename + "（编码已转为 UTF-8）", 3200);
@@ -14228,7 +14679,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       State.filename = name;
     }
     download(name, "text/markdown;charset=utf-8", encodeForSave(md));
-    markSaved(md);
+    markSaved(md, rev2);
     saveDraft();
     idbDraftClear();
     toast("已下载 " + name);
@@ -14265,17 +14716,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       if (/^data:image\//.test(src)) continue;
       try {
         let blob = null;
-        if (img.complete && img.naturalWidth > 0) {
-          try {
-            const cv = document.createElement("canvas");
-            cv.width = img.naturalWidth;
-            cv.height = img.naturalHeight;
-            cv.getContext("2d").drawImage(img, 0, 0);
-            blob = await new Promise((res) => cv.toBlob(res, "image/png"));
-          } catch (_) {
-          }
-        }
-        if (!blob && /^blob:|^https?:/.test(src)) {
+        if (/^blob:|^https?:/.test(src)) {
           try {
             const r = await fetch(src);
             if (r.ok) blob = await r.blob();
@@ -14291,6 +14732,16 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
               blob = await fh.getFile();
             } catch (_) {
             }
+          }
+        }
+        if (!blob && img.complete && img.naturalWidth > 0) {
+          try {
+            const cv = document.createElement("canvas");
+            cv.width = img.naturalWidth;
+            cv.height = img.naturalHeight;
+            cv.getContext("2d").drawImage(img, 0, 0);
+            blob = await new Promise((res) => cv.toBlob(res, "image/png"));
+          } catch (_) {
           }
         }
         if (blob) {
@@ -14448,9 +14899,129 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     else toast("已导出可继续编辑的离线 HTML");
   }
 
+  // src/modules/replace-expand.js
+  function expandReplacement(rep, match, groups = []) {
+    let out = "";
+    for (let i2 = 0; i2 < rep.length; i2++) {
+      const ch = rep[i2];
+      if (ch === "\\") {
+        const n2 = rep[i2 + 1];
+        if (n2 === "n") {
+          out += "\n";
+          i2++;
+        } else if (n2 === "t") {
+          out += "	";
+          i2++;
+        } else if (n2 === "\\") {
+          out += "\\";
+          i2++;
+        } else out += ch;
+        continue;
+      }
+      if (ch !== "$") {
+        out += ch;
+        continue;
+      }
+      const n = rep[i2 + 1];
+      if (n === "$") {
+        out += "$";
+        i2++;
+        continue;
+      }
+      if (n === "&") {
+        out += match;
+        i2++;
+        continue;
+      }
+      if (n >= "0" && n <= "9") {
+        const two = rep.slice(i2 + 1, i2 + 3);
+        if (/^\d\d$/.test(two) && Number(two) >= 1 && Number(two) <= groups.length) {
+          out += groups[Number(two) - 1] ?? "";
+          i2 += 2;
+          continue;
+        }
+        const one = Number(n);
+        if (one >= 1 && one <= groups.length) {
+          out += groups[one - 1] ?? "";
+          i2 += 1;
+          continue;
+        }
+      }
+      out += ch;
+    }
+    return out;
+  }
+
   // src/modules/commands/find.js
   var findMatches = [];
   var findIdx = -1;
+  var _rangeIdx = /* @__PURE__ */ new Map();
+  var _ranges = [];
+  function highlightsSupported() {
+    return typeof CSS !== "undefined" && !!CSS.highlights && typeof Highlight === "function";
+  }
+  function pointAt(root, off) {
+    let e = _rangeIdx.get(root);
+    if (!e) {
+      const nodes2 = textNodes(root);
+      const starts2 = [];
+      let acc = 0;
+      for (const n of nodes2) {
+        starts2.push(acc);
+        acc += n.nodeValue.length;
+      }
+      e = { nodes: nodes2, starts: starts2 };
+      _rangeIdx.set(root, e);
+    }
+    const { nodes, starts } = e;
+    if (!nodes.length) {
+      const c = root.querySelector && root.querySelector(".block-content,.li-body");
+      return [c || root, 0];
+    }
+    let lo = 0, hi = nodes.length - 1;
+    while (lo < hi) {
+      const mid = lo + hi + 1 >> 1;
+      if (starts[mid] <= off) lo = mid;
+      else hi = mid - 1;
+    }
+    return [nodes[lo], Math.max(0, Math.min(nodes[lo].nodeValue.length, off - starts[lo]))];
+  }
+  function clearFindHighlights() {
+    _rangeIdx.clear();
+    _ranges = [];
+    if (!highlightsSupported()) return;
+    CSS.highlights.delete("me-find");
+    CSS.highlights.delete("me-find-current");
+  }
+  function paintCurrent() {
+    if (!highlightsSupported()) return;
+    const r = findIdx >= 0 ? _ranges[findIdx] : null;
+    if (r) CSS.highlights.set("me-find-current", new Highlight(r));
+    else CSS.highlights.delete("me-find-current");
+  }
+  function buildAndPaint() {
+    clearFindHighlights();
+    _ranges = findMatches.map((m) => {
+      try {
+        const root = m.kind === "table" ? m.target : m.target.dataset.type === "codeblock" ? $("code", m.target) : m.target;
+        const a = pointAt(root, m.start), b = pointAt(root, m.end);
+        const r = document.createRange();
+        setRangePoint(r, "setStart", a[0], a[1]);
+        setRangePoint(r, "setEnd", b[0], b[1]);
+        return r;
+      } catch (e) {
+        return null;
+      }
+    });
+    if (!highlightsSupported()) return;
+    CSS.highlights.set("me-find", new Highlight(..._ranges.filter(Boolean)));
+    paintCurrent();
+  }
+  function closeFind() {
+    const bar = $("#findbar");
+    if (bar) bar.classList.remove("show");
+    clearFindHighlights();
+  }
   function openFind(focusRep) {
     $("#findbar").classList.add("show");
     const sel = getSelection();
@@ -14497,6 +15068,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       });
     }
     if (reset) findIdx = -1;
+    buildAndPaint();
     $("#find-count").textContent = findMatches.length ? (findIdx < 0 ? 0 : findIdx + 1) + " / " + findMatches.length : "无结果";
     if (findMatches.length && findIdx < 0) gotoMatch(0);
   }
@@ -14519,6 +15091,16 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     m.target.scrollIntoView({ block: "center" });
     setCaret(root, m.start, m.end);
     $("#find-count").textContent = findIdx + 1 + " / " + findMatches.length;
+    paintCurrent();
+  }
+  function replacementFor(src, m, rep) {
+    if (!$("#find-regex").classList.contains("on")) return rep;
+    const re = buildFindRegex();
+    if (!re) return rep;
+    re.lastIndex = m.start;
+    const mm = re.exec(src);
+    if (!mm || mm.index !== m.start) return rep;
+    return expandReplacement(rep, mm[0], mm.slice(1));
   }
   function replaceOne() {
     if (!findMatches.length) return;
@@ -14528,20 +15110,23 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (m.kind === "table" || m.target.tagName === "TD" || m.target.tagName === "TH") {
       const cell = m.target;
       const src = nodeToMd(cell);
-      const ns = src.slice(0, m.start) + rep + src.slice(m.end);
+      const r = replacementFor(src, m, rep);
+      const ns = src.slice(0, m.start) + r + src.slice(m.end);
       cell.innerHTML = cellRender2(ns);
       invalidateTextNodes(cell);
       ensureColResizer(cell);
-      setCaret(cell, m.start + rep.length);
+      setCaret(cell, m.start + r.length);
       scheduleMutate();
       markDirty();
     } else if (m.target.dataset.type === "codeblock") {
       const root = $("code", m.target);
       const src = root.textContent;
-      rerenderCode(m.target, src.slice(0, m.start) + rep + src.slice(m.end), m.start + rep.length);
+      const r = replacementFor(src, m, rep);
+      rerenderCode(m.target, src.slice(0, m.start) + r + src.slice(m.end), m.start + r.length);
     } else {
       const src = nodeToMd(m.target);
-      rerenderBlock(m.target, src.slice(0, m.start) + rep + src.slice(m.end), m.start + rep.length);
+      const r = replacementFor(src, m, rep);
+      rerenderBlock(m.target, src.slice(0, m.start) + r + src.slice(m.end), m.start + r.length);
     }
     commitHistory("struct");
     afterImmediate();
@@ -14554,6 +15139,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (!re) return;
     const rep = $("#find-rep").value;
     let n = 0;
+    const isRegex = $("#find-regex").classList.contains("on");
+    const repl = (...a) => {
+      n++;
+      return isRegex ? expandReplacement(rep, a[0], a.slice(1, -2)) : rep;
+    };
     topBlocks().forEach((b) => {
       if (["math", "hr", "toc", "frontmatter", "footnote"].includes(b.dataset.type)) return;
       if (b.dataset.type === "callout") {
@@ -14561,17 +15151,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
           if (["math", "hr", "toc", "frontmatter", "footnote"].includes(inner.dataset.type)) return;
           if (inner.dataset.type === "codeblock") {
             const root = $("code", inner);
-            const ns = root.textContent.replace(re, () => {
-              n++;
-              return rep;
-            });
+            const ns = root.textContent.replace(re, repl);
             if (ns !== root.textContent) rerenderCode(inner, ns);
           } else {
             const src = nodeToMd(inner);
-            const ns = src.replace(re, () => {
-              n++;
-              return rep;
-            });
+            const ns = src.replace(re, repl);
             if (ns !== src) rerenderBlock(inner, ns, void 0);
           }
         });
@@ -14579,18 +15163,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }
       if (b.dataset.type === "codeblock") {
         const root = $("code", b);
-        const ns = root.textContent.replace(re, (...a) => {
-          n++;
-          return rep;
-        });
+        const ns = root.textContent.replace(re, repl);
         if (ns !== root.textContent) rerenderCode(b, ns);
       } else if (b.dataset.type === "table") {
         $$("th,td", b).forEach((cell) => {
           const orig = nodeToMd(cell);
-          const ns = orig.replace(re, () => {
-            n++;
-            return rep;
-          });
+          const ns = orig.replace(re, repl);
           if (ns !== orig) {
             cell.innerHTML = cellRender2(ns);
             invalidateTextNodes(cell);
@@ -14599,10 +15177,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         });
       } else {
         const src = nodeToMd(b);
-        const ns = src.replace(re, (...a) => {
-          n++;
-          return rep;
-        });
+        const ns = src.replace(re, repl);
         if (ns !== src) rerenderBlock(b, ns, void 0);
       }
     });
@@ -14665,211 +15240,6 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     $("#settings-modal").classList.remove("show");
     toast("设置已保存");
   }
-
-  // src/modules/commands/outline.js
-  function computeHasChild(heads) {
-    const hasChild = new Array(heads.length).fill(false);
-    const stack = [];
-    for (let i2 = 0; i2 < heads.length; i2++) {
-      const lv = +heads[i2].dataset.level;
-      while (stack.length && stack[stack.length - 1].lv >= lv) stack.pop();
-      if (stack.length) hasChild[stack[stack.length - 1].i] = true;
-      stack.push({ i: i2, lv });
-    }
-    return hasChild;
-  }
-  var refreshOutline = debounce(() => {
-    const all = $$(".heading", editor), q = ($("#outline-filter").value || "").trim().toLowerCase(), heads = all.filter((h) => +h.dataset.level <= State.outlineMaxLevel && (!q || headingPlainText(h).toLowerCase().includes(q)));
-    const nav = $("#outline");
-    nav.innerHTML = "";
-    $("#outline-count").textContent = all.length ? heads.length + "/" + all.length : "";
-    if (!heads.length) {
-      nav.innerHTML = '<div class="ol-empty">' + (all.length ? "没有匹配标题" : "暂无标题<br>输入 # 开头创建标题后，大纲会自动生成") + "</div>";
-      return;
-    }
-    const numMap = buildHeadingNumberMap();
-    const hasChild = computeHasChild(heads);
-    ensureOutlineDefaultCollapsed(heads, hasChild);
-    const collapsed = State.outlineCollapsed;
-    const hiddenStack = [];
-    heads.forEach((h, i2) => {
-      const lv = +h.dataset.level;
-      while (hiddenStack.length && hiddenStack[hiddenStack.length - 1] >= lv) hiddenStack.pop();
-      const isHidden = hiddenStack.length > 0;
-      const isCollapsed = collapsed.has(h.id);
-      const b = document.createElement("div");
-      b.className = "ol-item ol-l" + lv + (isCollapsed ? " ol-collapsed" : "") + (hasChild[i2] ? "" : " ol-leaf") + (isHidden ? " ol-hidden" : "");
-      b.dataset.target = h.id;
-      b.dataset.lv = lv;
-      b.dataset.haschild = hasChild[i2] ? "1" : "0";
-      const caret = document.createElement("span");
-      caret.className = "ol-caret";
-      caret.textContent = "▾";
-      caret.title = isCollapsed ? "展开" : "折叠";
-      const label = document.createElement("span");
-      label.className = "ol-label";
-      label.textContent = (numMap.get(h) || "") + headingPlainText(h);
-      b.appendChild(caret);
-      b.appendChild(label);
-      if (hasChild[i2]) {
-        caret.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          if (collapsed.has(h.id)) collapsed.delete(h.id);
-          else collapsed.add(h.id);
-          syncOutlineVisibility();
-        });
-      }
-      b.addEventListener("click", () => h.scrollIntoView({ behavior: "smooth", block: "start" }));
-      nav.appendChild(b);
-      if (isCollapsed) hiddenStack.push(lv);
-    });
-    syncOutlineVisibility();
-    invalidateHeadingOffsets();
-  }, 100);
-  function syncOutlineVisibility() {
-    const items = $$("#outline .ol-item");
-    if (!items.length) return;
-    const collapsed = State.outlineCollapsed;
-    const hiddenStack = [];
-    items.forEach((b) => {
-      const lv = +b.dataset.lv;
-      while (hiddenStack.length && hiddenStack[hiddenStack.length - 1] >= lv) hiddenStack.pop();
-      const isHidden = hiddenStack.length > 0;
-      const isCollapsed = collapsed.has(b.dataset.target);
-      b.classList.toggle("ol-collapsed", isCollapsed);
-      b.classList.toggle("ol-hidden", isHidden);
-      const caret = $(".ol-caret", b);
-      if (caret) caret.title = isCollapsed ? "展开" : "折叠";
-      if (isCollapsed) hiddenStack.push(lv);
-    });
-    const toggleAll = $("#outline-toggle-all");
-    if (toggleAll) {
-      const anyExpanded = items.some((b) => b.dataset.haschild === "1" && !collapsed.has(b.dataset.target));
-      toggleAll.textContent = anyExpanded ? "折叠" : "展开";
-    }
-  }
-  function ensureOutlineDefaultCollapsed(heads, hasChild) {
-    if (State.outlineDefaultCollapsed !== null) return;
-    const narrow = window.matchMedia("(max-width:820px)").matches;
-    State.outlineDefaultCollapsed = narrow;
-    if (narrow) {
-      for (let i2 = 0; i2 < heads.length; i2++) if (hasChild[i2]) State.outlineCollapsed.add(heads[i2].id);
-    }
-  }
-  var _headingOffsetCache = null;
-  function invalidateHeadingOffsets() {
-    _headingOffsetCache = null;
-  }
-  function getHeadingOffsets() {
-    if (_headingOffsetCache) return _headingOffsetCache;
-    const heads = $$(".heading", editor);
-    const paperTop = paperScroll.getBoundingClientRect().top;
-    const tops = heads.map((h) => h.getBoundingClientRect().top - paperTop + paperScroll.scrollTop);
-    _headingOffsetCache = { tops, heads };
-    return _headingOffsetCache;
-  }
-  function refreshTocAll() {
-    const tocs = $$(".toc-block", editor);
-    if (!tocs.length) return;
-    const heads = $$(".heading", editor);
-    const numMap = buildHeadingNumberMap();
-    const tpl = document.createDocumentFragment();
-    heads.forEach((h) => {
-      const a = document.createElement("a");
-      a.className = "toc-l" + h.dataset.level;
-      a.dataset.target = h.id;
-      a.textContent = (numMap.get(h) || "") + headingPlainText(h);
-      a.href = "#";
-      tpl.appendChild(a);
-    });
-    tocs.forEach((toc) => {
-      const list2 = $(".toc-list", toc);
-      if (!list2) return;
-      list2.innerHTML = "";
-      list2.appendChild(tpl.cloneNode(true));
-    });
-  }
-  var updateStatus = debounce(() => {
-    const md = serialize();
-    const w = countWords(md), n = w.cjk + w.words;
-    const narrow = window.matchMedia && window.matchMedia("(max-width:820px)").matches;
-    $("#st-count").textContent = n + " 字 · " + w.chars + " 字符" + (n && !narrow ? " · 约 " + Math.max(1, Math.round(n / 300)) + " 分钟" : "");
-  }, () => Math.max(mutateDebounceMs() * 4, 500));
-  function updateBlockType(b) {
-    const el = $("#st-block-type");
-    if (!b) {
-      el.textContent = "段落";
-      return;
-    }
-    const t = b.dataset.type;
-    const map2 = { paragraph: "段落", heading: "H" + b.dataset.level, quote: "引用", list: b.classList.contains("ordered") ? "有序列表" : b.classList.contains("task") ? "任务列表" : "无序列表", codeblock: "代码 · " + (b.dataset.lang || "text"), table: "表格", math: "公式", hr: "分割线", toc: "目录", frontmatter: "Front Matter", footnote: "脚注" };
-    el.textContent = map2[t] || t;
-  }
-  function updateHeadingNumbering() {
-    let el = document.getElementById("heading-number-style");
-    if (!el) {
-      el = document.createElement("style");
-      el.id = "heading-number-style";
-      document.head.appendChild(el);
-    }
-    if (!State.hn.enabled) {
-      el.textContent = "";
-      updateHeadingStatus();
-      return;
-    }
-    const s = State.hn.startLevel;
-    let css = "#editor{counter-reset:";
-    for (let i2 = 1; i2 <= 6; i2++) css += "h" + i2 + " 0 ";
-    css += ";}";
-    for (let i2 = 1; i2 <= 6; i2++) {
-      let rules = "";
-      if (i2 >= s) rules += "counter-increment:h" + i2 + ";";
-      if (i2 < 6) rules += "counter-set:h" + (i2 + 1) + " 0;";
-      if (rules) css += ".heading.h" + i2 + "{" + rules + "}";
-      if (i2 >= s) {
-        let content = "";
-        for (let j = s; j <= i2; j++) content += "counter(h" + j + ')"."';
-        css += ".heading.h" + i2 + "::before{content:" + content + '" ";opacity:.85;}';
-      }
-    }
-    el.textContent = css;
-    updateHeadingStatus();
-  }
-  function updateHeadingStatus() {
-    const el = $("#st-hn");
-    if (!el) return;
-    if (State.hn && State.hn.enabled) {
-      el.style.display = "";
-      el.textContent = "编号 · H" + State.hn.startLevel;
-    } else el.style.display = "none";
-  }
-  function buildHeadingNumberMap() {
-    const map2 = /* @__PURE__ */ new Map();
-    if (!State.hn.enabled) return map2;
-    const s = State.hn.startLevel, c = [0, 0, 0, 0, 0, 0];
-    $$(".heading", editor).forEach((h) => {
-      const lv = +h.dataset.level;
-      if (lv >= s) c[lv - 1]++;
-      for (let i2 = lv; i2 < 6; i2++) c[i2] = 0;
-      let num = "";
-      if (lv >= s) {
-        for (let j = s - 1; j < lv; j++) num += c[j] + ".";
-        num += " ";
-      }
-      map2.set(h, num);
-    });
-    return map2;
-  }
-  on("view:refresh", () => {
-    refreshOutline();
-    refreshTocAll();
-    updateStatus();
-  });
-  on("load:after-structure", () => {
-    refreshOutline();
-    refreshTocAll();
-    updateStatus();
-  });
 
   // src/modules/commands/registry.js
   var Cmds = [];
@@ -15612,7 +15982,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     $("#cmdk").classList.remove("show");
     $("#file-search").classList.remove("show");
     $$(".modal-mask.show").forEach((m) => m.classList.remove("show"));
-    $("#findbar").classList.remove("show");
+    closeFind();
     $("#sel-toolbar").classList.remove("show");
     $("#ctx-menu").classList.remove("show");
     $("#img-ctx-menu").classList.remove("show");
@@ -15757,7 +16127,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function configuredPrint() {
     const c = State.settings.export, style = document.createElement("style");
     style.id = "temp-print-settings";
-    style.textContent = `@media print{@page{size:${c.paper} ${c.orientation};margin:${c.margin}pt;@top-left{content:normal}@top-center{content:normal}@top-right{content:normal}@bottom-left{content:normal}@bottom-center{content:counter(page);font-size:9pt;color:#666}@bottom-right{content:normal}}#editor{font-size:${c.fontSize}pt}#editor img{max-width:${c.imageWidth}%}}`;
+    style.textContent = `@media print{@page{size:${c.paper} ${c.orientation};margin:${c.margin}pt}#editor{font-size:${c.fontSize}pt}#editor img{max-width:${c.imageWidth}%}}`;
     document.head.appendChild(style);
     const cleanup = () => {
       style.remove();
@@ -15940,6 +16310,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     cmd("mathblock", "公式块", "Ctrl+Shift+M", insertMath);
     cmd("mermaidblock", "流程图 / 图表 (Mermaid)", "", insertMermaid);
     cmd("table", "表格…", "", openTableModal);
+    cmd("csv-import", "导入 CSV 为表格", "", importCsv);
     cmd("hr", "分割线", "", insertHr);
     cmd("toc", "目录 [TOC]", "", insertToc);
     cmd("indent", "增加缩进", "Ctrl+]", () => changeIndent(1));
@@ -16227,13 +16598,13 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     };
     $("#find-next").onclick = () => gotoMatch(findIdx + 1);
     $("#find-prev").onclick = () => gotoMatch(findIdx - 1);
-    $("#find-close").onclick = () => $("#findbar").classList.remove("show");
+    $("#find-close").onclick = () => closeFind();
     $("#find-q").addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
         gotoMatch(findIdx + (e.shiftKey ? -1 : 1));
       }
-      if (e.key === "Escape") $("#findbar").classList.remove("show");
+      if (e.key === "Escape") closeFind();
     });
     $("#find-replace-one").onclick = replaceOne;
     $("#find-replace-all").onclick = replaceAll;
@@ -17119,6 +17490,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "tableInsertRowBelow",
     "tableMove",
     "tableOp",
+    "importCsv",
+    "importCsvText",
     "_dragDepth",
     "bootstrap_paste",
     "currentDocumentDir",
@@ -17467,9 +17840,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "clearCellSelection",
     "getSelectedCells",
     "expandAllFolds",
-    "toggleFold",
-    "init",
-    "bootstrap_io"
+    "toggleFold"
   ];
   var DEBUG_RE = /^_|^(bind|bootstrap|decode|encode|parse|canonical|cell|topBlock|textNodes|editableRoot|hasUnresolved|mutateDebounce|invalidate|render|sanitize|split|countBlank|blockSig|blockSeparator|mdClass|originalImage|isEmpty|tableToMd|nodeToMd|ensureTrailing|flushBlock|restoreEditor|historyPush|typingBlock|visibleCanonical|selectionViewport|textareaCaret|selectionViewport)/;
   var ME_DEBUG = ME_API.filter((k) => !ME_PUBLIC.includes(k) && DEBUG_RE.test(k));

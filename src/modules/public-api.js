@@ -233,6 +233,8 @@ export const ME_API=[
   "tableInsertRowBelow",
   "tableMove",
   "tableOp",
+  "importCsv",
+  "importCsvText",
   "_dragDepth",
   "bootstrap_paste",
   "currentDocumentDir",
@@ -439,7 +441,7 @@ export const ME_PUBLIC=[
  "fileNew","fileOpen","fileOpenFile","fileSave","openMdFile","exportHtml","exportWord","exportDocx","exportEditableHtml","saveDraft","loadWelcome","setWelcomeDoc","pickImage","refreshFileTree","refreshFileTreeActive","refreshWorkspaceIndex","relativePathParts","resolveRelativeFile","resolveRelativeImages","releaseImageUrls","restoreLastWorkspace","switchSidebarPane","parentDirHandle","readTextFile","encodeForSave","autoSaveToDisk","scheduleAutoSave","buildDocx","docxFilename","readImageInsert","htmlToMarkdown","insertTextAtCaret","writeImageAsset","idbDraftClear",
  "openMathEditor","closeLightbox","openLightbox","jumpToHeading","openInternalLink","parseImageMarkdown","headingSlug","setImgZoom","getImgZoom",
  "activeCell","tableMove","tableOp","tableInsertRowBelow","copyCellRange","pasteCellRange","clearCellSelection","getSelectedCells",
- "expandAllFolds","toggleFold","init","bootstrap_io"
+ "expandAllFolds","toggleFold"
 ];
 const DEBUG_RE=/^_|^(bind|bootstrap|decode|encode|parse|canonical|cell|topBlock|textNodes|editableRoot|hasUnresolved|mutateDebounce|invalidate|render|sanitize|split|countBlank|blockSig|blockSeparator|mdClass|originalImage|isEmpty|tableToMd|nodeToMd|ensureTrailing|flushBlock|restoreEditor|historyPush|typingBlock|visibleCanonical|selectionViewport|textareaCaret|selectionViewport)/;
 export const ME_DEBUG=ME_API.filter(k=>!ME_PUBLIC.includes(k)&&DEBUG_RE.test(k));

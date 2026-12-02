@@ -4,6 +4,7 @@ import { serialize } from '../serialize.js';
 import { headingPlainText } from '../heading-text.js';
 import { mutateDebounceMs } from '../caret.js';
 import { on } from '../events.js';
+import { taskStats } from '../task-stats.js';
 /* ---------- outline / TOC ---------- */
 // O(N) 计算每个标题是否拥有更深层级的子标题：单调栈维护最近祖先链，
 // 每个标题只需把"有子标题"标记回写给栈顶祖先。
@@ -104,12 +105,31 @@ export function refreshTocAll(){
   });
 }
 
+/* ---------- 任务进度与文档统计 ---------- */
+export const updateTaskProgress=debounce(()=>{
+  const el=$('#st-tasks');if(!el)return;
+  let s={done:0,total:0};
+  const src=State.sourceMode?$('#source-area'):null;
+  if(src&&typeof src.value==='string')s=taskStats(src.value);
+  else{
+    const items=$$('#editor .md-block.task');
+    if(items.length){s.total=items.length;items.forEach(b=>{if(b.classList.contains('checked')||b.dataset.checked==='1')s.done++;});}
+  }
+  if(!s.total){el.style.display='none';el.textContent='';el.removeAttribute('title');return;}
+  el.style.display='';el.textContent='✓ '+s.done+'/'+s.total;
+  el.title='任务完成 '+s.done+' / '+s.total+(s.done===s.total?'（全部完成）':'');
+  el.classList.toggle('all-done',s.done===s.total);
+},200);
 /* ---------- 状态栏 ---------- */
 export const updateStatus=debounce(()=>{
   const md=serialize();const w=countWords(md),n=w.cjk+w.words;
   const narrow=window.matchMedia&&window.matchMedia('(max-width:820px)').matches;
+  const blocks=$$('#editor .md-block').length;
+  const mins=Math.max(1,Math.round(n/300));
   // 手机状态栏空间有限：保留字数/字符，不显示预计阅读时间
-  $('#st-count').textContent=n+' 字 · '+w.chars+' 字符'+(n&&!narrow?' · 约 '+Math.max(1,Math.round(n/300))+' 分钟':'');
+  $('#st-count').textContent=n+' 字 · '+w.chars+' 字符'+(n&&!narrow?' · 约 '+mins+' 分钟':'');
+  $('#st-count').title='字数 '+n+' · 字符 '+w.chars+' · 段落 '+blocks+' · 预计阅读 '+mins+' 分钟';
+  updateTaskProgress();
 },()=>Math.max(mutateDebounceMs()*4,500));
 export function updateBlockType(b){
   const el=$('#st-block-type');if(!b){el.textContent='段落';return;}
@@ -161,5 +181,5 @@ export function buildHeadingNumberMap(){
   });
   return map;
 }
-on('view:refresh',()=>{refreshOutline();refreshTocAll();updateStatus();});
-on('load:after-structure',()=>{refreshOutline();refreshTocAll();updateStatus();});
+on('view:refresh',()=>{refreshOutline();refreshTocAll();updateStatus();updateTaskProgress();});
+on('load:after-structure',()=>{refreshOutline();refreshTocAll();updateStatus();updateTaskProgress();});

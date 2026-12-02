@@ -187,28 +187,56 @@ function tableXml(b, ctx){
   return '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>' + borders + '</w:tblBorders></w:tblPr>' + grid + trs + '</w:tbl>';
 }
 
-/* ---------- 图片收集：统一转 PNG，避免 WPS/Word 对 webp/svg 的兼容差异 ---------- */
-async function imageToPng(img){
+/* ---------- 图片收集：优先保留 PNG/JPEG/GIF 原始格式；WebP/SVG 等转 PNG ---------- */
+const DOCX_IMAGE_EXT = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/jpg': 'jpeg', 'image/gif': 'gif' };
+function canvasToPng(img) {
+  if (!(img.complete && img.naturalWidth > 0)) return Promise.resolve(null);
+  try {
+    // 超大图先等比缩到 4096px 内，避免 canvas 占用几十 MB 内存
+    const maxPx = 4096;
+    const scale = Math.min(1, maxPx / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    cv.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    return new Promise(res => cv.toBlob(res, 'image/png'));
+  } catch (e) { return Promise.resolve(null); }
+}
+function dataUrlBytes(src) {
+  const m = /^data:(image\/(?:png|jpeg|jpg|gif));base64,([\s\S]+)$/i.exec(src);
+  if (!m) return null;
+  try {
+    const bin = atob(m[2]);
+    const u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return { buf: u, type: m[1].toLowerCase() };
+  } catch (e) { return null; }
+}
+async function imageToBlob(img) {
   const src = img.getAttribute('src') || '';
-  let blob = null, outW = img.naturalWidth || img.width || 800, outH = img.naturalHeight || img.height || 600;
-  if (img.complete && img.naturalWidth > 0) {
+  const outW = img.naturalWidth || img.width || 800;
+  const outH = img.naturalHeight || img.height || 600;
+  let buf = null, type = '';
+  const d = dataUrlBytes(src);
+  if (d) { buf = d.buf; type = d.type; }
+  if (!buf && /^blob:|^https?:/.test(src)) {
     try {
-      // 超大图先等比缩到 4096px 内，避免 canvas 占用几十 MB 内存
-      const maxPx = 4096;
-      const scale = Math.min(1, maxPx / Math.max(img.naturalWidth, img.naturalHeight));
-      const cv = document.createElement('canvas');
-      cv.width = Math.max(1, Math.round(img.naturalWidth * scale));
-      cv.height = Math.max(1, Math.round(img.naturalHeight * scale));
-      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      blob = await new Promise(res => cv.toBlob(res, 'image/png'));
-      outW = cv.width; outH = cv.height;
-    } catch (e) { blob = null; }
+      const r = await fetch(src);
+      if (r.ok) { const b = await r.blob(); buf = new Uint8Array(await b.arrayBuffer()); type = (b.type || '').toLowerCase(); }
+    } catch (e) {}
   }
-  if (!blob) {
-    try { const r = await fetch(src); if (r.ok) blob = await r.blob(); } catch (e) { blob = null; }
+  if (!buf) {
+    const b = await canvasToPng(img);
+    if (!b) return null;
+    buf = new Uint8Array(await b.arrayBuffer()); type = 'image/png';
   }
-  if (!blob) return null;
-  return { buf: new Uint8Array(await blob.arrayBuffer()), width: outW, height: outH };
+  let ext = DOCX_IMAGE_EXT[type];
+  if (!ext) {
+    const b = await canvasToPng(img);
+    if (!b) return null;
+    buf = new Uint8Array(await b.arrayBuffer()); ext = 'png'; type = 'image/png';
+  }
+  return { buf, ext, width: outW, height: outH };
 }
 
 async function collectImages(maxWidthEmu){
@@ -218,10 +246,10 @@ async function collectImages(maxWidthEmu){
   for (const img of $$('#editor img')) {
     const src = img.getAttribute('src') || '';
     if (!src || map.has(src)) continue;
-    const buf = await imageToPng(img);
-    if (!buf) continue;
-    const nw = buf.width || 800;
-    const nh = buf.height || 600;
+    const info = await imageToBlob(img);
+    if (!info) continue;
+    const nw = info.width || 800;
+    const nh = info.height || 600;
     const zoom = (() => {
       const z = img.style.zoom;
       if (!z) return 1;
@@ -231,7 +259,7 @@ async function collectImages(maxWidthEmu){
     let cx = nw * 9525 * zoom, cy = nh * 9525 * zoom;
     if (cx > maxWidthEmu) { cy = cy * (maxWidthEmu / cx); cx = maxWidthEmu; }
     n++;
-    map.set(src, { relId: 'rIdImg' + n, file: 'image' + n + '.png', buf: buf.buf, cx, cy, id: idCounter.n });
+    map.set(src, { relId: 'rIdImg' + n, file: 'image' + n + '.' + info.ext, buf: info.buf, cx, cy, id: idCounter.n });
   }
   return { map, idCounter };
 }
@@ -243,6 +271,8 @@ function contentTypes(hasHeader, hasFooter){
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
     '<Default Extension="xml" ContentType="application/xml"/>' +
     '<Default Extension="png" ContentType="image/png"/>' +
+    '<Default Extension="jpeg" ContentType="image/jpeg"/>' +
+    '<Default Extension="gif" ContentType="image/gif"/>' +
     '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
     '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
     '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' +

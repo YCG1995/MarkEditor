@@ -5,8 +5,9 @@ import { buildTable, buildTextBlock } from './block-build.js';
 import { activeCell, tableInsertRowBelow } from './table-dom.js';
 import { emit } from './events.js';
 import { saveDraft } from './io/drafts.js';
-import { rerenderCell, cellRender, invalidateTextNodes, ensureColResizer, scheduleMutate, setCaret, focusBlock } from './caret.js';
+import { rerenderCell, cellRender, invalidateTextNodes, ensureColResizer, scheduleMutate, setCaret, focusBlock, activeBlock } from './caret.js';
 import { download } from './export/shared.js';
+import { csvToMarkdownTable } from './csv.js';
 
 export { activeCell, tableInsertRowBelow } from './table-dom.js';
 
@@ -168,6 +169,7 @@ export function tableOp(act){
     allRows.forEach(r=>{const c=r.children[col];if(c)c.dataset.align=nx;});
     toast('整列对齐：'+(nx==='left'?'左对齐':nx==='center'?'居中':'右对齐'));
   }
+  if(act==='import-csv'){importCsv();return;}
   if(act==='export-csv'){
     const rows=$$('tr',table);
     const esc=v=>{v=String(v==null?'':v);return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
@@ -183,6 +185,47 @@ export function tableOp(act){
   }
   if(act==='delete'){block.remove();scheduleMutate();const p=buildTextBlock('');editor.appendChild(p);focusBlock(p,0);markDirty();emit('history:commit','struct');return;}
   markDirty();saveDraft();emit('history:commit','struct');
+}
+/* ---------- CSV 导入 ---------- */
+let _csvInput=null;
+export function importCsvText(text,name){
+  const {lines,rows,cols,ragged,delimiter}=csvToMarkdownTable(text,{header:true});
+  if(!rows||!cols){toast('CSV 为空，未导入');return false;}
+  const table=buildTable(lines);
+  const cell=activeCell();
+  const host=cell&&cell.isConnected?cell.closest('.table-block'):null;
+  if(host&&editor.contains(host)){host.replaceWith(table);}
+  else{
+    const b=activeBlock();
+    if(b&&b.isConnected&&b.dataset.type!=='table'&&!b.textContent.trim())b.replaceWith(table);
+    else if(b)b.after(table);
+    else editor.appendChild(table);
+    if(!table.isConnected)editor.appendChild(table);
+    if(!table.nextElementSibling)table.after(buildTextBlock(''));
+  }
+  const first=$('th',table);if(first)setCaret(first,0);
+  markDirty();saveDraft();emit('history:commit','struct');
+  const dname=delimiter==='\t'?'Tab':delimiter===';'?'分号':'逗号';
+  toast('已导入 '+rows+' 行 × '+cols+' 列（'+dname+'分隔）'+(ragged?'；列数不一致已补齐':'')+(cols===1?'；仅 1 列，请确认分隔符':''));
+  return true;
+}
+export function importCsv(){
+  if(!_csvInput){
+    _csvInput=document.createElement('input');
+    _csvInput.type='file';_csvInput.accept='.csv,text/csv';_csvInput.style.display='none';
+    document.body.appendChild(_csvInput);
+    _csvInput.addEventListener('change',async()=>{
+      const f=_csvInput.files&&_csvInput.files[0];_csvInput.value='';if(!f)return;
+      try{
+        const buf=await f.arrayBuffer();
+        let text=new TextDecoder('utf-8').decode(buf);
+        // Excel 中文环境常导出 GBK：UTF-8 解码出现替换字符时回退
+        if(text.includes('\uFFFD')){try{text=new TextDecoder('gb18030').decode(buf);}catch(e){}}
+        importCsvText(text,f.name);
+      }catch(e){toast('读取 CSV 失败: '+(e&&e.message||e),4000);}
+    });
+  }
+  _csvInput.value='';_csvInput.click();
 }
 /* 单元格范围选择：在表格单元格上拖动选择范围 */
 /* 单元格范围的 Ctrl+C / Ctrl+V */

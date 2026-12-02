@@ -19,16 +19,16 @@ function eq(a,b,name){record(a===b,name,a===b?'':'expected '+JSON.stringify(b)+'
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const F=document.getElementById('f');
-let W,D,editor;
-const ev=expr=>W.eval(expr);
+let W,D,editor,A;
+const ev=expr=>new W.Function('A','with(A){return ('+expr+')}')(A);
 const raf=()=>Promise.race([new Promise(r=>W.requestAnimationFrame(()=>W.requestAnimationFrame(()=>r()))),sleep(120)]);
 const settle=async()=>{await raf();await sleep(20);await raf();};
 const S=()=>ev('State');
 const md=()=>ev('currentMd()');
 const mdTail=()=>String(md()).replace(/\n+$/,'');
 const blocks=()=>ev('topBlocks()');
-const vb=()=>blocks().filter(b=>W.blockToMd(b).trim()!=='');
-const load=text=>W.loadMarkdown(text);
+const vb=()=>blocks().filter(b=>A.blockToMd(b).trim()!=='');
+const load=text=>A.loadMarkdown(text);
 const q=sel=>D.querySelector(sel);
 const qa=(sel,root=D)=>Array.from((root||D).querySelectorAll(sel));
 
@@ -38,13 +38,13 @@ function pasteEvent(text,html,init){
   if(html)dt.setData('text/html',html);
   return editor.dispatchEvent(new W.ClipboardEvent('paste',Object.assign({bubbles:true,cancelable:true,clipboardData:dt},init||{})));
 }
-function focusAt(i,off){const b=vb()[i];W.focusBlock(b,off);S().activeBlock=b;return b;}
-function selectBlock(i,start,end){const b=vb()[i];W.setCaret(b,start,end);S().activeBlock=b;return b;}
+function focusAt(i,off){const b=vb()[i];A.focusBlock(b,off);S().activeBlock=b;return b;}
+function selectBlock(i,start,end){const b=vb()[i];A.setCaret(b,start,end);S().activeBlock=b;return b;}
 function selectWhole(el){const r=D.createRange();r.selectNodeContents(el);const s=W.getSelection();s.removeAllRanges();s.addRange(r);return r;}
 function selectCells(tb,from,to){
   const cells=Array.from(tb.querySelectorAll('th,td'));
-  W.cellSel.anchor=cells[from];W.cellSel.table=tb;W.cellSel.active=true;
-  W.paintCellRangeTo(cells[to]);
+  A.cellSel.anchor=cells[from];A.cellSel.table=tb;A.cellSel.active=true;
+  A.paintCellRangeTo(cells[to]);
   return cells;
 }
 function deleteSelection(){
@@ -78,7 +78,7 @@ async function run(){
   const startedAt=performance.now();
   W=F.contentWindow;D=W.document;editor=D.getElementById('editor');
   if(!W.ME) throw new Error('window.ME 未就绪');
-  W.Object.assign(W,W.ME);W.Object.assign(W,W.ME_TEST||{});W.Object.assign(W,W.ME_DEBUG||{});
+  A=W.Object.assign({},W.ME,W.ME_TEST||{},W.ME_DEBUG||{});
   W.requestAnimationFrame=cb=>W.setTimeout(()=>cb(W.performance.now()),16);
   W.cancelAnimationFrame=id=>W.clearTimeout(id);
   const T=[];const test=(name,fn)=>T.push({name,fn});const t0=performance.now();
@@ -87,7 +87,7 @@ async function run(){
     load('**粗体** 和 [链接](https://example.com/path)');
     const b=vb()[0];selectWhole(b.querySelector('.block-content')||b);S().activeBlock=b;
     await withClipboard(async got=>{
-      await W.copyRich();
+      await A.copyRich();
       assert(got.html.includes('<strong')&&got.html.includes('粗体'),'HTML 保留加粗语义',got.html);
       assert(got.html.includes('<a ')&&got.html.includes('https://example.com/path'),'HTML 保留链接',got.html);
       assert(!/md-hidden|md-marker|math-src|data-md-html/.test(got.html),'HTML 不泄露内部标记',got.html);
@@ -128,12 +128,12 @@ async function run(){
   test('表格范围复制与粘贴：网格、越界补行、邻近列不丢', async()=>{
     load('| h1 | h2 | h3 |\n| --- | --- | --- |\n| a | b | c |\n| d | e | f |\n| g | h | i |');
     const tb=vb()[0];const cells=selectCells(tb,3,7);
-    eq(W.copyCellRange(),true,'范围复制返回成功');
+    eq(A.copyCellRange(),true,'范围复制返回成功');
     eq(JSON.stringify(S().cellClipboard),JSON.stringify([['a','b'],['d','e']]),'复制出 2×2 源码网格');
     eq(qa('.cell-selected',tb).length,4,'选中 2×2 单元格');
 
     const target=cells[9]; // 最后一行第一列
-    W.setCaret(target,0);S().activeBlock=tb;
+    A.setCaret(target,0);S().activeBlock=tb;
     const pasteEvt=new W.KeyboardEvent('keydown',{key:'v',ctrlKey:true,bubbles:true,cancelable:true});
     target.dispatchEvent(pasteEvt);
     assert(pasteEvt.defaultPrevented,'表格内 Ctrl+V 被处理');
@@ -145,33 +145,33 @@ async function run(){
   test('表格行列增删：内容正确、边界不破坏', async()=>{
     load('| A | B |\n| :-- | --: |\n| 1 | 2 |\n| 3 | 4 |');
     const tb=vb()[0];const cell=tb.querySelectorAll('td')[0];
-    W.setCaret(cell,1);S().activeBlock=tb;
-    W.tableOp('row-add-below');
+    A.setCaret(cell,1);S().activeBlock=tb;
+    A.tableOp('row-add-below');
     eq(qa('tr',tb).length,4,'+行后表头+3 数据行');
-    W.tableOp('row-del');
+    A.tableOp('row-del');
     eq(qa('tr',tb).length,3,'−行后恢复 2 数据行');
-    W.tableOp('col-add-right');
+    A.tableOp('col-add-right');
     eq(qa('th',tb).length,3,'+列后表头 3 列');
     eq(qa('td',tb).length,6,'+列后每个数据行 3 列');
-    W.tableOp('col-del');
+    A.tableOp('col-del');
     eq(qa('th',tb).length,2,'−列后恢复 2 列');
 
     // 只剩一列时禁止删最后一列
     load('| A |\n| --- |\n| 1 |');
-    const one=vb()[0];W.setCaret(one.querySelectorAll('td')[0],1);S().activeBlock=one;
-    W.tableOp('col-del');
+    const one=vb()[0];A.setCaret(one.querySelectorAll('td')[0],1);S().activeBlock=one;
+    A.tableOp('col-del');
     eq(qa('th',one).length,1,'最后一列禁删，表格保持 1 列');
 
     // 表头行禁止删除
     load('| A | B |\n| --- | --- |\n| 1 | 2 |');
-    const h=vb()[0];W.setCaret(h.querySelector('th'),0);S().activeBlock=h;
-    W.tableOp('row-del');
+    const h=vb()[0];A.setCaret(h.querySelector('th'),0);S().activeBlock=h;
+    A.tableOp('row-del');
     eq(qa('tr',h).length,2,'表头行禁删，行数不变');
 
     // 删除整表后留下可编辑段落
     load('| A | B |\n| --- | --- |\n| 1 | 2 |');
-    const del=vb()[0];W.setCaret(del.querySelectorAll('td')[0],1);S().activeBlock=del;
-    W.tableOp('delete');
+    const del=vb()[0];A.setCaret(del.querySelectorAll('td')[0],1);S().activeBlock=del;
+    A.tableOp('delete');
     assert(!editor.querySelector('.table-block'),'删除表后无表格块');
     assert(editor.querySelector('.md-block'),'删除表后仍有可编辑段落');
     eq(mdTail(),'','删除表后正文为空');
@@ -179,7 +179,7 @@ async function run(){
 
   test('表格工具栏按钮：加行/删列/删表全部接通', async()=>{
     load('| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |');
-    const tb=vb()[0];W.setCaret(tb.querySelectorAll('td')[0],1);S().activeBlock=tb;
+    const tb=vb()[0];A.setCaret(tb.querySelectorAll('td')[0],1);S().activeBlock=tb;
     const byAct=act=>tb.querySelector('.tt-btn[data-act="'+act+'"]');
     assert(byAct('row-add-below')&&byAct('col-del')&&byAct('delete'),'工具栏按钮齐全');
     byAct('row-add-below').click();
@@ -200,23 +200,23 @@ async function run(){
     menu.querySelector('.ctx-item[data-act="copy-md"]').click();
     eq(S().imageClipboard,'![old](old.png)','复制图片 Markdown 到内部剪贴板');
 
-    W.enterImageEdit(wrap);wrap.textContent='![new](new.png "标题")';W.commitImage(wrap);
+    A.enterImageEdit(wrap);wrap.textContent='![new](new.png "标题")';A.commitImage(wrap);
     eq(mdTail(),'before\n\n![new](new.png "标题")\n\nafter','修改图片 alt/src/title');
 
     load('before\n\n![old](old.png)\n\nafter');
     wrap=editor.querySelector('.md-img');
-    W.enterImageEdit(wrap);wrap.textContent='not markdown';W.commitImage(wrap);
+    A.enterImageEdit(wrap);wrap.textContent='not markdown';A.commitImage(wrap);
     assert(md().includes('![old](old.png)'),'无效图片源码回退到旧 Markdown',md());
 
     load('before\n\n![old](old.png)\n\nafter');
     wrap=editor.querySelector('.md-img');
-    W.enterImageEdit(wrap);wrap.textContent='';W.commitImage(wrap);
+    A.enterImageEdit(wrap);wrap.textContent='';A.commitImage(wrap);
     assert(!md().includes('old.png'),'空内容提交删除图片');
     assert(md().includes('before')&&md().includes('after'),'删除图片不误删上下文');
 
     load('A\n\nB');
     const b=focusAt(0,1);S().imageClipboard='![p](p.png)';
-    await W.pasteImageClipboard();await settle();
+    await A.pasteImageClipboard();await settle();
     assert(md().includes('![p](p.png)'),'内部图片剪贴板可粘贴 Markdown',md());
     assert(!b.isConnected||md().includes('A'),'粘贴后文档仍有效');
   });
@@ -224,19 +224,19 @@ async function run(){
   test('公式修改与删除：行内、块级', async()=>{
     load('公式 $E=mc^2$ 结束\n\n$$\na+b\n$$');
     let inline=editor.querySelector('.math-inline:not(.math-block-inline)');assert(inline,'行内公式存在');
-    W.openMathEditor(inline);inline.textContent='$E=mc^3$';W.commitMath(inline);
+    A.openMathEditor(inline);inline.textContent='$E=mc^3$';A.commitMath(inline);
     assert(md().includes('$E=mc^3$'),'修改行内公式',md());
 
     let mb=editor.querySelector('.math-block');assert(mb,'块公式存在');
-    W.openMathEditor(mb);const ta=mb.querySelector('.math-src-edit');ta.value='a+b+c';W.commitMath(mb);
+    A.openMathEditor(mb);const ta=mb.querySelector('.math-src-edit');ta.value='a+b+c';A.commitMath(mb);
     assert(/\$\$\na\+b\+c\n\$\$/.test(md()),'修改块公式',md());
 
     inline=editor.querySelector('.math-inline:not(.math-block-inline)');
-    W.openMathEditor(inline);inline.textContent='';W.commitMath(inline);
+    A.openMathEditor(inline);inline.textContent='';A.commitMath(inline);
     assert(!md().includes('E=mc^3'),'空行内公式提交后删除',md());
 
     mb=editor.querySelector('.math-block');
-    W.openMathEditor(mb);mb.querySelector('.math-src-edit').value='';W.commitMath(mb);
+    A.openMathEditor(mb);mb.querySelector('.math-src-edit').value='';A.commitMath(mb);
     assert(!editor.querySelector('.math-block'),'空块公式提交后删除块',md());
     assert(mdTail()==='公式  结束','删除公式后正文只剩文本',md());
   });
@@ -244,15 +244,15 @@ async function run(){
   test('格式命令：六种行内标记应用/取消与表格单元格', async()=>{
     const cases=[['bold','**world**'],['italic','*world*'],['strike','~~world~~'],['code','`world`'],['underline','<u>world</u>'],['mark','==world==']];
     for(const [kind,want] of cases){
-      load('hello world');selectBlock(0,6,11);W.doWrap(kind);
+      load('hello world');selectBlock(0,6,11);A.doWrap(kind);
       eq(mdTail(),'hello '+want,kind+' 应用格式');
     }
-    load('hello **world**');selectBlock(0,6,15);W.doWrap('bold');
+    load('hello **world**');selectBlock(0,6,15);A.doWrap('bold');
     eq(mdTail(),'hello world','再次应用取消加粗');
 
     load('| A | B |\n| --- | --- |\n| x | y |');
     const tb=vb()[0];const cell=tb.querySelectorAll('td')[0];
-    W.setCaret(cell,0,1);S().activeBlock=tb;W.doWrap('italic');
+    A.setCaret(cell,0,1);S().activeBlock=tb;A.doWrap('italic');
     assert(/\| \*x\* \| y \|/.test(md()),'表格单元格内应用格式',md());
   });
 
@@ -278,7 +278,7 @@ async function run(){
     const before=results.length;
     try{await t.fn();}catch(e){record(false,t.name,'异常: '+(e&&e.stack||e));}
     if(results.length===before)record(true,t.name,'(no assertions)');
-    if(S().sourceMode){W.toggleSource();await settle();}
+    if(S().sourceMode){A.toggleSource();await settle();}
   }
   const fails=results.filter(r=>!r.ok);
   const elapsed=((performance.now()-startedAt)/1000).toFixed(2);

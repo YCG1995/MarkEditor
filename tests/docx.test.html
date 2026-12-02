@@ -74,6 +74,16 @@ app.onload = async () => {
     for(const name of ['[Content_Types].xml','_rels/.rels','word/document.xml','word/styles.xml','word/_rels/document.xml.rels','word/media/image1.png','word/header1.xml','word/footer1.xml'])
       ok('zip entry '+name, latin.includes(name));
 
+    // 原格式保留：JPEG / GIF 不再被 canvas 统一转成 PNG
+    const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
+    const GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    w.ME.loadMarkdown('![jpeg](' + JPG + ')'); await sleep(300);
+    const jlatin = new w.TextDecoder('latin1').decode(await w.ME.buildDocx());
+    ok('jpeg 保留原始扩展名', jlatin.includes('word/media/image1.jpeg'));
+    w.ME.loadMarkdown('![gif](' + GIF + ')'); await sleep(300);
+    const glatin = new w.TextDecoder('latin1').decode(await w.ME.buildDocx());
+    ok('gif 保留原始扩展名', glatin.includes('word/media/image1.gif'));
+
     // base64 供外部 python 解包校验
     let bin=''; const chunk=4096;
     for(let i=0;i<bytes.length;i+=chunk) bin += String.fromCharCode.apply(null, bytes.subarray(i,i+chunk));

@@ -23,12 +23,13 @@ export async function autoSaveToDisk(){
       return false;
     }
     const md=persistedMd();
+    const rev=State.rev;
     if(md===State.lastSavedMd){State.dirty=false;updateFileStatus();return false;}
     const writable=await State.fileHandle.createWritable();
     await writable.write(encodeForSave(md));await writable.close();
     State.lastSavedMtime=(await State.fileHandle.getFile()).lastModified;
     State.lastAutoSaveAt=Date.now();
-    markSaved(md);
+    markSaved(md,rev);
     // 状态栏短暂显示保存成功，让用户确认自动保存确实生效（不弹 toast 打断写作）
     const se=$('#st-file');
     if(se){se.textContent='✓ 已自动保存';setTimeout(()=>{updateFileStatus();},1600);}

@@ -4,7 +4,7 @@
 export const $=(s,r=document)=>r.querySelector(s);
 export const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 /* 版本号宏：发版时与 neutralino.config.json 的 version 一同修改；下载地址由版本号推导 */
-export const APP_VERSION='1.3.1';
+export const APP_VERSION='1.4.0';
 export const APP_REPO='https://github.com/YCG1995/MarkEditor',APP_SITE='https://md.ycgi.top';
 export const APP_RELEASE=APP_REPO+'/releases/tag/v'+APP_VERSION;
 /* 调试日志开关：生产环境保持 false，需要诊断时本地改为 true */
@@ -21,7 +21,7 @@ export const State={
   sourceMode:false, focusMode:false, typewriter:false,
   savedTimer:null, pageWidth:'standard',
   hn:{enabled:false,startLevel:1},
-  dirty:false, lastSavedMd:null, draftErrorShown:false, imageUrls:new Set(), imageUrlCache:new Map(),
+  dirty:false, rev:0, lastSavedMd:null, draftErrorShown:false, imageUrls:new Set(), imageUrlCache:new Map(),
   referenceDefinitions:[],
   workspaceRoot:null, dirHandle:null, fileHandle:null, currentPath:'', expandedDirs:new Set(), workspaceWritable:false, workspaceFiles:[], workspaceIndexTruncated:false,
   imageClipboard:'',cellClipboard:null,spellcheck:false,outlineMaxLevel:6,outlineCollapsed:new Set(),outlineDefaultCollapsed:null,
@@ -57,11 +57,12 @@ export function lsGet(k){try{return localStorage.getItem(k);}catch(e){return nul
 export function lsRemove(k){try{localStorage.removeItem(k);}catch(e){}}
 export function saveSettings(){lsSet('me-settings',JSON.stringify(State.settings));}
 // 已处于 dirty 状态时只失效序列化缓存，避免每次按键都做状态栏/文件树 DOM 查询
-export function markDirty(){State._astSource=null;State._serDirty=true;if(State.dirty)return;State.dirty=true;updateFileStatus();}
+export function markDirty(){State._astSource=null;State._serDirty=true;State.rev++;if(State.dirty)return;State.dirty=true;updateFileStatus();}
 let _persistedMd=()=>'';
 export function bindPersistedMd(fn){_persistedMd=fn;}
 export function persistedMd(){return _persistedMd();}
-export function markSaved(md=persistedMd()){State.lastSavedMd=md;State.dirty=false;updateFileStatus();}
+/* rev 用于保存竞态：只有写盘期间没有新修改（rev 未变）才清除 dirty。旧调用不传 rev 时按当前值处理。 */
+export function markSaved(md=persistedMd(),rev=State.rev){State.lastSavedMd=md;if(rev===State.rev)State.dirty=false;updateFileStatus();}
 export function updateFileStatus(){
   const el=$('#st-file');if(!el)return;
   el.textContent=(State.dirty?'● ':'')+State.filename;

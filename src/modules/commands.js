@@ -8,9 +8,9 @@ import { commitHistory, undo, redo, History, updateCurrentHistoryView } from './
 import { fileNew, fileOpen, fileOpenFile, refreshFileTree, switchSidebarPane, fileSave, exportHtml, exportWord, exportDocx, exportEditableHtml, pickImage, loadWelcome, hideFileContextMenu, openMdFile, refreshWorkspaceIndex, saveDraft } from './io.js';
 import { download, cleanInlineHtml } from './export/shared.js';
 import { buildExportBody } from './export/html.js';
-import { activeCell } from './table.js';
+import { activeCell, importCsv } from './table.js';
 import { loadMarkdown } from './parser.js';
-import { openFind, runFind, gotoMatch, replaceOne, replaceAll, findIdx } from './commands/find.js';
+import { openFind, runFind, gotoMatch, replaceOne, replaceAll, findIdx, closeFind } from './commands/find.js';
 import { ImageMarkers, encodeImages, canonicalToDisplayOffset, decodeProjection, decodeImages } from './commands/image-codec.js';
 import { THEMES, openSettings, commitSettings, setTheme } from './commands/settings.js';
 import { computeHasChild, refreshOutline, syncOutlineVisibility, ensureOutlineDefaultCollapsed, invalidateHeadingOffsets, getHeadingOffsets, refreshTocAll, updateStatus, updateBlockType, updateHeadingNumbering, updateHeadingStatus, buildHeadingNumberMap } from './commands/outline.js';
@@ -141,7 +141,7 @@ export function globalKeydown(e){
 export function closeAllPopups(){
   $('#cmdk').classList.remove('show');$('#file-search').classList.remove('show');
   $$('.modal-mask.show').forEach(m=>m.classList.remove('show'));
-  $('#findbar').classList.remove('show');$('#sel-toolbar').classList.remove('show');
+  closeFind();$('#sel-toolbar').classList.remove('show');
   $('#ctx-menu').classList.remove('show');$('#img-ctx-menu').classList.remove('show');
   $$('.menu-root.open,.mi-sub.open').forEach(m=>m.classList.remove('open'));
   hideFileContextMenu();
@@ -222,7 +222,7 @@ export function toggleSource(){
 }
 export function toggleFocus(){State.focusMode=!State.focusMode;$('#app').classList.toggle('focus-mode',State.focusMode);syncModeButtons();}
 export function toggleTypewriter(){State.typewriter=!State.typewriter;syncModeButtons();if(State.typewriter){const b=activeBlock();if(b)typewriterScroll(b);}}
-export function configuredPrint(){const c=State.settings.export,style=document.createElement('style');style.id='temp-print-settings';style.textContent=`@media print{@page{size:${c.paper} ${c.orientation};margin:${c.margin}pt;@top-left{content:normal}@top-center{content:normal}@top-right{content:normal}@bottom-left{content:normal}@bottom-center{content:counter(page);font-size:9pt;color:#666}@bottom-right{content:normal}}#editor{font-size:${c.fontSize}pt}#editor img{max-width:${c.imageWidth}%}}`;document.head.appendChild(style);const cleanup=()=>{style.remove();window.removeEventListener('afterprint',cleanup);};window.addEventListener('afterprint',cleanup);window.print();setTimeout(cleanup,3000);}
+export function configuredPrint(){const c=State.settings.export,style=document.createElement('style');style.id='temp-print-settings';style.textContent=`@media print{@page{size:${c.paper} ${c.orientation};margin:${c.margin}pt}#editor{font-size:${c.fontSize}pt}#editor img{max-width:${c.imageWidth}%}}`;document.head.appendChild(style);const cleanup=()=>{style.remove();window.removeEventListener('afterprint',cleanup);};window.addEventListener('afterprint',cleanup);window.print();setTimeout(cleanup,3000);}
 export function toggleFullscreen(){
   const el=document.documentElement;
   const isFs=document.fullscreenElement||document.webkitFullscreenElement;
@@ -355,6 +355,7 @@ cmd('codeblock','代码块','Ctrl+Shift+K',insertCodeblock);
 cmd('mathblock','公式块','Ctrl+Shift+M',insertMath);
 cmd('mermaidblock','流程图 / 图表 (Mermaid)','',insertMermaid);
 cmd('table','表格…','',openTableModal);
+cmd('csv-import','导入 CSV 为表格','',importCsv);
 cmd('hr','分割线','',insertHr);
 cmd('toc','目录 [TOC]','',insertToc);
 cmd('indent','增加缩进','Ctrl+]',()=>changeIndent(1));
@@ -514,8 +515,8 @@ $('#find-case').onclick=e=>{e.target.classList.toggle('on');runFind(true);};
 $('#find-regex').onclick=e=>{e.target.classList.toggle('on');runFind(true);};
 $('#find-next').onclick=()=>gotoMatch(findIdx+1);
 $('#find-prev').onclick=()=>gotoMatch(findIdx-1);
-$('#find-close').onclick=()=>$('#findbar').classList.remove('show');
-$('#find-q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();gotoMatch(findIdx+(e.shiftKey?-1:1));}if(e.key==='Escape')$('#findbar').classList.remove('show');});
+$('#find-close').onclick=()=>closeFind();
+$('#find-q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();gotoMatch(findIdx+(e.shiftKey?-1:1));}if(e.key==='Escape')closeFind();});
 $('#find-replace-one').onclick=replaceOne;
 $('#find-replace-all').onclick=replaceAll;
 sourceArea.addEventListener('beforeinput',e=>{

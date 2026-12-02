@@ -11,6 +11,7 @@ import { readImageInsert } from './paste.js';
 import { CurrentParseContext } from './inline-render.js';
 import { on } from './events.js';
 import { renderMath } from './tex.js';
+import { updateTaskProgress } from './commands/outline.js';
 
 /* ============================================================
    任务复选框 · 链接 · 图片 · 代码操作 · 公式块
@@ -212,7 +213,7 @@ editor.addEventListener('mousedown',e=>{
     li.dataset.checked=on?'1':'';
     const marker=$('.block-prefix',li);
     if(marker)marker.textContent=marker.textContent.replace(/\[[ xX]\]/,on?'[x]':'[ ]');
-    saveDraft();commitHistory('struct');
+    saveDraft();commitHistory('struct');updateTaskProgress();
   }
 });
 editor.addEventListener('click',e=>{

@@ -32,7 +32,18 @@ jobs:
         run: npm run build:web
 
       - name: Full test suite
-        run: npm test
+        shell: pwsh
+        run: |
+          npm test 2>&1 | Tee-Object -FilePath .devin/ci-test.log
+          exit $LASTEXITCODE
+
+      - name: Summarize failures
+        if: failure()
+        shell: pwsh
+        run: |
+          if (Test-Path .devin/ci-test.log) {
+            Get-Content .devin/ci-test.log -Tail 80 | ForEach-Object { Write-Output "::error::$_" }
+          }
 
       - name: Upload test artifacts
         if: always()

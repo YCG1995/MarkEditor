@@ -41,18 +41,18 @@ function assert(category,name,steps,cond,detail){ok(category,name,steps,cond,det
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const F=document.getElementById('f');
-let W,D,editor,ta;
-const ev=expr=>W.eval(expr);
+let W,D,editor,ta,A;
+const ev=expr=>new W.Function('A','with(A){return ('+expr+')}')(A);
 const S=()=>ev('State');
 const md=()=>ev('currentMd()');
 const mdTail=()=>String(md()).replace(/\n+$/,'');
 const blocks=()=>ev('topBlocks()');
-const vb=()=>blocks().filter(b=>W.blockToMd(b).trim()!=='');
+const vb=()=>blocks().filter(b=>A.blockToMd(b).trim()!=='');
 const q=sel=>D.querySelector(sel);
 const qa=(sel,root=D)=>Array.from((root||D).querySelectorAll(sel));
 const raf=()=>Promise.race([new Promise(r=>W.requestAnimationFrame(()=>W.requestAnimationFrame(()=>r()))),sleep(120)]);
 const settle=async()=>{await raf();await sleep(30);await raf();};
-const load=text=>{closeUI();W.loadMarkdown(text);};
+const load=text=>{closeUI();A.loadMarkdown(text);};
 const progress=t=>{document.getElementById('summary').textContent='RUNNING: '+t;};
 
 function inputEvent(type,init){return new W.InputEvent(type,Object.assign({bubbles:true,cancelable:true,composed:true},init));}
@@ -68,8 +68,8 @@ function typeText(text){
     editor.dispatchEvent(inputEvent('input',{inputType:'insertText',data:ch}));
   }
 }
-function focusAt(i,off){const list=vb();const b=list[i]||blocks()[i];if(!b)throw new Error('没有可聚焦块');W.focusBlock(b,off);S().activeBlock=b;return b;}
-function selectBlock(i,s,e){const b=vb()[i];W.setCaret(b,s,e);S().activeBlock=b;D.dispatchEvent(new W.Event('selectionchange'));return b;}
+function focusAt(i,off){const list=vb();const b=list[i]||blocks()[i];if(!b)throw new Error('没有可聚焦块');A.focusBlock(b,off);S().activeBlock=b;return b;}
+function selectBlock(i,s,e){const b=vb()[i];A.setCaret(b,s,e);S().activeBlock=b;D.dispatchEvent(new W.Event('selectionchange'));return b;}
 function clickEl(el){if(!el)throw new Error('元素不存在');el.dispatchEvent(new W.MouseEvent('mousedown',{bubbles:true,cancelable:true}));el.dispatchEvent(new W.MouseEvent('mouseup',{bubbles:true,cancelable:true}));el.click();}
 function closeUI(){
   ['#settings-modal','#about-modal','#table-modal','#link-modal','#cmdk','#lightbox'].forEach(sel=>{const el=q(sel);if(el)el.classList.remove('show');});
@@ -106,7 +106,7 @@ async function run(){
   const started=performance.now();
   W=F.contentWindow;D=W.document;editor=D.getElementById('editor');ta=D.getElementById('source-area');
   if(!W.ME)throw new Error('window.ME 未就绪');
-  W.Object.assign(W,W.ME);W.Object.assign(W,W.ME_TEST||{});W.Object.assign(W,W.ME_DEBUG||{});
+  A=W.Object.assign({},W.ME,W.ME_TEST||{},W.ME_DEBUG||{});
   W.requestAnimationFrame=cb=>W.setTimeout(()=>cb(W.performance.now()),16);
   W.cancelAnimationFrame=id=>W.clearTimeout(id);
   W.confirm=()=>true; // 测试里不弹系统确认
@@ -203,7 +203,7 @@ async function run(){
 
     load('| A | B |\n| --- | --- |\n| 1 | 2 |');
     const tb=vb()[0];S().cellClipboard=[['x','y']];
-    const cell=tb.querySelectorAll('td')[0];W.setCaret(cell,1);S().activeBlock=tb;
+    const cell=tb.querySelectorAll('td')[0];A.setCaret(cell,1);S().activeBlock=tb;
     cell.dispatchEvent(new W.KeyboardEvent('keydown',{key:'v',ctrlKey:true,bubbles:true,cancelable:true}));await settle();
     assert('剪贴板','表格内 Ctrl+V 粘贴','表格单元格 Ctrl+V',/\| x \| y \|/.test(md()),md());
   });
@@ -221,12 +221,12 @@ async function run(){
     ok('表格','插入表格块','点击选择器',!!tb);
     eq('表格','表头 3 列','点击选择器',3,tb&&tb.querySelectorAll('th').length);
     eq('表格','表体 2 行','点击选择器',2,tb&&tb.querySelectorAll('tbody tr').length);
-    ok('表格','首格获得焦点','点击选择器',tb&&tb.querySelector('th')===W.activeCell());
+    ok('表格','首格获得焦点','点击选择器',tb&&tb.querySelector('th')===A.activeCell());
   });
 
   test('表格','表格工具栏增删行/列','聚焦单元格 → + 行 / − 列 / 删除表',async()=>{
     load('| A | B |\n| --- | --- |\n| 1 | 2 |');
-    const tb=vb()[0];W.setCaret(tb.querySelectorAll('td')[0],1);S().activeBlock=tb;
+    const tb=vb()[0];A.setCaret(tb.querySelectorAll('td')[0],1);S().activeBlock=tb;
     clickEl(tb.querySelector('.tt-btn[data-act="row-add-below"]'));await settle();
     eq('表格','工具栏加行','点击 + 行',3,qa('tr',tb).length);
     clickEl(tb.querySelector('.tt-btn[data-act="col-del"]'));await settle();
@@ -321,7 +321,7 @@ async function run(){
     try{await t.fn();}
     catch(e){add(t.category,t.name,t.steps,'测试执行完成','异常：'+(e&&e.message||e),false,String(e&&e.stack||e));}
     if(results.length===before)add(t.category,t.name,t.steps,'至少执行一项检查','未产生检查',false);
-    if(S().sourceMode){W.toggleSource();await settle();}
+    if(S().sourceMode){A.toggleSource();await settle();}
   }
 
   const fails=results.filter(r=>!r.ok);
