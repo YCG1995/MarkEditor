@@ -43,6 +43,21 @@ jobs:
       - name: Clean environment
         run: npm run test:clean-env
 
+      - name: Clean env diagnostics
+        if: failure()
+        shell: pwsh
+        run: |
+          $p = '.devin/clean-env-report.json'
+          if (Test-Path $p) {
+            $r = Get-Content $p -Raw -Encoding UTF8 | ConvertFrom-Json
+            Write-Output "SUMMARY: $($r.summary)"
+            foreach ($c in @($r.checks)) {
+              if (-not $c.ok) { Write-Output "::error::$($c.category) / $($c.name) - $($c.detail)" }
+            }
+          } else {
+            Write-Output '::error::clean-env report missing'
+          }
+
       - name: Edit operations
         run: npm run test:edit-ops
 
