@@ -75,6 +75,7 @@
 - 块级构造（围栏代码、表格、Front Matter、分割线、块公式）要剥离 `\uE000/\uE001`，避免源码光标标记写入 `data-src`/`data-tex`；表格单元格序列化时去掉首尾空格。
 - 性能基准（Edge headless，AST 默认）：1 MB 文档 load+layout ≈ 5.4 s，10 万行 ≈ 0.84 s；标题折叠状态恢复已改为单次块索引，避免 O(n²)。
 - 构建产物 `offline-markdown-editor.html` 已包含 markdown-it 运行时，当前源码构建 733,820 字节（SHA256 `12E7B00A9FEEC8432BA461DB553AA1AF9BB06A08FE38A7BB4D3F5236F4F7F439`）；`resources/index.html` 已同步。v1.4.0 新增保存竞态修复、正则替换分组、查找全文高亮、CSV 导入、任务进度、图片原格式导出与打印修复；v1.3.1 为热修复版本（表格选择器缺失导入、`warnLog` 启动健壮性），新增 `test:clean-env` 干净环境回归；v1.3.0 发布产物为 721,407 字节，v1.2.3 发布产物为 694,962 字节。
+- v1.4.0 发布：tag `bd88032`；Release 7 个资产（Windows zip 1,390,348 字节，SHA256 `558AA643D204B9B05799746EE12599D82F9EF3399A423D8DD1AC601703649D82`）；包内 exe SHA256 `6DBCC853A4491A4D762EEAEF01244395E35A547C34D9D69F72FC229733C8CB01`；GitHub Pages 与本地构建同哈希；CI run 46828016230 全绿。
 - 第一轮结构整理：旧单体和旧模块备份已移到 `archive/legacy-2026-11-28/src/`；`fileInput`/`imgInput` 改为首次使用时创建；工作区索引上限 2000，截断时标记 `State.workspaceIndexTruncated` 并提示，不再静默漏文件。
 - 欢迎页使用标准 Markdown 空行，通过 `body.welcome-doc` 隐藏非活动纯空段落，不再依赖“源码刻意不留空行”；旧版欢迎页草稿通过 `me-welcome-rev` 自动失效一次并备份到 `me-draft-backup-welcome`。
 - 可编辑 HTML 导出的正文通过 `<script type="application/json" id="me-export-doc">` payload 注入；`init()` 检测到 `me-exported` meta 或 payload 即按导出文件加载，不再搜索自身源码里的欢迎页字符串。导出实现拆分在 `src/modules/export/shared.js`、`html.js`、`word.js`。
