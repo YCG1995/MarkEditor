@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -30,7 +30,8 @@ jobs:
         run: npm run build:web
 
       - name: Sync embedded resources
-        run: cp offline-markdown-editor.html resources/index.html
+        shell: pwsh
+        run: Copy-Item -LiteralPath offline-markdown-editor.html -Destination resources/index.html -Force
 
       - name: Download Neutralino runtimes
         run: npx neu update
@@ -39,20 +40,18 @@ jobs:
         run: npx neu build --release --embed-resources
 
       - name: Pack platform archives
+        shell: pwsh
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          python scripts/pack_release.py \
-            --version "$VERSION" \
-            --src dist/MarkEditor \
-            --out dist/release \
-            --app-name MarkEditor
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          python scripts/pack_release.py --version $version --src dist/MarkEditor --out dist/release --app-name MarkEditor
 
       - name: Create GitHub Release
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" \
-            dist/release/MarkEditor-"$VERSION"-* \
-            --title "MarkEditor $GITHUB_REF_NAME" \
-            --notes-file "docs/release-notes/$VERSION.md"
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          gh release create $env:GITHUB_REF_NAME `
+            dist/release/MarkEditor-$version-* `
+            --title "MarkEditor $env:GITHUB_REF_NAME" `
+            --notes-file "docs/release-notes/$version.md"
