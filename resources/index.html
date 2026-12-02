@@ -110,6 +110,23 @@ input,textarea{font-family:inherit;color:inherit}
 .mb-btn.on{color:var(--accent);background:var(--accent-soft)}
 .mb-btn svg{width:17px;height:17px}
 
+/* 多标签栏 */
+#tabbar{display:flex;align-items:stretch;height:34px;flex:0 0 34px;background:var(--ui-bg2);border-bottom:1px solid var(--ui-border);-webkit-user-select:none;user-select:none}
+#tab-list{display:flex;align-items:stretch;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+#tab-list::-webkit-scrollbar{height:4px}
+#tab-list::-webkit-scrollbar-thumb{background:var(--ui-border);border-radius:2px}
+.tab-item{display:flex;align-items:center;gap:5px;min-width:112px;max-width:220px;padding:0 6px 0 10px;border-right:1px solid var(--ui-border);color:var(--ui-muted);cursor:pointer;white-space:nowrap;transition:background .12s ease,color .12s ease}
+.tab-item:hover{background:var(--ui-hover);color:var(--ui-text)}
+.tab-item.active{background:var(--paper);color:var(--ui-text);box-shadow:inset 0 -2px 0 var(--accent)}
+.tab-name{overflow:hidden;text-overflow:ellipsis;font-size:12px;line-height:1;flex:1;min-width:0}
+.tab-dirty{display:none;font-size:8px;color:var(--accent);flex:0 0 auto}
+.tab-item.dirty .tab-dirty{display:inline}
+.tab-close{flex:0 0 18px;width:18px;height:18px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;color:var(--ui-muted);font-size:16px;line-height:1}
+.tab-close:hover{background:var(--ui-active);color:var(--ui-text)}
+#tab-new{flex:0 0 34px;display:flex;align-items:center;justify-content:center;color:var(--ui-muted);font-size:18px}
+#tab-new:hover{background:var(--ui-hover);color:var(--accent)}
+@media (max-width:820px){#tabbar{height:38px;flex-basis:38px}.tab-item{min-width:96px;max-width:150px}}
+
 /* Body row */
 #body-row{flex:1;display:flex;min-height:0}
 
@@ -160,6 +177,9 @@ input,textarea{font-family:inherit;color:inherit}
 
 /* ---------- Editor blocks ---------- */
 .md-block{position:relative;margin:0 0 .35em;outline:none;border-radius:4px}
+#editor.perf-large>.md-block{content-visibility:auto;contain-intrinsic-size:auto 32px}
+/* 大文档：屏幕外块跳过布局。 */
+
 .md-block:last-child{margin-bottom:0}
 .md-hidden,.md-marker{font-size:0;opacity:0;transition:opacity .12s ease;user-select:none;-webkit-user-select:none}
 .md-block.active>.md-marker{font-size:.82em;opacity:.32;color:var(--muted);font-family:var(--mono)}
@@ -596,6 +616,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   body{background:#fff}
 }
 
+
 </style>
 </head>
 <body>
@@ -612,6 +633,12 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></svg>
     </button>
   </header>
+
+  <!-- ============ 多标签栏 ============ -->
+  <div id="tabbar" role="tablist" aria-label="打开的文档">
+    <div id="tab-list"></div>
+    <button id="tab-new" type="button" title="新建标签 (Ctrl+T)" aria-label="新建标签">＋</button>
+  </div>
 
   <div id="body-row">
     <!-- ============ 侧边栏 ============ -->
@@ -878,6 +905,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     countWords: () => countWords,
     debounce: () => debounce,
     editor: () => editor,
+    editorHost: () => editorHost,
     ensureHandlePermission: () => ensureHandlePermission,
     escapeAttr: () => escapeAttr,
     escapeHtml: () => escapeHtml,
@@ -907,6 +935,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     recordRecent: () => recordRecent,
     safeHref: () => safeHref,
     saveSettings: () => saveSettings,
+    setEditorRoot: () => setEditorRoot,
     sourceArea: () => sourceArea,
     toast: () => toast,
     uid: () => uid,
@@ -916,7 +945,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "1.4.1";
+  var APP_VERSION = "2.0.0";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -928,10 +957,23 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (DEBUG) console.warn("[MarkEditor]", ...a);
   };
   var isMac = navigator.userAgentData?.platform ? /mac/i.test(navigator.userAgentData.platform) : /Mac|iPhone|iPad/.test(navigator.platform);
-  var editor = $("#editor");
   var paper = $("#paper");
   var paperScroll = $("#paper-scroll");
   var sourceArea = $("#source-area");
+  var initialEditor = $("#editor");
+  var host = initialEditor;
+  if (initialEditor && initialEditor.parentNode) {
+    host = document.createElement("div");
+    host.id = "editor-host";
+    initialEditor.parentNode.insertBefore(host, initialEditor);
+    host.appendChild(initialEditor);
+  }
+  var editor = initialEditor;
+  var editorHost = host;
+  function setEditorRoot(el) {
+    editor = el;
+    if (globalThis.ME) globalThis.ME.editor = el;
+  }
   var State = {
     composing: false,
     pending: null,
@@ -1063,6 +1105,10 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     el.textContent = (State.dirty ? "● " : "") + State.filename;
     el.title = (State.currentPath ? State.currentPath + " · " : "") + (State.dirty ? "有尚未写入磁盘的修改" : "已保存到磁盘；点击重命名");
     $$("#file-tree .tree-row.file.active").forEach((row) => row.classList.toggle("dirty", State.dirty));
+    try {
+      document.dispatchEvent(new CustomEvent("me:doc-status"));
+    } catch (e) {
+    }
   }
   function confirmDiscard() {
     return !State.dirty || confirm("当前文档有尚未保存到磁盘的修改，确定继续吗？");
@@ -1481,6 +1527,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     mermaidSeq: () => mermaidSeq,
     mermaidTheme: () => mermaidTheme,
     renderMermaidBlock: () => renderMermaidBlock,
+    renderPendingMermaidBlocks: () => renderPendingMermaidBlocks,
     sanitizeMermaidCode: () => sanitizeMermaidCode,
     splitTableRow: () => splitTableRow,
     toggleMermaidEdit: () => toggleMermaidEdit
@@ -1822,11 +1869,14 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     return MermaidState.p;
   }
   var mermaidSeq = 0;
+  var mermaidChain = Promise.resolve();
   function cleanupMermaidArtifacts() {
     $$('body > [id^="dmmd"],body > [id^="dmermaid"]').forEach((el) => el.remove());
   }
   function renderMermaidBlock(block2) {
     const code2 = block2.dataset.code || "", id = "mmd" + ++mermaidSeq;
+    const token = (block2._mmdToken || 0) + 1;
+    block2._mmdToken = token;
     const view = $(".mermaid-view", block2);
     if (!view) return;
     const svgBox = $(".mermaid-svg", view), msg = $(".mermaid-msg", view);
@@ -1837,7 +1887,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       return;
     }
     msg.textContent = "图表加载中…";
-    loadMermaid().then((mr) => {
+    mermaidChain = mermaidChain.then(() => loadMermaid()).then((mr) => {
       const th = mermaidTheme();
       if (MermaidState.theme !== th) {
         try {
@@ -1848,18 +1898,28 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       }
       const safeCode = sanitizeMermaidCode(code2);
       return mr.render(id, safeCode).then((out) => {
-        if (!block2.isConnected) return;
+        if (!block2.isConnected || block2._mmdToken !== token) return;
+        if (/Syntax error in text|class="error-icon"/i.test(out.svg || "")) {
+          block2.classList.add("fallback");
+          svgBox.innerHTML = '<pre class="mermaid-fallback">' + escapeHtml(code2) + "</pre>";
+          msg.textContent = "（图表语法或渲染错误，显示源码）";
+          return;
+        }
         svgBox.innerHTML = out.svg;
         msg.textContent = "";
         block2.classList.add("rendered");
       });
     }).catch((e) => {
-      if (!block2.isConnected) return;
+      if (!block2.isConnected || block2._mmdToken !== token) return;
       block2.classList.add("fallback");
       svgBox.innerHTML = '<pre class="mermaid-fallback">' + escapeHtml(code2) + "</pre>";
       const network = !navigator.onLine || /cdn|offline|load|network/i.test(e && e.message || "");
       msg.textContent = network ? "（离线/CDN 不可用，显示源码；联网后可重新渲染）" : "（图表语法或渲染错误，显示源码）";
     });
+  }
+  function renderPendingMermaidBlocks(root = document) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll(".mermaid-block:not(.rendered):not(.fallback)").forEach((b) => renderMermaidBlock(b));
   }
   function buildMermaidBlock(code2) {
     const el = document.createElement("div");
@@ -2400,9 +2460,9 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       if (rest[hostEnd - 1] === ":") {
         hostEnd--;
       }
-      const host = rest.slice(0, hostEnd);
+      const host2 = rest.slice(0, hostEnd);
       rest = rest.slice(hostEnd);
-      this.parseHost(host);
+      this.parseHost(host2);
       this.hostname = this.hostname || "";
       const ipv6Hostname = this.hostname[0] === "[" && this.hostname[this.hostname.length - 1] === "]";
       if (!ipv6Hostname) {
@@ -2463,17 +2523,17 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     }
     return this;
   };
-  Url.prototype.parseHost = function(host) {
-    let port = portPattern.exec(host);
+  Url.prototype.parseHost = function(host2) {
+    let port = portPattern.exec(host2);
     if (port) {
       port = port[0];
       if (port !== ":") {
         this.port = port.substr(1);
       }
-      host = host.substr(0, host.length - port.length);
+      host2 = host2.substr(0, host2.length - port.length);
     }
-    if (host) {
-      this.hostname = host;
+    if (host2) {
+      this.hostname = host2;
     }
   };
   var parse_default = urlParse;
@@ -7848,6 +7908,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     _blockMdCache: () => _blockMdCache,
     _blockMutations: () => _blockMutations,
     _cellMdCache: () => _cellMdCache,
+    bindBlockMutations: () => bindBlockMutations,
     blockSeparator: () => blockSeparator,
     blockToMd: () => blockToMd,
     blockToMdUncached: () => blockToMdUncached,
@@ -8159,8 +8220,12 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       editor.appendChild(p);
     }
   }
+  function bindBlockMutations(root = editor) {
+    _blockMutations.disconnect();
+    _blockMutations.observe(root, { childList: true, characterData: true, attributes: true, attributeOldValue: true, subtree: true });
+  }
   function bootstrap_serialize() {
-    _blockMutations.observe(editor, { childList: true, characterData: true, attributes: true, attributeOldValue: true, subtree: true });
+    bindBlockMutations(editor);
   }
 
   // src/md/block-parser.js
@@ -8771,9 +8836,13 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     State._serDirty = true;
     emit("load:after", { silent });
     emit("load:after-images");
+    try {
+      editor.classList.toggle("perf-large", editor.children.length > 800);
+    } catch (e) {
+    }
     rerenderAsyncBlocks();
     try {
-      editor.dispatchEvent(new CustomEvent("me:content-loaded"));
+      editor.dispatchEvent(new CustomEvent("me:content-loaded", { bubbles: true }));
     } catch (e) {
     }
   }
@@ -8830,6 +8899,115 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     undo: () => undo,
     updateCurrentHistoryView: () => updateCurrentHistoryView
   });
+
+  // src/modules/doc-model.js
+  var DOC_FIELDS = [
+    "filename",
+    "currentPath",
+    "fileHandle",
+    "dirHandle",
+    "dirty",
+    "rev",
+    "lastSavedMd",
+    "eol",
+    "encoding",
+    "lastSavedMtime",
+    "autosavePaused",
+    "lastAutoSaveAt",
+    "draftErrorShown",
+    "_serCache",
+    "_serDirty",
+    "_astSource",
+    "_astExport",
+    "_astEngine",
+    "referenceDefinitions",
+    "imageUrls",
+    "imageUrlCache"
+  ];
+  var DocStore = { docs: [], activeId: null, seq: 0 };
+  function emptyHistory() {
+    return { stack: [], idx: -1, locked: false, undoKeyHandled: false };
+  }
+  function newDoc(init2 = {}) {
+    const id = init2.id || "doc-" + ++DocStore.seq;
+    const n = Number(String(id).replace(/^doc-/, "")) || DocStore.seq;
+    if (n > DocStore.seq) DocStore.seq = n;
+    const doc = {
+      id,
+      filename: init2.filename || "untitled.md",
+      currentPath: init2.currentPath || "",
+      fileHandle: init2.fileHandle || null,
+      dirHandle: init2.dirHandle || null,
+      md: init2.md == null ? "" : String(init2.md),
+      dirty: !!init2.dirty,
+      lastDraftMd: Object.prototype.hasOwnProperty.call(init2, "lastDraftMd") ? init2.lastDraftMd : null,
+      rev: init2.rev || 0,
+      lastSavedMd: Object.prototype.hasOwnProperty.call(init2, "lastSavedMd") ? init2.lastSavedMd : null,
+      mode: init2.mode === "source" ? "source" : "render",
+      view: init2.view || null,
+      editorRoot: init2.editorRoot || null,
+      domCacheSize: init2.domCacheSize || 0,
+      history: init2.history || emptyHistory(),
+      draftKey: init2.draftKey || "me-draft:" + id,
+      lastSavedAt: init2.lastSavedAt || 0,
+      lastSnapshotAt: init2.lastSnapshotAt || 0,
+      eol: init2.eol || "lf",
+      encoding: init2.encoding || "utf-8",
+      lastSavedMtime: init2.lastSavedMtime || 0,
+      autosavePaused: !!init2.autosavePaused,
+      lastAutoSaveAt: init2.lastAutoSaveAt || 0,
+      draftErrorShown: !!init2.draftErrorShown,
+      _serCache: init2._serCache == null ? null : init2._serCache,
+      _serDirty: init2._serDirty !== false,
+      _astSource: init2._astSource == null ? null : init2._astSource,
+      _astExport: !!init2._astExport,
+      _astEngine: !!init2._astEngine,
+      referenceDefinitions: Array.isArray(init2.referenceDefinitions) ? init2.referenceDefinitions : [],
+      imageUrls: init2.imageUrls || /* @__PURE__ */ new Set(),
+      imageUrlCache: init2.imageUrlCache || /* @__PURE__ */ new Map()
+    };
+    return doc;
+  }
+  var firstDoc = newDoc({ filename: State.filename || "untitled.md", lastSavedMd: null });
+  DocStore.docs.push(firstDoc);
+  DocStore.activeId = firstDoc.id;
+  function activeDoc() {
+    return DocStore.docs.find((d) => d.id === DocStore.activeId) || DocStore.docs[0] || null;
+  }
+  function docById(id) {
+    return DocStore.docs.find((d) => d.id === id) || null;
+  }
+  function addDoc(doc) {
+    if (!doc) return null;
+    if (docById(doc.id)) return docById(doc.id);
+    DocStore.docs.push(doc);
+    return doc;
+  }
+  function removeDoc(id) {
+    const i2 = DocStore.docs.findIndex((d) => d.id === id);
+    if (i2 < 0) return null;
+    const [doc] = DocStore.docs.splice(i2, 1);
+    return doc;
+  }
+  function captureDocFields(doc = activeDoc()) {
+    if (!doc) return null;
+    for (const key of DOC_FIELDS) doc[key] = State[key];
+    doc.mode = State.sourceMode ? "source" : "render";
+    return doc;
+  }
+  function applyDocFields(doc) {
+    if (!doc) return null;
+    for (const key of DOC_FIELDS) State[key] = doc[key];
+    State.sourceMode = doc.mode === "source";
+    return doc;
+  }
+  function nextUntitledName() {
+    const used = new Set(DocStore.docs.map((d) => String(d.filename || "").toLowerCase()));
+    if (!used.has("untitled.md")) return "untitled.md";
+    let i2 = 2;
+    while (used.has(("untitled-" + i2 + ".md").toLowerCase())) i2++;
+    return "untitled-" + i2 + ".md";
+  }
 
   // src/modules/table-dom.js
   function activeCell() {
@@ -9247,17 +9425,23 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (!State.fileHandle || !State.dirty) return;
     if (State.autosavePaused) return;
     if (State.settings && State.settings.markdown && State.settings.markdown.autoSave === false) return;
+    const docId = activeDoc() && activeDoc().id;
     clearTimeout(State.autoSaveTimer);
     State.autoSaveTimer = setTimeout(() => {
-      autoSaveToDisk();
+      if (!activeDoc() || activeDoc().id !== docId) return;
+      autoSaveToDisk(docId);
     }, 6e3);
   }
-  async function autoSaveToDisk() {
+  async function autoSaveToDisk(expectedDocId) {
+    if (expectedDocId && (!activeDoc() || activeDoc().id !== expectedDocId)) return false;
     if (!State.fileHandle || !State.dirty || State.autosavePaused) return false;
     if (State.settings && State.settings.markdown && State.settings.markdown.autoSave === false) return false;
+    const doc = activeDoc();
+    const handle = State.fileHandle;
     try {
-      if (!await ensureHandlePermission(State.fileHandle, "readwrite", false)) return false;
-      const before = await State.fileHandle.getFile();
+      if (!await ensureHandlePermission(handle, "readwrite", false)) return false;
+      if (activeDoc() !== doc) return false;
+      const before = await handle.getFile();
       if (State.lastSavedMtime && before.lastModified !== State.lastSavedMtime) {
         State.autosavePaused = true;
         toast("检测到文件已被其他程序修改，已暂停自动保存；请手动保存并确认保留哪个版本", 6500);
@@ -9270,10 +9454,15 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         updateFileStatus();
         return false;
       }
-      const writable = await State.fileHandle.createWritable();
+      const writable = await handle.createWritable();
       await writable.write(encodeForSave(md));
       await writable.close();
-      State.lastSavedMtime = (await State.fileHandle.getFile()).lastModified;
+      if (activeDoc() !== doc) {
+        doc.lastSavedMtime = (await handle.getFile()).lastModified;
+        doc.dirty = md !== doc.lastSavedMd;
+        return true;
+      }
+      State.lastSavedMtime = (await handle.getFile()).lastModified;
       State.lastAutoSaveAt = Date.now();
       markSaved(md, rev2);
       void maybeAutoSnapshot(md);
@@ -9293,41 +9482,91 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   }
 
   // src/modules/io/drafts.js
-  function saveDraft() {
-    if (State.settings && State.settings.markdown && State.settings.markdown.autoDraft === false) return;
-    scheduleAutoSave();
-    clearTimeout(State.savedTimer);
-    State.savedTimer = setTimeout(async () => {
-      const md = persistedMd();
-      const base2 = { filename: State.filename, currentPath: State.currentPath, spellcheck: State.spellcheck, theme: State.theme, zoom: State.zoom, pageWidth: State.pageWidth, hn: State.hn, ts: Date.now() };
-      let stored = false;
-      try {
-        localStorage.setItem("me-draft", JSON.stringify(Object.assign({ md }, base2)));
-        stored = true;
-      } catch (e) {
-        const isQuota = e && (e.name === "QuotaExceededError" || e.code === 22 || /quota/i.test(e.message || ""));
-        if (isQuota) {
-          try {
-            const slim = md.replace(/!\[([^\]]*)\]\(data:[^)]+\)/g, "![$1](图片已省略-请保存到磁盘)");
-            localStorage.setItem("me-draft", JSON.stringify(Object.assign({ md: slim }, base2)));
-            stored = true;
-            if (!State.draftErrorShown) {
-              State.draftErrorShown = true;
-              toast("文档较大，草稿已省略内嵌图片，请尽快保存到磁盘", 5e3);
-            }
-          } catch (e2) {
+  function draftKeyFor(doc) {
+    const id = doc && doc.id || "doc-1";
+    return id === "doc-1" ? "me-draft" : "me-draft:" + id;
+  }
+  function draftBase(doc, md, ts, fromState) {
+    return {
+      md,
+      filename: fromState ? State.filename : doc && doc.filename || State.filename,
+      currentPath: fromState ? State.currentPath : doc && doc.currentPath || "",
+      dirty: fromState ? !!State.dirty : !!(doc && doc.dirty),
+      spellcheck: State.spellcheck,
+      theme: State.theme,
+      zoom: State.zoom,
+      pageWidth: State.pageWidth,
+      hn: State.hn,
+      ts
+    };
+  }
+  function draftId(doc) {
+    return doc && doc.id && doc.id !== "doc-1" ? doc.id : "current";
+  }
+  function writeDraft(doc, md, fromState) {
+    const dirty = fromState ? !!State.dirty : !!(doc && doc.dirty);
+    if (!dirty && doc && doc.lastDraftMd === md) return true;
+    const base2 = draftBase(doc, md, Date.now(), fromState), key = draftKeyFor(doc);
+    let stored = false;
+    try {
+      localStorage.setItem(key, JSON.stringify(base2));
+      stored = true;
+      if (doc) doc.lastDraftMd = md;
+    } catch (e) {
+      const isQuota = e && (e.name === "QuotaExceededError" || e.code === 22 || /quota/i.test(e.message || ""));
+      if (isQuota) {
+        try {
+          const slim = md.replace(/!\[([^\]]*)\]\(data:[^)]+\)/g, "![$1](图片已省略-请保存到磁盘)");
+          localStorage.setItem(key, JSON.stringify(Object.assign({}, base2, { md: slim })));
+          stored = true;
+          if (!State.draftErrorShown) {
+            State.draftErrorShown = true;
+            toast("文档较大，草稿已省略内嵌图片，请尽快保存到磁盘", 5e3);
           }
+        } catch (e2) {
         }
       }
-      if (!stored) {
-        const ok = await idbDraftPut(Object.assign({ id: "current", md }, base2));
+    }
+    if (!stored) {
+      void idbDraftPut(Object.assign({ id: draftId(doc) }, base2)).then((ok) => {
         if (!State.draftErrorShown) {
           State.draftErrorShown = true;
           toast(ok ? "浏览器存储空间不足，草稿已转存到本地数据库，不会丢失" : "草稿保存失败，请立即保存到磁盘", ok ? 5e3 : 6e3);
         }
-      } else if (md.length > 1024 * 1024) {
-        idbDraftPut(Object.assign({ id: "current", md }, base2));
+      });
+    } else if (md.length > 1024 * 1024) {
+      void idbDraftPut(Object.assign({ id: draftId(doc) }, base2));
+    }
+    return stored;
+  }
+  function saveDraftNow(md) {
+    const doc = activeDoc();
+    if (!doc) return false;
+    clearTimeout(State.savedTimer);
+    return writeDraft(doc, md == null ? persistedMd() : md, true);
+  }
+  function deferDraftForDoc(doc, md) {
+    if (!doc) return;
+    setTimeout(() => {
+      try {
+        writeDraft(doc, md == null ? doc.md : md, false);
+      } catch (e) {
       }
+    }, 0);
+  }
+  function saveDraftForDoc(doc) {
+    if (!doc) return false;
+    return writeDraft(doc, doc.md == null ? "" : String(doc.md), false);
+  }
+  function saveDraft() {
+    if (State.settings && State.settings.markdown && State.settings.markdown.autoDraft === false) return;
+    scheduleAutoSave();
+    const doc = activeDoc();
+    if (!doc) return;
+    clearTimeout(State.savedTimer);
+    State.savedTimer = setTimeout(() => {
+      if (!activeDoc() || activeDoc().id !== doc.id) return;
+      saveDraftNow();
     }, 400);
   }
 
@@ -9496,14 +9735,14 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (node2 && node2.nodeType === 3) {
       const par = node2.parentElement;
       if (par && par.isContentEditable === false && par.parentElement) {
-        const host = par.parentElement, idx = Array.from(host.childNodes).indexOf(par);
+        const host2 = par.parentElement, idx = Array.from(host2.childNodes).indexOf(par);
         if (off >= node2.nodeValue.length) {
           const nxt = par.nextElementSibling;
           if (nxt && nxt.isContentEditable !== false) {
             r[method](nxt, 0);
             return;
           }
-          r[method](host, idx + 1);
+          r[method](host2, idx + 1);
           return;
         } else {
           const prv = par.previousElementSibling;
@@ -9511,19 +9750,19 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
             r[method](prv, prv.childNodes.length);
             return;
           }
-          r[method](host, idx);
+          r[method](host2, idx);
           return;
         }
       }
       const hiddenMarker = par && par.classList && (par.classList.contains("md-marker") || par.classList.contains("md-hidden") || par.classList.contains("math-src") || par.classList.contains("md-back"));
       if (hiddenMarker && par.parentElement) {
-        const host = par.parentElement, idx = Array.from(host.childNodes).indexOf(par);
+        const host2 = par.parentElement, idx = Array.from(host2.childNodes).indexOf(par);
         if (off >= node2.nodeValue.length) {
-          r[method](host, idx + 1);
+          r[method](host2, idx + 1);
           return;
         }
         if (off === 0) {
-          r[method](host, idx);
+          r[method](host2, idx);
           return;
         }
       }
@@ -10406,7 +10645,44 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   }
 
   // src/modules/history.js
-  var History = { stack: [], idx: -1, locked: false, undoKeyHandled: false, maxSize: 200, maxBytes: 16 * 1024 * 1024, mergeMs: 1e3 };
+  var cachedScrollTop = 0;
+  paperScroll.addEventListener("scroll", () => {
+    cachedScrollTop = paperScroll.scrollTop;
+  }, { passive: true });
+  var FALLBACK_HISTORY = { stack: [], idx: -1, locked: false, undoKeyHandled: false };
+  function historyOfActiveDoc() {
+    const doc = activeDoc();
+    return doc && doc.history || FALLBACK_HISTORY;
+  }
+  var History = {
+    maxSize: 200,
+    maxBytes: 16 * 1024 * 1024,
+    mergeMs: 1e3,
+    get stack() {
+      return historyOfActiveDoc().stack;
+    },
+    set stack(v) {
+      historyOfActiveDoc().stack = v;
+    },
+    get idx() {
+      return historyOfActiveDoc().idx;
+    },
+    set idx(v) {
+      historyOfActiveDoc().idx = v;
+    },
+    get locked() {
+      return historyOfActiveDoc().locked;
+    },
+    set locked(v) {
+      historyOfActiveDoc().locked = v;
+    },
+    get undoKeyHandled() {
+      return historyOfActiveDoc().undoKeyHandled;
+    },
+    set undoKeyHandled(v) {
+      historyOfActiveDoc().undoKeyHandled = v;
+    }
+  };
   function currentMd() {
     return State.sourceMode ? decodeImages(sourceArea.value) : serialize();
   }
@@ -10444,8 +10720,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       return null;
     }
   }
-  function currentViewSnapshot() {
-    return { mode: State.sourceMode ? "source" : "render", anchor: captureAnchor(), pos: captureCanonicalPos(), scroll: paperScroll.scrollTop, sourceScroll: sourceArea.scrollTop };
+  function currentViewSnapshot(light = false) {
+    return { mode: State.sourceMode ? "source" : "render", anchor: light ? null : captureAnchor(), pos: light ? null : captureCanonicalPos(), scroll: light ? cachedScrollTop : paperScroll.scrollTop, sourceScroll: light ? 0 : sourceArea.scrollTop };
   }
   function typingBlockIdx() {
     if (State.sourceMode) return -1;
@@ -10636,14 +10912,19 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     } catch (e) {
     }
   }
-  function restoreEditorView(f) {
+  function restoreEditorView(f, opts = {}) {
+    const fast = !!(opts && opts.fast);
     const sameMode = f.mode === "render";
-    const anchor = sameMode && f.anchor || anchorFromCanonicalPos(f.pos) || f.anchor;
+    const anchor = sameMode && f.anchor || (fast ? null : anchorFromCanonicalPos(f.pos)) || f.anchor || { i: 0, off: 0 };
     const apply = () => {
       const all = topBlocks();
       if (!all.length) return false;
       const raw = anchor && Number.isFinite(anchor.i) ? anchor.i : 0, index = Math.max(0, Math.min(raw, all.length - 1)), block2 = all[index];
       const start = Math.max(0, anchor && Number.isFinite(anchor.off) ? anchor.off : 0), end = Math.max(start, anchor && Number.isFinite(anchor.end) ? anchor.end : start);
+      if (fast) {
+        State.activeBlock = block2;
+        return true;
+      }
       try {
         let focusRoot = editableRoot(block2);
         if (anchor && anchor.table && block2.dataset.type === "table") {
@@ -10686,7 +10967,14 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         return false;
       }
     };
-    if (sameMode && Number.isFinite(f.scroll)) paperScroll.scrollTop = f.scroll;
+    if (!fast && sameMode && Number.isFinite(f.scroll)) paperScroll.scrollTop = f.scroll;
+    if (fast) {
+      State.activeBlock = null;
+      if (sameMode && Number.isFinite(f.scroll)) requestAnimationFrame(() => {
+        paperScroll.scrollTop = f.scroll;
+      });
+      return;
+    }
     apply();
     requestAnimationFrame(() => {
       if (sameMode && Number.isFinite(f.scroll)) paperScroll.scrollTop = f.scroll;
@@ -11201,9 +11489,9 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     }
     const table2 = buildTable(lines);
     const cell = activeCell();
-    const host = cell && cell.isConnected ? cell.closest(".table-block") : null;
-    if (host && editor.contains(host)) {
-      host.replaceWith(table2);
+    const host2 = cell && cell.isConnected ? cell.closest(".table-block") : null;
+    if (host2 && editor.contains(host2)) {
+      host2.replaceWith(table2);
     } else {
       const b = activeBlock();
       if (b && b.isConnected && b.dataset.type !== "table" && !b.textContent.trim()) b.replaceWith(table2);
@@ -11251,7 +11539,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     _csvInput.click();
   }
   function bootstrap_table() {
-    editor.addEventListener("focusin", (e) => {
+    editorHost.addEventListener("focusin", (e) => {
       const cell = e.target.closest && e.target.closest(".table-block th,.table-block td");
       if (cell) {
         const tb = cell.closest(".table-block");
@@ -11260,24 +11548,24 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         cell.classList.add("cell-active");
       }
     });
-    editor.addEventListener("focusout", (e) => {
+    editorHost.addEventListener("focusout", (e) => {
       const tb = e.target.closest && e.target.closest(".table-block");
       if (tb && !tb.contains(document.activeElement)) {
         tb.classList.remove("has-focus");
         $$(".cell-active", tb).forEach((c) => c.classList.remove("cell-active"));
       }
     });
-    editor.addEventListener("mousedown", (e) => {
+    editorHost.addEventListener("mousedown", (e) => {
       if (e.target.closest && e.target.closest(".table-tools,.code-actions")) e.preventDefault();
     }, true);
-    editor.addEventListener("click", (e) => {
+    editorHost.addEventListener("click", (e) => {
       const btn = e.target.closest(".tt-btn");
       if (!btn) return;
       e.preventDefault();
       emit("history:update-view");
       tableOp(btn.dataset.act);
     });
-    editor.addEventListener("pointerdown", (e) => {
+    editorHost.addEventListener("pointerdown", (e) => {
       const h = e.target.closest(".col-resizer");
       if (!h) return;
       e.preventDefault();
@@ -11296,7 +11584,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       h.addEventListener("pointermove", move);
       h.addEventListener("pointerup", up);
     });
-    editor.addEventListener("mousedown", (e) => {
+    editorHost.addEventListener("mousedown", (e) => {
       const cell = e.target.closest && e.target.closest(".table-block th,.table-block td");
       if (!cell) return;
       if (e.detail > 1) {
@@ -11372,7 +11660,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       cellSel = { active: true, anchor: cell, table: tb };
       activate(cell);
     });
-    editor.addEventListener("keydown", (e) => {
+    editorHost.addEventListener("keydown", (e) => {
       if (!e.target.closest || !e.target.closest(".table-block")) return;
       const hasSel = getSelectedCells().length > 0;
       if ((e.ctrlKey || e.metaKey) && e.key === "c" && hasSel) {
@@ -11557,37 +11845,428 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     setImgZoom: () => setImgZoom
   });
 
+  // src/modules/tabs.js
+  var tabs_exports = {};
+  __export(tabs_exports, {
+    DocStore: () => DocStore,
+    bootstrapTabs: () => bootstrapTabs,
+    captureActiveDoc: () => captureActiveDoc,
+    listTabs: () => listTabs,
+    openInTab: () => openInTab,
+    renderTabbar: () => renderTabbar,
+    restoreTabsFromSession: () => restoreTabsFromSession,
+    saveSession: () => saveSession,
+    switchToDoc: () => switchToDoc,
+    tabClose: () => tabClose,
+    tabCloseActive: () => tabCloseActive,
+    tabNew: () => tabNew,
+    tabNext: () => tabNext
+  });
+  var switching = false;
+  function listTabs() {
+    return DocStore.docs.map((d) => ({
+      id: d.id,
+      filename: d.filename,
+      path: d.currentPath || "",
+      dirty: !!d.dirty,
+      active: d.id === DocStore.activeId
+    }));
+  }
+  function saveSession(opts = {}) {
+    const active = activeDoc();
+    if (active && !opts.metaOnly) {
+      if (!opts.skipActiveMd) active.md = currentMd();
+      active.view = currentViewSnapshot(editor.children.length > 800);
+      captureDocFields(active);
+      if (!opts.skipDraft) saveDraftForDoc(active);
+    }
+    const data = { version: 2, activeId: DocStore.activeId, tabs: DocStore.docs.map((d) => ({
+      id: d.id,
+      filename: d.filename,
+      currentPath: d.currentPath || "",
+      draftKey: draftKeyFor(d),
+      mode: d.mode
+    })) };
+    try {
+      lsSet("me-session-v2", JSON.stringify(data));
+    } catch (e) {
+      warnLog("保存多标签会话失败:", e);
+    }
+    return data;
+  }
+  function readDraft(doc, key) {
+    try {
+      const rec = JSON.parse(localStorage.getItem(key || draftKeyFor(doc)) || "null");
+      return rec && typeof rec.md === "string" ? rec : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function restoreTabsFromSession() {
+    let data = null;
+    try {
+      data = JSON.parse(lsGet("me-session-v2") || "null");
+    } catch (e) {
+      return false;
+    }
+    if (!data || !Array.isArray(data.tabs) || !data.tabs.length) return false;
+    const entries = data.tabs.slice(0, 20);
+    const docs = [];
+    for (const t of entries) {
+      if (!t || !t.id) continue;
+      let doc = docById(t.id);
+      if (!doc) doc = newDoc({ id: t.id, filename: t.filename || "untitled.md", currentPath: t.currentPath || "", mode: t.mode });
+      const rec = readDraft(doc, t.draftKey);
+      doc.filename = rec && rec.filename || t.filename || doc.filename || "untitled.md";
+      doc.currentPath = rec && rec.currentPath || t.currentPath || doc.currentPath || "";
+      doc.md = rec ? rec.md : doc.md || "";
+      doc.lastDraftMd = rec ? rec.md : null;
+      doc.dirty = !!(rec && rec.dirty);
+      doc.lastSavedMd = doc.dirty ? null : doc.md;
+      doc.mode = t.mode === "source" ? "source" : "render";
+      doc.view = null;
+      doc.welcome = false;
+      doc.history.stack = [];
+      doc.history.idx = -1;
+      docs.push(doc);
+    }
+    if (!docs.length) return false;
+    DocStore.docs.length = 0;
+    docs.forEach((d) => DocStore.docs.push(d));
+    const wanted = docs.find((d) => d.id === data.activeId);
+    DocStore.activeId = (wanted || docs[0]).id;
+    const target = activeDoc();
+    applyAndLoad(target);
+    historyReset();
+    renderTabbar();
+    return true;
+  }
+  function captureActiveDoc() {
+    const doc = activeDoc();
+    if (!doc) return null;
+    const savedGap = typeof State.lastSavedMd === "string" && State.lastSavedMd !== doc.md;
+    if (!State.sourceMode && !State.dirty && savedGap && !State._serDirty) {
+      doc.md = State.lastSavedMd;
+    } else if (State.sourceMode || State.dirty || !doc.md || State._serDirty || savedGap) {
+      doc.md = currentMd();
+    }
+    doc.view = currentViewSnapshot(editor.children.length > 800);
+    doc.welcome = document.body.classList.contains("welcome-doc");
+    if (State.sourceMode) doc.editorRoot = null;
+    captureDocFields(doc);
+    return doc;
+  }
+  function syncTabModeButtons() {
+    const b = $("#st-source");
+    if (b) b.classList.toggle("on", State.sourceMode);
+  }
+  var editorShell = null;
+  function makeEditorRoot() {
+    if (!editorShell) editorShell = editor.cloneNode(false);
+    return editorShell.cloneNode(false);
+  }
+  function stashEditorDom(doc) {
+    if (!doc) return;
+    if (State.sourceMode) {
+      doc.editorRoot = null;
+      if (editor && editor.parentNode) editor.remove();
+      return;
+    }
+    doc.editorRoot = editor;
+    doc.domCacheSize = editor.children.length;
+    _blockMutations.disconnect();
+    if (editor && editor.parentNode) editor.remove();
+  }
+  function attachEditorDom(doc) {
+    const root = doc.editorRoot;
+    if (!root) return false;
+    if (editor !== root) {
+      if (editor && editor.parentNode) editor.remove();
+      setEditorRoot(root);
+      if (root.parentNode !== editorHost) editorHost.appendChild(root);
+    }
+    bindBlockMutations(root);
+    root.classList.toggle("perf-large", root.children.length > 800);
+    emit("load:after-structure");
+    emit("load:after", { silent: true });
+    const large = root.children.length > 800;
+    const afterMount = () => {
+      if (editor !== root) return;
+      try {
+        root.dispatchEvent(new CustomEvent("me:content-loaded", { bubbles: true }));
+      } catch (e) {
+      }
+      try {
+        renderPendingMermaidBlocks(root);
+      } catch (e) {
+      }
+    };
+    if (large) setTimeout(afterMount, 0);
+    else afterMount();
+    return true;
+  }
+  function applyAndLoad(doc, opts = {}) {
+    applyDocFields(doc);
+    document.body.classList.toggle("welcome-doc", !!doc.welcome);
+    if (!attachEditorDom(doc)) {
+      const root = makeEditorRoot();
+      doc.editorRoot = root;
+      if (editor && editor.parentNode) editor.remove();
+      setEditorRoot(root);
+      editorHost.appendChild(root);
+      bindBlockMutations(root);
+      loadMarkdown(doc.md, true);
+      root.classList.toggle("perf-large", root.children.length > 800);
+    }
+    if (doc.mode === "source") {
+      const display = encodeImages(doc.md);
+      sourceArea.value = display;
+      paper.classList.add("source");
+      State.sourceMode = true;
+      applyFrameSource(Object.assign({}, doc.view || {}, { md: doc.md, mode: "source" }));
+    } else {
+      paper.classList.remove("source");
+      State.sourceMode = false;
+      restoreEditorView(Object.assign({}, doc.view || {}, { md: doc.md, mode: "render" }), { fast: !!opts.fastView });
+    }
+    syncTabModeButtons();
+    updateFileStatus();
+  }
+  function switchToDoc(id, opts = {}) {
+    if (!id || id === DocStore.activeId) return true;
+    const target = docById(id);
+    if (!target) return false;
+    if (switching && !opts.force) return false;
+    switching = true;
+    try {
+      const current = activeDoc();
+      const wasLarge = editor.children.length > 800;
+      if (current && current.id !== id) {
+        const currentDoc = captureActiveDoc();
+        deferDraftForDoc(currentDoc, currentDoc && currentDoc.md);
+        stashEditorDom(current);
+      }
+      clearTimeout(State.autoSaveTimer);
+      clearTimeout(State.savedTimer);
+      DocStore.activeId = id;
+      applyAndLoad(target, { fastView: wasLarge || (target.domCacheSize || 0) > 800 });
+      if (!target.history || target.history.idx < 0) historyReset();
+      renderTabbar();
+      saveSession({ metaOnly: true });
+      log("切换标签:", target.filename, target.md.length, "字符");
+      return true;
+    } finally {
+      switching = false;
+    }
+  }
+  function tabNew() {
+    const doc = newDoc({ filename: nextUntitledName(), lastSavedMd: "" });
+    addDoc(doc);
+    switchToDoc(doc.id);
+    return doc.id;
+  }
+  function tabNext(delta = 1) {
+    const docs = DocStore.docs;
+    if (docs.length < 2) return false;
+    const i2 = docs.findIndex((d) => d.id === DocStore.activeId);
+    if (i2 < 0) return false;
+    const next = docs[(i2 + (delta >= 0 ? 1 : -1) + docs.length) % docs.length];
+    return switchToDoc(next.id);
+  }
+  function tabClose(id = DocStore.activeId) {
+    const doc = docById(id);
+    if (!doc) return false;
+    if (doc.dirty && !confirm("“" + (doc.filename || "未命名") + "”有尚未保存到磁盘的修改，确定关闭吗？")) return false;
+    const docs = DocStore.docs;
+    if (docs.length === 1) {
+      const fresh = newDoc({ filename: nextUntitledName(), lastSavedMd: "" });
+      addDoc(fresh);
+      switchToDoc(fresh.id);
+      removeDoc(doc.id);
+      if (DocStore.docs.length === 1) {
+        const only = DocStore.docs[0];
+        only.filename = nextUntitledName();
+        State.filename = only.filename;
+        updateFileStatus();
+      }
+      renderTabbar();
+      saveSession();
+      return true;
+    }
+    const index = docs.indexOf(doc);
+    if (doc.id === DocStore.activeId) {
+      const next = docs[index + 1] || docs[index - 1];
+      if (!switchToDoc(next.id)) return false;
+    }
+    removeDoc(doc.id);
+    renderTabbar();
+    saveSession();
+    return true;
+  }
+  function tabCloseActive() {
+    return tabClose(DocStore.activeId);
+  }
+  function openInTab(opts = {}) {
+    const filename = opts.filename || "untitled.md";
+    const path = opts.path || filename;
+    const md = opts.md == null ? "" : String(opts.md);
+    const existing = DocStore.docs.find((d) => path && d.currentPath === path || opts.handle && d.fileHandle === opts.handle);
+    if (existing) {
+      if (existing.id !== DocStore.activeId) switchToDoc(existing.id);
+      return existing;
+    }
+    const active = activeDoc();
+    const reuse = DocStore.docs.length === 1 && active && !active.dirty && active.id === DocStore.activeId && (!active.md.trim() || active.welcome);
+    if (reuse) {
+      active.filename = filename;
+      active.currentPath = path;
+      active.fileHandle = opts.handle || null;
+      active.dirHandle = opts.dirHandle || State.workspaceRoot || null;
+      active.md = md;
+      active.dirty = false;
+      active.lastSavedMd = md;
+      active.mode = "render";
+      active.view = null;
+      active.welcome = false;
+      active.eol = opts.eol || "lf";
+      active.encoding = opts.encoding || "utf-8";
+      active.lastSavedMtime = opts.lastSavedMtime || 0;
+      active.autosavePaused = false;
+      active.history.stack = [];
+      active.history.idx = -1;
+      applyAndLoad(active);
+      if (active.history.idx < 0) historyReset();
+      renderTabbar();
+      saveSession();
+      return active;
+    }
+    const doc = newDoc({
+      filename,
+      currentPath: path,
+      fileHandle: opts.handle || null,
+      dirHandle: opts.dirHandle || State.workspaceRoot || null,
+      md,
+      dirty: false,
+      lastSavedMd: md,
+      mode: "render",
+      eol: opts.eol || "lf",
+      encoding: opts.encoding || "utf-8",
+      lastSavedMtime: opts.lastSavedMtime || 0
+    });
+    addDoc(doc);
+    switchToDoc(doc.id);
+    return doc;
+  }
+  function renderTabbar() {
+    const list2 = $("#tab-list");
+    if (!list2) return;
+    const frag = document.createDocumentFragment();
+    for (const doc of DocStore.docs) {
+      const item = document.createElement("div");
+      item.className = "tab-item" + (doc.id === DocStore.activeId ? " active" : "") + (doc.dirty ? " dirty" : "");
+      item.dataset.id = doc.id;
+      item.title = (doc.currentPath || doc.filename || "untitled.md") + (doc.dirty ? " · 未保存" : "");
+      const dot = document.createElement("span");
+      dot.className = "tab-dirty";
+      dot.textContent = "●";
+      dot.setAttribute("aria-hidden", "true");
+      const name = document.createElement("span");
+      name.className = "tab-name";
+      name.textContent = doc.filename || "untitled.md";
+      const close = document.createElement("button");
+      close.className = "tab-close";
+      close.type = "button";
+      close.title = "关闭标签 (Ctrl+W)";
+      close.setAttribute("aria-label", "关闭 " + name.textContent);
+      close.textContent = "×";
+      item.append(dot, name, close);
+      frag.appendChild(item);
+    }
+    list2.innerHTML = "";
+    list2.appendChild(frag);
+    const active = list2.querySelector(".tab-item.active");
+    if (active && active.scrollIntoView) requestAnimationFrame(() => {
+      try {
+        active.scrollIntoView({ block: "nearest", inline: "nearest" });
+      } catch (e) {
+      }
+    });
+  }
+  function bootstrapTabs() {
+    if (!restoreTabsFromSession()) {
+      const doc = activeDoc();
+      if (doc) {
+        doc.md = currentMd();
+        doc.view = currentViewSnapshot();
+        doc.welcome = document.body.classList.contains("welcome-doc");
+        captureDocFields(doc);
+      }
+    }
+    const list2 = $("#tab-list");
+    if (list2) {
+      list2.addEventListener("click", (e) => {
+        const close = e.target.closest(".tab-close");
+        if (close) {
+          e.stopPropagation();
+          const item2 = close.closest(".tab-item");
+          if (item2) tabClose(item2.dataset.id);
+          return;
+        }
+        const item = e.target.closest(".tab-item");
+        if (item) switchToDoc(item.dataset.id);
+      });
+      list2.addEventListener("auxclick", (e) => {
+        if (e.button !== 1) return;
+        const item = e.target.closest(".tab-item");
+        if (item) {
+          e.preventDefault();
+          tabClose(item.dataset.id);
+        }
+      });
+    }
+    const add = $("#tab-new");
+    if (add) add.addEventListener("click", () => tabNew());
+    document.addEventListener("me:doc-status", () => {
+      const d = activeDoc();
+      if (d) {
+        d.filename = State.filename;
+        d.currentPath = State.currentPath;
+        d.dirty = State.dirty;
+        d.dirHandle = State.dirHandle;
+        d.fileHandle = State.fileHandle;
+      }
+      renderTabbar();
+    });
+    window.addEventListener("beforeunload", () => {
+      try {
+        saveSession();
+      } catch (e) {
+      }
+    });
+    renderTabbar();
+  }
+
   // src/modules/io/workspace.js
   async function openMdFile(fileHandle, path = "", skipConfirm = false) {
-    if (!skipConfirm && !confirmDiscard()) return false;
-    let file, text2;
+    let file, read;
+    const prevEncoding = State.encoding, prevEol = State.eol;
     try {
       file = await fileHandle.getFile();
       if (file.size > 50 * 1024 * 1024) {
         toast("文件过大（" + (file.size / 1024 / 1024).toFixed(1) + "MB），建议拆分后打开");
         return false;
       }
-      text2 = (await readTextFile(file)).text;
+      read = await readTextFile(file);
     } catch (e) {
       toast("读取文件失败: " + (e.message || e));
       return false;
+    } finally {
+      State.encoding = prevEncoding;
+      State.eol = prevEol;
     }
+    const text2 = read.text, dirHandle = State.workspaceRoot || State.dirHandle;
     snapshotBeforeLeave();
-    releaseImageUrls();
-    State.filename = file.name;
-    State.fileHandle = fileHandle;
-    State.currentPath = path || file.name;
-    State.dirHandle = State.workspaceRoot || State.dirHandle;
-    State.lastSavedMtime = file.lastModified;
-    State.autosavePaused = false;
-    try {
-      loadMarkdown(text2);
-      markSaved();
-    } catch (err2) {
-      const m = err2 && err2.message ? err2.message : String(err2);
-      toast(/Data URL|malformed|exceeded/i.test(m) ? "打开失败：文件可能包含超大内嵌图片，建议用相对路径引用图片" : "解析失败: " + m);
-      return false;
-    }
+    openInTab({ filename: file.name, path: path || file.name, handle: fileHandle, dirHandle, md: text2, encoding: read.encoding, eol: read.eol, lastSavedMtime: file.lastModified });
     refreshFileTreeActive();
     await recordRecent("file", fileHandle, { path: State.currentPath, dirHandle: State.workspaceRoot || State.dirHandle, workspace: !!State.workspaceRoot });
     if (State.workspaceRoot) {
@@ -11879,13 +12558,13 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       await entry.remove({ recursive: true });
     }
   }
-  async function listDirectory(handle, path, host, depth) {
-    host.innerHTML = "";
+  async function listDirectory(handle, path, host2, depth) {
+    host2.innerHTML = "";
     const entries = [];
     try {
       for await (const entry of handle.values()) if (entry.kind === "directory" || /\.(md|markdown|txt)$/i.test(entry.name)) entries.push(entry);
     } catch (e) {
-      host.innerHTML = '<div class="file-empty">无法读取目录：' + escapeHtml(e.message || e) + "</div>";
+      host2.innerHTML = '<div class="file-empty">无法读取目录：' + escapeHtml(e.message || e) + "</div>";
       return;
     }
     entries.sort((a, b) => a.kind === b.kind ? a.name.localeCompare(b.name, "zh-CN") : a.kind === "directory" ? -1 : 1);
@@ -11899,7 +12578,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       row.dataset.path = childPath;
       row.innerHTML = '<span class="tree-caret">' + (entry.kind === "directory" ? "▸" : "") + '</span><span class="tree-icon">' + (entry.kind === "directory" ? "▱" : "·") + '</span><span class="tree-name">' + escapeHtml(entry.name) + "</span>";
       node2.appendChild(row);
-      host.appendChild(node2);
+      host2.appendChild(node2);
       if (entry.kind === "directory") {
         const children = document.createElement("div");
         children.className = "tree-children";
@@ -11932,7 +12611,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         });
       }
     }
-    if (!entries.length) host.innerHTML = '<div class="file-empty">此目录没有 Markdown 文件。</div>';
+    if (!entries.length) host2.innerHTML = '<div class="file-empty">此目录没有 Markdown 文件。</div>';
   }
   var WORKSPACE_FILE_LIMIT = 2e3;
   async function collectWorkspaceFiles(dir = State.workspaceRoot, path = "", out = []) {
@@ -12244,7 +12923,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     r.readAsDataURL(file);
   }
   function bootstrap_paste() {
-    editor.addEventListener("paste", (e) => {
+    editorHost.addEventListener("paste", (e) => {
       if (State.composing || State.sourceMode) return;
       e.preventDefault();
       const dt = e.clipboardData;
@@ -13011,7 +13690,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (out) out.style.display = "";
   }
   function bootstrap_features() {
-    editor.addEventListener("mousedown", (e) => {
+    editorHost.addEventListener("mousedown", (e) => {
       const box = e.target.closest(".task-box");
       if (box) {
         e.preventDefault();
@@ -13025,7 +13704,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         updateTaskProgress();
       }
     });
-    editor.addEventListener("click", (e) => {
+    editorHost.addEventListener("click", (e) => {
       const a = e.target.closest("a");
       if (a && editor.contains(a)) {
         if (a.dataset.target) {
@@ -13093,7 +13772,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     });
-    editor.addEventListener("contextmenu", (e) => {
+    editorHost.addEventListener("contextmenu", (e) => {
       const wrap = e.target.closest(".md-img");
       if (!wrap) {
         $("#img-ctx-menu").classList.remove("show");
@@ -13244,7 +13923,9 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     collectWorkspaceFiles: () => collectWorkspaceFiles,
     ctxFileInfo: () => ctxFileInfo,
     dedupExportImages: () => dedupExportImages,
+    deferDraftForDoc: () => deferDraftForDoc,
     download: () => download,
+    draftKeyFor: () => draftKeyFor,
     embedImagesBase64: () => embedImagesBase64,
     emitWordBlock: () => emitWordBlock,
     encodeForSave: () => encodeForSave,
@@ -13280,6 +13961,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     restoreWordExportState: () => restoreWordExportState,
     sanitizeExportHtml: () => sanitizeExportHtml,
     saveDraft: () => saveDraft,
+    saveDraftForDoc: () => saveDraftForDoc,
+    saveDraftNow: () => saveDraftNow,
     saveWorkspaceState: () => saveWorkspaceState,
     scheduleAutoSave: () => scheduleAutoSave,
     setWelcomeDoc: () => setWelcomeDoc,
@@ -14925,19 +15608,17 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       const f = fileInput.files[0];
       if (!f) return;
       try {
-        const { text: text2 } = await readTextFile(f);
+        const prevEncoding = State.encoding, prevEol = State.eol;
+        let read;
+        try {
+          read = await readTextFile(f);
+        } finally {
+          State.encoding = prevEncoding;
+          State.eol = prevEol;
+        }
         snapshotBeforeLeave();
-        releaseImageUrls();
-        State.filename = f.name;
-        State.currentPath = f.name;
-        State.fileHandle = null;
-        State.workspaceRoot = null;
-        State.dirHandle = null;
-        State.lastSavedMtime = 0;
-        State.autosavePaused = false;
-        loadMarkdown(text2);
-        markSaved();
-        toast("已打开 " + f.name + (State.encoding !== "utf-8" ? "（已识别 " + State.encoding.toUpperCase() + " 编码）" : "") + "（相对路径图片需用 Chrome/Edge 打开以支持目录选择）", 3800);
+        openInTab({ filename: f.name, path: f.name, handle: null, dirHandle: null, md: read.text, encoding: read.encoding, eol: read.eol, lastSavedMtime: 0 });
+        toast("已打开 " + f.name + (read.encoding !== "utf-8" ? "（已识别 " + read.encoding.toUpperCase() + " 编码）" : "") + "（相对路径图片需用 Chrome/Edge 打开以支持目录选择）", 3800);
       } catch (e) {
         toast("读取文件失败: " + (e && e.message ? e.message : e));
       }
@@ -14945,7 +15626,6 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     return fileInput;
   }
   async function fileOpenFile() {
-    if (!confirmDiscard()) return;
     if (window.showOpenFilePicker) {
       try {
         const [handle] = await window.showOpenFilePicker({ types: [{ description: "Markdown", accept: { "text/markdown": [".md", ".markdown", ".txt"] } }] });
@@ -14954,23 +15634,17 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
           toast("文件过大（" + (file.size / 1024 / 1024).toFixed(1) + "MB），建议拆分后打开");
           return;
         }
-        const text2 = await file.text();
-        snapshotBeforeLeave();
-        releaseImageUrls();
-        State.filename = file.name;
-        State.currentPath = file.name;
-        State.fileHandle = handle;
-        State.workspaceRoot = null;
-        State.dirHandle = null;
+        const prevEncoding = State.encoding, prevEol = State.eol;
+        let read;
         try {
-          loadMarkdown(text2);
-          markSaved();
-        } catch (err2) {
-          const m = err2 && err2.message ? err2.message : String(err2);
-          toast(/Data URL|malformed|exceeded/i.test(m) ? "打开失败：文件可能包含超大内嵌图片，建议用相对路径引用图片" : "解析失败: " + m);
-          return;
+          read = await readTextFile(file);
+        } finally {
+          State.encoding = prevEncoding;
+          State.eol = prevEol;
         }
-        if (/!\[[^\]]*\]\((?!https?:|data:|\/|file:|#)[^)]+\)/.test(text2)) {
+        snapshotBeforeLeave();
+        openInTab({ filename: file.name, path: file.name, handle, dirHandle: null, md: read.text, encoding: read.encoding, eol: read.eol, lastSavedMtime: file.lastModified });
+        if (/!\[[^\]]*\]\((?!https?:|data:|\/|file:|#)[^)]+\)/.test(read.text)) {
           const old = await findRecentHandle("file", handle);
           if (old && old.dirHandle && await ensureHandlePermission(old.dirHandle, "read", false)) State.dirHandle = old.dirHandle;
           else {
@@ -15748,7 +16422,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
 
   // src/modules/commands/menus.js
   var MENUS = [
-    { label: "文件", items: ["new", "open", "openFile", { sub: "最近工作区", recent: "workspace" }, { sub: "最近文件", recent: "file" }, "refreshWorkspace", "-", "save", "saveAs", "versionHistory", "-", "exportDocx", "exportWord", "exportHtml", "exportEditable", "copyMd", "-", "print"] },
+    { label: "文件", items: ["new", "tabNew", "tabClose", "-", "open", "openFile", { sub: "最近工作区", recent: "workspace" }, { sub: "最近文件", recent: "file" }, "refreshWorkspace", "-", "save", "saveAs", "versionHistory", "-", "exportDocx", "exportWord", "exportHtml", "exportEditable", "copyMd", "-", "print"] },
     { label: "编辑", items: ["undo", "redo", "-", "find", "replace", "spellcheck", "globalSearch", "quickOpen", "-", "copyRich", "-", "palette"] },
     { label: "段落", items: ["text", "h1", "h2", "h3", "h4", "h5", "h6", "-", "quote", "ul", "ol", "task", "-", "codeblock", "mathblock", "table", "hr", "toc", "-", "indent", "outdent"] },
     { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "link", "image", "-", "clearInline", "removeBlankLines"] },
@@ -16532,7 +17206,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     e.preventDefault();
     if (c.id === "undo" || c.id === "redo") markUndoKeyHandled();
     c.run();
-    if (c.id !== "undo" && c.id !== "redo") commitHistory("struct");
+    if (!["undo", "redo", "tabNew", "tabClose", "tabNext", "tabPrev"].includes(c.id)) commitHistory("struct");
     e.__meHandled = true;
     return true;
   }
@@ -16823,7 +17497,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     commitHistory("struct");
   }
   function bootstrap_commands() {
-    cmd("new", "新建", "Ctrl+N", fileNew);
+    cmd("new", "新建", "Ctrl+N", tabNew);
+    cmd("tabNew", "新建标签", "Ctrl+T", tabNew);
+    cmd("tabClose", "关闭当前标签", "Ctrl+W", tabCloseActive);
+    cmd("tabNext", "下一个标签", "Ctrl+Tab", () => tabNext(1));
+    cmd("tabPrev", "上一个标签", "Ctrl+Shift+Tab", () => tabNext(-1));
     cmd("open", "打开工作区", "Ctrl+O", fileOpen);
     cmd("openFile", "打开文件…", "", fileOpenFile);
     cmd("refreshWorkspace", "刷新文件树", "", refreshFileTree);
@@ -17023,7 +17701,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     $("#file-search").addEventListener("mousedown", (e) => {
       if (e.target.id === "file-search") e.currentTarget.classList.remove("show");
     });
-    editor.addEventListener("contextmenu", (e) => {
+    editorHost.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       const m = $("#ctx-menu");
       m.innerHTML = "";
@@ -17090,7 +17768,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }, 60);
     });
     window.addEventListener("resize", invalidateHeadingOffsets);
-    editor.addEventListener("load", (e) => {
+    editorHost.addEventListener("load", (e) => {
       if (e.target.tagName === "IMG") invalidateHeadingOffsets();
     }, true);
     $("#st-file").addEventListener("click", () => {
@@ -17264,7 +17942,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (!block2) updateBlockType(block2);
   }
   function bootstrap_input() {
-    editor.addEventListener("beforeinput", (e) => {
+    editorHost.addEventListener("beforeinput", (e) => {
       if (e.inputType === "historyUndo" || e.inputType === "historyRedo") {
         e.preventDefault();
         if (History.undoKeyHandled) {
@@ -17361,7 +18039,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         if (!clone.textContent.trim()) el.remove();
       });
     }
-    editor.addEventListener("input", (e) => {
+    editorHost.addEventListener("input", (e) => {
       if (e.target.closest && e.target.closest(".math-inline.editing,.md-img.img-editing,.math-src-edit,.mermaid-edit")) return;
       if (State.composing) return;
       const block2 = activeBlock();
@@ -17390,12 +18068,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }
       commitHistory("typing");
     });
-    editor.addEventListener("compositionstart", (e) => {
+    editorHost.addEventListener("compositionstart", (e) => {
       if (e.target.closest && e.target.closest(".math-inline.editing,.md-img.img-editing,.math-src-edit,.mermaid-edit")) return;
       updateCurrentHistoryView();
       State.composing = true;
     });
-    editor.addEventListener("compositionend", (e) => {
+    editorHost.addEventListener("compositionend", (e) => {
       if (e.target.closest && e.target.closest(".math-inline.editing,.md-img.img-editing,.math-src-edit,.mermaid-edit")) return;
       State.composing = false;
       const block2 = activeBlock();
@@ -17411,7 +18089,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }
       commitHistory("typing");
     });
-    editor.addEventListener("keydown", (e) => {
+    editorHost.addEventListener("keydown", (e) => {
       if (e.isComposing || State.composing) return;
       if (["Enter", "Tab", "Backspace", "Delete"].includes(e.key) || e.ctrlKey || e.metaKey) updateCurrentHistoryView();
       const _cell = activeCell();
@@ -17583,7 +18261,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
   }
   function bootstrap_fold() {
-    editor.addEventListener("click", (e) => {
+    editorHost.addEventListener("click", (e) => {
       const btn = e.target.closest && e.target.closest(".heading-fold");
       if (!btn) return;
       e.preventDefault();
@@ -17591,11 +18269,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       const h = btn.closest('.md-block[data-type="heading"]');
       toggleFold(h);
     });
-    editor.addEventListener("input", () => {
+    editorHost.addEventListener("input", () => {
       clearTimeout(syncTimer);
       syncTimer = setTimeout(syncFoldButtons, 80);
     }, true);
-    editor.addEventListener("me:content-loaded", () => {
+    editorHost.addEventListener("me:content-loaded", () => {
       folded = null;
       applyFoldState();
       syncFoldButtons();
@@ -18254,6 +18932,22 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "deleteVersionById",
     "clearVersionHistory",
     "bindVersionUi",
+    "tabNew",
+    "tabClose",
+    "tabCloseActive",
+    "tabNext",
+    "switchToDoc",
+    "listTabs",
+    "openInTab",
+    "captureActiveDoc",
+    "renderTabbar",
+    "bootstrapTabs",
+    "DocStore",
+    "saveSession",
+    "restoreTabsFromSession",
+    "draftKeyFor",
+    "saveDraftNow",
+    "saveDraftForDoc",
     "init"
   ];
   var ME_PUBLIC = [
@@ -18400,6 +19094,10 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "headingSlug",
     "setImgZoom",
     "getImgZoom",
+    "tabNew",
+    "tabClose",
+    "switchToDoc",
+    "listTabs",
     "activeCell",
     "tableMove",
     "tableOp",
@@ -18430,6 +19128,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   bootstrap_input();
   bootstrap_commands();
   bootstrap_io();
+  bootstrapTabs();
   bootstrap_fold();
   bootstrap_mobile();
   var NS = [
@@ -18452,7 +19151,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     docx_exports,
     fold_exports,
     mobile_exports,
-    app_init_exports
+    app_init_exports,
+    tabs_exports
   ];
   var API = new Set(ME_API);
   var PUBLIC = new Set(ME_PUBLIC);
