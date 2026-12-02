@@ -180,33 +180,46 @@ export function loadMermaid(){
   return MermaidState.p;
 }
 export let mermaidSeq=0;
+let mermaidChain=Promise.resolve();
 export function cleanupMermaidArtifacts(){
   $$('body > [id^="dmmd"],body > [id^="dmermaid"]').forEach(el=>el.remove());
 }
 export function renderMermaidBlock(block){
   const code=block.dataset.code||'',id='mmd'+(++mermaidSeq);
+  const token=(block._mmdToken||0)+1;block._mmdToken=token;
   const view=$('.mermaid-view',block);if(!view)return;
   const svgBox=$('.mermaid-svg',view),msg=$('.mermaid-msg',view);
   block.classList.remove('fallback');
   if(!code.trim()){svgBox.innerHTML='';msg.textContent='（空图表）';return;}
   msg.textContent='图表加载中…';
-  loadMermaid().then(mr=>{
+  // Mermaid 的 render 使用全局临时容器，不能并发；串行队列避免多标签切换时互相污染。
+  mermaidChain=mermaidChain.then(()=>loadMermaid()).then(mr=>{
     // 主题未变时不重复 initialize（每个图表渲染前都会经过这里）
     const th=mermaidTheme();
     if(MermaidState.theme!==th){try{mr.initialize({startOnLoad:false,securityLevel:'strict',theme:th});MermaidState.theme=th;}catch(e){}}
     // 消毒：过滤 click 事件中的 javascript: 协议和危险 URL
     const safeCode=sanitizeMermaidCode(code);
     return mr.render(id,safeCode).then(out=>{
-      if(!block.isConnected)return;
+      if(!block.isConnected||block._mmdToken!==token)return;
+      if(/Syntax error in text|class="error-icon"/i.test(out.svg||'')){
+        block.classList.add('fallback');
+        svgBox.innerHTML='<pre class="mermaid-fallback">'+escapeHtml(code)+'</pre>';
+        msg.textContent='（图表语法或渲染错误，显示源码）';
+        return;
+      }
       svgBox.innerHTML=out.svg;msg.textContent='';block.classList.add('rendered');
     });
   }).catch(e=>{
-    if(!block.isConnected)return;
+    if(!block.isConnected||block._mmdToken!==token)return;
     block.classList.add('fallback');
     svgBox.innerHTML='<pre class="mermaid-fallback">'+escapeHtml(code)+'</pre>';
     const network=!navigator.onLine||/cdn|offline|load|network/i.test(e&&e.message||'');
     msg.textContent=network?'（离线/CDN 不可用，显示源码；联网后可重新渲染）':'（图表语法或渲染错误，显示源码）';
   });
+}
+export function renderPendingMermaidBlocks(root=document){
+  if(!root||!root.querySelectorAll)return;
+  root.querySelectorAll('.mermaid-block:not(.rendered):not(.fallback)').forEach(b=>renderMermaidBlock(b));
 }
 export function buildMermaidBlock(code){
   const el=document.createElement('div');

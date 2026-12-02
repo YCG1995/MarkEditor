@@ -7,6 +7,7 @@ import {
   captureDocFields, applyDocFields, nextUntitledName,
 } from './doc-model.js';
 import { loadMarkdown } from './parser.js';
+import { renderPendingMermaidBlocks } from './block-build.js';
 import { _blockMutations } from './serialize.js';
 import { emit } from './events.js';
 import {
@@ -111,6 +112,8 @@ function attachEditorDom(doc){
   emit('load:after-structure');
   emit('load:after',{silent:true});
   try{editor.dispatchEvent(new CustomEvent('me:content-loaded'));}catch(e){}
+  // 首次渲染在切换瞬间被移出 DOM 时，异步结果会被丢弃；重挂后补渲染。
+  try{renderPendingMermaidBlocks(editor);}catch(e){}
   return true;
 }
 
