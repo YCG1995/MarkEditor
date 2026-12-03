@@ -21,6 +21,47 @@ function attr(tok,name){
   return '';
 }
 
+/* 中文排版兼容：**标签：**正文
+   CommonMark 要求闭合 ** 右侧为空白或标点；中文笔记常把全角冒号放进粗体、
+   正文紧跟其后（如 **主题：**VSWe），此时 markdown-it 会原样保留。
+   仅在“粗体内容以中文标点结尾、闭合 ** 后紧跟字母/数字”时放宽，避免改变
+   标准 CommonMark 用例；转换后由 strong 节点保留 ** marker，源码可原样往返。 */
+const CJK_LABEL_STRONG_RE=/\*\*([^*\n]*?[：，。；！？、])\*\*(?=[\p{L}\p{N}])/gu;
+
+function splitCjkLabelStrong(text){
+  const parts=[];
+  let last=0,m;
+  CJK_LABEL_STRONG_RE.lastIndex=0;
+  while((m=CJK_LABEL_STRONG_RE.exec(text))){
+    const start=m.index;
+    // 避开 ***three*** 的第三个星号，以及跨占位符（链接/代码等）的误匹配。
+    if((start>0&&text[start-1]==='*')||/[\u0001\u0002]/.test(m[1])){
+      CJK_LABEL_STRONG_RE.lastIndex=start+1;
+      continue;
+    }
+    if(start>last)parts.push(node('text',{literal:text.slice(last,start)}));
+    const strong=node('strong',{markup:'**',raw:'',children:[]});
+    append(strong,node('text',{literal:m[1]}));
+    parts.push(strong);
+    last=start+m[0].length;
+  }
+  if(!parts.length)return null;
+  if(last<text.length)parts.push(node('text',{literal:text.slice(last)}));
+  return parts;
+}
+
+function applyCjkLabelStrong(root,src){
+  // 有转义星号或星号实体时保持保守：它们都是字面量，不能当粗体标记。
+  if(/\\\*/.test(src)||/(?:&#0*42;|&#x0*2a;|&(?:ast|midast);)/i.test(src))return;
+  const children=[];
+  for(const child of root.children){
+    if(child.type!=='text'){children.push(child);continue;}
+    const split=splitCjkLabelStrong(child.literal||'');
+    if(split)children.push(...split);else children.push(child);
+  }
+  root.children=children;
+}
+
 /**
  * @param {string} src 行内源码（可含 \n）
  * @param {{references?:object}} opts
@@ -91,6 +132,7 @@ export function parseInline(src,opts={}){
     }
   }
   while(stack.length>1)append(stack[stack.length-2],stack.pop());
+  applyCjkLabelStrong(root,src);
   return root;
 }
 

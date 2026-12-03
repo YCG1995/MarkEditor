@@ -294,6 +294,19 @@ async function run(){
     for(const [label,src,bi,off] of cases)await renderCaretCase(src,bi,off,label);
   });
 
+  msg('中文标点兼容','**标签：**正文','全角冒号闭合粗体 + 紧跟正文；渲染/源码往返',async()=>{
+    const src='**主题：**VSWe告警优化\n\n**时间：**2022-06-02 16:30-17:00\n\n**地点：**研二407-4';
+    load(src);await settle();
+    eq('中文标点兼容','加载后源码不被改写','原文',src,mdTail());
+    eq('中文标点兼容','三行都渲染为 strong','strong 数量',3,qa('.block-content strong').length);
+    eq('中文标点兼容','首个 strong 文本','主题：',('' + (qa('.block-content strong')[0]?.textContent||'')).replace(/\*/g,''),'主题：');
+    A.toggleSource();await settle();
+    eq('中文标点兼容','源码模式保留原写法','切源码',src,mdTail());
+    A.toggleSource();await settle();
+    eq('中文标点兼容','切回渲染仍为 strong','strong 数量',3,qa('.block-content strong').length);
+    eq('中文标点兼容','往返后源码一致','原文',src,mdTail());
+  });
+
   // 4. 源码光标 → 渲染
   msg('源码光标→渲染','段落/标题/列表/引用/代码/表格/公式/空行','源码偏移 → 切渲染 → 回源码',async()=>{
     const cases=[

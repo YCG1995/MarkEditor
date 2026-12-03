@@ -70,3 +70,35 @@ test('raw HTML 与实体',()=>{
   assert.equal(ast.children.find(c=>c.type==='text'&&c.literal==='Ctrl').literal,'Ctrl');
   assert.equal(ast.children.find(c=>c.type==='text'&&c.literal===' & b').literal,' & b');
 });
+
+test('中文标点兼容：**标签：**正文',()=>{
+  const cases=[
+    ['**主题：**VSWe告警优化','主题：','VSWe告警优化'],
+    ['**时间：**2022-06-02 16:30-17:00','时间：','2022-06-02 16:30-17:00'],
+    ['**地点：**研二407-4','地点：','研二407-4'],
+    ['A **主题：**VSWe B','主题：','VSWe B']
+  ];
+  for(const [src,label,tail] of cases){
+    const ast=parseInline(src);
+    const strong=ast.children.find(c=>c.type==='strong');
+    assert.ok(strong,src);
+    assert.equal(strong.markup,'**',src);
+    assert.equal(strong.children.map(c=>c.literal).join(''),label,src);
+    assert.equal(ast.children[ast.children.length-1].literal,tail,src);
+  }
+  // 仍由 markdown-it 处理的标准写法不变
+  const spaced=parseInline('**主题：** VSWe');
+  assert.equal(spaced.children.find(c=>c.type==='strong').children[0].literal,'主题：');
+  // ASCII 冒号不在“中文标点”兼容范围内
+  const ascii=parseInline('**主题:**VSWe');
+  assert.equal(ascii.children.some(c=>c.type==='strong'),false);
+  // 转义星号/星号实体是字面量，不能误判为粗体
+  for(const src of ['\\*\\*主题：\\*\\*VSWe','&#42;&#42;主题：&#42;&#42;VSWe']){
+    const literal=parseInline(src);
+    assert.equal(literal.children.some(c=>c.type==='strong'),false,src);
+    assert.equal(literal.children.map(c=>c.literal).join(''),'**主题：**VSWe',src);
+  }
+  // 三星号不误吞
+  const triple=parseInline('***主题：***VSWe');
+  assert.equal(triple.children.some(c=>c.type==='strong'),false);
+});
