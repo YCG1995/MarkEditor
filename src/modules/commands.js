@@ -471,11 +471,13 @@ editorHost.addEventListener('contextmenu',e=>{
 $('#outline-filter').addEventListener('input',refreshOutline);
 $('#outline-level').addEventListener('click',()=>{State.outlineMaxLevel=State.outlineMaxLevel===6?3:State.outlineMaxLevel===3?2:6;$('#outline-level').textContent='H'+State.outlineMaxLevel;refreshOutline();});
 $('#outline-toggle-all').addEventListener('click',()=>{
-  const heads=$$('.heading',editor).filter(h=>+h.dataset.level<=State.outlineMaxLevel);
+  const all=$$('.heading',editor);
+  const keyOf=new Map(all.map((h,i)=>[h,String(i)]));
+  const heads=all.filter(h=>+h.dataset.level<=State.outlineMaxLevel);
   const flags=computeHasChild(heads);
-  const hasChild=new Set(heads.map((h,i)=>flags[i]?h.id:null).filter(Boolean));
-  const anyExpanded=heads.some(h=>hasChild.has(h.id)&&!State.outlineCollapsed.has(h.id));
-  if(anyExpanded){heads.forEach(h=>{if(hasChild.has(h.id))State.outlineCollapsed.add(h.id);});}
+  const hasChild=new Set(heads.map((h,i)=>flags[i]?keyOf.get(h):null).filter(Boolean));
+  const anyExpanded=heads.some(h=>hasChild.has(keyOf.get(h))&&!State.outlineCollapsed.has(keyOf.get(h)));
+  if(anyExpanded){heads.forEach(h=>{if(hasChild.has(keyOf.get(h)))State.outlineCollapsed.add(keyOf.get(h));});}
   else State.outlineCollapsed.clear();
   syncOutlineVisibility();
 });
@@ -486,7 +488,8 @@ paperScroll.addEventListener('scroll',()=>{
     let lo=0,hi=tops.length-1;
     while(lo<=hi){const mid=(lo+hi)>>1;if(tops[mid]<=scrollTop){cur=heads[mid];lo=mid+1;}else hi=mid-1;}
     if(!cur&&heads.length&&tops[0]<paperScroll.scrollTop+paperScroll.clientHeight)cur=heads[0];
-    const next=cur?$('#outline .ol-item[data-target="'+cur.id+'"]'):null;
+    const idx=cur?heads.indexOf(cur):-1;
+    const next=idx>=0?$('#outline .ol-item[data-target="'+idx+'"]'):null;
     if(next===_spyActive&&(!next||next.classList.contains('active')))return;
     if(_spyActive)_spyActive.classList.remove('active');
     if(next)next.classList.add('active');

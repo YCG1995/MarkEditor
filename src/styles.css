@@ -171,6 +171,25 @@ input,textarea{font-family:inherit;color:inherit}
 /* ---------- Editor blocks ---------- */
 .md-block{position:relative;margin:0 0 .35em;outline:none;border-radius:4px}
 #editor.perf-large>.md-block{content-visibility:auto;contain-intrinsic-size:auto 32px}
+/* 紧凑投影已有全局块数上限；逐块 content-visibility 会为每个块保留 containment 状态，先关掉看内存。 */
+#editor.compact-projection.perf-large>.md-block{content-visibility:visible;contain-intrinsic-size:auto}
+/* 大文档轻量投影：空行折叠到下一块的 data-blank，不再为每个空行建 DOM。 */
+#editor.compact-projection>.md-block.blank1{margin-top:1.15em}
+#editor.compact-projection>.md-block.blank2{margin-top:2.3em}
+#editor.compact-projection>.md-block.blank3{margin-top:calc(var(--blank,3) * 1.15em)}
+/* 紧凑投影的前缀静息态用伪元素；聚焦时插回真实 .block-prefix 文本锚点。 */
+#editor.compact-projection>.md-block[data-prefix]::before{content:attr(data-prefix);font-size:0;opacity:0;white-space:pre;pointer-events:none}
+#editor.compact-projection>.md-block[data-prefix].active::before,
+#editor.compact-projection>.md-block[data-prefix].editing::before{font-size:.82em;opacity:.32;color:var(--muted);font-family:var(--mono);user-select:none}
+#editor.compact-projection>.md-block.prefix-live::before{content:none}
+/* 紧凑投影的标题折叠箭头：不建 DOM，用伪元素承接点击。 */
+#editor.compact-projection>.md-block.heading[data-fold="1"]::after{
+  content:'▾';position:absolute;left:-22px;top:50%;transform:translateY(-50%);
+  width:18px;height:18px;display:flex;align-items:center;justify-content:center;border-radius:4px;
+  color:var(--muted);font-size:13px;line-height:1;cursor:pointer;user-select:none;opacity:.35}
+#editor.compact-projection>.md-block.heading[data-fold="1"][data-fold-state="1"]::after{content:'▸'}
+#editor.compact-projection>.md-block.heading[data-fold="1"][data-fold-body="0"]::after{display:none}
+#editor.compact-projection>.md-block.heading[data-fold="1"]:hover::after{opacity:1;background:var(--code-bg)}
 /* 大文档：屏幕外块跳过布局。 */
 
 .md-block:last-child{margin-bottom:0}
@@ -271,7 +290,7 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 .list-item.checked .task-box{background:var(--accent);border-color:var(--accent)}
 .list-item.checked .task-box::after{content:"";position:absolute;left:4px;top:1px;width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .list-item.checked{color:var(--muted)}
-.list-item.checked .li-body{text-decoration:line-through}
+.list-item.checked .li-body,.list-item.checked{text-decoration:line-through}
 
 /* 代码块 */
 .frontmatter{position:relative;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;margin:.4em 0 .8em;padding:10px 14px;color:var(--muted)}

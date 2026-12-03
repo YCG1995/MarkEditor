@@ -4,7 +4,7 @@ import { relativePathParts, resolveRelativeFile, resolveRelativeImages } from '.
 import { openMdFile } from './io/workspace.js';
 import { commitHistory, updateCurrentHistoryView } from './history.js';
 import { headingPlainText } from './heading-text.js';
-import { toggleMermaidEdit, buildMathInlineChildren, buildTextBlock } from './block-build.js';
+import { toggleMermaidEdit, buildMathInlineChildren, buildTextBlock, ensureCompactEditable, expandCompactBlock, isStrippedCompact } from './block-build.js';
 import { copyText, filterStyle } from './line-type.js';
 import { rerenderCode, scheduleMutate, editSource, focusBlock } from './caret.js';
 import { readImageInsert } from './paste.js';
@@ -206,6 +206,17 @@ export function cancelMath(mb){
 
 /* 顶层副作用集中在此，由 main.js 在所有模块就绪后调用，规避循环依赖初始化时序问题 */
 export function bootstrap_features() {
+editorHost.addEventListener('focusin',e=>{
+  const b=e.target.closest&&e.target.closest('.md-block');
+  if(b){expandCompactBlock(b);ensureCompactEditable(b);}
+});
+// 静息态复杂行内块只有渲染壳；鼠标落下前先恢复完整 marker，避免点击后选区落在错误节点。
+editorHost.addEventListener('mousedown',e=>{
+  const b=e.target.closest&&e.target.closest('.md-block');
+  if(!b||!isStrippedCompact(b))return;
+  if(e.target.closest&&e.target.closest('a,.md-img,.task-box,.math-inline,.math-block-inline,.footnote-ref'))return;
+  expandCompactBlock(b);ensureCompactEditable(b);
+},true);
 editorHost.addEventListener('mousedown',e=>{
   const box=e.target.closest('.task-box');
   if(box){e.preventDefault();
@@ -213,6 +224,7 @@ editorHost.addEventListener('mousedown',e=>{
     li.dataset.checked=on?'1':'';
     const marker=$('.block-prefix',li);
     if(marker)marker.textContent=marker.textContent.replace(/\[[ xX]\]/,on?'[x]':'[ ]');
+    else if(li.dataset.prefix!==undefined)li.dataset.prefix=li.dataset.prefix.replace(/\[[ xX]\]/,on?'[x]':'[ ]');
     saveDraft();commitHistory('struct');updateTaskProgress();
   }
 });
@@ -250,7 +262,7 @@ editorHost.addEventListener('click',e=>{
   const mb=e.target.closest('.math-block,.math-inline');
   if(mb&&!e.target.closest('.math-inline.editing,.math-src-edit')){openMathEditor(mb);}
   const tocA=e.target.closest('.toc-block a');
-  if(tocA){e.preventDefault();const id=tocA.dataset.target;const t=editor.querySelector('[id="'+id+'"]');if(t)t.scrollIntoView({behavior:'smooth',block:'start'});}
+  if(tocA){e.preventDefault();const idx=Number(tocA.dataset.target);const t=$$('.heading',editor)[idx];if(t)t.scrollIntoView({behavior:'smooth',block:'start'});}
 });
 editorHost.addEventListener('contextmenu',e=>{
   const wrap=e.target.closest('.md-img');

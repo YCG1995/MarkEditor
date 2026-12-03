@@ -20,8 +20,16 @@ function filePrefix(){
   return (State.filename || 'untitled') + '|';
 }
 function headingKey(h){
-  const text = ($('.block-content', h) ? $('.block-content', h).textContent : '').trim();
-  return filePrefix() + (h.dataset.level || '1') + ':' + text;
+  const content = $('.block-content', h);
+  let text = '';
+  if (content) text = content.textContent;
+  else {
+    // 大文档紧凑投影去掉了 .block-content 包装；排除前缀与折叠按钮后再取标题文本。
+    const clone = h.cloneNode(true);
+    clone.querySelectorAll('.block-prefix,.heading-fold,.md-marker').forEach(n => n.remove());
+    text = clone.textContent;
+  }
+  return filePrefix() + (h.dataset.level || '1') + ':' + text.trim();
 }
 function bodyBlocks(h, all, index){
   all = all || topBlocks();
@@ -42,6 +50,7 @@ function setCollapsed(h, collapsed, save = true, all, index){
   h.classList.toggle('is-collapsed', collapsed);
   const btn = $('.heading-fold', h);
   if (btn) btn.textContent = collapsed ? '▸' : '▾';
+  else if (h.dataset.fold === '1') h.dataset.foldState = collapsed ? '1' : '0';
   const set = loadFolded();
   if (collapsed) set.add(headingKey(h));
   else set.delete(headingKey(h));
@@ -94,6 +103,9 @@ export function syncFoldButtons(){
     if (btn) {
       btn.style.display = hasBody ? '' : 'none';
       btn.textContent = anyHidden ? '▸' : '▾';
+    } else if (h.dataset.fold === '1') {
+      h.dataset.foldBody = hasBody ? '1' : '0';
+      h.dataset.foldState = anyHidden ? '1' : '0';
     }
     h.classList.toggle('is-collapsed', !!(hasBody && anyHidden));
   }
@@ -102,11 +114,18 @@ export function syncFoldButtons(){
 export function bootstrap_fold(){
   editorHost.addEventListener('click', e => {
     const btn = e.target.closest && e.target.closest('.heading-fold');
-    if (!btn) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const h = btn.closest('.md-block[data-type="heading"]');
-    toggleFold(h);
+    if (btn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const h = btn.closest('.md-block[data-type="heading"]');
+      toggleFold(h);
+      return;
+    }
+    const h = e.target.closest && e.target.closest('.md-block[data-type="heading"][data-fold="1"]');
+    if (h) {
+      const r = h.getBoundingClientRect();
+      if (e.clientX <= r.left + 4) { e.preventDefault(); e.stopPropagation(); toggleFold(h); }
+    }
   });
   // 编辑标题/增删块后，按钮可见性与折叠状态跟着变
   editorHost.addEventListener('input', () => {

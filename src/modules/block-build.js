@@ -8,11 +8,167 @@ import { emit } from './events.js';
 
 const cellRender=t=>t?inlineRender(t):'';
 /* ============================================================
+   轻量块投影（大文档）
+   - 空段落不再各占一个 DOM 块，空行折叠为下一块的 data-blank；
+   - 去掉 .block-content/.li-body 包装层，正文直接挂在块上；
+   - 只改变 DOM 投影，不改变 Markdown 语义；序列化仍由 data-blank 还原空行。
+   ============================================================ */
+export const COMPACT_THRESHOLD=200000;
+export let compactMode=false;
+const _sourcePool=new Map();
+const SRC_KEY='__meCompactSource';
+function internSource(s){let v=_sourcePool.get(s);if(v===undefined){v=s;_sourcePool.set(s,v);}return v;}
+export function setCompactMode(v){compactMode=!!v;}
+export function isCompactMd(md){return String(md==null?'':md).length>COMPACT_THRESHOLD;}
+export function getCompactSource(el){return el&&el[SRC_KEY];}
+export function isStrippedCompact(el){return !!(el&&el[SRC_KEY]!==undefined);}
+export function copyCompactState(dst,src){
+  if(src&&src[SRC_KEY]!==undefined){
+    dst[SRC_KEY]=src[SRC_KEY];
+  }else{
+    delete dst[SRC_KEY];
+  }
+  if(src.dataset&&src.dataset.prefix!==undefined)dst.dataset.prefix=src.dataset.prefix;
+}
+function setBlockBlank(el,n){
+  // blank=0/1/2/3 用 class 表达，避免每个块一个 data-blank 属性节点；>3 才保留属性记录精确值。
+  if(n>3)el.dataset.blank=String(n);
+  else if(el.dataset.blank!==undefined)delete el.dataset.blank;
+  el.classList.toggle('blank1',n===1);
+  el.classList.toggle('blank2',n===2);
+  el.classList.toggle('blank3',n>=3);
+  if(n>3)try{el.style.setProperty('--blank',String(n));}catch(e){}
+}
+export function prefixOf(el){
+  if(!el||!el.dataset)return '';
+  const t=el.dataset.type;
+  if(t==='heading')return '#'.repeat(Math.max(1,Number(el.dataset.level)||1))+' ';
+  if(t==='quote')return '>'.repeat(Math.max(1,Number(el.dataset.depth)||1))+' ';
+  if(t==='list'){
+    if(el.dataset.task==='1')return '- ['+(el.dataset.checked==='1'?'x':' ')+'] ';
+    if(el.classList.contains('ordered'))return String(el.dataset.order||'1')+(el.dataset.dot||'.')+' ';
+    return '- ';
+  }
+  return '';
+}
+export function getBlockBlank(el){  if(!el)return 0;
+  if(el.dataset&&el.dataset.blank!==undefined&&el.dataset.blank!=='')return Math.max(0,Number(el.dataset.blank)||0);
+  if(el.classList.contains('blank3'))return 3;
+  if(el.classList.contains('blank2'))return 2;
+  if(el.classList.contains('blank1'))return 1;
+  return 0;
+}
+export function compactBlock(el,src){
+  if(!el||!el.classList||!el.classList.contains('md-block'))return el;
+  if(el.classList.contains('cx'))return el;
+  const t=el.dataset.type;
+  if(!['paragraph','heading','list','quote'].includes(t))return el;
+  // 前缀只保留 data-prefix：静息态用 CSS ::before 显示，光标偏移由 compactPrefixLen 统一补偿。
+  for(const p of Array.from(el.children)){
+    if(p.classList&&p.classList.contains('block-prefix')){
+      const pref=p.textContent;
+      if(pref===prefixOf(el))delete el.dataset.prefix;
+      else el.dataset.prefix=pref;
+      p.remove();
+    }
+  }
+  // 标题折叠箭头改由 CSS 伪元素承担，省掉每个标题一个 span。
+  if(t==='heading'){
+    for(const p of Array.from(el.children)){
+      if(p.classList&&p.classList.contains('heading-fold')){p.remove();el.dataset.fold='1';}
+    }
+  }
+  // 复杂行内块：静息态剥掉源码 marker，序列化直接用完整块源码；
+  // 聚焦时再从源码重建完整行内投影（只影响一个块）。
+  const inlineMarkers=el.querySelectorAll('.md-marker,.md-hidden').length;
+  const interactive=el.querySelector('.task-box,.math-inline,.math-block-inline,.md-img,.footnote-ref');
+  if(src!==undefined&&inlineMarkers>0&&!interactive&&el.dataset.setext!=='1'){
+    el[SRC_KEY]=internSource(src);
+    if(!interactive&&el.dataset.setext!=='1'){
+      // 静息态只保留纯文本：粗体/行内代码/删除线等行内元素全部收进 WeakMap 源码，聚焦时再重建。
+      el.textContent=el.textContent;
+    }else{
+      el.querySelectorAll('.md-marker,.md-hidden').forEach(n=>n.remove());
+      el.normalize();
+    }
+  }
+  // 内容包装层只承担光标锚点/样式，紧凑模式下正文可以直接作为块子节点。
+  for(const w of Array.from(el.children)){
+    if(!w.classList)continue;
+    if(!w.classList.contains('block-content')&&!w.classList.contains('li-body'))continue;
+    while(w.firstChild)el.insertBefore(w.firstChild,w);
+    w.remove();
+  }
+  el.classList.add('cx');
+  if(el.dataset.blank!==undefined)setBlockBlank(el,Math.max(0,Number(el.dataset.blank)||0));
+  return el;
+}
+/* 从完整源码重建一个块；用于聚焦/重渲染后的活动块。 */
+export function expandCompactBlock(el){
+  if(!el||el[SRC_KEY]===undefined)return el;
+  const src=el[SRC_KEY];if(src===undefined)return el;
+  const saved=compactMode;setCompactMode(false);
+  let fresh;
+  try{fresh=buildTextBlock(src);}finally{setCompactMode(saved);}
+  if(!fresh||!fresh.classList)return el;
+  for(const p of Array.from(fresh.children)){
+    if(p.classList&&p.classList.contains('block-prefix')){el.dataset.prefix=p.textContent;p.remove();}
+    else if(el.dataset.type==='heading'&&p.classList&&p.classList.contains('heading-fold')){p.remove();el.dataset.fold='1';}
+  }
+  el.innerHTML=fresh.innerHTML;
+  el.classList.add('compact-full');
+  delete el[SRC_KEY];
+  return el;
+}
+/* 活动块恢复一个可编辑内容容器：浏览器在“前缀 anchor + 裸文本”结构里
+   execCommand/输入会把文本插到前缀之前；有 .block-content 后光标落在稳定容器内。 */
+export function ensureCompactEditable(el){
+  if(!el||!el.classList||!el.classList.contains('cx'))return;
+  const t=el.dataset.type;
+  if(!['paragraph','heading','list','quote'].includes(t))return;
+  const hasPrefix=Array.from(el.children).some(c=>c.classList&&c.classList.contains('block-prefix'));
+  if(!hasPrefix&&el.dataset.prefix===undefined&&t!=='paragraph')el.dataset.prefix=prefixOf(el);
+  for(const c of el.children){
+    if(c.classList&&(c.classList.contains('block-content')||c.classList.contains('li-body')))return;
+  }
+  const span=document.createElement('span');
+  span.className=t==='list'?'li-body block-content':'block-content';
+  for(const n of Array.from(el.childNodes)){
+    if(n.nodeType===1&&n.classList&&(n.classList.contains('block-prefix')||n.classList.contains('heading-fold')||n.classList.contains('task-box')))continue;
+    span.appendChild(n);
+  }
+  const pref=Array.from(el.children).find(c=>c.classList&&c.classList.contains('block-prefix'));
+  el.insertBefore(span,pref?pref.nextSibling:el.firstChild);
+}
+/* 把完整投影中的空段落折叠成下一块的 data-blank。只用于完整文档，片段保持原样。 */
+export function compactFragment(frag,opts={}){
+  if(!frag||opts.fragment)return frag;
+  const kids=Array.from(frag.children);
+  let carry=0;
+  kids.forEach((b,i)=>{
+    const last=i===kids.length-1;
+    const empty=b.dataset&&b.dataset.type==='paragraph'&&!b.textContent.trim();
+    if(empty){
+      carry+=last?(Number(b.dataset.blank)||0):(1+(Number(b.dataset.blank)||0));
+      b.remove();
+      return;
+    }
+    const blank=(Number(b.dataset.blank)||0)+carry;
+    setBlockBlank(b,blank);
+    carry=0;
+  });
+  // 完整文档保留一个文末锚点；它的 data-blank 记录尾随空行数。
+  const p=buildTextBlock('');
+  setBlockBlank(p,carry);
+  frag.appendChild(p);
+  return frag;
+}
+/* ============================================================
    块构造器
    ============================================================ */
 export function createBlock(type){
   const el=document.createElement('div');
-  el.className='md-block';el.dataset.type=type;el.id=uid();
+  el.className='md-block';el.dataset.type=type;
   return el;
 }
 export function buildMathInlineChildren(raw,display){
@@ -39,7 +195,8 @@ export function buildTextBlock(raw){
     el.style.paddingLeft=(14+Math.max(0,info.depth-1)*20)+'px';
     html='<span class="md-marker block-prefix" contenteditable="false">'+escapeHtml(info.prefix)+'</span><span class="block-content">'+inlineRender(info.content)+'</span>';
   }else if(info.type==='list'){
-    cls+=' list-item';el.style.setProperty('--indent',info.indent);el.dataset.indent=info.indent;
+    cls+=' list-item';
+    if(info.indent){el.style.setProperty('--indent',info.indent);el.dataset.indent=info.indent;}
     if(info.ordered){cls+=' ordered';el.dataset.order=info.order;el.dataset.dot=info.dot||'.';}
     if(info.task){cls+=' task';el.dataset.task='1';if(info.checked){cls+=' checked';el.dataset.checked='1';}}
     html=(info.task?'<span class="task-box" contenteditable="false"></span>':'')+
@@ -50,6 +207,7 @@ export function buildTextBlock(raw){
   }
   el.className=cls;
   el.innerHTML=html;
+  if(compactMode)compactBlock(el,raw);
   return el;
 }
 /* ---------- Callout 提示块 ---------- */
@@ -106,6 +264,7 @@ export function buildHeadingBlock(level,content,prefix,setext,raw){
   if(setext)el.dataset.setext='1';
   if(raw)el.dataset.raw=raw;
   el.innerHTML='<span class="md-marker block-prefix" contenteditable="false">'+escapeHtml(prefix||('#'+level+' '))+'</span><span class="block-content">'+inlineRender(content||'')+'</span><span class="heading-fold" contenteditable="false" title="折叠/展开本节" aria-label="折叠或展开本节">▾</span>';
+  if(compactMode)compactBlock(el,raw||((prefix||'')+(content||'')));
   return el;
 }
 export function buildHtmlBlock(raw){

@@ -1,7 +1,7 @@
 import { $, editor, State, markDirty, toast, debounce, hasUnresolvedImages, sourceArea, paperScroll } from './core.js';
 import { nodeToMd, cellText, topBlocks, ensureTrailingParagraph, serialize } from './serialize.js';
 import { detectLine, makePrefix } from './line-type.js';
-import { buildTextBlock, buildMermaidBlock, buildCodeblock, toggleMermaidEdit, buildMathBlock, buildHr } from './block-build.js';
+import { buildTextBlock, buildMermaidBlock, buildCodeblock, toggleMermaidEdit, buildMathBlock, buildHr, ensureCompactEditable, expandCompactBlock, copyCompactState, getBlockBlank, prefixOf } from './block-build.js';
 import { highlightCode } from './highlight.js';
 import { inlineRender } from './inline-render.js';
 import { activeCell, tableInsertRowBelow } from './table-dom.js';
@@ -44,10 +44,15 @@ export function textNodes(root){
   _textNodeCache.set(root,arr);
   return arr;
 }
+function compactPrefixLen(root){
+  if(!root||!root.closest||!root.closest('#editor.compact-projection'))return 0;
+  const pref=root.dataset&&root.dataset.prefix!==undefined?root.dataset.prefix:prefixOf(root);
+  return String(pref||'').length;
+}
 export function offsetFromCaret(root,node,off){
   let total=0;
   for(const tn of textNodes(root)){
-    if(tn===node)return total+off;
+    if(tn===node)return total+off+compactPrefixLen(root);
     total+=tn.nodeValue.length;
   }
   if(node&&node.nodeType===1&&root.contains(node)){ // 光标锚定在元素上：偏移量是子节点索引
@@ -58,11 +63,12 @@ export function offsetFromCaret(root,node,off){
       else before=!!(node.compareDocumentPosition(tn)&Node.DOCUMENT_POSITION_PRECEDING);
       if(before)acc+=tn.nodeValue.length;else break;
     }
-    return acc;
+    return acc+compactPrefixLen(root);
   }
-  return total;
+  return total+compactPrefixLen(root);
 }
 export function caretFromOffset(root,target){
+  target=Math.max(0,target-compactPrefixLen(root));
   const nodes=textNodes(root);let acc=0;
   for(const tn of nodes){
     const L=tn.nodeValue.length;
@@ -115,6 +121,8 @@ export function setCaret(root,s,e){
 }
 export function focusBlock(block,offset){
   const root=editableRoot(block);
+  expandCompactBlock(block);
+  ensureCompactEditable(block);
   block.scrollIntoView&&block.scrollIntoView({block:'nearest'});
   editor.focus();
   if(offset===undefined){
@@ -157,6 +165,7 @@ export function blockSigFromDom(b){
 }
 export function rerenderBlock(block,src,cStart,cEnd){
   const oldSig=blockSigFromDom(block),oldType=block.dataset.type;
+  const wasActive=block.classList.contains('active')||State.activeBlock===block;
   let info=detectLine(src);
   // 有序列表自动编号（组首项保留用户书写的起始编号，仅在紧邻同缩进有序项后续号）
   if(info.type==='list'&&info.ordered){
@@ -166,6 +175,8 @@ export function rerenderBlock(block,src,cStart,cEnd){
     if(exp!==info.order){src=src.replace(/^(\s*)\d+([.)]\s)/,'$1'+exp+'$2');info=detectLine(src);}
   }
   const fresh=buildTextBlock(src);
+  // 活动块保持完整行内投影（marker 齐全）；静息块用轻量投影，源码放 WeakMap。
+  if(wasActive)expandCompactBlock(fresh);
   if(oldSig===blockSig(info)&&oldType!=='paragraph'){
     invalidateTextNodes(block);
     block.innerHTML=fresh.innerHTML;
@@ -178,6 +189,12 @@ export function rerenderBlock(block,src,cStart,cEnd){
   }else{
     block.replaceWith(fresh);block=fresh;
   }
+  // 紧凑块重建后同步前缀与“是否已剥离行内 marker”的状态。
+  copyCompactState(block,fresh);
+  if(wasActive){
+    block.classList.add('active');
+    ensureCompactEditable(block);
+  }
   if(cStart!==undefined){const root=editableRoot(block);setCaret(root,cStart,cEnd===undefined?cStart:cEnd);}
   scheduleMutate();markDirty();
   return block;
@@ -186,7 +203,8 @@ export function syncBlockData(b,info){
   if(info.type==='heading')b.dataset.level=info.level;
   if(info.type==='quote'){b.dataset.depth=info.depth;b.style.setProperty('--d',info.depth);b.style.paddingLeft=(14+Math.max(0,info.depth-1)*20)+'px';}
   if(info.type==='list'){
-    b.dataset.indent=info.indent;b.style.setProperty('--indent',info.indent);
+    if(info.indent){b.dataset.indent=info.indent;b.style.setProperty('--indent',info.indent);}
+    else{delete b.dataset.indent;b.style.removeProperty('--indent');}
     if(info.ordered)b.dataset.order=info.order;
   }
 }
@@ -576,7 +594,7 @@ export function handleBackspace(){
     const ps=nodeToMd(prev),merged=ps+src;
     // 删除空段落时，后一块继承“无额外空行”（0），避免 prev 变成非空后 fallback 又补 1 个空行
     const next=block.nextElementSibling;
-    if(!src&&next&&next.dataset.blank===undefined)next.dataset.blank='0';
+    if(!src&&next&&getBlockBlank(next)===0&&next.dataset.blank===undefined)next.dataset.blank='0';
     const nb=rerenderBlock(prev,merged,ps.length,ps.length);
     block.remove();focusBlock(nb,ps.length);reorderLists();scheduleMutate();return true;
   }else if(prev.dataset.type==='codeblock'){
@@ -603,7 +621,7 @@ export function reorderLists(){
     const prev=blocks[i-1];
     // GFM 允许有序列表从任意数字起始：组首项（向前找不到同缩进有序项）保留用户书写的编号，而非强制为 1
     let exp=+b.dataset.order||1;let found=false;
-    if(prev&&prev.classList&&prev.classList.contains('ordered')&&prev.dataset.indent===b.dataset.indent){
+    if(prev&&prev.classList&&prev.classList.contains('ordered')&&(+prev.dataset.indent||0)===(+b.dataset.indent||0)){
       exp=(+prev.dataset.order||1)+1;found=true;
     }else{
       // 跨越嵌套子列表向后查找最近的同缩进有序项，
@@ -611,8 +629,8 @@ export function reorderLists(){
       for(let j=i-1;j>=0;j--){
         const p=blocks[j];
         if(!p.classList||!p.classList.contains('list-item'))break;
-        if(+p.dataset.indent<+b.dataset.indent)break;
-        if(p.dataset.indent===b.dataset.indent){
+        if((+p.dataset.indent||0)<(+b.dataset.indent||0))break;
+        if((+p.dataset.indent||0)===(+b.dataset.indent||0)){
           if(p.classList.contains('ordered')){exp=(+p.dataset.order||1)+1;found=true;}
           break;
         }
@@ -622,6 +640,7 @@ export function reorderLists(){
       b.dataset.order=exp;
       const marker=$('.block-prefix',b);
       if(marker)marker.textContent=marker.textContent.replace(/\d+([.)])/,exp+'$1');
+      else if(b.dataset.prefix!==undefined)b.dataset.prefix=b.dataset.prefix.replace(/\d+([.)])/,exp+'$1');
     }
   });
 }

@@ -1,6 +1,6 @@
 import { inlineRender } from './inline-render.js';
 import { $, escapeAttr, $$, unescapeHtml, editor, State, markDirty } from './core.js';
-import { CALLOUT_META, buildTextBlock } from './block-build.js';
+import { CALLOUT_META, buildTextBlock, isStrippedCompact, getCompactSource, getBlockBlank, prefixOf } from './block-build.js';
 
 /* ============================================================
    序列化 DOM -> Markdown
@@ -28,6 +28,18 @@ export function nodeToMd(node,depth=0){
   if(node.nodeType!==1)return '';
   // 递归深度兜底：畸形深层嵌套（如粘贴的脏 HTML）不会栈溢出
   if(depth>100)return '';
+  // 静息态的复杂行内块只保留渲染壳；源码由紧凑投影缓存提供，避免每个 marker 占 DOM。
+  if(node.nodeType===1&&isStrippedCompact(node))return getCompactSource(node)||'';
+  // 紧凑投影：前缀不在 DOM 里（聚焦时可能临时插回 .block-prefix）。
+  if(node.dataset&&(node.dataset.prefix!==undefined||['heading','list','quote'].includes(node.dataset.type))){
+    let hasPrefix=false,inner='';
+    for(const c of node.childNodes){
+      if(c.nodeType===1&&c.classList&&c.classList.contains('block-prefix'))hasPrefix=true;
+      inner+=nodeToMd(c,depth+1);
+    }
+    const pref=node.dataset.prefix!==undefined?node.dataset.prefix:prefixOf(node);
+    return (hasPrefix?'':pref)+inner;
+  }
   if(node.tagName==='BR'){
     if(node.dataset&&node.dataset.mdHtml==='1')return '<br>';
     if(node.classList&&node.classList.contains('md-hardbreak'))return '  \n';
@@ -255,6 +267,8 @@ export function blockSeparator(prev,cur){
 // 空段落只作为视觉占位（1 个空段落 = 1 个空行），其 data-blank 恒为 0。
 function blankOf(b,prev){
   if(b.dataset.blank!==undefined&&b.dataset.blank!=='')return Math.max(0,Number(b.dataset.blank)||0);
+  const compactBlank=getBlockBlank(b);
+  if(compactBlank>0)return compactBlank;
   // 空段落是视觉占位，本身永远不代表额外空行；它前面的分隔固定为 1 个空行
   if(isEmptyPara(b))return 0;
   if(!prev||isEmptyPara(prev))return 0;

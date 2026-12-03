@@ -20,13 +20,13 @@ export function computeHasChild(heads){
   return hasChild;
 }
 export const refreshOutline=debounce(()=>{
-  const all=$$('.heading',editor),q=($('#outline-filter').value||'').trim().toLowerCase(),heads=all.filter(h=>+h.dataset.level<=State.outlineMaxLevel&&(!q||headingPlainText(h).toLowerCase().includes(q)));
+  const all=$$('.heading',editor),keyOf=new Map(all.map((h,i)=>[h,String(i)])),q=($('#outline-filter').value||'').trim().toLowerCase(),heads=all.filter(h=>+h.dataset.level<=State.outlineMaxLevel&&(!q||headingPlainText(h).toLowerCase().includes(q)));
   const nav=$('#outline');nav.innerHTML='';
   $('#outline-count').textContent=all.length?heads.length+'/'+all.length:'';
   if(!heads.length){nav.innerHTML='<div class="ol-empty">'+(all.length?'没有匹配标题':'暂无标题<br>输入 # 开头创建标题后，大纲会自动生成')+'</div>';return;}
   const numMap=buildHeadingNumberMap();
   const hasChild=computeHasChild(heads);
-  ensureOutlineDefaultCollapsed(heads,hasChild);
+  ensureOutlineDefaultCollapsed(heads,hasChild,keyOf);
   const collapsed=State.outlineCollapsed;
   // 遍历维护“被折叠祖先”的层级栈，决定每个标题的显隐
   const hiddenStack=[];
@@ -34,17 +34,17 @@ export const refreshOutline=debounce(()=>{
     const lv=+h.dataset.level;
     while(hiddenStack.length&&hiddenStack[hiddenStack.length-1]>=lv)hiddenStack.pop();
     const isHidden=hiddenStack.length>0;
-    const isCollapsed=collapsed.has(h.id);
+    const key=keyOf.get(h);const isCollapsed=collapsed.has(key);
     const b=document.createElement('div');
     b.className='ol-item ol-l'+lv+(isCollapsed?' ol-collapsed':'')+(hasChild[i]?'':' ol-leaf')+(isHidden?' ol-hidden':'');
-    b.dataset.target=h.id;b.dataset.lv=lv;b.dataset.haschild=hasChild[i]?'1':'0';
+    b.dataset.target=key;b.dataset.lv=lv;b.dataset.haschild=hasChild[i]?'1':'0';
     const caret=document.createElement('span');caret.className='ol-caret';caret.textContent='▾';caret.title=isCollapsed?'展开':'折叠';
     const label=document.createElement('span');label.className='ol-label';label.textContent=(numMap.get(h)||'')+headingPlainText(h);
     b.appendChild(caret);b.appendChild(label);
     if(hasChild[i]){
       caret.addEventListener('click',ev=>{
         ev.stopPropagation();
-        if(collapsed.has(h.id))collapsed.delete(h.id);else collapsed.add(h.id);
+        if(collapsed.has(key))collapsed.delete(key);else collapsed.add(key);
         syncOutlineVisibility();
       });
     }
@@ -71,11 +71,11 @@ export function syncOutlineVisibility(){
   const toggleAll=$('#outline-toggle-all');
   if(toggleAll){const anyExpanded=items.some(b=>b.dataset.haschild==='1'&&!collapsed.has(b.dataset.target));toggleAll.textContent=anyExpanded?'折叠':'展开';}
 }
-export function ensureOutlineDefaultCollapsed(heads,hasChild){
+export function ensureOutlineDefaultCollapsed(heads,hasChild,keyOf){
   if(State.outlineDefaultCollapsed!==null)return;
   const narrow=window.matchMedia('(max-width:820px)').matches;
   State.outlineDefaultCollapsed=narrow;
-  if(narrow){for(let i=0;i<heads.length;i++)if(hasChild[i])State.outlineCollapsed.add(heads[i].id);}
+  if(narrow){for(let i=0;i<heads.length;i++)if(hasChild[i])State.outlineCollapsed.add(keyOf?keyOf.get(heads[i]):String(i));}
 }
 export let _headingOffsetCache=null; // {tops:[],heads:[]} 在 refreshOutline 后失效
 export function invalidateHeadingOffsets(){_headingOffsetCache=null;}
@@ -91,12 +91,13 @@ export function getHeadingOffsets(){
 export function refreshTocAll(){
   const tocs=$$('.toc-block',editor);if(!tocs.length)return;
   const heads=$$('.heading',editor);
+  const keyOf=new Map(heads.map((h,i)=>[h,String(i)]));
   const numMap=buildHeadingNumberMap();
   // 链接集合同一时刻对所有 [TOC] 块相同：先构建一次模板，再 clone 到每个块，避免重复创建
   const tpl=document.createDocumentFragment();
   heads.forEach(h=>{
     const a=document.createElement('a');a.className='toc-l'+h.dataset.level;
-    a.dataset.target=h.id;a.textContent=(numMap.get(h)||'')+headingPlainText(h);
+    a.dataset.target=keyOf.get(h);a.textContent=(numMap.get(h)||'')+headingPlainText(h);
     a.href='#';tpl.appendChild(a);
   });
   tocs.forEach(toc=>{

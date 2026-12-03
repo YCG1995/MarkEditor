@@ -1,7 +1,7 @@
 import { blockSeparator, ensureTrailingParagraph } from './serialize.js';
 import { CurrentParseContext, setCurrentParseContext } from './inline-render.js';
 import { State, $, editor, $$ } from './core.js';
-import { buildFrontMatter, buildMermaidBlock, buildCodeblock, buildIndentedCodeblock, buildMathBlock, isSepRow, buildTable, buildTextBlock, buildFootnoteDefinition, buildCallout, buildHtmlP, buildHeadingBlock, buildHtmlBlock, buildHr, buildToc, renderMermaidBlock, loadMermaid } from './block-build.js';
+import { buildFrontMatter, buildMermaidBlock, buildCodeblock, buildIndentedCodeblock, buildMathBlock, isSepRow, buildTable, buildTextBlock, buildFootnoteDefinition, buildCallout, buildHtmlP, buildHeadingBlock, buildHtmlBlock, buildHr, buildToc, renderMermaidBlock, loadMermaid, setCompactMode, isCompactMd, compactFragment, compactMode } from './block-build.js';
 import { parseBlocks } from '../md/block-parser.js';
 import { emit } from './events.js';
 import { MathEngine, loadKatex, renderMath } from './tex.js';
@@ -133,11 +133,15 @@ function stripReferenceLines(lines,indices){
   while(out.length&&out[out.length-1]==='')out.pop();
   return out.join('\n');
 }
+function finishProjection(frag,opts){
+  if(compactMode)compactFragment(frag,{fragment:!!(opts&&opts.fragment)});
+  return frag;
+}
 export function parseMarkdown(md,opts){
   const fragment=!!(opts&&opts.fragment);
   State._astSource=null;State._astExport=false;State._astEngine=false;State._astSection='';
   // Phase 4：完整文档默认走 AST；显式 engine=legacy 可回退逐行模型。
-  if((opts&&opts.engine)==='legacy')return parseMarkdownLegacy(md,opts);
+  if((opts&&opts.engine)==='legacy')return finishProjection(parseMarkdownLegacy(md,opts),opts);
   const source=String(md==null?'':md).replace(/\r\n?/g,'\n');
   // 源码→渲染会注入零宽光标标记；这些标记属于交互状态，不是 Markdown 语义。
   // 交给 legacy 的标记映射逻辑处理，避免 PUA 字符被 markdown-it 当成正文段落。
@@ -152,7 +156,7 @@ export function parseMarkdown(md,opts){
   // 脚注定义、callout、块公式暂未进入 markdown-it 的块 AST；这些扩展文档继续走旧解析器，
   // 避免在扩展语法上回退（标准文档仍走 AST）。
   if(/^\[\^[^\]\s]+\]:/m.test(astSource)||/^\s*>\s*\[![A-Za-z]+\]/m.test(astSource)||/^\s*\$\$/m.test(astSource)){
-    return parseMarkdownLegacy(md,opts);
+    return finishProjection(parseMarkdownLegacy(md,opts),opts);
   }
   const doc=parseBlocks(astSource);
   State._astSource=source;State._astExport=true;State._astEngine=true;
@@ -186,7 +190,7 @@ export function parseMarkdown(md,opts){
     frag.appendChild(p);
   }
   if(!frag.firstChild)frag.appendChild(buildTextBlock(''));
-  return frag;
+  return finishProjection(frag,opts);
 }
 function parseMarkdownLegacy(md,opts){
   const fragment=!!(opts&&opts.fragment);
@@ -322,7 +326,10 @@ function parseMarkdownLegacy(md,opts){
 export function parseFragment(md){
   const savedDefs=State.referenceDefinitions||[],savedCtx=CurrentParseContext;
   // 片段用于粘贴/局部重渲染，沿用逐行块模型：纯文本多行粘贴保持“每行一段”的用户预期。
+  // 片段的 DOM 很小，不做大文档紧凑投影，避免改变局部编辑手感。
+  const wasCompact=compactMode;setCompactMode(false);
   const frag=parseMarkdownLegacy(md);
+  setCompactMode(wasCompact);
   // 片段是独立投影，不能让调用方误以为整篇仍处于 AST 导出模式。
   State._astSource=null;State._astExport=false;State._astSection='';
   const newDefs=State.referenceDefinitions||[],newRefs=CurrentParseContext.references||{};
@@ -334,6 +341,9 @@ export function loadMarkdown(md,silent){
   // UTF-8 BOM 是文件编码标记，不属于 Markdown 正文；直接 load 字符串时也要剥离，
   // 否则 BOM 会被当作首个段落文字，源码往返后仍残留。
   md=String(md==null?'':md).replace(/^\uFEFF/,'');
+  const compact=isCompactMd(md);
+  setCompactMode(compact);State.compactProjection=compact;
+  editor.classList.toggle('compact-projection',compact);
   document.body.classList.remove('welcome-doc');
   emit('load:before');
   editor.innerHTML='';

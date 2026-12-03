@@ -7,7 +7,7 @@ import {
   captureDocFields, applyDocFields, nextUntitledName,
 } from './doc-model.js';
 import { loadMarkdown } from './parser.js';
-import { renderPendingMermaidBlocks } from './block-build.js';
+import { renderPendingMermaidBlocks, isCompactMd, setCompactMode } from './block-build.js';
 import { _blockMutations, bindBlockMutations } from './serialize.js';
 import { emit } from './events.js';
 import {
@@ -19,6 +19,23 @@ import { saveDraftForDoc, deferDraftForDoc, draftKeyFor } from './io/drafts.js';
 
 let switching=false;
 let rootUseSeq=0;
+
+// 非活动大文档的 md 用 UTF-8 字节保存：中文 1MB 字符串在 V8 里约 2MB，20 个标签就是几十 MB。
+// 切换回来时再解码，CPU 成本只是一次 TextDecoder，不动 DOM/解析。
+const MD_BYTES_MIN=200000;
+export function compactDocString(doc){
+  if(!doc||typeof doc.md!=='string'||doc.md.length<MD_BYTES_MIN||doc.mdBytes)return;
+  const md=doc.md;
+  doc.mdBytes=new TextEncoder().encode(md);
+  doc.md='';
+  if(doc.lastSavedMd===md)doc.lastSavedMd=null;
+  if(doc.lastDraftMd===md)doc.lastDraftMd=null;
+}
+export function expandDocString(doc){
+  if(!doc||!doc.mdBytes)return;
+  doc.md=new TextDecoder().decode(doc.mdBytes);
+  doc.mdBytes=null;
+}
 
 function touchEditorRoot(doc){
   if(doc)doc.rootLastUsed=++rootUseSeq;
@@ -168,7 +185,12 @@ function attachEditorDom(doc){
 }
 
 function applyAndLoad(doc,opts={}){
+  expandDocString(doc);
   applyDocFields(doc);
+  // 已缓存的根沿用创建时的投影，避免文档跨过阈值后同一根里混用两种块结构。
+  const compact=doc.editorRoot?doc.editorRoot.classList.contains('compact-projection'):isCompactMd(doc.md);
+  setCompactMode(compact);
+  doc.compact=compact;
   document.body.classList.toggle('welcome-doc',!!doc.welcome);
   if(!attachEditorDom(doc)){
     const root=makeEditorRoot();
@@ -181,6 +203,7 @@ function applyAndLoad(doc,opts={}){
     loadMarkdown(doc.md,true);
     root.classList.toggle('perf-large',root.children.length>800);
   }
+  try{editor.classList.toggle('compact-projection',compact);}catch(e){}
   if(doc.mode==='source'){
     const display=encodeImages(doc.md);
     sourceArea.value=display;
@@ -208,6 +231,7 @@ export function switchToDoc(id,opts={}){
       const currentDoc=captureActiveDoc();
       // 切换前把当前文档草稿落盘，后台标签不会因为随后 400ms 定时器被清掉而丢内容
       deferDraftForDoc(currentDoc,currentDoc&&currentDoc.md);
+      compactDocString(currentDoc);
       stashEditorDom(current);
     }
     clearTimeout(State.autoSaveTimer);clearTimeout(State.savedTimer);

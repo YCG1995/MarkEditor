@@ -178,6 +178,25 @@ input,textarea{font-family:inherit;color:inherit}
 /* ---------- Editor blocks ---------- */
 .md-block{position:relative;margin:0 0 .35em;outline:none;border-radius:4px}
 #editor.perf-large>.md-block{content-visibility:auto;contain-intrinsic-size:auto 32px}
+/* 紧凑投影已有全局块数上限；逐块 content-visibility 会为每个块保留 containment 状态，先关掉看内存。 */
+#editor.compact-projection.perf-large>.md-block{content-visibility:visible;contain-intrinsic-size:auto}
+/* 大文档轻量投影：空行折叠到下一块的 data-blank，不再为每个空行建 DOM。 */
+#editor.compact-projection>.md-block.blank1{margin-top:1.15em}
+#editor.compact-projection>.md-block.blank2{margin-top:2.3em}
+#editor.compact-projection>.md-block.blank3{margin-top:calc(var(--blank,3) * 1.15em)}
+/* 紧凑投影的前缀静息态用伪元素；聚焦时插回真实 .block-prefix 文本锚点。 */
+#editor.compact-projection>.md-block[data-prefix]::before{content:attr(data-prefix);font-size:0;opacity:0;white-space:pre;pointer-events:none}
+#editor.compact-projection>.md-block[data-prefix].active::before,
+#editor.compact-projection>.md-block[data-prefix].editing::before{font-size:.82em;opacity:.32;color:var(--muted);font-family:var(--mono);user-select:none}
+#editor.compact-projection>.md-block.prefix-live::before{content:none}
+/* 紧凑投影的标题折叠箭头：不建 DOM，用伪元素承接点击。 */
+#editor.compact-projection>.md-block.heading[data-fold="1"]::after{
+  content:'▾';position:absolute;left:-22px;top:50%;transform:translateY(-50%);
+  width:18px;height:18px;display:flex;align-items:center;justify-content:center;border-radius:4px;
+  color:var(--muted);font-size:13px;line-height:1;cursor:pointer;user-select:none;opacity:.35}
+#editor.compact-projection>.md-block.heading[data-fold="1"][data-fold-state="1"]::after{content:'▸'}
+#editor.compact-projection>.md-block.heading[data-fold="1"][data-fold-body="0"]::after{display:none}
+#editor.compact-projection>.md-block.heading[data-fold="1"]:hover::after{opacity:1;background:var(--code-bg)}
 /* 大文档：屏幕外块跳过布局。 */
 
 .md-block:last-child{margin-bottom:0}
@@ -278,7 +297,7 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 .list-item.checked .task-box{background:var(--accent);border-color:var(--accent)}
 .list-item.checked .task-box::after{content:"";position:absolute;left:4px;top:1px;width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .list-item.checked{color:var(--muted)}
-.list-item.checked .li-body{text-decoration:line-through}
+.list-item.checked .li-body,.list-item.checked{text-decoration:line-through}
 
 /* 代码块 */
 .frontmatter{position:relative;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;margin:.4em 0 .8em;padding:10px 14px;color:var(--muted)}
@@ -945,7 +964,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.0.0";
+  var APP_VERSION = "2.0.1";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -1503,6 +1522,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   var blocks_exports = {};
   __export(blocks_exports, {
     CALLOUT_META: () => CALLOUT_META,
+    COMPACT_THRESHOLD: () => COMPACT_THRESHOLD,
     MERMAID_CDNS: () => MERMAID_CDNS,
     MermaidState: () => MermaidState,
     buildCallout: () => buildCallout,
@@ -1521,14 +1541,26 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     buildTextBlock: () => buildTextBlock,
     buildToc: () => buildToc,
     cleanupMermaidArtifacts: () => cleanupMermaidArtifacts,
+    compactBlock: () => compactBlock,
+    compactFragment: () => compactFragment,
+    compactMode: () => compactMode,
+    copyCompactState: () => copyCompactState,
     createBlock: () => createBlock,
+    ensureCompactEditable: () => ensureCompactEditable,
+    expandCompactBlock: () => expandCompactBlock,
+    getBlockBlank: () => getBlockBlank,
+    getCompactSource: () => getCompactSource,
+    isCompactMd: () => isCompactMd,
     isSepRow: () => isSepRow,
+    isStrippedCompact: () => isStrippedCompact,
     loadMermaid: () => loadMermaid,
     mermaidSeq: () => mermaidSeq,
     mermaidTheme: () => mermaidTheme,
+    prefixOf: () => prefixOf,
     renderMermaidBlock: () => renderMermaidBlock,
     renderPendingMermaidBlocks: () => renderPendingMermaidBlocks,
     sanitizeMermaidCode: () => sanitizeMermaidCode,
+    setCompactMode: () => setCompactMode,
     splitTableRow: () => splitTableRow,
     toggleMermaidEdit: () => toggleMermaidEdit
   });
@@ -1632,11 +1664,181 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 
   // src/modules/block-build.js
   var cellRender = (t) => t ? inlineRender(t) : "";
+  var COMPACT_THRESHOLD = 2e5;
+  var compactMode = false;
+  var _sourcePool = /* @__PURE__ */ new Map();
+  var SRC_KEY = "__meCompactSource";
+  function internSource(s) {
+    let v = _sourcePool.get(s);
+    if (v === void 0) {
+      v = s;
+      _sourcePool.set(s, v);
+    }
+    return v;
+  }
+  function setCompactMode(v) {
+    compactMode = !!v;
+  }
+  function isCompactMd(md) {
+    return String(md == null ? "" : md).length > COMPACT_THRESHOLD;
+  }
+  function getCompactSource(el) {
+    return el && el[SRC_KEY];
+  }
+  function isStrippedCompact(el) {
+    return !!(el && el[SRC_KEY] !== void 0);
+  }
+  function copyCompactState(dst, src) {
+    if (src && src[SRC_KEY] !== void 0) {
+      dst[SRC_KEY] = src[SRC_KEY];
+    } else {
+      delete dst[SRC_KEY];
+    }
+    if (src.dataset && src.dataset.prefix !== void 0) dst.dataset.prefix = src.dataset.prefix;
+  }
+  function setBlockBlank(el, n) {
+    if (n > 3) el.dataset.blank = String(n);
+    else if (el.dataset.blank !== void 0) delete el.dataset.blank;
+    el.classList.toggle("blank1", n === 1);
+    el.classList.toggle("blank2", n === 2);
+    el.classList.toggle("blank3", n >= 3);
+    if (n > 3) try {
+      el.style.setProperty("--blank", String(n));
+    } catch (e) {
+    }
+  }
+  function prefixOf(el) {
+    if (!el || !el.dataset) return "";
+    const t = el.dataset.type;
+    if (t === "heading") return "#".repeat(Math.max(1, Number(el.dataset.level) || 1)) + " ";
+    if (t === "quote") return ">".repeat(Math.max(1, Number(el.dataset.depth) || 1)) + " ";
+    if (t === "list") {
+      if (el.dataset.task === "1") return "- [" + (el.dataset.checked === "1" ? "x" : " ") + "] ";
+      if (el.classList.contains("ordered")) return String(el.dataset.order || "1") + (el.dataset.dot || ".") + " ";
+      return "- ";
+    }
+    return "";
+  }
+  function getBlockBlank(el) {
+    if (!el) return 0;
+    if (el.dataset && el.dataset.blank !== void 0 && el.dataset.blank !== "") return Math.max(0, Number(el.dataset.blank) || 0);
+    if (el.classList.contains("blank3")) return 3;
+    if (el.classList.contains("blank2")) return 2;
+    if (el.classList.contains("blank1")) return 1;
+    return 0;
+  }
+  function compactBlock(el, src) {
+    if (!el || !el.classList || !el.classList.contains("md-block")) return el;
+    if (el.classList.contains("cx")) return el;
+    const t = el.dataset.type;
+    if (!["paragraph", "heading", "list", "quote"].includes(t)) return el;
+    for (const p of Array.from(el.children)) {
+      if (p.classList && p.classList.contains("block-prefix")) {
+        const pref = p.textContent;
+        if (pref === prefixOf(el)) delete el.dataset.prefix;
+        else el.dataset.prefix = pref;
+        p.remove();
+      }
+    }
+    if (t === "heading") {
+      for (const p of Array.from(el.children)) {
+        if (p.classList && p.classList.contains("heading-fold")) {
+          p.remove();
+          el.dataset.fold = "1";
+        }
+      }
+    }
+    const inlineMarkers = el.querySelectorAll(".md-marker,.md-hidden").length;
+    const interactive = el.querySelector(".task-box,.math-inline,.math-block-inline,.md-img,.footnote-ref");
+    if (src !== void 0 && inlineMarkers > 0 && !interactive && el.dataset.setext !== "1") {
+      el[SRC_KEY] = internSource(src);
+      if (!interactive && el.dataset.setext !== "1") {
+        el.textContent = el.textContent;
+      } else {
+        el.querySelectorAll(".md-marker,.md-hidden").forEach((n) => n.remove());
+        el.normalize();
+      }
+    }
+    for (const w of Array.from(el.children)) {
+      if (!w.classList) continue;
+      if (!w.classList.contains("block-content") && !w.classList.contains("li-body")) continue;
+      while (w.firstChild) el.insertBefore(w.firstChild, w);
+      w.remove();
+    }
+    el.classList.add("cx");
+    if (el.dataset.blank !== void 0) setBlockBlank(el, Math.max(0, Number(el.dataset.blank) || 0));
+    return el;
+  }
+  function expandCompactBlock(el) {
+    if (!el || el[SRC_KEY] === void 0) return el;
+    const src = el[SRC_KEY];
+    if (src === void 0) return el;
+    const saved = compactMode;
+    setCompactMode(false);
+    let fresh;
+    try {
+      fresh = buildTextBlock(src);
+    } finally {
+      setCompactMode(saved);
+    }
+    if (!fresh || !fresh.classList) return el;
+    for (const p of Array.from(fresh.children)) {
+      if (p.classList && p.classList.contains("block-prefix")) {
+        el.dataset.prefix = p.textContent;
+        p.remove();
+      } else if (el.dataset.type === "heading" && p.classList && p.classList.contains("heading-fold")) {
+        p.remove();
+        el.dataset.fold = "1";
+      }
+    }
+    el.innerHTML = fresh.innerHTML;
+    el.classList.add("compact-full");
+    delete el[SRC_KEY];
+    return el;
+  }
+  function ensureCompactEditable(el) {
+    if (!el || !el.classList || !el.classList.contains("cx")) return;
+    const t = el.dataset.type;
+    if (!["paragraph", "heading", "list", "quote"].includes(t)) return;
+    const hasPrefix = Array.from(el.children).some((c) => c.classList && c.classList.contains("block-prefix"));
+    if (!hasPrefix && el.dataset.prefix === void 0 && t !== "paragraph") el.dataset.prefix = prefixOf(el);
+    for (const c of el.children) {
+      if (c.classList && (c.classList.contains("block-content") || c.classList.contains("li-body"))) return;
+    }
+    const span = document.createElement("span");
+    span.className = t === "list" ? "li-body block-content" : "block-content";
+    for (const n of Array.from(el.childNodes)) {
+      if (n.nodeType === 1 && n.classList && (n.classList.contains("block-prefix") || n.classList.contains("heading-fold") || n.classList.contains("task-box"))) continue;
+      span.appendChild(n);
+    }
+    const pref = Array.from(el.children).find((c) => c.classList && c.classList.contains("block-prefix"));
+    el.insertBefore(span, pref ? pref.nextSibling : el.firstChild);
+  }
+  function compactFragment(frag, opts = {}) {
+    if (!frag || opts.fragment) return frag;
+    const kids = Array.from(frag.children);
+    let carry = 0;
+    kids.forEach((b, i2) => {
+      const last = i2 === kids.length - 1;
+      const empty = b.dataset && b.dataset.type === "paragraph" && !b.textContent.trim();
+      if (empty) {
+        carry += last ? Number(b.dataset.blank) || 0 : 1 + (Number(b.dataset.blank) || 0);
+        b.remove();
+        return;
+      }
+      const blank = (Number(b.dataset.blank) || 0) + carry;
+      setBlockBlank(b, blank);
+      carry = 0;
+    });
+    const p = buildTextBlock("");
+    setBlockBlank(p, carry);
+    frag.appendChild(p);
+    return frag;
+  }
   function createBlock(type) {
     const el = document.createElement("div");
     el.className = "md-block";
     el.dataset.type = type;
-    el.id = uid();
     return el;
   }
   function buildMathInlineChildren(raw, display) {
@@ -1666,8 +1868,10 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       html = '<span class="md-marker block-prefix" contenteditable="false">' + escapeHtml(info.prefix) + '</span><span class="block-content">' + inlineRender(info.content) + "</span>";
     } else if (info.type === "list") {
       cls += " list-item";
-      el.style.setProperty("--indent", info.indent);
-      el.dataset.indent = info.indent;
+      if (info.indent) {
+        el.style.setProperty("--indent", info.indent);
+        el.dataset.indent = info.indent;
+      }
       if (info.ordered) {
         cls += " ordered";
         el.dataset.order = info.order;
@@ -1688,6 +1892,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     }
     el.className = cls;
     el.innerHTML = html;
+    if (compactMode) compactBlock(el, raw);
     return el;
   }
   var CALLOUT_META = {
@@ -1750,6 +1955,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (setext) el.dataset.setext = "1";
     if (raw) el.dataset.raw = raw;
     el.innerHTML = '<span class="md-marker block-prefix" contenteditable="false">' + escapeHtml(prefix || "#" + level + " ") + '</span><span class="block-content">' + inlineRender(content || "") + '</span><span class="heading-fold" contenteditable="false" title="折叠/展开本节" aria-label="折叠或展开本节">▾</span>';
+    if (compactMode) compactBlock(el, raw || (prefix || "") + (content || ""));
     return el;
   }
   function buildHtmlBlock(raw) {
@@ -7943,6 +8149,16 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (node2.nodeType === 3) return node2.nodeValue.replace(/[\uE000\uE001]/g, "");
     if (node2.nodeType !== 1) return "";
     if (depth > 100) return "";
+    if (node2.nodeType === 1 && isStrippedCompact(node2)) return getCompactSource(node2) || "";
+    if (node2.dataset && (node2.dataset.prefix !== void 0 || ["heading", "list", "quote"].includes(node2.dataset.type))) {
+      let hasPrefix = false, inner = "";
+      for (const c of node2.childNodes) {
+        if (c.nodeType === 1 && c.classList && c.classList.contains("block-prefix")) hasPrefix = true;
+        inner += nodeToMd(c, depth + 1);
+      }
+      const pref = node2.dataset.prefix !== void 0 ? node2.dataset.prefix : prefixOf(node2);
+      return (hasPrefix ? "" : pref) + inner;
+    }
     if (node2.tagName === "BR") {
       if (node2.dataset && node2.dataset.mdHtml === "1") return "<br>";
       if (node2.classList && node2.classList.contains("md-hardbreak")) return "  \n";
@@ -8184,6 +8400,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   }
   function blankOf(b, prev) {
     if (b.dataset.blank !== void 0 && b.dataset.blank !== "") return Math.max(0, Number(b.dataset.blank) || 0);
+    const compactBlank = getBlockBlank(b);
+    if (compactBlank > 0) return compactBlank;
     if (isEmptyPara(b)) return 0;
     if (!prev || isEmptyPara(prev)) return 0;
     return blockSeparator(prev, b) === "\n" ? 0 : 1;
@@ -8574,13 +8792,17 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     while (out.length && out[out.length - 1] === "") out.pop();
     return out.join("\n");
   }
+  function finishProjection(frag, opts) {
+    if (compactMode) compactFragment(frag, { fragment: !!(opts && opts.fragment) });
+    return frag;
+  }
   function parseMarkdown(md, opts) {
     const fragment = !!(opts && opts.fragment);
     State._astSource = null;
     State._astExport = false;
     State._astEngine = false;
     State._astSection = "";
-    if ((opts && opts.engine) === "legacy") return parseMarkdownLegacy(md, opts);
+    if ((opts && opts.engine) === "legacy") return finishProjection(parseMarkdownLegacy(md, opts), opts);
     const source = String(md == null ? "" : md).replace(/\r\n?/g, "\n");
     if (/[\uE000\uE001]/.test(source)) return parseMarkdownLegacy(md, opts);
     const lines = source.split("\n");
@@ -8591,7 +8813,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     State.referenceDefinitions = scanned.defs;
     const astSource = scanned.indices.length ? stripReferenceLines(lines, scanned.indices) : source;
     if (/^\[\^[^\]\s]+\]:/m.test(astSource) || /^\s*>\s*\[![A-Za-z]+\]/m.test(astSource) || /^\s*\$\$/m.test(astSource)) {
-      return parseMarkdownLegacy(md, opts);
+      return finishProjection(parseMarkdownLegacy(md, opts), opts);
     }
     const doc = parseBlocks(astSource);
     State._astSource = source;
@@ -8623,7 +8845,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       frag.appendChild(p);
     }
     if (!frag.firstChild) frag.appendChild(buildTextBlock(""));
-    return frag;
+    return finishProjection(frag, opts);
   }
   function parseMarkdownLegacy(md, opts) {
     const fragment = !!(opts && opts.fragment);
@@ -8815,7 +9037,10 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   }
   function parseFragment(md) {
     const savedDefs = State.referenceDefinitions || [], savedCtx = CurrentParseContext;
+    const wasCompact = compactMode;
+    setCompactMode(false);
     const frag = parseMarkdownLegacy(md);
+    setCompactMode(wasCompact);
     State._astSource = null;
     State._astExport = false;
     State._astSection = "";
@@ -8826,6 +9051,10 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   }
   function loadMarkdown(md, silent) {
     md = String(md == null ? "" : md).replace(/^\uFEFF/, "");
+    const compact = isCompactMd(md);
+    setCompactMode(compact);
+    State.compactProjection = compact;
+    editor.classList.toggle("compact-projection", compact);
     document.body.classList.remove("welcome-doc");
     emit("load:before");
     editor.innerHTML = "";
@@ -9688,10 +9917,15 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     _textNodeCache.set(root, arr);
     return arr;
   }
+  function compactPrefixLen(root) {
+    if (!root || !root.closest || !root.closest("#editor.compact-projection")) return 0;
+    const pref = root.dataset && root.dataset.prefix !== void 0 ? root.dataset.prefix : prefixOf(root);
+    return String(pref || "").length;
+  }
   function offsetFromCaret(root, node2, off) {
     let total = 0;
     for (const tn of textNodes(root)) {
-      if (tn === node2) return total + off;
+      if (tn === node2) return total + off + compactPrefixLen(root);
       total += tn.nodeValue.length;
     }
     if (node2 && node2.nodeType === 1 && root.contains(node2)) {
@@ -9704,11 +9938,12 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         if (before) acc += tn.nodeValue.length;
         else break;
       }
-      return acc;
+      return acc + compactPrefixLen(root);
     }
-    return total;
+    return total + compactPrefixLen(root);
   }
   function caretFromOffset(root, target) {
+    target = Math.max(0, target - compactPrefixLen(root));
     const nodes = textNodes(root);
     let acc = 0;
     for (const tn of nodes) {
@@ -9783,6 +10018,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   }
   function focusBlock(block2, offset) {
     const root = editableRoot(block2);
+    expandCompactBlock(block2);
+    ensureCompactEditable(block2);
     block2.scrollIntoView && block2.scrollIntoView({ block: "nearest" });
     editor.focus();
     if (offset === void 0) {
@@ -9826,6 +10063,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   }
   function rerenderBlock(block2, src, cStart, cEnd) {
     const oldSig = blockSigFromDom(block2), oldType = block2.dataset.type;
+    const wasActive = block2.classList.contains("active") || State.activeBlock === block2;
     let info = detectLine(src);
     if (info.type === "list" && info.ordered) {
       const prev = block2.previousElementSibling;
@@ -9840,6 +10078,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       }
     }
     const fresh = buildTextBlock(src);
+    if (wasActive) expandCompactBlock(fresh);
     if (oldSig === blockSig(info) && oldType !== "paragraph") {
       invalidateTextNodes(block2);
       block2.innerHTML = fresh.innerHTML;
@@ -9852,6 +10091,11 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     } else {
       block2.replaceWith(fresh);
       block2 = fresh;
+    }
+    copyCompactState(block2, fresh);
+    if (wasActive) {
+      block2.classList.add("active");
+      ensureCompactEditable(block2);
     }
     if (cStart !== void 0) {
       const root = editableRoot(block2);
@@ -9869,8 +10113,13 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       b.style.paddingLeft = 14 + Math.max(0, info.depth - 1) * 20 + "px";
     }
     if (info.type === "list") {
-      b.dataset.indent = info.indent;
-      b.style.setProperty("--indent", info.indent);
+      if (info.indent) {
+        b.dataset.indent = info.indent;
+        b.style.setProperty("--indent", info.indent);
+      } else {
+        delete b.dataset.indent;
+        b.style.removeProperty("--indent");
+      }
       if (info.ordered) b.dataset.order = info.order;
     }
   }
@@ -10416,7 +10665,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       }
       const ps = nodeToMd(prev), merged = ps + src;
       const next = block2.nextElementSibling;
-      if (!src && next && next.dataset.blank === void 0) next.dataset.blank = "0";
+      if (!src && next && getBlockBlank(next) === 0 && next.dataset.blank === void 0) next.dataset.blank = "0";
       const nb = rerenderBlock(prev, merged, ps.length, ps.length);
       block2.remove();
       focusBlock(nb, ps.length);
@@ -10455,15 +10704,15 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       const prev = blocks[i2 - 1];
       let exp = +b.dataset.order || 1;
       let found = false;
-      if (prev && prev.classList && prev.classList.contains("ordered") && prev.dataset.indent === b.dataset.indent) {
+      if (prev && prev.classList && prev.classList.contains("ordered") && (+prev.dataset.indent || 0) === (+b.dataset.indent || 0)) {
         exp = (+prev.dataset.order || 1) + 1;
         found = true;
       } else {
         for (let j = i2 - 1; j >= 0; j--) {
           const p = blocks[j];
           if (!p.classList || !p.classList.contains("list-item")) break;
-          if (+p.dataset.indent < +b.dataset.indent) break;
-          if (p.dataset.indent === b.dataset.indent) {
+          if ((+p.dataset.indent || 0) < (+b.dataset.indent || 0)) break;
+          if ((+p.dataset.indent || 0) === (+b.dataset.indent || 0)) {
             if (p.classList.contains("ordered")) {
               exp = (+p.dataset.order || 1) + 1;
               found = true;
@@ -10476,6 +10725,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         b.dataset.order = exp;
         const marker = $(".block-prefix", b);
         if (marker) marker.textContent = marker.textContent.replace(/\d+([.)])/, exp + "$1");
+        else if (b.dataset.prefix !== void 0) b.dataset.prefix = b.dataset.prefix.replace(/\d+([.)])/, exp + "$1");
       }
     });
   }
@@ -11852,6 +12102,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     DocStore: () => DocStore,
     bootstrapTabs: () => bootstrapTabs,
     captureActiveDoc: () => captureActiveDoc,
+    compactDocString: () => compactDocString,
+    expandDocString: () => expandDocString,
     listTabs: () => listTabs,
     openInTab: () => openInTab,
     renderTabbar: () => renderTabbar,
@@ -11879,6 +12131,20 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   // src/modules/tabs.js
   var switching = false;
   var rootUseSeq = 0;
+  var MD_BYTES_MIN = 2e5;
+  function compactDocString(doc) {
+    if (!doc || typeof doc.md !== "string" || doc.md.length < MD_BYTES_MIN || doc.mdBytes) return;
+    const md = doc.md;
+    doc.mdBytes = new TextEncoder().encode(md);
+    doc.md = "";
+    if (doc.lastSavedMd === md) doc.lastSavedMd = null;
+    if (doc.lastDraftMd === md) doc.lastDraftMd = null;
+  }
+  function expandDocString(doc) {
+    if (!doc || !doc.mdBytes) return;
+    doc.md = new TextDecoder().decode(doc.mdBytes);
+    doc.mdBytes = null;
+  }
   function touchEditorRoot(doc) {
     if (doc) doc.rootLastUsed = ++rootUseSeq;
   }
@@ -12044,7 +12310,11 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     return true;
   }
   function applyAndLoad(doc, opts = {}) {
+    expandDocString(doc);
     applyDocFields(doc);
+    const compact = doc.editorRoot ? doc.editorRoot.classList.contains("compact-projection") : isCompactMd(doc.md);
+    setCompactMode(compact);
+    doc.compact = compact;
     document.body.classList.toggle("welcome-doc", !!doc.welcome);
     if (!attachEditorDom(doc)) {
       const root = makeEditorRoot();
@@ -12056,6 +12326,10 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       bindBlockMutations(root);
       loadMarkdown(doc.md, true);
       root.classList.toggle("perf-large", root.children.length > 800);
+    }
+    try {
+      editor.classList.toggle("compact-projection", compact);
+    } catch (e) {
     }
     if (doc.mode === "source") {
       const display = encodeImages(doc.md);
@@ -12083,6 +12357,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       if (current && current.id !== id) {
         const currentDoc = captureActiveDoc();
         deferDraftForDoc(currentDoc, currentDoc && currentDoc.md);
+        compactDocString(currentDoc);
         stashEditorDom(current);
       }
       clearTimeout(State.autoSaveTimer);
@@ -13179,7 +13454,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     return hasChild;
   }
   var refreshOutline = debounce(() => {
-    const all = $$(".heading", editor), q = ($("#outline-filter").value || "").trim().toLowerCase(), heads = all.filter((h) => +h.dataset.level <= State.outlineMaxLevel && (!q || headingPlainText(h).toLowerCase().includes(q)));
+    const all = $$(".heading", editor), keyOf = new Map(all.map((h, i2) => [h, String(i2)])), q = ($("#outline-filter").value || "").trim().toLowerCase(), heads = all.filter((h) => +h.dataset.level <= State.outlineMaxLevel && (!q || headingPlainText(h).toLowerCase().includes(q)));
     const nav = $("#outline");
     nav.innerHTML = "";
     $("#outline-count").textContent = all.length ? heads.length + "/" + all.length : "";
@@ -13189,17 +13464,18 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     }
     const numMap = buildHeadingNumberMap();
     const hasChild = computeHasChild(heads);
-    ensureOutlineDefaultCollapsed(heads, hasChild);
+    ensureOutlineDefaultCollapsed(heads, hasChild, keyOf);
     const collapsed = State.outlineCollapsed;
     const hiddenStack = [];
     heads.forEach((h, i2) => {
       const lv = +h.dataset.level;
       while (hiddenStack.length && hiddenStack[hiddenStack.length - 1] >= lv) hiddenStack.pop();
       const isHidden = hiddenStack.length > 0;
-      const isCollapsed = collapsed.has(h.id);
+      const key = keyOf.get(h);
+      const isCollapsed = collapsed.has(key);
       const b = document.createElement("div");
       b.className = "ol-item ol-l" + lv + (isCollapsed ? " ol-collapsed" : "") + (hasChild[i2] ? "" : " ol-leaf") + (isHidden ? " ol-hidden" : "");
-      b.dataset.target = h.id;
+      b.dataset.target = key;
       b.dataset.lv = lv;
       b.dataset.haschild = hasChild[i2] ? "1" : "0";
       const caret = document.createElement("span");
@@ -13214,8 +13490,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       if (hasChild[i2]) {
         caret.addEventListener("click", (ev) => {
           ev.stopPropagation();
-          if (collapsed.has(h.id)) collapsed.delete(h.id);
-          else collapsed.add(h.id);
+          if (collapsed.has(key)) collapsed.delete(key);
+          else collapsed.add(key);
           syncOutlineVisibility();
         });
       }
@@ -13248,12 +13524,12 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       toggleAll.textContent = anyExpanded ? "折叠" : "展开";
     }
   }
-  function ensureOutlineDefaultCollapsed(heads, hasChild) {
+  function ensureOutlineDefaultCollapsed(heads, hasChild, keyOf) {
     if (State.outlineDefaultCollapsed !== null) return;
     const narrow = window.matchMedia("(max-width:820px)").matches;
     State.outlineDefaultCollapsed = narrow;
     if (narrow) {
-      for (let i2 = 0; i2 < heads.length; i2++) if (hasChild[i2]) State.outlineCollapsed.add(heads[i2].id);
+      for (let i2 = 0; i2 < heads.length; i2++) if (hasChild[i2]) State.outlineCollapsed.add(keyOf ? keyOf.get(heads[i2]) : String(i2));
     }
   }
   var _headingOffsetCache = null;
@@ -13272,12 +13548,13 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     const tocs = $$(".toc-block", editor);
     if (!tocs.length) return;
     const heads = $$(".heading", editor);
+    const keyOf = new Map(heads.map((h, i2) => [h, String(i2)]));
     const numMap = buildHeadingNumberMap();
     const tpl = document.createDocumentFragment();
     heads.forEach((h) => {
       const a = document.createElement("a");
       a.className = "toc-l" + h.dataset.level;
-      a.dataset.target = h.id;
+      a.dataset.target = keyOf.get(h);
       a.textContent = (numMap.get(h) || "") + headingPlainText(h);
       a.href = "#";
       tpl.appendChild(a);
@@ -13734,6 +14011,20 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (out) out.style.display = "";
   }
   function bootstrap_features() {
+    editorHost.addEventListener("focusin", (e) => {
+      const b = e.target.closest && e.target.closest(".md-block");
+      if (b) {
+        expandCompactBlock(b);
+        ensureCompactEditable(b);
+      }
+    });
+    editorHost.addEventListener("mousedown", (e) => {
+      const b = e.target.closest && e.target.closest(".md-block");
+      if (!b || !isStrippedCompact(b)) return;
+      if (e.target.closest && e.target.closest("a,.md-img,.task-box,.math-inline,.math-block-inline,.footnote-ref")) return;
+      expandCompactBlock(b);
+      ensureCompactEditable(b);
+    }, true);
     editorHost.addEventListener("mousedown", (e) => {
       const box = e.target.closest(".task-box");
       if (box) {
@@ -13743,6 +14034,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         li.dataset.checked = on2 ? "1" : "";
         const marker = $(".block-prefix", li);
         if (marker) marker.textContent = marker.textContent.replace(/\[[ xX]\]/, on2 ? "[x]" : "[ ]");
+        else if (li.dataset.prefix !== void 0) li.dataset.prefix = li.dataset.prefix.replace(/\[[ xX]\]/, on2 ? "[x]" : "[ ]");
         saveDraft();
         commitHistory("struct");
         updateTaskProgress();
@@ -13811,8 +14103,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       const tocA = e.target.closest(".toc-block a");
       if (tocA) {
         e.preventDefault();
-        const id = tocA.dataset.target;
-        const t = editor.querySelector('[id="' + id + '"]');
+        const idx = Number(tocA.dataset.target);
+        const t = $$(".heading", editor)[idx];
         if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     });
@@ -17778,13 +18070,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       refreshOutline();
     });
     $("#outline-toggle-all").addEventListener("click", () => {
-      const heads = $$(".heading", editor).filter((h) => +h.dataset.level <= State.outlineMaxLevel);
+      const all = $$(".heading", editor);
+      const keyOf = new Map(all.map((h, i2) => [h, String(i2)]));
+      const heads = all.filter((h) => +h.dataset.level <= State.outlineMaxLevel);
       const flags = computeHasChild(heads);
-      const hasChild = new Set(heads.map((h, i2) => flags[i2] ? h.id : null).filter(Boolean));
-      const anyExpanded = heads.some((h) => hasChild.has(h.id) && !State.outlineCollapsed.has(h.id));
+      const hasChild = new Set(heads.map((h, i2) => flags[i2] ? keyOf.get(h) : null).filter(Boolean));
+      const anyExpanded = heads.some((h) => hasChild.has(keyOf.get(h)) && !State.outlineCollapsed.has(keyOf.get(h)));
       if (anyExpanded) {
         heads.forEach((h) => {
-          if (hasChild.has(h.id)) State.outlineCollapsed.add(h.id);
+          if (hasChild.has(keyOf.get(h))) State.outlineCollapsed.add(keyOf.get(h));
         });
       } else State.outlineCollapsed.clear();
       syncOutlineVisibility();
@@ -17804,7 +18098,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
           } else hi = mid - 1;
         }
         if (!cur && heads.length && tops[0] < paperScroll.scrollTop + paperScroll.clientHeight) cur = heads[0];
-        const next = cur ? $('#outline .ol-item[data-target="' + cur.id + '"]') : null;
+        const idx = cur ? heads.indexOf(cur) : -1;
+        const next = idx >= 0 ? $('#outline .ol-item[data-target="' + idx + '"]') : null;
         if (next === _spyActive && (!next || next.classList.contains("active"))) return;
         if (_spyActive) _spyActive.classList.remove("active");
         if (next) next.classList.add("active");
@@ -18231,8 +18526,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     return (State.filename || "untitled") + "|";
   }
   function headingKey(h) {
-    const text2 = ($(".block-content", h) ? $(".block-content", h).textContent : "").trim();
-    return filePrefix() + (h.dataset.level || "1") + ":" + text2;
+    const content = $(".block-content", h);
+    let text2 = "";
+    if (content) text2 = content.textContent;
+    else {
+      const clone = h.cloneNode(true);
+      clone.querySelectorAll(".block-prefix,.heading-fold,.md-marker").forEach((n) => n.remove());
+      text2 = clone.textContent;
+    }
+    return filePrefix() + (h.dataset.level || "1") + ":" + text2.trim();
   }
   function bodyBlocks(h, all, index) {
     all = all || topBlocks();
@@ -18252,6 +18554,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     h.classList.toggle("is-collapsed", collapsed);
     const btn = $(".heading-fold", h);
     if (btn) btn.textContent = collapsed ? "▸" : "▾";
+    else if (h.dataset.fold === "1") h.dataset.foldState = collapsed ? "1" : "0";
     const set = loadFolded();
     if (collapsed) set.add(headingKey(h));
     else set.delete(headingKey(h));
@@ -18300,6 +18603,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       if (btn) {
         btn.style.display = hasBody ? "" : "none";
         btn.textContent = anyHidden ? "▸" : "▾";
+      } else if (h.dataset.fold === "1") {
+        h.dataset.foldBody = hasBody ? "1" : "0";
+        h.dataset.foldState = anyHidden ? "1" : "0";
       }
       h.classList.toggle("is-collapsed", !!(hasBody && anyHidden));
     }
@@ -18307,11 +18613,22 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function bootstrap_fold() {
     editorHost.addEventListener("click", (e) => {
       const btn = e.target.closest && e.target.closest(".heading-fold");
-      if (!btn) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const h = btn.closest('.md-block[data-type="heading"]');
-      toggleFold(h);
+      if (btn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const h2 = btn.closest('.md-block[data-type="heading"]');
+        toggleFold(h2);
+        return;
+      }
+      const h = e.target.closest && e.target.closest('.md-block[data-type="heading"][data-fold="1"]');
+      if (h) {
+        const r = h.getBoundingClientRect();
+        if (e.clientX <= r.left + 4) {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleFold(h);
+        }
+      }
     });
     editorHost.addEventListener("input", () => {
       clearTimeout(syncTimer);
