@@ -105,6 +105,10 @@ jobs:
             Get-Item '.devin/mode-matrix-dump.html' | ForEach-Object { Write-Output "dump: $($_.Length) bytes" }
           }
 
+      - name: Compact projection
+        timeout-minutes: 10
+        run: npm run test:compact
+
       - name: Blank lines
         run: npm run test:blank
 

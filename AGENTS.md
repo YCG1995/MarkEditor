@@ -3,7 +3,7 @@
 - 源码：`src/`（构建入口 `src/main.js`，CSS/模板在根目录）；`npm run build:web` 生成 `offline-markdown-editor.html`，再复制到 `resources/index.html`（Neutralino 打包用）。旧单体与旧备份已归档到 `archive/legacy-2026-11-28/src/`，不参与构建。命令层已拆到 `src/modules/commands/`（find/image-codec/settings/outline/search/menus/registry），IO 层已拆到 `src/modules/io/`（encoding/autosave/drafts/workspace/images），块构造器在 `block-build.js`、几何计算在 `geometry.js`；静态依赖图当前 45 个模块、0 个循环。`core.js` 不再 import 上层模块，`persisted.js` 通过 `bindPersistedMd` 注入持久化投影；启动编排在 `app-init.js`；`window.ME` 只暴露 157 个稳定公共 API，测试符号在 `ME_TEST`（227）、调试符号在 `ME_DEBUG`（71）。
 - 版本号：`src/modules/core.js` 的 `APP_VERSION`（关于弹窗 / Release 链接由它推导）与 `neutralino.config.json` 的 `version` 发版时一同修改。
 - v2.0 多标签进行中：M1 文档模型、M2 标签栏、M3 会话恢复、M4 快捷键/脏关闭确认/根节点换入换出已完成。M4 最终基准（10 标签 / 每篇约 1 MB，Edge CDP）**avg 144.1 ms、热态 avg 约 108.6 ms、热态 max 125.1 ms**；首个从未布局标签的冷切换 457.8 ms，单列为冷启动成本。20 标签 / 每篇 1 MB 压力基准 **avg 141.4 ms、热态 avg 125.9 ms、热态 max 183 ms**，JS heap 326.2 MB、缓存根节点约 682 万，20 标签上限下功能可用但内存需关注。实现为每文档独立 `#editor` 根节点 + 稳定 `#editor-host`，切换只 detach/attach 根节点，事件监听只绑定一次；不再搬移 7 万级顶层块。详见 `docs/v2.0-multitab-proposal.md` 第 8 节。
-- v2.0.1 内存评估（未发布）：10 根 LRU 实验在 20 标签顺序切换时 20/20 全部重建，首轮 avg `2627.5 ms`、max `4997 ms`，热窗口仍为 `99.6 ms`；20 根全缓存保留 20 标签热切换，GC 后 JS heap 约 `347 MB`。`200 MB` gate 未达成，当时暂缓发布 v2.0.1；`editor-root-cache.js` 仅作为未来超过 20 标签时的安全阀，当前 `MAX_EDITOR_ROOTS=20`，支持范围内不淘汰。HTML 快照恢复实测单篇 19.2 MB / 356 ms，已否决。详见 `docs/v2.0-multitab-proposal.md` 第 10 节。2026-12-03 继续落紧凑块投影：静息纯文本、去包装层、无逐块 id、源码 expando/驻留、非活动 md 转 UTF-8；20 标签 `rootNodes=1,010,740`、CDP heap 198.8–213.0 MB、`hotMax=38.8–55.3 ms`，200 MB gate 明确 waive 并按 210 MB 级验收，发布 v2.0.1；详见 `docs/v2.0.1-compact-projection.md`。
+- v2.0.1 内存评估（未发布）：10 根 LRU 实验在 20 标签顺序切换时 20/20 全部重建，首轮 avg `2627.5 ms`、max `4997 ms`，热窗口仍为 `99.6 ms`；20 根全缓存保留 20 标签热切换，GC 后 JS heap 约 `347 MB`。`200 MB` gate 未达成，当时暂缓发布 v2.0.1；`editor-root-cache.js` 仅作为未来超过 20 标签时的安全阀，当前 `MAX_EDITOR_ROOTS=20`，支持范围内不淘汰。HTML 快照恢复实测单篇 19.2 MB / 356 ms，已否决。详见 `docs/v2.0-multitab-proposal.md` 第 10 节。2026-12-03 继续落紧凑块投影：静息纯文本、去包装层、无逐块 id、源码 expando/驻留、非活动 md 转 UTF-8；20 标签 `rootNodes=1,010,740`、CDP heap 198.8–213.0 MB、`hotMax=38.8–55.3 ms`，200 MB gate 明确 waive 并按 210 MB 级验收，发布 v2.0.1；详见 `docs/v2.0.1-compact-projection.md`。发布后补 43 项 compact 正式回归并串入 `npm test`/CI，历史 2,426 口径现为 2,571 项。
 
 ## 验证命令
 
@@ -38,12 +38,18 @@
   npm run report:user-journey
   ```
   覆盖菜单/状态栏/浮动工具栏/命令面板、键盘输入与撤销、纯文本/富文本/表格粘贴、表格选择器与工具栏、图片粘贴、块公式、查找替换、源码模式、设置/主题、保存与导出提示。报告输出 `reports/user-journey-test-report.html`。原生文件选择器、系统剪贴板、打印/全屏、下载落盘不做伪造通过，按报告“不可自动化边界”人工验收。
-- 源码/渲染双模式编辑矩阵（Edge headless，543 项，约 61s）：
+- 源码/渲染双模式编辑矩阵（Edge headless，598 项，约 158s）：
   ```powershell
   npm run test:mode-matrix
   npm run report:mode-matrix
   ```
   覆盖 17 类格式文本双向文本往返、渲染/源码光标映射、同块/跨块/表格/代码块选区端点、行内格式与块级快捷键、编辑后切换、撤销重做、6 条代表性多步操作顺序链、输入法组合、真实选区方向、块边界、撤销语义、随机序列、嵌套语法、Unicode/序列化、10k 块/1MB 大文档滚动、剪贴板/拖放、移动端触摸事件链、44 个带快捷键命令的 `matchHotkey` 解析；本轮新增草稿/自动保存生命周期、浏览器原生替换/全选删除/按词删除、任务框与表格结构编辑、查找替换、安全边界、Setext/Front Matter/硬换行、2000 块输入延迟，共 50 项。矩阵已串入 `npm test`；报告输出 `reports/mode-edit-matrix-report.html`。真实输入法候选窗、系统级剪贴板/跨应用导出、双击三击原生选区、真机触摸与软键盘、跨块表格选区、顺序全排列按报告“边界与不可自动化项”人工验收；真实鼠标拖选已用 CDP 鼠标事件回归。2 空格缩进的列表内 fenced code 为已知解析边界（4 空格形式已稳定）。
+- 大文档紧凑投影回归（Edge headless，43 项）：
+  ```powershell
+  npm run test:compact
+  ```
+  覆盖约 210 KB 文档的 compact 判定、`cx` 投影、无包装层/前缀 span/逐块 id、空行 `blank1/2/3` 折叠、源码往返、静息纯文本与聚焦恢复、前缀边界输入、大纲标题索引、`COMPACT_THRESHOLD` 200000/200001 边界、非 compact 不误启用、非活动文档 `mdBytes` 往返。已串入 `npm test` 与 CI。
+
 - 大表格性能基准（40 列 × 60 行，逐键输入耗时 / tableToMd 次数）：`.devin/perf-table.html`，用 Edge headless `--dump-dom`（不要加 `--virtual-time-budget`，否则计时全为 0）运行后读 `<pre id="log">`。
 - 桌面包：`npm run build`（`neu build --release --embed-resources`）。
 

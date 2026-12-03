@@ -15,6 +15,7 @@
     "test:user-journey": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-user-journey.ps1",
     "report:user-journey": "node tests/build-user-journey-report.mjs",
     "test:mode-matrix": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-mode-matrix.ps1",
+    "test:compact": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-compact.ps1",
     "report:mode-matrix": "node tests/build-mode-matrix-report.mjs",
     "test:blank": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-blank-lines.ps1",
     "test:p0": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-p0-tests.ps1",
@@ -25,7 +26,7 @@
     "test:docx": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-docx-test.ps1",
     "test:fresh": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-fresh-profile.ps1",
     "test:clean-env": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-clean-env.ps1",
-    "test": "npm run check:undef && npm run test:unit && npm run test:e2e && npm run test:fresh && npm run test:clean-env && npm run test:edit-ops && npm run test:mode-matrix && npm run test:blank && npm run test:ui && npm run test:session && npm run test:mobile && npm run test:docx && npm run test:p0 && npm run test:spec && npm run test:user-journey"
+    "test": "npm run check:undef && npm run test:unit && npm run test:e2e && npm run test:fresh && npm run test:clean-env && npm run test:edit-ops && npm run test:mode-matrix && npm run test:compact && npm run test:blank && npm run test:ui && npm run test:session && npm run test:mobile && npm run test:docx && npm run test:p0 && npm run test:spec && npm run test:user-journey"
   },
   "license": "MIT",
   "devDependencies": {

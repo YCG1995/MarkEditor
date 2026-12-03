@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>compact projection tests</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1100px;height:700px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+// 大文档紧凑投影专项回归：节点结构、源码往返、空行折叠、前缀光标、静息纯文本、非 compact 边界、mdBytes。
+// 运行：msedge --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=120000 --dump-dom file:///<path>/tests/compact-projection.test.html
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✘ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function assert(cond,name,detail){record(!!cond,name,cond?'':String(detail||''));}
+function eq(a,b,name){record(a===b,name,a===b?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');
+let W,D,editor,A;
+const ev=expr=>new W.Function('A','with(A){return ('+expr+')}')(A);
+const md=()=>ev('serialize()');
+const load=text=>ev('loadMarkdown('+JSON.stringify(text)+')');
+const blocks=()=>ev('topBlocks()');
+
+function typeText(text){
+  for(const ch of text){
+    const ok=editor.dispatchEvent(new W.InputEvent('beforeinput',{inputType:'insertText',data:ch,bubbles:true,cancelable:true,composed:true}));
+    if(!ok)continue;
+    const sel=W.getSelection();const r=sel.getRangeAt(0);r.deleteContents();
+    if(r.startContainer.nodeType===3){const tn=r.startContainer,o=r.startOffset;tn.nodeValue=tn.nodeValue.slice(0,o)+ch+tn.nodeValue.slice(o);r.setStart(tn,o+1);r.collapse(true);}
+    else{const tn=D.createTextNode(ch);r.insertNode(tn);r.setStartAfter(tn);r.collapse(true);}
+    sel.removeAllRanges();sel.addRange(r);
+    editor.dispatchEvent(new W.InputEvent('input',{inputType:'insertText',data:ch,bubbles:true,cancelable:true,composed:true}));
+  }
+}
+
+const T=[];const test=(name,fn)=>T.push({name,fn});
+const progress=t=>{document.getElementById('result').textContent='RUNNING: '+t;};
+
+const UNIT='## 标题 H2\n\n这是**粗体**和`代码`段落。\n\n> 引用\n\n';
+const BIG=UNIT.repeat(Math.ceil(210000/UNIT.length));
+
+async function run(){
+  progress('iframe loaded');
+  W=F.contentWindow;D=W.document;editor=D.getElementById('editor');
+  if(!W.ME)throw new Error('window.ME 未就绪（编辑器可能初始化失败）');
+  A=W.Object.assign({},W.ME,W.ME_TEST||{},W.ME_DEBUG||{});
+  W.requestAnimationFrame=cb=>W.setTimeout(()=>cb(W.performance.now()),16);
+  W.cancelAnimationFrame=id=>W.clearTimeout(id);
+
+  test('大文档进入 compact 投影',async()=>{
+    load(BIG);
+    assert(editor.classList.contains('compact-projection'),'editor 标记 compact-projection',editor.className);
+    assert(A.State.compactProjection===true,'State.compactProjection=true',A.State.compactProjection);
+    const bs=blocks();
+    assert(bs.length>1000,'生成足量块',bs.length);
+    assert(bs.every(b=>b.classList.contains('cx')),'顶层块均有 cx 标记','missing');
+  });
+
+  test('结构瘦身：无包装层、无前缀 span、无逐块 id',async()=>{
+    eq(editor.querySelectorAll('.block-content').length,0,'无 .block-content 包装层');
+    eq(editor.querySelectorAll('.li-body').length,0,'无 .li-body 包装层');
+    eq(editor.querySelectorAll('.block-prefix').length,0,'无 .block-prefix span');
+    eq(editor.querySelectorAll('.heading-fold').length,0,'标题折叠箭头改由 CSS 伪元素承担');
+    eq(editor.querySelectorAll('[data-prefix]').length,0,'规范前缀不写 data-prefix');
+    eq(editor.querySelectorAll('.md-block[id]').length,0,'块不再带 DOM id');
+    eq(editor.querySelectorAll('.heading[id]').length,0,'标题不再带 DOM id');
+  });
+
+  test('空段落折叠为 blank 类',async()=>{
+    const pad='填充'.repeat(100000);
+    const src='# H\n\nA\n\n\n\nB\n\n'+pad+'\n';
+    load(src);
+    assert(editor.classList.contains('compact-projection'),'仍为 compact 投影');
+    const blanks=editor.querySelectorAll('.md-block.blank1,.md-block.blank2,.md-block.blank3').length;
+    assert(blanks>=1,'存在 blank1/2/3 块',blanks);
+    const empty=blocks().filter(b=>b.dataset.type==='paragraph'&&b.textContent==='').length;
+    assert(empty<=1,'空段落不逐行建块',empty);
+    const b=blocks().find(x=>x.textContent==='B');
+    assert(b&&/blank/.test(b.className),'B 块保留空行标记',b&&b.className);
+    const once=md();load(once);eq(md(),once,'空行折叠后二次往返稳定');
+  });
+
+  test('源码往返稳定',async()=>{
+    load(BIG);
+    const once=md();
+    assert(once.includes('## 标题 H2\n\n这是**粗体**和`代码`段落。'),'保留标题与复杂行内源码',once.slice(0,80));
+    load(once);
+    eq(md(),once,'compact 文档 load→serialize→load 稳定');
+  });
+
+  test('静息纯文本与聚焦展开',async()=>{
+    load(BIG);
+    const p=blocks().find(b=>b.textContent.includes('粗体'));
+    assert(p,'找到复杂行内段落',!!p);
+    assert(!p.querySelector('strong'),'静息态不保留 strong 元素','has strong');
+    eq(p.childNodes.length,1,'静息态收成单个文本节点');
+    eq(p.firstChild.nodeType,3,'唯一子节点是 Text',p.firstChild&&p.firstChild.nodeType);
+    assert(p.textContent==='这是**粗体**和`代码`段落。','静息文本仍保留源码 marker 文本',p.textContent);
+    const src=A.blockSource(p);
+    assert(src.includes('**粗体**'),'块源码保留完整 marker',src);
+    A.focusBlock(p,0);
+    assert(p.querySelector('strong'),'聚焦后恢复 strong 元素','no strong');
+    eq(A.blockSource(p),src,'聚焦前后源码一致');
+  });
+
+  test('前缀偏移与真实输入',async()=>{
+    load(BIG);
+    const h=blocks().find(b=>b.textContent==='标题 H2');
+    assert(h,'找到标题块',!!h);
+    A.focusBlock(h,0);
+    const c=A.getCaret(A.editableRoot(h));
+    eq(c.s,3,'光标按完整 Markdown 偏移（s=3）');
+    typeText('X');
+    assert(md().startsWith('## X标题 H2'),'输入不会插到 ## 前缀之前',md().slice(0,20));
+  });
+
+  test('大纲/TOC 使用标题索引',async()=>{
+    load(BIG);
+    A.refreshOutline();
+    const items=Array.from(D.querySelectorAll('#outline .ol-item'));
+    assert(items.length>0,'大纲生成条目',items.length);
+    assert(items.every(x=>/^\d+$/.test(x.dataset.target||'')),'data-target 为标题索引','non-index');
+    eq(editor.querySelectorAll('.heading[id]').length,0,'标题无 DOM id');
+  });
+
+  test('COMPACT_THRESHOLD 边界',async()=>{
+    load('x'.repeat(200000));
+    assert(!editor.classList.contains('compact-projection'),'200000 字符不启用 compact');
+    load('x'.repeat(200001));
+    assert(editor.classList.contains('compact-projection'),'200001 字符启用 compact');
+  });
+
+  test('非 compact 边界不误启用',async()=>{
+    load('# small\n\n普通段落\n');
+    assert(!editor.classList.contains('compact-projection'),'小文档不进入 compact');
+    eq(A.State.compactProjection,false,'State.compactProjection=false');
+    assert(blocks().every(b=>!b.classList.contains('cx')),'小文档块无 cx','has cx');
+    assert(editor.querySelectorAll('.block-content').length>0,'小文档仍使用原投影包装');
+  });
+
+  test('非活动文档 md 转字节并可恢复',async()=>{
+    load(BIG);
+    const baseline=md();
+    const docA=A.openInTab({filename:'compact-large.md',md:BIG});
+    const docB=A.openInTab({filename:'compact-small.md',md:'small\n'});
+    assert(docA&&docB,'创建两个标签',!!docA+'/'+!!docB);
+    assert(docA.md===''&&docA.mdBytes,'非活动大文档 md 清空并保存 mdBytes',docA.md&&docA.md.length);
+    assert(docA.mdBytes.length>0,'mdBytes 非空',docA.mdBytes&&docA.mdBytes.length);
+    A.switchToDoc(docA.id);
+    const norm=s=>String(s==null?'':s).replace(/\n+$/,'');
+    assert(norm(docA.md)===norm(baseline),'切回后正文与切换前一致（尾换行归一）',docA.md&&docA.md.length+' vs '+baseline.length);
+    eq(md(),baseline,'恢复后序列化与切换前一致');
+  });
+
+  for(const t of T){
+    progress(t.name);
+    const before=results.length;
+    try{await t.fn();}catch(e){record(false,t.name,'异常: '+(e&&e.stack||e));}
+    if(results.length===before)record(true,t.name,'(no assertions)');
+  }
+  const fails=results.filter(r=>!r.ok);
+  const txt=(fails.length?'FAIL ':'PASS ')+(results.length-fails.length)+'/'+results.length;
+  document.getElementById('result').textContent=txt;document.title=txt;
+  console.log('[compact.test] '+txt);fails.forEach(f=>console.log('[compact.test] FAIL '+f.name+' — '+f.detail));
+}
+F.addEventListener('load',()=>{setTimeout(()=>run().catch(e=>{document.getElementById('result').textContent='FAIL (runner error) '+e;console.error(e);}),300);});
+</script>
+</body>
+</html>
