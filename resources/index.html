@@ -144,6 +144,7 @@ input,textarea{font-family:inherit;color:inherit}
 #outline{flex:1;overflow-y:auto;padding:0 8px 16px}
 .file-head{padding:8px 10px;display:flex;align-items:center;gap:6px;color:var(--ui-muted);font-size:12px}
 .file-head .workspace-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-weight:600}
+.file-head .workspace-name.needs-auth{color:var(--accent);cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 .file-action{width:26px;height:26px;border-radius:5px}.file-action:hover{background:var(--ui-hover);color:var(--accent)}
 #file-tree{flex:1;overflow:auto;padding:0 7px 16px}
 .tree-row{display:flex;align-items:center;gap:5px;min-height:28px;padding:3px 7px;border-radius:5px;white-space:nowrap;cursor:pointer;color:var(--ui-text)}
@@ -1321,7 +1322,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       log("文件权限:", handle.name || "", mode, state);
       return state === "granted";
     } catch (e) {
-      console.error("[MarkEditor] 文件权限请求异常:", handle.name || "", mode, e);
+      if (e && e.name === "SecurityError") log("文件权限请求需要用户手势:", handle.name || "", mode);
+      else console.error("[MarkEditor] 文件权限请求异常:", handle.name || "", mode, e);
       return false;
     }
   }
@@ -12602,7 +12604,11 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   }
 
   // src/modules/io/workspace.js
+  var pendingRestore = null;
+  var pendingRestoreMode = "full";
+  var pendingRestoreCleanup = null;
   async function openMdFile(fileHandle, path = "", skipConfirm = false) {
+    cancelPendingWorkspaceRestore();
     let file, read;
     const prevEncoding = State.encoding, prevEol = State.eol;
     try {
@@ -13028,19 +13034,127 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       await recentPut(rec);
     }
   }
-  async function restoreLastWorkspace() {
-    const id = lsGet("me-last-workspace");
-    if (!id) return;
-    const rec = await getRecent(id);
-    if (!rec || !await ensureHandlePermission(rec.handle, "read", false)) return;
+  function workspaceNameEl() {
+    return $("#workspace-name");
+  }
+  function setWorkspaceName(text2, title = "") {
+    const el = workspaceNameEl();
+    if (!el) return;
+    el.textContent = text2;
+    el.title = title;
+  }
+  function clearPendingRestoreUi() {
+    const el = workspaceNameEl();
+    if (!el) return;
+    el.classList.remove("needs-auth");
+    el.removeAttribute("role");
+    el.removeAttribute("tabindex");
+    el.onclick = null;
+    el.onkeydown = null;
+  }
+  function stopPendingRestore() {
+    if (pendingRestoreCleanup) {
+      pendingRestoreCleanup();
+      pendingRestoreCleanup = null;
+    }
+    pendingRestore = null;
+    pendingRestoreMode = "full";
+    clearPendingRestoreUi();
+  }
+  function cancelPendingWorkspaceRestore() {
+    const had = !!pendingRestore;
+    stopPendingRestore();
+    if (had && !State.workspaceRoot) setWorkspaceName("未打开工作区", "");
+  }
+  async function applyWorkspaceRecord(rec, writable) {
     State.workspaceRoot = rec.handle;
     State.dirHandle = rec.handle;
-    State.workspaceWritable = await ensureHandlePermission(rec.handle, "readwrite", false);
+    State.workspaceWritable = !!writable;
     State.expandedDirs = new Set(rec.expanded || [""]);
     if (!State.currentPath) State.currentPath = rec.currentPath || "";
-    $("#workspace-name").textContent = rec.name;
+    setWorkspaceName(rec.name, "");
+    clearPendingRestoreUi();
     await refreshFileTree();
     if (State.currentPath) resolveRelativeImages();
+  }
+  async function tryPendingWorkspaceRestore() {
+    if (!pendingRestore) return false;
+    const rec = pendingRestore, mode = pendingRestoreMode;
+    stopPendingRestore();
+    const granted = await ensureHandlePermission(rec.handle, "readwrite", true);
+    if (mode === "full") {
+      if (!granted) {
+        toast("未获得工作区访问权限");
+        if (!State.workspaceRoot) setWorkspaceName("未打开工作区", "");
+        return false;
+      }
+      await applyWorkspaceRecord(rec, true);
+      toast("已恢复工作区 " + rec.name);
+      return true;
+    }
+    if (granted) {
+      State.workspaceWritable = true;
+      toast("已获得工作区写入权限");
+    } else toast("未获得写入权限，工作区保持只读");
+    return granted;
+  }
+  function queuePendingWorkspaceRestore(rec, mode = "full") {
+    pendingRestore = rec;
+    pendingRestoreMode = mode;
+    if (pendingRestoreCleanup) {
+      pendingRestoreCleanup();
+      pendingRestoreCleanup = null;
+    }
+    const el = workspaceNameEl();
+    if (el) {
+      el.classList.add("needs-auth");
+      el.setAttribute("role", "button");
+      el.tabIndex = 0;
+      el.title = mode === "full" ? "上次工作区需要重新授权，点击恢复" : "当前工作区为只读，点击授权写入";
+      el.onclick = () => {
+        void tryPendingWorkspaceRestore();
+      };
+      el.onkeydown = (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          void tryPendingWorkspaceRestore();
+        }
+      };
+      if (mode === "full") el.textContent = rec.name + "（待授权）";
+    }
+    toast(mode === "full" ? "上次工作区「" + rec.name + "」需要重新授权，点击编辑区或左侧工作区名称恢复" : "工作区「" + rec.name + "」已恢复为只读，点击编辑区或左侧工作区名称授权写入", 8e3);
+    const onPointer = (e) => {
+      if (e.button !== 0) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target || !target.closest("#editor,#paper-scroll")) return;
+      void tryPendingWorkspaceRestore();
+    };
+    document.addEventListener("pointerdown", onPointer, true);
+    pendingRestoreCleanup = () => document.removeEventListener("pointerdown", onPointer, true);
+  }
+  async function restoreWorkspaceRecord(rec, opts = {}) {
+    if (!rec || !rec.handle) return false;
+    const canRead = await ensureHandlePermission(rec.handle, "read", false);
+    if (!canRead) {
+      if (opts.autoAsk && await ensureHandlePermission(rec.handle, "readwrite", true)) {
+        await applyWorkspaceRecord(rec, true);
+        return true;
+      }
+      queuePendingWorkspaceRestore(rec, "full");
+      return false;
+    }
+    let writable = await ensureHandlePermission(rec.handle, "readwrite", false);
+    if (!writable && opts.autoAsk && await ensureHandlePermission(rec.handle, "readwrite", true)) writable = true;
+    await applyWorkspaceRecord(rec, writable);
+    if (!writable) queuePendingWorkspaceRestore(rec, "write");
+    return true;
+  }
+  async function restoreLastWorkspace() {
+    const id = lsGet("me-last-workspace");
+    if (!id) return false;
+    const rec = await getRecent(id);
+    if (!rec) return false;
+    return restoreWorkspaceRecord(rec, { autoAsk: true });
   }
 
   // src/modules/heading-text.js
@@ -14290,6 +14404,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     buildNoscriptFallback: () => buildNoscriptFallback,
     buildWordBody: () => buildWordBody,
     buildWordHtml: () => buildWordHtml,
+    cancelPendingWorkspaceRestore: () => cancelPendingWorkspaceRestore,
     captureWordExportState: () => captureWordExportState,
     cleanInlineHtml: () => cleanInlineHtml,
     collectWorkspaceFiles: () => collectWorkspaceFiles,
@@ -14331,6 +14446,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     restoreExportImages: () => restoreExportImages,
     restoreLastWorkspace: () => restoreLastWorkspace,
     restoreWordExportState: () => restoreWordExportState,
+    restoreWorkspaceRecord: () => restoreWorkspaceRecord,
     sanitizeExportHtml: () => sanitizeExportHtml,
     saveDraft: () => saveDraft,
     saveDraftForDoc: () => saveDraftForDoc,
@@ -15949,6 +16065,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
   var fileInput = null;
   async function fileOpen() {
+    cancelPendingWorkspaceRestore();
     if (!window.showDirectoryPicker) {
       toast("当前浏览器不支持工作区，请使用“打开文件”");
       return;
@@ -15998,6 +16115,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     return fileInput;
   }
   async function fileOpenFile() {
+    cancelPendingWorkspaceRestore();
     if (window.showOpenFilePicker) {
       try {
         const [handle] = await window.showOpenFilePicker({ types: [{ description: "Markdown", accept: { "text/markdown": [".md", ".markdown", ".txt"] } }] });
@@ -16846,6 +16964,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       warnLog("历史记录为空");
       return;
     }
+    cancelPendingWorkspaceRestore();
     log("准备打开历史记录:", record.kind, record.name);
     if (!confirmDiscard()) {
       log("用户取消切换历史记录");
@@ -19301,6 +19420,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "resolveRelativeImages",
     "restoreExportImages",
     "restoreLastWorkspace",
+    "restoreWorkspaceRecord",
+    "cancelPendingWorkspaceRestore",
     "restoreWordExportState",
     "sanitizeExportHtml",
     "saveDraft",
@@ -19468,6 +19589,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "resolveRelativeImages",
     "releaseImageUrls",
     "restoreLastWorkspace",
+    "restoreWorkspaceRecord",
+    "cancelPendingWorkspaceRestore",
     "switchSidebarPane",
     "parentDirHandle",
     "readTextFile",

@@ -977,7 +977,7 @@ async function run(){
       ok('草稿生命周期','配额溢出进入降级标记','draftErrorShown=true',A.State.draftErrorShown===true);
     }finally{
       if(proto)proto.setItem=origSet;
-      try{Object.defineProperty(ls,'setItem',origOwn);}catch(e){}
+      try{if(origOwn)Object.defineProperty(ls,'setItem',origOwn);else delete ls.setItem;}catch(e){}
       W.ME.idbDraftClear&&W.ME.idbDraftClear();W.localStorage.removeItem('me-draft');
     }
   });
@@ -1309,6 +1309,50 @@ async function run(){
     const last=vb()[vb().length-1];A.focusBlock(last,last.textContent.length);S().activeBlock=last;
     const t=performance.now();typeText('abcde');await settle();const ms=performance.now()-t;
     ok('会话性能','2000 块末尾输入 5 字符','末尾键入 abcde','< 1500ms',ms<1500,ms.toFixed(0)+'ms');
+  });
+
+  // 31. 启动工作区权限恢复：无权限时先挂起，点击后主动 requestPermission
+  msg('工作区权限','启动恢复挂起 + 点击请求权限','restoreWorkspaceRecord',async()=>{
+    const id='workspace-auth-probe';let granted=false;const calls={request:0};
+    const handle={
+      kind:'directory',name:'ProbeWS',
+      isSameEntry:async other=>other===handle,
+      queryPermission:async()=>granted?'granted':'prompt',
+      requestPermission:async()=>{calls.request++;granted=true;return 'granted';},
+      values:async function*(){},
+    };
+    const rec={id,kind:'workspace',handle,name:'ProbeWS',expanded:[''],currentPath:'',ts:Date.now()};
+    A.State.workspaceRoot=null;A.State.dirHandle=null;A.State.workspaceWritable=false;A.State.currentPath='';
+    const name=q('#workspace-name');name.textContent='未打开工作区';name.className='workspace-name';
+    const restored=await A.restoreWorkspaceRecord(rec);
+    ok('工作区权限','无权限时不直接恢复','restoreWorkspaceRecord',!restored,'restored='+restored);
+    ok('工作区权限','启动恢复进入待授权','workspace-name.needs-auth',name.classList.contains('needs-auth'),name.className);
+    eq('工作区权限','待授权阶段不弹权限请求','requestPermission 次数','0',calls.request);
+    name.click();await sleep(60);
+    eq('工作区权限','点击后主动请求权限','requestPermission 次数','1',calls.request);
+    ok('工作区权限','授权后恢复工作区','State.workspaceRoot',A.State.workspaceRoot===handle,'root='+(A.State.workspaceRoot&&A.State.workspaceRoot.name));
+    eq('工作区权限','恢复后名称','workspace-name','ProbeWS',name.textContent);
+    ok('工作区权限','恢复后为可写','workspaceWritable',A.State.workspaceWritable===true);
+    A.State.workspaceRoot=null;A.State.dirHandle=null;A.State.workspaceWritable=false;
+  });
+
+  // 32. 启动 autoAsk：浏览器拒绝无手势请求时，仍进入待授权而不是静默失败
+  msg('工作区权限','启动自动请求被拒后挂起','restoreWorkspaceRecord autoAsk',async()=>{
+    const handle={
+      kind:'directory',name:'ProbeWS2',
+      isSameEntry:async other=>other===handle,
+      queryPermission:async()=>'prompt',
+      requestPermission:async()=>{const e=new Error('User activation is required');e.name='SecurityError';throw e;},
+      values:async function*(){},
+    };
+    const rec={id:'workspace-auth-probe-2',kind:'workspace',handle,name:'ProbeWS2',expanded:[''],currentPath:'',ts:Date.now()};
+    A.State.workspaceRoot=null;A.State.dirHandle=null;A.State.workspaceWritable=false;A.State.currentPath='';
+    const name=q('#workspace-name');name.textContent='未打开工作区';name.className='workspace-name';
+    const restored=await A.restoreWorkspaceRecord(rec,{autoAsk:true});
+    ok('工作区权限','无手势请求被拒后不恢复','restoreWorkspaceRecord',!restored,'restored='+restored);
+    ok('工作区权限','无手势请求被拒后进入待授权','workspace-name.needs-auth',name.classList.contains('needs-auth'),name.className);
+    A.cancelPendingWorkspaceRestore();
+    A.State.workspaceRoot=null;A.State.dirHandle=null;A.State.workspaceWritable=false;
   });
   for(const t of T){
     progress(t.category+' / '+t.name);

@@ -6,7 +6,11 @@ import { readTextFile } from './encoding.js';
 import { resolveRelativeImages } from './images.js';
 import { snapshotBeforeLeave } from './version-snapshots.js';
 import { openInTab } from '../tabs.js';
+let pendingRestore=null;
+let pendingRestoreMode='full';
+let pendingRestoreCleanup=null;
 export async function openMdFile(fileHandle,path='',skipConfirm=false){
+  cancelPendingWorkspaceRestore();
   let file,read;
   const prevEncoding=State.encoding,prevEol=State.eol;
   try{file=await fileHandle.getFile();if(file.size>50*1024*1024){toast('文件过大（'+(file.size/1024/1024).toFixed(1)+'MB），建议拆分后打开');return false;}read=await readTextFile(file);}
@@ -224,9 +228,97 @@ export function refreshFileTreeActive(){
   $$('#file-tree .tree-row.file').forEach(row=>{const active=!!State.currentPath&&row.dataset.path===State.currentPath;row.classList.toggle('active',active);row.classList.toggle('dirty',active&&State.dirty);});
 }
 export async function saveWorkspaceState(){const id=lsGet('me-last-workspace'),rec=id&&await getRecent(id);if(rec){rec.currentPath=State.currentPath;rec.expanded=Array.from(State.expandedDirs);rec.ts=Date.now();await recentPut(rec);}}
- export async function restoreLastWorkspace(){
-  const id=lsGet('me-last-workspace');if(!id)return;const rec=await getRecent(id);if(!rec||!await ensureHandlePermission(rec.handle,'read',false))return;
-  State.workspaceRoot=rec.handle;State.dirHandle=rec.handle;State.workspaceWritable=await ensureHandlePermission(rec.handle,'readwrite',false);State.expandedDirs=new Set(rec.expanded||['']);
-  if(!State.currentPath)State.currentPath=rec.currentPath||'';$('#workspace-name').textContent=rec.name;await refreshFileTree();if(State.currentPath)resolveRelativeImages();
+function workspaceNameEl(){return $('#workspace-name');}
+function setWorkspaceName(text,title=''){
+  const el=workspaceNameEl();if(!el)return;
+  el.textContent=text;el.title=title;
+}
+function clearPendingRestoreUi(){
+  const el=workspaceNameEl();if(!el)return;
+  el.classList.remove('needs-auth');
+  el.removeAttribute('role');
+  el.removeAttribute('tabindex');
+  el.onclick=null;el.onkeydown=null;
+}
+function stopPendingRestore(){
+  if(pendingRestoreCleanup){pendingRestoreCleanup();pendingRestoreCleanup=null;}
+  pendingRestore=null;pendingRestoreMode='full';clearPendingRestoreUi();
+}
+export function cancelPendingWorkspaceRestore(){
+  const had=!!pendingRestore;stopPendingRestore();
+  if(had&&!State.workspaceRoot)setWorkspaceName('未打开工作区','');
+}
+async function applyWorkspaceRecord(rec,writable){
+  State.workspaceRoot=rec.handle;State.dirHandle=rec.handle;State.workspaceWritable=!!writable;
+  State.expandedDirs=new Set(rec.expanded||['']);
+  if(!State.currentPath)State.currentPath=rec.currentPath||'';
+  setWorkspaceName(rec.name,'');clearPendingRestoreUi();
+  await refreshFileTree();
+  if(State.currentPath)resolveRelativeImages();
+}
+async function tryPendingWorkspaceRestore(){
+  if(!pendingRestore)return false;
+  const rec=pendingRestore,mode=pendingRestoreMode;
+  stopPendingRestore();
+  const granted=await ensureHandlePermission(rec.handle,'readwrite',true);
+  if(mode==='full'){
+    if(!granted){
+      toast('未获得工作区访问权限');
+      if(!State.workspaceRoot)setWorkspaceName('未打开工作区','');
+      return false;
+    }
+    await applyWorkspaceRecord(rec,true);
+    toast('已恢复工作区 '+rec.name);
+    return true;
+  }
+  if(granted){State.workspaceWritable=true;toast('已获得工作区写入权限');}
+  else toast('未获得写入权限，工作区保持只读');
+  return granted;
+}
+function queuePendingWorkspaceRestore(rec,mode='full'){
+  pendingRestore=rec;pendingRestoreMode=mode;
+  if(pendingRestoreCleanup){pendingRestoreCleanup();pendingRestoreCleanup=null;}
+  const el=workspaceNameEl();
+  if(el){
+    el.classList.add('needs-auth');
+    el.setAttribute('role','button');
+    el.tabIndex=0;
+    el.title=mode==='full'?'上次工作区需要重新授权，点击恢复':'当前工作区为只读，点击授权写入';
+    el.onclick=()=>{void tryPendingWorkspaceRestore();};
+    el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();void tryPendingWorkspaceRestore();}};
+    if(mode==='full')el.textContent=rec.name+'（待授权）';
+  }
+  toast(mode==='full'
+    ?'上次工作区「'+rec.name+'」需要重新授权，点击编辑区或左侧工作区名称恢复'
+    :'工作区「'+rec.name+'」已恢复为只读，点击编辑区或左侧工作区名称授权写入',8000);
+  const onPointer=e=>{
+    if(e.button!==0)return;
+    const target=e.target instanceof Element?e.target:null;
+    if(!target||!target.closest('#editor,#paper-scroll'))return;
+    void tryPendingWorkspaceRestore();
+  };
+  document.addEventListener('pointerdown',onPointer,true);
+  pendingRestoreCleanup=()=>document.removeEventListener('pointerdown',onPointer,true);
+}
+export async function restoreWorkspaceRecord(rec,opts={}){
+  if(!rec||!rec.handle)return false;
+  const canRead=await ensureHandlePermission(rec.handle,'read',false);
+  if(!canRead){
+    // 启动时先尝试主动 requestPermission；浏览器若因缺少用户手势拒绝，转为首次点击恢复。
+    if(opts.autoAsk&&await ensureHandlePermission(rec.handle,'readwrite',true)){
+      await applyWorkspaceRecord(rec,true);return true;
+    }
+    queuePendingWorkspaceRestore(rec,'full');return false;
+  }
+  let writable=await ensureHandlePermission(rec.handle,'readwrite',false);
+  if(!writable&&opts.autoAsk&&await ensureHandlePermission(rec.handle,'readwrite',true))writable=true;
+  await applyWorkspaceRecord(rec,writable);
+  if(!writable)queuePendingWorkspaceRestore(rec,'write');
+  return true;
+}
+export async function restoreLastWorkspace(){
+  const id=lsGet('me-last-workspace');if(!id)return false;
+  const rec=await getRecent(id);if(!rec)return false;
+  return restoreWorkspaceRecord(rec,{autoAsk:true});
 }
 

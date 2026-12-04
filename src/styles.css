@@ -137,6 +137,7 @@ input,textarea{font-family:inherit;color:inherit}
 #outline{flex:1;overflow-y:auto;padding:0 8px 16px}
 .file-head{padding:8px 10px;display:flex;align-items:center;gap:6px;color:var(--ui-muted);font-size:12px}
 .file-head .workspace-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-weight:600}
+.file-head .workspace-name.needs-auth{color:var(--accent);cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 .file-action{width:26px;height:26px;border-radius:5px}.file-action:hover{background:var(--ui-hover);color:var(--accent)}
 #file-tree{flex:1;overflow:auto;padding:0 7px 16px}
 .tree-row{display:flex;align-items:center;gap:5px;min-height:28px;padding:3px 7px;border-radius:5px;white-space:nowrap;cursor:pointer;color:var(--ui-text)}

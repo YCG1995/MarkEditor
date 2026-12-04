@@ -9,7 +9,7 @@ import { cleanupMermaidArtifacts } from './block-build.js';
 import { readTextFile, encodeForSave } from './io/encoding.js';
 import { scheduleAutoSave, autoSaveToDisk } from './io/autosave.js';
 import { saveDraft } from './io/drafts.js';
-import { openMdFile, restoreLastWorkspace, refreshFileTree, refreshFileTreeActive, fileCtxAction } from './io/workspace.js';
+import { openMdFile, restoreLastWorkspace, refreshFileTree, refreshFileTreeActive, fileCtxAction, cancelPendingWorkspaceRestore } from './io/workspace.js';
 import { releaseImageUrls, resolveRelativeImages, resolveRelativeFile } from './io/images.js';
 import { snapshotBeforeLeave, snapshotVersion } from './io/version-snapshots.js';
 import { openInTab } from './tabs.js';
@@ -54,6 +54,7 @@ export function loadWelcome(){
 }
 export function setWelcomeDoc(on){document.body.classList.toggle('welcome-doc',!!on);}
 export let fileInput=null;export async function fileOpen(){
+  cancelPendingWorkspaceRestore();
   if(!window.showDirectoryPicker){toast('当前浏览器不支持工作区，请使用“打开文件”');return;}
   try{
     const root=await window.showDirectoryPicker({mode:'readwrite'});
@@ -85,6 +86,7 @@ function ensureFileInput(){
 /* 单文件打开（回退方案，适用于无相对路径图片的文档）。若检测到相对路径图片，
    再次提示选择所在目录（startIn 会自动定位到文件所在目录）。 */
 export async function fileOpenFile(){
+  cancelPendingWorkspaceRestore();
   if(window.showOpenFilePicker){
     try{
       const [handle]=await window.showOpenFilePicker({types:[{description:'Markdown',accept:{'text/markdown':['.md','.markdown','.txt']}}]});

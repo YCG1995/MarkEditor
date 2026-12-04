@@ -2,7 +2,7 @@
 import { $, $$, State, editor, escapeHtml, toast, log, warnLog, ensureHandlePermission, recentAll, recentDelete, recentPut, lsSet, confirmDiscard } from '../core.js';
 import { CmdMap, hotLabel } from './registry.js';
 import { THEMES, setTheme } from './settings.js';
-import { openMdFile, refreshFileTree, switchSidebarPane } from '../io.js';
+import { openMdFile, refreshFileTree, switchSidebarPane, cancelPendingWorkspaceRestore } from '../io.js';
 import { activeBlock, isTextBlock, getCaret, setCaret, afterImmediate } from '../caret.js';
 import { buildTable, buildTextBlock } from '../blocks.js';
 import { activeCell } from '../table-dom.js';
@@ -47,6 +47,7 @@ export async function handleAtPath(root,path){
 }
 export async function openRecentRecord(record,ask=true){
   if(!record){warnLog('历史记录为空');return;}
+  cancelPendingWorkspaceRestore();
   log('准备打开历史记录:',record.kind,record.name);
   if(!confirmDiscard()){log('用户取消切换历史记录');return;}
   const mode=record.kind==='workspace'?'readwrite':'read';

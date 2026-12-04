@@ -167,7 +167,11 @@ export async function ensureHandlePermission(handle,mode='read',ask=false){
   try{
     const state=ask&&handle.requestPermission?await handle.requestPermission(opt):await handle.queryPermission(opt);
     log('文件权限:',handle.name||'',mode,state);return state==='granted';
-  }catch(e){console.error('[MarkEditor] 文件权限请求异常:',handle.name||'',mode,e);return false;}
+  }catch(e){
+    if(e&&e.name==='SecurityError')log('文件权限请求需要用户手势:',handle.name||'',mode);
+    else console.error('[MarkEditor] 文件权限请求异常:',handle.name||'',mode,e);
+    return false;
+  }
 }
 export function countWords(md){
   // 单遍扫描：遍历一次字符串，同时统计 CJK 数量、拉丁单词边界、非空白字符数
