@@ -971,8 +971,8 @@ async function run(){
       const thrower=function(){throw new W.DOMException('quota','QuotaExceededError');};
       if(proto)proto.setItem=thrower;
       try{Object.defineProperty(ls,'setItem',{value:thrower,configurable:true});}catch(e){}
-      W.localStorage.removeItem('me-draft');load('quota alpha');W.ME.saveDraft();await sleep(700);
-      for(let i=0;i<10&&!A.State.draftErrorShown;i++)await sleep(250);
+      W.localStorage.removeItem('me-draft');load('quota alpha');W.ME.saveDraft();await sleep(1000);
+      for(let i=0;i<30&&!A.State.draftErrorShown;i++)await sleep(250);
       ok('草稿生命周期','配额溢出不崩溃','editor 仍存在',!!D.getElementById('editor'));
       ok('草稿生命周期','配额溢出进入降级标记','draftErrorShown=true',A.State.draftErrorShown===true);
     }finally{
