@@ -30,3 +30,10 @@ test('根节点缓存：无根节点不产生淘汰', () => {
   const docs = Array.from({ length: 25 }, (_, i) => fakeDoc(i + 1, false));
   assert.deepEqual(selectEvictedRoots(docs, 'doc-25'), []);
 });
+
+
+test('根节点缓存：非法列表与缺失活动标签安全降级', () => {
+  assert.deepEqual(selectEvictedRoots(null, 'missing'), []);
+  const docs = [fakeDoc(1), fakeDoc(2), fakeDoc(3)];
+  assert.deepEqual(selectEvictedRoots(docs, 'missing', 2).map(d => d.id), ['doc-1']);
+});

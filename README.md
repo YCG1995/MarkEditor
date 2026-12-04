@@ -134,7 +134,7 @@ npm run test:coverage:changed -- --base origin/main  # 变更行覆盖率（PR �
 - **Browser**：Istanbul 插桩 `offline-markdown-editor.coverage.html`，Edge headless + CDP 跑 12 个浏览器套件，采集 57 个源码模块。
 - **Merged**：按源码行取 Unit/Browser 并集，`coverage/merged/coverage-summary.json` 与 `lcov.info`。
 
-当前基线（2026-12-04）：Unit 行 77.33% / 分支 79.49% / 函数 43.93%；Browser 行 72.96% / 函数 68.40%；Merged 行 74.62% / 函数 68.40% / 分支 55.41%。`coverage-thresholds.json` 已启用阻塞门禁，并对 `io/workspace.js`、`paste.js`、`table.js`、`tabs.js`、`export/*`、`docx.js` 等高风险模块设置模块最低线。CI 的 `coverage` job 在功能测试通过后执行同一套命令；PR 额外计算变更行覆盖率（低于 60% 告警，低于 70% 阻塞）。
+当前基线（2026-12-04）：Unit 行 97.97% / 分支 82.22% / 函数 87.14%；Browser 行 72.96% / 函数 68.40%；Merged 行 76.27% / 函数 69.59% / 分支 56.29%。`coverage-thresholds.json` 已启用阻塞门禁，并对 `io/workspace.js`、`paste.js`、`table.js`、`tabs.js`、`export/*`、`docx.js` 等高风险模块设置模块最低线。CI 的 `coverage` job 在功能测试通过后执行同一套命令；PR 额外计算变更行覆盖率（低于 60% 告警，低于 70% 阻塞）。
 
 > Browser 覆盖只代表这 12 个套件执行到的源码路径，不是全仓覆盖；新增高风险代码应同时补测试和必要的模块最低线。
 

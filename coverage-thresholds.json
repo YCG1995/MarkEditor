@@ -2,23 +2,23 @@
   "mode": "enforce",
   "enforce": true,
   "unit": {
-    "lines": 76,
-    "branches": 78,
-    "functions": 43
+    "lines": 97,
+    "branches": 81,
+    "functions": 86
   },
   "browser": {
     "lines": 71,
     "functions": 67
   },
   "merged": {
-    "lines": 73,
-    "functions": 67,
-    "branches": 54
+    "lines": 76,
+    "functions": 69,
+    "branches": 56
   },
   "modules": {
     "src/md/block-parser.js": 95,
     "src/md/inline-parser.js": 92,
-    "src/modules/core.js": 78,
+    "src/modules/core.js": 90,
     "src/modules/csv.js": 98,
     "src/modules/doc-model.js": 95,
     "src/modules/editor-root-cache.js": 98,
@@ -31,7 +31,7 @@
     "src/modules/io/drafts.js": 90,
     "src/modules/io/version-snapshots.js": 85,
     "src/modules/io/workspace.js": 45,
-    "src/modules/version-history.js": 72,
+    "src/modules/version-history.js": 85,
     "src/modules/docx.js": 75,
     "src/modules/export/html.js": 55,
     "src/modules/export/word.js": 75

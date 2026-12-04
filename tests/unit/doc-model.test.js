@@ -72,3 +72,59 @@ test('文档模型：未命名文档自动避让重名', () => {
   assert.equal(name, 'untitled-2.md');
   dm.removeDoc(d.id);
 });
+
+
+test('文档模型：活动文档回退、添加去重与删除缺失', () => {
+  const docs = dm.DocStore.docs.slice();
+  const activeId = dm.DocStore.activeId;
+  try {
+    const a = dm.newDoc({ filename: 'a.md' });
+    dm.DocStore.docs = [a];
+    dm.DocStore.activeId = 'missing';
+    assert.equal(dm.activeDoc(), a, '活动 id 失效回退到首个文档');
+    dm.DocStore.docs = [];
+    assert.equal(dm.activeDoc(), null, '空文档列表返回 null');
+
+    assert.equal(dm.addDoc(null), null);
+    assert.equal(dm.addDoc(a), a);
+    assert.equal(dm.addDoc(a), a, '重复 id 返回已有文档');
+    assert.equal(dm.hasDoc(a.id), true);
+    assert.equal(dm.hasDoc('missing'), false);
+    assert.equal(dm.removeDoc('missing'), null);
+  } finally {
+    dm.DocStore.docs = docs;
+    dm.DocStore.activeId = activeId;
+  }
+});
+
+test('文档模型：空文档捕获/回写安全返回 null', () => {
+  assert.equal(dm.captureDocFields(null), null);
+  assert.equal(dm.applyDocFields(null), null);
+});
+
+test('文档模型：未命名名称从空列表和连续编号中避让', () => {
+  const docs = dm.DocStore.docs.slice();
+  try {
+    dm.DocStore.docs = [];
+    assert.equal(dm.nextUntitledName(), 'untitled.md');
+    dm.DocStore.docs = [
+      dm.newDoc({ filename: 'untitled.md' }),
+      dm.newDoc({ filename: 'Untitled-2.md' }),
+      dm.newDoc({ filename: 'untitled-3.md' }),
+    ];
+    assert.equal(dm.nextUntitledName(), 'untitled-4.md');
+  } finally {
+    dm.DocStore.docs = docs;
+  }
+});
+
+test('文档模型：newDoc 接受显式 id 与 source/raw 分支', () => {
+  const d = dm.newDoc({ id: 'doc-42', mode: 'source', md: 0, filename: '', lastDraftMd: null, _serDirty: false });
+  assert.equal(d.id, 'doc-42');
+  assert.equal(d.mode, 'source');
+  assert.equal(d.md, '0');
+  assert.equal(d.filename, 'untitled.md');
+  assert.equal(d.lastDraftMd, null);
+  assert.equal(d._serDirty, false);
+  assert.ok(dm.DocStore.seq >= 42);
+});

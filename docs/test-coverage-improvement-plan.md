@@ -460,8 +460,8 @@ PR 上计算 `git diff --unified=0 origin/main...HEAD -- src` 的新增行，结
 **Phase F 实施状态：已完成（2026-12-04）**
 
 - `coverage` job（needs: test）已加入 CI，跑 `build:coverage → unit → browser → merge/check`，上传 `coverage/` 与 `.devin/coverage/`；PR 变更行覆盖率已启用门禁：60% 告警，低于 70% 阻塞。
-- `coverage-thresholds.json` 已切到 enforce：Unit 76/78/43，Browser 71/67，Merged 73/67/54，并提高 workspace/paste/table/tabs/export/docx 模块最低线。
-- 当前实测 Unit 77.33/79.49/43.93，Browser 72.96/68.40，Merged 74.62/68.40/55.41，门禁通过。Unit 函数覆盖距原方向值 65% 仍有差距，作为后续专项，不阻塞本阶段。
+- `coverage-thresholds.json` 已切到 enforce：Unit 97/81/86，Browser 71/67，Merged 76/69/56，并提高 workspace/paste/table/tabs/export/docx 模块最低线。
+- Unit 目标 82/82/65 已达成：实测行 97.97 / 分支 82.22 / 函数 87.14；Browser 72.96/68.40，Merged 76.27/69.59/56.29，门禁通过。
 - README 已补覆盖率命令、口径和“Browser 非全仓”的说明。
 
 ---

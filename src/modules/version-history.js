@@ -162,6 +162,16 @@ export async function getVersion(id){
   return Object.assign(metaOf(rec),{md});
 }
 
+async function recordExists(id){
+  const db=await openVersionDb();
+  return await new Promise((resolve,reject)=>{
+    const tx=db.transaction(VERSION_STORE,'readonly');
+    const req=tx.objectStore(VERSION_STORE).get(id);
+    req.onsuccess=()=>resolve(!!req.result);
+    req.onerror=()=>reject(req.error);
+  });
+}
+
 async function deleteIds(ids){
   if(!ids.length)return 0;
   const db=await openVersionDb();
@@ -172,7 +182,7 @@ async function deleteIds(ids){
   return ids.length;
 }
 
-export async function deleteVersion(id){return (await deleteIds([id]))>0;}
+export async function deleteVersion(id){if(!(await recordExists(id)))return false;return (await deleteIds([id]))>0;}
 
 export async function clearVersions(docKey){
   const list=await listVersions(docKey);
