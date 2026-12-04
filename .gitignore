@@ -26,3 +26,7 @@ _*.txt
 
 # 本地构建产物（resources/index.html 是唯一入库的构建产物）
 offline-markdown-editor.html
+offline-markdown-editor.coverage.html
+
+# 覆盖率报告（仅忽略仓库根目录的 coverage/unit、coverage/merged）
+/coverage/

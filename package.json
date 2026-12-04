@@ -10,6 +10,12 @@
     "build:web": "node build/build.mjs",
     "check:undef": "node scripts/check-undeclared.mjs",
     "test:unit": "node --test tests/unit/core.test.js tests/unit/serialize.test.js tests/unit/io.test.js tests/unit/block-parser.test.js tests/unit/inline-parser.test.js tests/unit/replace-expand.test.js tests/unit/csv.test.js tests/unit/tasks.test.js tests/unit/version-history.test.js tests/unit/doc-model.test.js tests/unit/editor-root-cache.test.js",
+    "test:coverage:unit": "c8 --clean=true --all=false --include=src/md/**/*.js --include=src/modules/core.js --include=src/modules/csv.js --include=src/modules/doc-model.js --include=src/modules/editor-root-cache.js --include=src/modules/events.js --include=src/modules/fragment-bridge.js --include=src/modules/blocks.js --include=src/modules/replace-expand.js --include=src/modules/task-stats.js --include=src/modules/version-history.js --include=src/modules/welcome.js --include=src/modules/io/encoding.js --reporter=text --reporter=json --reporter=json-summary --reporter=lcovonly --report-dir=coverage/unit node --test tests/unit/core.test.js tests/unit/serialize.test.js tests/unit/io.test.js tests/unit/block-parser.test.js tests/unit/inline-parser.test.js tests/unit/replace-expand.test.js tests/unit/csv.test.js tests/unit/tasks.test.js tests/unit/version-history.test.js tests/unit/doc-model.test.js tests/unit/editor-root-cache.test.js",
+    "build:coverage": "node build/build.mjs --coverage",
+    "test:coverage:browser": "node tests/coverage/run-browser-coverage.mjs",
+    "test:coverage:merge": "node tests/coverage/merge-coverage.mjs",
+    "test:coverage:check": "node tests/coverage/merge-coverage.mjs --enforce",
+    "test:coverage": "npm run build:coverage && npm run test:coverage:unit && npm run test:coverage:browser && npm run test:coverage:merge && npm run test:coverage:check",
     "test:e2e": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-history-tests.ps1",
     "test:edit-ops": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-edit-ops.ps1",
     "test:user-journey": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-user-journey.ps1",
@@ -32,8 +38,12 @@
   "devDependencies": {
     "@neutralinojs/neu": "^11.7.2",
     "acorn": "^8.19.0",
+    "c8": "^12.0.0",
     "esbuild": "^0.28.2",
-    "fflate": "^0.8.3"
+    "fflate": "^0.8.3",
+    "istanbul-lib-coverage": "^3.2.2",
+    "istanbul-lib-instrument": "^6.0.3",
+    "istanbul-reports": "^3.2.0"
   },
   "dependencies": {
     "commonmark": "^0.31.2",

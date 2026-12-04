@@ -6,6 +6,14 @@ import { fileURLToPath } from 'node:url';
 
 const root = new URL('../', import.meta.url);
 const minify = process.argv.includes('--minify');
+const coverage = process.argv.includes('--coverage');
+
+const plugins = [];
+if (coverage) {
+  // 覆盖率依赖只在 build:coverage 时加载，生产构建不依赖 istanbul。
+  const { coveragePlugin } = await import('./coverage-plugin.mjs');
+  plugins.push(coveragePlugin(fileURLToPath(new URL('../src', import.meta.url))));
+}
 
 const result = await build({
   entryPoints: [fileURLToPath(new URL('../src/main.js', import.meta.url))],
@@ -14,9 +22,10 @@ const result = await build({
   platform: 'browser',
   target: ['es2020'],
   charset: 'utf8',
-  minify: minify ? true : false,
+  minify: coverage ? false : minify,
   legalComments: 'none',
   write: false,
+  plugins,
 });
 const js = result.outputFiles[0].text;
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
@@ -26,6 +35,15 @@ const out = template
   .replace('/*__CSS__*/', () => css)
   .replace('/*__JS__*/', () => js);
 
-const outPath = new URL('../offline-markdown-editor.html', import.meta.url);
+const outPath = coverage
+  ? new URL('../offline-markdown-editor.coverage.html', import.meta.url)
+  : new URL('../offline-markdown-editor.html', import.meta.url);
 writeFileSync(outPath, out);
-console.log('built offline-markdown-editor.html | bytes:', out.length, '| minify:', minify);
+console.log(
+  coverage
+    ? 'built offline-markdown-editor.coverage.html | bytes:'
+    : 'built offline-markdown-editor.html | bytes:',
+  out.length,
+  '| minify:',
+  minify,
+);
