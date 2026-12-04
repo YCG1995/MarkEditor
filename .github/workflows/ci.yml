@@ -194,10 +194,9 @@ jobs:
           npm run test:coverage:merge
           npm run test:coverage:check
 
-      - name: Changed lines coverage (PR, warn first)
+      - name: Changed lines coverage (PR)
         if: github.event_name == 'pull_request'
-        continue-on-error: true
-        run: node tests/coverage/changed-coverage.mjs --base origin/${{ github.base_ref }} --threshold 70 --warn-threshold 60
+        run: node tests/coverage/changed-coverage.mjs --base origin/${{ github.base_ref }} --threshold 70 --warn-threshold 60 --enforce
 
       - name: Upload coverage artifacts
         if: always()
