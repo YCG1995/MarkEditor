@@ -41,11 +41,11 @@ function writeDraft(doc,md,fromState){
   }
   if(!stored){
     // localStorage 彻底写不进时，转存 IndexedDB：大文档（含内嵌图片）也能完整保住
+    // 降级标记同步置位，避免异步 IDB 回调较慢时重复触发同一轮写入告警
+    const alreadyShown=State.draftErrorShown;
+    State.draftErrorShown=true;
     void idbDraftPut(Object.assign({id:draftId(doc)},base)).then(ok=>{
-      if(!State.draftErrorShown){
-        State.draftErrorShown=true;
-        toast(ok?'浏览器存储空间不足，草稿已转存到本地数据库，不会丢失':'草稿保存失败，请立即保存到磁盘',ok?5000:6000);
-      }
+      if(!alreadyShown)toast(ok?'浏览器存储空间不足，草稿已转存到本地数据库，不会丢失':'草稿保存失败，请立即保存到磁盘',ok?5000:6000);
     });
   }else if(md.length>1024*1024){
     // 大文档在 localStorage 里随时可能因下一次增长而溢出，额外保留一份完整 IDB 副本

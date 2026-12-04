@@ -9830,11 +9830,10 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       }
     }
     if (!stored) {
+      const alreadyShown = State.draftErrorShown;
+      State.draftErrorShown = true;
       void idbDraftPut(Object.assign({ id: draftId(doc) }, base2)).then((ok) => {
-        if (!State.draftErrorShown) {
-          State.draftErrorShown = true;
-          toast(ok ? "浏览器存储空间不足，草稿已转存到本地数据库，不会丢失" : "草稿保存失败，请立即保存到磁盘", ok ? 5e3 : 6e3);
-        }
+        if (!alreadyShown) toast(ok ? "浏览器存储空间不足，草稿已转存到本地数据库，不会丢失" : "草稿保存失败，请立即保存到磁盘", ok ? 5e3 : 6e3);
       });
     } else if (md.length > 1024 * 1024) {
       void idbDraftPut(Object.assign({ id: draftId(doc) }, base2));
