@@ -16,9 +16,11 @@ import {
 import { encodeImages } from './commands/image-codec.js';
 import { MAX_EDITOR_ROOTS, selectEvictedRoots } from './editor-root-cache.js';
 import { saveDraftForDoc, deferDraftForDoc, draftKeyFor } from './io/drafts.js';
+import { copyText } from './line-type.js';
 
 let switching=false;
 let rootUseSeq=0;
+let ctxTabId=null;
 
 // 非活动大文档的 md 用 UTF-8 字节保存：中文 1MB 字符串在 V8 里约 2MB，20 个标签就是几十 MB。
 // 切换回来时再解码，CPU 成本只是一次 TextDecoder，不动 DOM/解析。
@@ -335,6 +337,95 @@ export function openInTab(opts={}){
   return doc;
 }
 
+function hideTabContextMenu(){
+  const m=$('#tab-ctx-menu');
+  if(m)m.classList.remove('show');
+  ctxTabId=null;
+}
+
+function tabContextMenuHtml(doc){
+  const idx=DocStore.docs.indexOf(doc),n=DocStore.docs.length;
+  const item=(act,label,hint='')=>'<div class="ctx-item" data-act="'+act+'"><span class="ctx-ico">'+(
+    act==='new'?'＋':act==='close'?'×':act.startsWith('close')?'⊘':'⧉'
+  )+'</span><span>'+label+'</span>'+(hint?'<span class="ctx-arrow">'+hint+'</span>':'')+'</div>';
+  let html=item('new','新建标签','Ctrl+T')+'<div class="ctx-sep"></div>'+item('close','关闭当前标签','Ctrl+W');
+  if(n>1)html+=item('close-others','关闭其他标签');
+  if(idx>0)html+=item('close-left','关闭左侧标签');
+  if(idx<n-1)html+=item('close-right','关闭右侧标签');
+  if(n>1)html+='<div class="ctx-sep"></div>'+item('close-all','关闭全部标签');
+  html+='<div class="ctx-sep"></div>'+(doc.currentPath?
+    item('copy-path','复制文件路径'):
+    item('copy-name','复制文件名'));
+  return html;
+}
+
+function showTabContextMenu(id,x,y){
+  const doc=docById(id),menu=$('#tab-ctx-menu');
+  if(!doc||!menu)return;
+  ctxTabId=id;
+  menu.innerHTML=tabContextMenuHtml(doc);
+  menu.classList.add('show');
+  menu.style.left='0px';menu.style.top='0px';
+  const r=menu.getBoundingClientRect();
+  menu.style.left=Math.max(8,Math.min(x,window.innerWidth-r.width-8))+'px';
+  menu.style.top=Math.max(8,Math.min(y,window.innerHeight-r.height-8))+'px';
+}
+
+function closeTabs(ids){
+  const wanted=new Set(ids||[]);
+  const docs=DocStore.docs.filter(d=>wanted.has(d.id));
+  if(!docs.length)return false;
+  const dirty=docs.filter(d=>d.dirty);
+  if(dirty.length&&!confirm('有 '+dirty.length+' 个标签尚未保存到磁盘，确定关闭吗？'))return false;
+  const activeId=DocStore.activeId;
+  const remaining=DocStore.docs.filter(d=>!wanted.has(d.id));
+  if(!remaining.length){
+    // 始终保留一个编辑区：关闭全部等价于新建一个空白标签。
+    const fresh=newDoc({filename:nextUntitledName(),lastSavedMd:''});
+    addDoc(fresh);
+    DocStore.activeId=fresh.id;
+    applyAndLoad(fresh);
+    if(fresh.history.idx<0)historyReset();
+  }else if(wanted.has(activeId)){
+    const activeIndex=DocStore.docs.findIndex(d=>d.id===activeId);
+    let next=null;
+    for(let i=activeIndex-1;i>=0;i--){if(!wanted.has(DocStore.docs[i].id)){next=DocStore.docs[i];break;}}
+    if(!next)for(let i=activeIndex+1;i<DocStore.docs.length;i++){if(!wanted.has(DocStore.docs[i].id)){next=DocStore.docs[i];break;}}
+    if(next)switchToDoc(next.id);
+  }
+  for(const doc of docs){removeDoc(doc.id);releaseEditorRoot(doc);}
+  trimEditorRootCache();
+  renderTabbar();
+  saveSession();
+  return true;
+}
+
+function handleTabMenuAction(act){
+  const id=ctxTabId,doc=docById(id);
+  const idx=doc?DocStore.docs.indexOf(doc):-1;
+  hideTabContextMenu();
+  if(!doc)return;
+  if(act==='new'){tabNew();return;}
+  if(act==='close'){tabClose(id);return;}
+  if(act==='close-others'){
+    closeTabs(DocStore.docs.filter(d=>d.id!==id).map(d=>d.id));return;
+  }
+  if(act==='close-left'){
+    closeTabs(DocStore.docs.slice(0,idx).map(d=>d.id));return;
+  }
+  if(act==='close-right'){
+    closeTabs(DocStore.docs.slice(idx+1).map(d=>d.id));return;
+  }
+  if(act==='close-all'){
+    closeTabs(DocStore.docs.map(d=>d.id));return;
+  }
+  if(act==='copy-path'||act==='copy-name'){
+    const text=act==='copy-path'?(doc.currentPath||doc.filename||''):(doc.filename||'');
+    if(!text){toast('没有可复制的路径');return;}
+    copyText(text).then(()=>toast(act==='copy-path'?'已复制文件路径':'已复制文件名')).catch(()=>toast('复制失败'));
+  }
+}
+
 export function renderTabbar(){
   const list=$('#tab-list');if(!list)return;
   const frag=document.createDocumentFragment();
@@ -342,6 +433,9 @@ export function renderTabbar(){
     const item=document.createElement('div');
     item.className='tab-item'+(doc.id===DocStore.activeId?' active':'')+(doc.dirty?' dirty':'');
     item.dataset.id=doc.id;
+    item.setAttribute('role','tab');
+    item.setAttribute('aria-selected',doc.id===DocStore.activeId?'true':'false');
+    item.tabIndex=doc.id===DocStore.activeId?0:-1;
     item.title=(doc.currentPath||doc.filename||'untitled.md')+(doc.dirty?' · 未保存':'');
     const dot=document.createElement('span');dot.className='tab-dirty';dot.textContent='●';dot.setAttribute('aria-hidden','true');
     const name=document.createElement('span');name.className='tab-name';name.textContent=doc.filename||'untitled.md';
@@ -372,7 +466,27 @@ export function bootstrapTabs(){
       if(e.button!==1)return;
       const item=e.target.closest('.tab-item');if(item){e.preventDefault();tabClose(item.dataset.id);}
     });
+    list.addEventListener('contextmenu',e=>{
+      const item=e.target.closest('.tab-item');if(!item)return;
+      e.preventDefault();e.stopPropagation();
+      showTabContextMenu(item.dataset.id,e.clientX,e.clientY);
+    });
   }
+  const menu=$('#tab-ctx-menu');
+  if(menu){
+    menu.addEventListener('mousedown',e=>e.preventDefault());
+    menu.addEventListener('click',e=>{
+      const item=e.target.closest('.ctx-item');if(!item)return;
+      e.stopPropagation();handleTabMenuAction(item.dataset.act);
+    });
+  }
+  document.addEventListener('pointerdown',e=>{
+    if(!e.target.closest||!e.target.closest('#tab-ctx-menu'))hideTabContextMenu();
+  },true);
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape')hideTabContextMenu();
+  });
+  window.addEventListener('resize',hideTabContextMenu);
   const add=$('#tab-new');if(add)add.addEventListener('click',()=>tabNew());
   document.addEventListener('me:doc-status',()=>{
     const d=activeDoc();

@@ -171,13 +171,13 @@ input,textarea{font-family:inherit;color:inherit}
 #paper-scroll{flex:1;overflow-y:auto;overflow-x:hidden;position:relative}
 #paper{max-width:var(--paper-max,860px);margin:28px auto 120px;background:var(--paper);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);min-height:calc(100% - 148px);padding:56px 64px 80px;transition:var(--transition)}
 #paper.fs{max-width:none;margin:0;border:none;border-radius:0;box-shadow:none;min-height:100%}
-#editor{outline:none;font-size:var(--editor-fs);line-height:var(--editor-lh,1.7);font-family:var(--editor-font,inherit);color:var(--text);word-wrap:break-word;white-space:pre-wrap}
+#editor{outline:none;font-size:var(--editor-fs);line-height:var(--editor-lh,1.7);font-family:var(--editor-font,inherit);color:var(--text);word-wrap:break-word;overflow-wrap:anywhere;white-space:pre-wrap;max-width:100%}
 #source-area{width:100%;min-height:70vh;resize:none;outline:none;border:none;background:var(--paper);color:var(--text);font-family:var(--mono);font-size:14px;line-height:1.7;padding:0;display:none}
 #paper.source #editor{display:none}
 #paper.source #source-area{display:block}
 
 /* ---------- Editor blocks ---------- */
-.md-block{position:relative;margin:0 0 .35em;outline:none;border-radius:4px}
+.md-block{position:relative;margin:0 0 .35em;outline:none;border-radius:4px;max-width:100%;min-width:0}
 #editor.perf-large>.md-block{content-visibility:auto;contain-intrinsic-size:auto 32px}
 /* 紧凑投影已有全局块数上限；逐块 content-visibility 会为每个块保留 containment 状态，先关掉看内存。 */
 #editor.compact-projection.perf-large>.md-block{content-visibility:visible;contain-intrinsic-size:auto}
@@ -237,8 +237,8 @@ u{text-decoration:underline}
 kbd{font-family:var(--mono);font-size:.85em;background:var(--code-bg);border:1px solid var(--border);border-bottom-width:2px;border-radius:5px;padding:1px 5px}
 sub,sup{font-size:.75em}
 code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);border-radius:5px;padding:.15em .4em;color:var(--code-text)}
-.md-img img,.md-block>img{max-width:100%;border-radius:6px;cursor:zoom-in;vertical-align:baseline}
-.md-img{display:inline-block;max-width:100%}
+.md-img img,.md-block>img{max-width:100%;height:auto;border-radius:6px;cursor:zoom-in;vertical-align:baseline}
+.md-img{display:inline-block;max-width:100%;vertical-align:middle}
 .md-img.img-editing{font-family:var(--mono);font-size:.92em!important;color:var(--text)!important;user-select:text!important;-webkit-user-select:text!important;cursor:text;vertical-align:middle;outline:none}
 /* 图片 / 文件树 右键菜单共用样式 */
 .ctx-menu{position:fixed;z-index:10000;background:var(--ui-bg);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.22);padding:5px;min-width:170px;display:none;font-size:13px}
@@ -250,6 +250,7 @@ code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);border-ra
 .ctx-menu .ctx-sep{height:1px;background:var(--border);margin:4px 6px}
 .ctx-menu .ctx-ico{width:18px;text-align:center;opacity:.8}
 #file-ctx-menu{min-width:180px}
+#tab-ctx-menu{min-width:190px}
 .ctx-menu .ctx-item.has-sub{position:relative}
 .ctx-menu .ctx-arrow{margin-left:auto;font-size:9px;opacity:.6}
 .ctx-menu .ctx-submenu{position:absolute;left:100%;top:-6px;background:var(--ui-bg);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.22);padding:5px;min-width:130px;display:none;z-index:10001}
@@ -338,8 +339,11 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 /* 表格 */
 /* 列数很多时表格在块内横向滚动而不是被 #paper-scroll 裁掉；contain:layout 让单元格内容变化只重排表格自身，
    不再牵动整篇文档的布局（大表格逐键输入卡顿的主因之一） */
-.table-block{margin:.6em 0 .9em;overflow-x:auto;overflow-y:hidden;position:relative;padding:2px 0 4px;contain:layout}
-.table-block table{border-collapse:collapse;width:100%;font-size:.95em}
+.table-block{margin:.6em 0 .9em;overflow:visible;position:relative;padding:2px 0 4px;contain:layout;max-width:100%;min-width:0}
+.table-scroll{width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
+.table-scroll::-webkit-scrollbar{height:6px}
+.table-scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+.table-block table{border-collapse:collapse;width:100%;max-width:none;font-size:.95em}
 .table-block th,.table-block td{border:1px solid var(--border);padding:7px 12px;min-width:48px;outline:none;vertical-align:middle;text-align:left;caret-color:var(--text)}
 .table-block th{background:var(--code-bg);font-weight:600;position:relative}.col-resizer{position:absolute;right:-3px;top:0;bottom:0;width:6px;cursor:col-resize;z-index:2}.col-resizer:hover{background:var(--accent)}
 /* 最后一列的拖柄不超出表格，避免滚动容器出现多余的 3px 横向滚动 */
@@ -349,8 +353,8 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 body.cell-range-dragging,body.cell-range-dragging *{user-select:none!important;-webkit-user-select:none!important}
 body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block td{cursor:cell}
 .table-block [data-align="left"]{text-align:left}.table-block [data-align="center"]{text-align:center}.table-block [data-align="right"]{text-align:right}
-.table-block.has-focus{overflow:visible}
-.table-tools{position:absolute;top:100%;left:0;display:none;gap:3px;background:var(--ui-bg);border:1px solid var(--border);border-radius:8px;box-shadow:var(--menu-shadow);padding:3px;margin-top:6px;width:max-content;max-width:100%;z-index:6}
+.table-block.has-focus{overflow:visible;z-index:5}
+.table-tools{position:absolute;top:-34px;left:0;display:none;gap:3px;background:var(--ui-bg);border:1px solid var(--border);border-radius:8px;box-shadow:var(--menu-shadow);padding:3px;width:max-content;max-width:100%;z-index:7;user-select:none;flex-wrap:wrap;pointer-events:auto}
 .table-block.has-focus .table-tools{display:flex}
 .tt-btn{padding:3px 8px;border-radius:5px;font-size:12px;color:var(--muted);white-space:nowrap}
 .tt-btn:hover{background:var(--ui-hover);color:var(--accent)}
@@ -364,9 +368,9 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .toc-block .toc-l3{padding-left:18px}.toc-block .toc-l4{padding-left:36px}.toc-block .toc-l5,.toc-block .toc-l6{padding-left:54px;font-size:.92em}
 
 /* math */
-.math-block{margin:.8em 0;display:flex;justify-content:center;overflow-x:visible;cursor:text;border-radius:8px;padding:8px}
+.math-block{margin:.8em 0;display:flex;justify-content:center;overflow-x:visible;cursor:text;border-radius:8px;padding:8px;max-width:100%;min-width:0}
 .math-block:hover{background:var(--code-bg)}
-.math-block .math-out{font-size:1.12em;overflow-x:visible;font-family:"Cambria Math","STIX Two Math",Georgia,serif;font-style:italic}
+.math-block .math-out{font-size:1.12em;overflow-x:auto;max-width:100%;font-family:"Cambria Math","STIX Two Math",Georgia,serif;font-style:italic}
 .math-src-edit{width:100%;min-height:74px;font-family:var(--mono);font-size:14px;background:var(--code-bg);border:1px solid var(--accent);border-radius:8px;padding:10px;outline:none;resize:vertical;color:var(--text)}
 .math-inline .math-out{font-family:"Cambria Math","STIX Two Math",Georgia,serif;font-style:italic}
 .math-inline.editing:not(.math-block-inline){font-family:var(--mono);font-size:.92em!important;color:var(--text)!important;outline:none;vertical-align:middle;user-select:text!important;-webkit-user-select:text!important;pointer-events:auto}
@@ -566,11 +570,11 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   /* 块工具栏保持可达且可水平滚动 */
   .code-actions{opacity:1;position:static;margin:6px 0 0;flex-wrap:wrap}
   .table-tools{position:static;margin:6px 0 0;flex-wrap:wrap}
-  .table-block.has-focus{overflow-x:auto}
+  .table-block.has-focus{overflow:visible}
   .codeblock{overflow:visible}
   .codeblock pre{padding:12px 12px 10px}
   .codeblock code{font-size:14.5px}
-  .table-block{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;min-width:0}
+  .table-block{overflow:visible;max-width:100%;min-width:0}
   .table-block table{min-width:100%}
   .md-img.img-missing::after{max-width:60vw}
   .table-block.has-focus .table-tools{display:flex;gap:4px;flex-wrap:wrap}
@@ -654,12 +658,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     </button>
   </header>
 
-  <!-- ============ 多标签栏 ============ -->
-  <div id="tabbar" role="tablist" aria-label="打开的文档">
-    <div id="tab-list"></div>
-    <button id="tab-new" type="button" title="新建标签 (Ctrl+T)" aria-label="新建标签">＋</button>
-  </div>
-
+  <!-- ============ 主体区域 ============ -->
   <div id="body-row">
     <!-- ============ 侧边栏 ============ -->
     <aside id="sidebar" role="complementary" aria-label="大纲与文件侧边栏">
@@ -679,6 +678,11 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 
     <!-- ============ 主区域 ============ -->
     <main id="main">
+      <!-- 多标签栏：只覆盖正文上方，不侵入左侧大纲/文件树 -->
+      <div id="tabbar" role="tablist" aria-label="打开的文档">
+        <div id="tab-list"></div>
+        <button id="tab-new" type="button" title="新建标签 (Ctrl+T)" aria-label="新建标签">＋</button>
+      </div>
       <div id="paper-scroll">
         <div id="paper">
           <div id="editor" role="textbox" aria-multiline="true" aria-label="Markdown 编辑区域" spellcheck="false" contenteditable="true"></div>
@@ -752,6 +756,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 <div id="sel-toolbar"></div>
 <!-- 右键菜单 -->
 <div id="ctx-menu"></div>
+<div id="tab-ctx-menu" class="ctx-menu" role="menu" aria-label="标签页菜单"></div>
 
 <!-- 链接弹窗 -->
 <div class="modal-mask" id="link-modal" role="dialog" aria-modal="true" aria-label="插入链接">
@@ -2274,7 +2279,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     wrap.id = uid();
     wrap.dataset.sep = sepRow;
     wrap.setAttribute("contenteditable", "false");
-    let html = '<div class="table-tools" contenteditable="false"><button class="tt-btn" data-act="resize" type="button">尺寸…</button><button class="tt-btn" data-act="row-add-below" type="button">+ 行</button><button class="tt-btn" data-act="row-del" type="button">− 行</button><button class="tt-btn" data-act="col-add-right" type="button">+ 列</button><button class="tt-btn" data-act="col-del" type="button">− 列</button><button class="tt-btn" data-act="align-left" type="button">左对齐</button><button class="tt-btn" data-act="align-center" type="button">居中</button><button class="tt-btn" data-act="align-right" type="button">右对齐</button><button class="tt-btn" data-act="import-csv" type="button">导入CSV</button><button class="tt-btn" data-act="export-csv" type="button">导出CSV</button><button class="tt-btn danger" data-act="delete" type="button">删除表</button></div><table><thead><tr>';
+    let html = '<div class="table-tools" contenteditable="false"><button class="tt-btn" data-act="resize" type="button">尺寸…</button><button class="tt-btn" data-act="row-add-below" type="button">+ 行</button><button class="tt-btn" data-act="row-del" type="button">− 行</button><button class="tt-btn" data-act="col-add-right" type="button">+ 列</button><button class="tt-btn" data-act="col-del" type="button">− 列</button><button class="tt-btn" data-act="align-left" type="button">左对齐</button><button class="tt-btn" data-act="align-center" type="button">居中</button><button class="tt-btn" data-act="align-right" type="button">右对齐</button><button class="tt-btn" data-act="import-csv" type="button">导入CSV</button><button class="tt-btn" data-act="export-csv" type="button">导出CSV</button><button class="tt-btn danger" data-act="delete" type="button">删除表</button></div><div class="table-scroll"><table><thead><tr>';
     header.forEach((h, i2) => html += '<th contenteditable="true" data-align="' + (aligns[i2] || "") + '">' + cellRender(h) + "</th>");
     html += "</tr></thead><tbody>";
     body.forEach((r) => {
@@ -2283,7 +2288,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       header.forEach((_, i2) => html += '<td contenteditable="true" data-align="' + (aligns[i2] || "") + '">' + cellRender(cells[i2] || "") + "</td>");
       html += "</tr>";
     });
-    html += "</tbody></table>";
+    html += "</tbody></table></div>";
     wrap.innerHTML = html;
     $$("th", wrap).forEach((th) => {
       const h = document.createElement("span");
@@ -11509,16 +11514,25 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   }
   function clearCellSelection() {
     $$(".cell-selected", editor).forEach((c) => c.classList.remove("cell-selected"));
-    cellSel = { active: false, anchor: null, table: null };
+    cellSel.active = false;
+    cellSel.anchor = null;
+    cellSel.table = null;
     document.body.classList.remove("cell-range-dragging");
   }
-  function copyCellRange() {
-    const cells = getSelectedCells();
-    if (!cells.length) return false;
-    const tb = cellSel.table;
-    const trs = $$("tr", tb);
-    const grid = [];
-    const selSet = new Set(cells);
+  function escapeClipboardHtml(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/\n/g, "<br>");
+  }
+  function collectCopyGrid() {
+    let cells = getSelectedCells();
+    const hasRange = cells.length > 0;
+    if (!hasRange) {
+      const one = activeCell();
+      if (!one) return null;
+      cells = [one];
+    }
+    const table2 = hasRange ? cellSel.table || cells[0].closest("table") : cells[0].closest("table");
+    if (!table2) return null;
+    const trs = $$("tr", table2), selSet = new Set(cells);
     let minR = Infinity, maxR = -1, minC = Infinity, maxC = -1;
     trs.forEach((tr, ri) => {
       $$("th,td", tr).forEach((td2, ci) => {
@@ -11530,61 +11544,219 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         }
       });
     });
-    if (minR === Infinity) return false;
+    if (minR === Infinity) return null;
+    const grid = [], htmlRows = [];
     for (let r = minR; r <= maxR; r++) {
       const row = [];
-      const cells2 = $$("th,td", trs[r]);
-      for (let c = minC; c <= maxC; c++) row.push(cells2[c] ? cellText(cells2[c]) : "");
+      const rowHtml = [];
+      const cellsRow = $$("th,td", trs[r]);
+      for (let c = minC; c <= maxC; c++) {
+        const cell = cellsRow[c];
+        const value = cell ? cellText(cell) : "";
+        row.push(value);
+        const tag = cell && cell.tagName === "TH" ? "th" : "td";
+        const align = cell && cell.dataset.align;
+        rowHtml.push("<" + tag + (align ? ' style="text-align:' + align + '"' : "") + ">" + escapeClipboardHtml(value) + "</" + tag + ">");
+      }
       grid.push(row);
+      htmlRows.push("<tr>" + rowHtml.join("") + "</tr>");
     }
-    const txt = grid.map((row) => row.join("	")).join("\n");
-    copyText(txt).catch(() => {
-    });
-    State.cellClipboard = grid;
-    toast("已复制 " + grid.length + " 行 × " + grid[0].length + " 列");
+    return { grid, html: "<table><tbody>" + htmlRows.join("") + "</tbody></table>" };
+  }
+  function copyCellRange(clipboardEvent) {
+    const data = collectCopyGrid();
+    if (!data) return false;
+    const txt = data.grid.map((row) => row.join("	")).join("\n");
+    State.cellClipboard = data.grid;
+    if (clipboardEvent && clipboardEvent.clipboardData) {
+      clipboardEvent.clipboardData.setData("text/plain", txt);
+      clipboardEvent.clipboardData.setData("text/html", data.html);
+    } else {
+      try {
+        const CI = window.ClipboardItem;
+        if (navigator.clipboard && navigator.clipboard.write && typeof CI === "function") {
+          navigator.clipboard.write([new CI({
+            "text/plain": new Blob([txt], { type: "text/plain" }),
+            "text/html": new Blob([data.html], { type: "text/html" })
+          })]).catch(() => copyText(txt).catch(() => {
+          }));
+        } else copyText(txt).catch(() => {
+        });
+      } catch (e) {
+        copyText(txt).catch(() => {
+        });
+      }
+    }
+    toast("已复制 " + data.grid.length + " 行 × " + data.grid[0].length + " 列");
     return true;
   }
-  function pasteCellRange(targetCell) {
-    if (!State.cellClipboard || !State.cellClipboard.length) return false;
-    const grid = State.cellClipboard;
-    const table2 = targetCell.closest("table");
-    const startCol = targetCell.cellIndex;
-    let tr = targetCell.parentElement;
-    let trsArr = $$("tr", table2);
-    let startRow = trsArr.indexOf(tr);
-    for (let r = 0; r < grid.length; r++) {
-      let ri = startRow + r;
-      let row = trsArr[ri];
-      if (!row) {
-        const tbody = $("tbody", table2);
-        if (!tbody) break;
-        const cols = $$("th,td", trsArr[0]).length;
-        const nr = document.createElement("tr");
-        for (let i2 = 0; i2 < cols; i2++) {
-          const td2 = document.createElement("td");
-          td2.setAttribute("contenteditable", "true");
-          nr.appendChild(td2);
-        }
-        tbody.appendChild(nr);
-        trsArr = $$("tr", table2);
-        row = nr;
+  function newTableRowCell(tag, align) {
+    const c = document.createElement(tag);
+    c.setAttribute("contenteditable", "true");
+    c.dataset.align = align || "";
+    if (tag === "th") {
+      const h = document.createElement("span");
+      h.className = "col-resizer";
+      h.contentEditable = "false";
+      c.appendChild(h);
+    }
+    return c;
+  }
+  function ensureTableColumns(table2, needed) {
+    const trs = $$("tr", table2);
+    if (!trs.length) return;
+    const header = trs[0], headerCells = $$("th,td", header);
+    const current = headerCells.length;
+    if (needed <= current) return;
+    trs.forEach((tr) => {
+      const head = tr.parentElement && tr.parentElement.tagName === "THEAD";
+      const cells = $$("th,td", tr);
+      for (let i2 = cells.length; i2 < needed; i2++) {
+        const align = headerCells[i2] && headerCells[i2].dataset.align || "";
+        tr.appendChild(newTableRowCell(head ? "th" : "td", align));
       }
+    });
+  }
+  function ensureTableRows(table2, needed) {
+    let trs = $$("tr", table2);
+    if (trs.length >= needed) return;
+    let tbody = $("tbody", table2);
+    if (!tbody) {
+      tbody = document.createElement("tbody");
+      table2.appendChild(tbody);
+    }
+    const cols = $$("th,td", trs[0]).length;
+    while ($$("tr", table2).length < needed) {
+      const tr = document.createElement("tr");
+      for (let i2 = 0; i2 < cols; i2++) tr.appendChild(newTableRowCell("td", ""));
+      tbody.appendChild(tr);
+    }
+  }
+  function pasteCellRange(targetCell, externalGrid) {
+    const raw = externalGrid || State.cellClipboard;
+    if (!raw || !raw.length) return false;
+    const grid = raw.map((row) => (Array.isArray(row) ? row : [row]).map((v) => String(v == null ? "" : v)));
+    const table2 = targetCell.closest("table");
+    if (!table2) return false;
+    const block2 = targetCell.closest(".table-block");
+    const trs = $$("tr", table2);
+    const startRow = trs.indexOf(targetCell.parentElement), startCol = targetCell.cellIndex;
+    if (startRow < 0 || startCol < 0) return false;
+    const width = Math.max(...grid.map((row) => row.length));
+    ensureTableColumns(table2, startCol + width);
+    ensureTableRows(table2, startRow + grid.length);
+    const allRows = $$("tr", table2);
+    let lastCell = targetCell;
+    for (let r = 0; r < grid.length; r++) {
+      const row = allRows[startRow + r];
+      if (!row) continue;
       const cells = $$("th,td", row);
       for (let c = 0; c < grid[r].length; c++) {
-        const ci = startCol + c;
-        if (ci >= cells.length) break;
-        const tc = cells[ci];
-        tc.innerHTML = cellRender2(grid[r][c]);
-        invalidateTextNodes(tc);
-        if (tc.tagName === "TH") ensureColResizer(tc);
+        const cell = cells[startCol + c];
+        if (!cell) continue;
+        cell.innerHTML = cellRender2(grid[r][c]);
+        invalidateTextNodes(cell);
+        if (cell.tagName === "TH") ensureColResizer(cell);
+        lastCell = cell;
       }
     }
+    State.cellClipboard = grid;
+    clearCellSelection();
     markDirty();
     scheduleMutate();
     emit("history:commit", "struct");
     saveDraft();
-    toast("已粘贴 " + grid.length + " 行 × " + grid[0].length + " 列");
+    setCaret(lastCell, lastCell.textContent.length);
+    toast("已粘贴 " + grid.length + " 行 × " + width + " 列");
     return true;
+  }
+  function parseTsv(text2) {
+    const rows = [];
+    let row = [], cell = "", quoted = false;
+    const s = String(text2 || "").replace(/\r\n?/g, "\n");
+    for (let i2 = 0; i2 < s.length; i2++) {
+      const ch = s[i2];
+      if (quoted) {
+        if (ch === '"') {
+          if (s[i2 + 1] === '"') {
+            cell += '"';
+            i2++;
+          } else quoted = false;
+        } else cell += ch;
+      } else if (ch === '"' && cell === "") quoted = true;
+      else if (ch === "	") {
+        row.push(cell);
+        cell = "";
+      } else if (ch === "\n") {
+        row.push(cell);
+        rows.push(row);
+        row = [];
+        cell = "";
+      } else cell += ch;
+    }
+    if (cell !== "" || row.length) {
+      row.push(cell);
+      rows.push(row);
+    }
+    return rows;
+  }
+  function parseHtmlTable(html) {
+    if (!html) return null;
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const table2 = doc.querySelector("table");
+    if (!table2) return null;
+    const rows = [];
+    for (const tr of Array.from(table2.querySelectorAll("tr"))) {
+      const row = [];
+      for (const cell of Array.from(tr.children)) {
+        if (cell.tagName !== "TH" && cell.tagName !== "TD") continue;
+        const text2 = (cell.textContent || "").replace(/\r\n?/g, "\n");
+        const span = Math.max(1, parseInt(cell.getAttribute("colspan") || "1", 10) || 1);
+        row.push(text2);
+        for (let i2 = 1; i2 < span; i2++) row.push("");
+      }
+      if (row.length) rows.push(row);
+    }
+    return rows.length ? rows : null;
+  }
+  function clipboardGrid(dt) {
+    const html = dt.getData("text/html");
+    const fromHtml = parseHtmlTable(html);
+    if (fromHtml) return fromHtml;
+    const text2 = dt.getData("text/plain");
+    if (!text2) return null;
+    const rows = parseTsv(text2);
+    return rows.length > 1 || rows.some((row) => row.length > 1) ? rows : null;
+  }
+  function insertTextInCell(cell, text2) {
+    cell.focus();
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !cell.contains(sel.anchorNode)) setCaret(cell, cell.textContent.length);
+    try {
+      if (!document.execCommand("insertText", false, text2)) {
+        const s = window.getSelection(), r = s && s.rangeCount ? s.getRangeAt(0) : null;
+        if (r) {
+          r.deleteContents();
+          r.insertNode(document.createTextNode(text2));
+          r.collapse(false);
+          s.removeAllRanges();
+          s.addRange(r);
+        }
+      }
+    } catch (e) {
+      const s = window.getSelection(), r = s && s.rangeCount ? s.getRangeAt(0) : null;
+      if (r) {
+        r.deleteContents();
+        r.insertNode(document.createTextNode(text2));
+        r.collapse(false);
+        s.removeAllRanges();
+        s.addRange(r);
+      }
+    }
+    markDirty();
+    scheduleMutate();
+    emit("history:commit", "typing");
+    saveDraft();
   }
   function tableMove(dir) {
     const cell = activeCell();
@@ -11847,6 +12019,35 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     editorHost.addEventListener("mousedown", (e) => {
       if (e.target.closest && e.target.closest(".table-tools,.code-actions")) e.preventDefault();
     }, true);
+    editorHost.addEventListener("copy", (e) => {
+      const target = e.target && e.target.closest && e.target.closest(".table-block th,.table-block td");
+      const cell = target || activeCell();
+      const selected = getSelectedCells();
+      if (!selected.length && !cell) return;
+      const sel = window.getSelection();
+      if (!selected.length && cell && sel && !sel.isCollapsed && cell.contains(sel.anchorNode) && cell.contains(sel.focusNode)) return;
+      if (copyCellRange(e)) e.preventDefault();
+    }, true);
+    editorHost.addEventListener("paste", (e) => {
+      const target = e.target && e.target.closest && e.target.closest(".table-block th,.table-block td");
+      const cell = target || activeCell();
+      const dt = e.clipboardData;
+      if (!cell || !dt) return;
+      if (dt.files && dt.files.length) return;
+      const grid = clipboardGrid(dt);
+      if (grid) {
+        e.preventDefault();
+        e.stopPropagation();
+        pasteCellRange(cell, grid);
+        return;
+      }
+      const text2 = dt.getData("text/plain");
+      if (text2) {
+        e.preventDefault();
+        e.stopPropagation();
+        insertTextInCell(cell, text2);
+      }
+    }, true);
     editorHost.addEventListener("click", (e) => {
       const btn = e.target.closest(".tt-btn");
       if (!btn) return;
@@ -11907,7 +12108,9 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
           if (Math.abs(ev.clientX - startX) > 5 || Math.abs(ev.clientY - startY) > 5) {
             if (c && c !== cell) {
               clearCellSelection();
-              cellSel = { active: true, anchor: cell, table: tb };
+              cellSel.active = true;
+              cellSel.anchor = cell;
+              cellSel.table = tb;
               activate(c);
             }
           }
@@ -11946,7 +12149,9 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         return;
       }
       clearCellSelection();
-      cellSel = { active: true, anchor: cell, table: tb };
+      cellSel.active = true;
+      cellSel.anchor = cell;
+      cellSel.table = tb;
       activate(cell);
     });
     editorHost.addEventListener("keydown", (e) => {
@@ -11957,7 +12162,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         copyCellRange();
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key === "v" && State.cellClipboard) {
+      if ((e.ctrlKey || e.metaKey) && e.key === "v" && State.cellClipboard && !e.isTrusted) {
         const cell = activeCell();
         if (cell) {
           e.preventDefault();
@@ -12169,6 +12374,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   // src/modules/tabs.js
   var switching = false;
   var rootUseSeq = 0;
+  var ctxTabId = null;
   var MD_BYTES_MIN = 2e5;
   function compactDocString(doc) {
     if (!doc || typeof doc.md !== "string" || doc.md.length < MD_BYTES_MIN || doc.mdBytes) return;
@@ -12514,6 +12720,112 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     switchToDoc(doc.id);
     return doc;
   }
+  function hideTabContextMenu() {
+    const m = $("#tab-ctx-menu");
+    if (m) m.classList.remove("show");
+    ctxTabId = null;
+  }
+  function tabContextMenuHtml(doc) {
+    const idx = DocStore.docs.indexOf(doc), n = DocStore.docs.length;
+    const item = (act, label, hint = "") => '<div class="ctx-item" data-act="' + act + '"><span class="ctx-ico">' + (act === "new" ? "＋" : act === "close" ? "×" : act.startsWith("close") ? "⊘" : "⧉") + "</span><span>" + label + "</span>" + (hint ? '<span class="ctx-arrow">' + hint + "</span>" : "") + "</div>";
+    let html = item("new", "新建标签", "Ctrl+T") + '<div class="ctx-sep"></div>' + item("close", "关闭当前标签", "Ctrl+W");
+    if (n > 1) html += item("close-others", "关闭其他标签");
+    if (idx > 0) html += item("close-left", "关闭左侧标签");
+    if (idx < n - 1) html += item("close-right", "关闭右侧标签");
+    if (n > 1) html += '<div class="ctx-sep"></div>' + item("close-all", "关闭全部标签");
+    html += '<div class="ctx-sep"></div>' + (doc.currentPath ? item("copy-path", "复制文件路径") : item("copy-name", "复制文件名"));
+    return html;
+  }
+  function showTabContextMenu(id, x2, y) {
+    const doc = docById(id), menu = $("#tab-ctx-menu");
+    if (!doc || !menu) return;
+    ctxTabId = id;
+    menu.innerHTML = tabContextMenuHtml(doc);
+    menu.classList.add("show");
+    menu.style.left = "0px";
+    menu.style.top = "0px";
+    const r = menu.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(x2, window.innerWidth - r.width - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) + "px";
+  }
+  function closeTabs(ids) {
+    const wanted = new Set(ids || []);
+    const docs = DocStore.docs.filter((d) => wanted.has(d.id));
+    if (!docs.length) return false;
+    const dirty = docs.filter((d) => d.dirty);
+    if (dirty.length && !confirm("有 " + dirty.length + " 个标签尚未保存到磁盘，确定关闭吗？")) return false;
+    const activeId = DocStore.activeId;
+    const remaining = DocStore.docs.filter((d) => !wanted.has(d.id));
+    if (!remaining.length) {
+      const fresh = newDoc({ filename: nextUntitledName(), lastSavedMd: "" });
+      addDoc(fresh);
+      DocStore.activeId = fresh.id;
+      applyAndLoad(fresh);
+      if (fresh.history.idx < 0) historyReset();
+    } else if (wanted.has(activeId)) {
+      const activeIndex = DocStore.docs.findIndex((d) => d.id === activeId);
+      let next = null;
+      for (let i2 = activeIndex - 1; i2 >= 0; i2--) {
+        if (!wanted.has(DocStore.docs[i2].id)) {
+          next = DocStore.docs[i2];
+          break;
+        }
+      }
+      if (!next) for (let i2 = activeIndex + 1; i2 < DocStore.docs.length; i2++) {
+        if (!wanted.has(DocStore.docs[i2].id)) {
+          next = DocStore.docs[i2];
+          break;
+        }
+      }
+      if (next) switchToDoc(next.id);
+    }
+    for (const doc of docs) {
+      removeDoc(doc.id);
+      releaseEditorRoot(doc);
+    }
+    trimEditorRootCache();
+    renderTabbar();
+    saveSession();
+    return true;
+  }
+  function handleTabMenuAction(act) {
+    const id = ctxTabId, doc = docById(id);
+    const idx = doc ? DocStore.docs.indexOf(doc) : -1;
+    hideTabContextMenu();
+    if (!doc) return;
+    if (act === "new") {
+      tabNew();
+      return;
+    }
+    if (act === "close") {
+      tabClose(id);
+      return;
+    }
+    if (act === "close-others") {
+      closeTabs(DocStore.docs.filter((d) => d.id !== id).map((d) => d.id));
+      return;
+    }
+    if (act === "close-left") {
+      closeTabs(DocStore.docs.slice(0, idx).map((d) => d.id));
+      return;
+    }
+    if (act === "close-right") {
+      closeTabs(DocStore.docs.slice(idx + 1).map((d) => d.id));
+      return;
+    }
+    if (act === "close-all") {
+      closeTabs(DocStore.docs.map((d) => d.id));
+      return;
+    }
+    if (act === "copy-path" || act === "copy-name") {
+      const text2 = act === "copy-path" ? doc.currentPath || doc.filename || "" : doc.filename || "";
+      if (!text2) {
+        toast("没有可复制的路径");
+        return;
+      }
+      copyText(text2).then(() => toast(act === "copy-path" ? "已复制文件路径" : "已复制文件名")).catch(() => toast("复制失败"));
+    }
+  }
   function renderTabbar() {
     const list2 = $("#tab-list");
     if (!list2) return;
@@ -12522,6 +12834,9 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       const item = document.createElement("div");
       item.className = "tab-item" + (doc.id === DocStore.activeId ? " active" : "") + (doc.dirty ? " dirty" : "");
       item.dataset.id = doc.id;
+      item.setAttribute("role", "tab");
+      item.setAttribute("aria-selected", doc.id === DocStore.activeId ? "true" : "false");
+      item.tabIndex = doc.id === DocStore.activeId ? 0 : -1;
       item.title = (doc.currentPath || doc.filename || "untitled.md") + (doc.dirty ? " · 未保存" : "");
       const dot = document.createElement("span");
       dot.className = "tab-dirty";
@@ -12580,7 +12895,31 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
           tabClose(item.dataset.id);
         }
       });
+      list2.addEventListener("contextmenu", (e) => {
+        const item = e.target.closest(".tab-item");
+        if (!item) return;
+        e.preventDefault();
+        e.stopPropagation();
+        showTabContextMenu(item.dataset.id, e.clientX, e.clientY);
+      });
     }
+    const menu = $("#tab-ctx-menu");
+    if (menu) {
+      menu.addEventListener("mousedown", (e) => e.preventDefault());
+      menu.addEventListener("click", (e) => {
+        const item = e.target.closest(".ctx-item");
+        if (!item) return;
+        e.stopPropagation();
+        handleTabMenuAction(item.dataset.act);
+      });
+    }
+    document.addEventListener("pointerdown", (e) => {
+      if (!e.target.closest || !e.target.closest("#tab-ctx-menu")) hideTabContextMenu();
+    }, true);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") hideTabContextMenu();
+    });
+    window.addEventListener("resize", hideTabContextMenu);
     const add = $("#tab-new");
     if (add) add.addEventListener("click", () => tabNew());
     document.addEventListener("me:doc-status", () => {
@@ -17709,6 +18048,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     $("#sel-toolbar").classList.remove("show");
     $("#ctx-menu").classList.remove("show");
     $("#img-ctx-menu").classList.remove("show");
+    const tabMenu = $("#tab-ctx-menu");
+    if (tabMenu) tabMenu.classList.remove("show");
     $$(".menu-root.open,.mi-sub.open").forEach((m) => m.classList.remove("open"));
     hideFileContextMenu();
     if ($("#lightbox").classList.contains("show")) closeLightbox();

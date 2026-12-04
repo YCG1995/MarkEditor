@@ -23,12 +23,7 @@
     </button>
   </header>
 
-  <!-- ============ 多标签栏 ============ -->
-  <div id="tabbar" role="tablist" aria-label="打开的文档">
-    <div id="tab-list"></div>
-    <button id="tab-new" type="button" title="新建标签 (Ctrl+T)" aria-label="新建标签">＋</button>
-  </div>
-
+  <!-- ============ 主体区域 ============ -->
   <div id="body-row">
     <!-- ============ 侧边栏 ============ -->
     <aside id="sidebar" role="complementary" aria-label="大纲与文件侧边栏">
@@ -48,6 +43,11 @@
 
     <!-- ============ 主区域 ============ -->
     <main id="main">
+      <!-- 多标签栏：只覆盖正文上方，不侵入左侧大纲/文件树 -->
+      <div id="tabbar" role="tablist" aria-label="打开的文档">
+        <div id="tab-list"></div>
+        <button id="tab-new" type="button" title="新建标签 (Ctrl+T)" aria-label="新建标签">＋</button>
+      </div>
       <div id="paper-scroll">
         <div id="paper">
           <div id="editor" role="textbox" aria-multiline="true" aria-label="Markdown 编辑区域" spellcheck="false" contenteditable="true"></div>
@@ -121,6 +121,7 @@
 <div id="sel-toolbar"></div>
 <!-- 右键菜单 -->
 <div id="ctx-menu"></div>
+<div id="tab-ctx-menu" class="ctx-menu" role="menu" aria-label="标签页菜单"></div>
 
 <!-- 链接弹窗 -->
 <div class="modal-mask" id="link-modal" role="dialog" aria-modal="true" aria-label="插入链接">

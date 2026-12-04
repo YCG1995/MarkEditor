@@ -484,7 +484,8 @@ export function buildTable(rows){
     '<button class="tt-btn" data-act="align-right" type="button">右对齐</button>'+
     '<button class="tt-btn" data-act="import-csv" type="button">导入CSV</button>'+
     '<button class="tt-btn" data-act="export-csv" type="button">导出CSV</button>'+
-    '<button class="tt-btn danger" data-act="delete" type="button">删除表</button></div><table><thead><tr>';
+    '<button class="tt-btn danger" data-act="delete" type="button">删除表</button></div>'+
+    '<div class="table-scroll"><table><thead><tr>';
   header.forEach((h,i)=>html+='<th contenteditable="true" data-align="'+(aligns[i]||'')+'">'+cellRender(h)+'</th>');
   html+='</tr></thead><tbody>';
   body.forEach(r=>{
@@ -492,7 +493,7 @@ export function buildTable(rows){
     header.forEach((_,i)=>html+='<td contenteditable="true" data-align="'+(aligns[i]||'')+'">'+cellRender(cells[i]||'')+'</td>');
     html+='</tr>';
   });
-  html+='</tbody></table>';
+  html+='</tbody></table></div>';
   wrap.innerHTML=html;$$('th',wrap).forEach(th=>{const h=document.createElement('span');h.className='col-resizer';h.contentEditable='false';th.appendChild(h);});
   return wrap;
 }

@@ -164,13 +164,13 @@ input,textarea{font-family:inherit;color:inherit}
 #paper-scroll{flex:1;overflow-y:auto;overflow-x:hidden;position:relative}
 #paper{max-width:var(--paper-max,860px);margin:28px auto 120px;background:var(--paper);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);min-height:calc(100% - 148px);padding:56px 64px 80px;transition:var(--transition)}
 #paper.fs{max-width:none;margin:0;border:none;border-radius:0;box-shadow:none;min-height:100%}
-#editor{outline:none;font-size:var(--editor-fs);line-height:var(--editor-lh,1.7);font-family:var(--editor-font,inherit);color:var(--text);word-wrap:break-word;white-space:pre-wrap}
+#editor{outline:none;font-size:var(--editor-fs);line-height:var(--editor-lh,1.7);font-family:var(--editor-font,inherit);color:var(--text);word-wrap:break-word;overflow-wrap:anywhere;white-space:pre-wrap;max-width:100%}
 #source-area{width:100%;min-height:70vh;resize:none;outline:none;border:none;background:var(--paper);color:var(--text);font-family:var(--mono);font-size:14px;line-height:1.7;padding:0;display:none}
 #paper.source #editor{display:none}
 #paper.source #source-area{display:block}
 
 /* ---------- Editor blocks ---------- */
-.md-block{position:relative;margin:0 0 .35em;outline:none;border-radius:4px}
+.md-block{position:relative;margin:0 0 .35em;outline:none;border-radius:4px;max-width:100%;min-width:0}
 #editor.perf-large>.md-block{content-visibility:auto;contain-intrinsic-size:auto 32px}
 /* 紧凑投影已有全局块数上限；逐块 content-visibility 会为每个块保留 containment 状态，先关掉看内存。 */
 #editor.compact-projection.perf-large>.md-block{content-visibility:visible;contain-intrinsic-size:auto}
@@ -230,8 +230,8 @@ u{text-decoration:underline}
 kbd{font-family:var(--mono);font-size:.85em;background:var(--code-bg);border:1px solid var(--border);border-bottom-width:2px;border-radius:5px;padding:1px 5px}
 sub,sup{font-size:.75em}
 code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);border-radius:5px;padding:.15em .4em;color:var(--code-text)}
-.md-img img,.md-block>img{max-width:100%;border-radius:6px;cursor:zoom-in;vertical-align:baseline}
-.md-img{display:inline-block;max-width:100%}
+.md-img img,.md-block>img{max-width:100%;height:auto;border-radius:6px;cursor:zoom-in;vertical-align:baseline}
+.md-img{display:inline-block;max-width:100%;vertical-align:middle}
 .md-img.img-editing{font-family:var(--mono);font-size:.92em!important;color:var(--text)!important;user-select:text!important;-webkit-user-select:text!important;cursor:text;vertical-align:middle;outline:none}
 /* 图片 / 文件树 右键菜单共用样式 */
 .ctx-menu{position:fixed;z-index:10000;background:var(--ui-bg);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.22);padding:5px;min-width:170px;display:none;font-size:13px}
@@ -243,6 +243,7 @@ code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);border-ra
 .ctx-menu .ctx-sep{height:1px;background:var(--border);margin:4px 6px}
 .ctx-menu .ctx-ico{width:18px;text-align:center;opacity:.8}
 #file-ctx-menu{min-width:180px}
+#tab-ctx-menu{min-width:190px}
 .ctx-menu .ctx-item.has-sub{position:relative}
 .ctx-menu .ctx-arrow{margin-left:auto;font-size:9px;opacity:.6}
 .ctx-menu .ctx-submenu{position:absolute;left:100%;top:-6px;background:var(--ui-bg);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.22);padding:5px;min-width:130px;display:none;z-index:10001}
@@ -331,8 +332,11 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 /* 表格 */
 /* 列数很多时表格在块内横向滚动而不是被 #paper-scroll 裁掉；contain:layout 让单元格内容变化只重排表格自身，
    不再牵动整篇文档的布局（大表格逐键输入卡顿的主因之一） */
-.table-block{margin:.6em 0 .9em;overflow-x:auto;overflow-y:hidden;position:relative;padding:2px 0 4px;contain:layout}
-.table-block table{border-collapse:collapse;width:100%;font-size:.95em}
+.table-block{margin:.6em 0 .9em;overflow:visible;position:relative;padding:2px 0 4px;contain:layout;max-width:100%;min-width:0}
+.table-scroll{width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
+.table-scroll::-webkit-scrollbar{height:6px}
+.table-scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+.table-block table{border-collapse:collapse;width:100%;max-width:none;font-size:.95em}
 .table-block th,.table-block td{border:1px solid var(--border);padding:7px 12px;min-width:48px;outline:none;vertical-align:middle;text-align:left;caret-color:var(--text)}
 .table-block th{background:var(--code-bg);font-weight:600;position:relative}.col-resizer{position:absolute;right:-3px;top:0;bottom:0;width:6px;cursor:col-resize;z-index:2}.col-resizer:hover{background:var(--accent)}
 /* 最后一列的拖柄不超出表格，避免滚动容器出现多余的 3px 横向滚动 */
@@ -342,8 +346,8 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 body.cell-range-dragging,body.cell-range-dragging *{user-select:none!important;-webkit-user-select:none!important}
 body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block td{cursor:cell}
 .table-block [data-align="left"]{text-align:left}.table-block [data-align="center"]{text-align:center}.table-block [data-align="right"]{text-align:right}
-.table-block.has-focus{overflow:visible}
-.table-tools{position:absolute;top:100%;left:0;display:none;gap:3px;background:var(--ui-bg);border:1px solid var(--border);border-radius:8px;box-shadow:var(--menu-shadow);padding:3px;margin-top:6px;width:max-content;max-width:100%;z-index:6}
+.table-block.has-focus{overflow:visible;z-index:5}
+.table-tools{position:absolute;top:-34px;left:0;display:none;gap:3px;background:var(--ui-bg);border:1px solid var(--border);border-radius:8px;box-shadow:var(--menu-shadow);padding:3px;width:max-content;max-width:100%;z-index:7;user-select:none;flex-wrap:wrap;pointer-events:auto}
 .table-block.has-focus .table-tools{display:flex}
 .tt-btn{padding:3px 8px;border-radius:5px;font-size:12px;color:var(--muted);white-space:nowrap}
 .tt-btn:hover{background:var(--ui-hover);color:var(--accent)}
@@ -357,9 +361,9 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .toc-block .toc-l3{padding-left:18px}.toc-block .toc-l4{padding-left:36px}.toc-block .toc-l5,.toc-block .toc-l6{padding-left:54px;font-size:.92em}
 
 /* math */
-.math-block{margin:.8em 0;display:flex;justify-content:center;overflow-x:visible;cursor:text;border-radius:8px;padding:8px}
+.math-block{margin:.8em 0;display:flex;justify-content:center;overflow-x:visible;cursor:text;border-radius:8px;padding:8px;max-width:100%;min-width:0}
 .math-block:hover{background:var(--code-bg)}
-.math-block .math-out{font-size:1.12em;overflow-x:visible;font-family:"Cambria Math","STIX Two Math",Georgia,serif;font-style:italic}
+.math-block .math-out{font-size:1.12em;overflow-x:auto;max-width:100%;font-family:"Cambria Math","STIX Two Math",Georgia,serif;font-style:italic}
 .math-src-edit{width:100%;min-height:74px;font-family:var(--mono);font-size:14px;background:var(--code-bg);border:1px solid var(--accent);border-radius:8px;padding:10px;outline:none;resize:vertical;color:var(--text)}
 .math-inline .math-out{font-family:"Cambria Math","STIX Two Math",Georgia,serif;font-style:italic}
 .math-inline.editing:not(.math-block-inline){font-family:var(--mono);font-size:.92em!important;color:var(--text)!important;outline:none;vertical-align:middle;user-select:text!important;-webkit-user-select:text!important;pointer-events:auto}
@@ -559,11 +563,11 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   /* 块工具栏保持可达且可水平滚动 */
   .code-actions{opacity:1;position:static;margin:6px 0 0;flex-wrap:wrap}
   .table-tools{position:static;margin:6px 0 0;flex-wrap:wrap}
-  .table-block.has-focus{overflow-x:auto}
+  .table-block.has-focus{overflow:visible}
   .codeblock{overflow:visible}
   .codeblock pre{padding:12px 12px 10px}
   .codeblock code{font-size:14.5px}
-  .table-block{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;min-width:0}
+  .table-block{overflow:visible;max-width:100%;min-width:0}
   .table-block table{min-width:100%}
   .md-img.img-missing::after{max-width:60vw}
   .table-block.has-focus .table-tools{display:flex;gap:4px;flex-wrap:wrap}

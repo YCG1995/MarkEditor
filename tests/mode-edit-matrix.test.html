@@ -1311,7 +1311,119 @@ async function run(){
     ok('会话性能','2000 块末尾输入 5 字符','末尾键入 abcde','< 1500ms',ms<1500,ms.toFixed(0)+'ms');
   });
 
-  // 31. 启动工作区权限恢复：无权限时先挂起，点击后主动 requestPermission
+  // 31. 多标签栏：只覆盖正文，标签右键菜单可用
+  msg('多标签','标签栏布局与右键菜单','tabbar in main + contextmenu',async()=>{
+    const bar=q('#tabbar'),main=q('#main'),sidebar=q('#sidebar');
+    const wasCollapsed=sidebar.classList.contains('collapsed');
+    if(wasCollapsed){A.toggleSidebar();await settle();}
+    ok('多标签','标签栏位于正文容器内','#tabbar.parentElement','#main',bar&&bar.parentElement===main);
+    ok('多标签','左侧栏处于展开状态','#sidebar width > 100',sidebar.getBoundingClientRect().width>100,
+      sidebar.getBoundingClientRect().width);
+    const br=bar.getBoundingClientRect(),sr=sidebar.getBoundingClientRect();
+    if(W.innerWidth>820){
+      ok('多标签','标签栏不覆盖左侧大纲','#tabbar.left >= #sidebar.right',br.left>=sr.right-2,br.left+'/'+sr.right);
+    }else{
+      ok('多标签','移动端侧栏为覆盖抽屉','不适用桌面左右分栏',true,'viewport='+W.innerWidth);
+    }
+    A.tabNew();A.tabNew();await settle();
+    const items=qa('#tab-list .tab-item');
+    eq('多标签','新建两个标签后总数','tab count','3',items.length);
+    const first=items[0];
+    first.dispatchEvent(new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:120,clientY:80,button:2}));
+    const menu=q('#tab-ctx-menu');
+    ok('多标签','标签右键菜单打开','#tab-ctx-menu.show',menu.classList.contains('show'),menu.className);
+    ok('多标签','菜单含关闭右侧','contextmenu item',!!menu.querySelector('[data-act="close-right"]'));
+    ok('多标签','菜单含关闭其他/全部','contextmenu items',!!menu.querySelector('[data-act="close-others"]')&&!!menu.querySelector('[data-act="close-all"]'));
+    ok('多标签','菜单含复制文件名','contextmenu copy',!!menu.querySelector('[data-act="copy-name"]'));
+    menu.querySelector('[data-act="close-right"]').click();await settle();
+    eq('多标签','关闭右侧后只剩当前标签','tab count','1',qa('#tab-list .tab-item').length);
+    ok('多标签','选择菜单项后菜单关闭','#tab-ctx-menu', !menu.classList.contains('show'));
+    const ids=A.DocStore.docs.map(d=>d.id);
+    for(const id of ids.slice(1))A.tabClose(id);
+    if(A.DocStore.docs[0])A.switchToDoc(A.DocStore.docs[0].id);
+    if(wasCollapsed&&!sidebar.classList.contains('collapsed'))A.toggleSidebar();
+    if(W.innerWidth<=820&&!sidebar.classList.contains('collapsed'))A.toggleSidebar();
+    await settle();
+  });
+
+  // 32. 渲染后的长表格/大图不得超出纸张
+  msg('渲染布局','长表格与大图不超出纸张','table/image overflow',async()=>{
+    const head=Array.from({length:36},(_,i)=>'c'+i);
+    const line='| '+head.join(' | ')+' |\n| '+head.map(()=>'---').join(' | ')+' |\n| '+head.map(()=> 'x').join(' | ')+' |';
+    load(line);await settle();
+    const editorRect=q('#editor').getBoundingClientRect();
+    const block=q('.table-block'),scroll=q('.table-scroll');
+    ok('渲染布局','表格存在独立滚动容器','.table-scroll',!!scroll);
+    ok('渲染布局','长表格不突破正文','table-block.right <= editor.right',
+      block.getBoundingClientRect().right<=editorRect.right+1,
+      block.getBoundingClientRect().right+'/'+editorRect.right);
+    ok('渲染布局','长表格在容器内横向滚动','scrollWidth > clientWidth',
+      scroll.scrollWidth>scroll.clientWidth+1,scroll.scrollWidth+'/'+scroll.clientWidth);
+
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="120"><rect width="3000" height="120" fill="#cde"/></svg>';
+    const url='data:image/svg+xml;base64,'+W.btoa(svg);
+    load('before\n\n![wide]('+url+')');await settle();await sleep(120);
+    const img=q('.md-img img'),wrap=q('.md-img');
+    ok('渲染布局','大图已渲染','.md-img img',!!img);
+    if(img){
+      const ir=img.getBoundingClientRect(),wr=wrap.getBoundingClientRect();
+      const er=q('#editor').getBoundingClientRect();
+      ok('渲染布局','图片宽度不超过容器','img.width <= .md-img.width',ir.width<=wr.width+1,ir.width+'/'+wr.width);
+      ok('渲染布局','图片不突破正文','img.right <= editor.right',ir.right<=er.right+1,ir.right+'/'+er.right);
+    }
+    const ps=q('#paper-scroll');
+    ok('渲染布局','正文区域无横向溢出','paper-scroll.scrollWidth <= clientWidth',ps.scrollWidth<=ps.clientWidth+1,ps.scrollWidth+'/'+ps.clientWidth);
+  });
+
+  // 33. 表格工具栏可命中、可点击
+  msg('表格工具栏','聚焦后可见且按钮可点击','toolbar geometry/action',async()=>{
+    load('| A | B |\n| --- | --- |\n| 1 | 2 |');await settle();
+    const block=q('.table-block'),cell=q('td',block);
+    A.setCaret(cell,0);S().activeBlock=block;cell.focus();
+    cell.dispatchEvent(new W.FocusEvent('focusin',{bubbles:true}));
+    await settle();
+    const tools=q('.table-tools',block);
+    ok('表格工具栏','聚焦后工具条显示','has-focus + display',block.classList.contains('has-focus')&&W.getComputedStyle(tools).display!=='none',
+      block.className+'/'+W.getComputedStyle(tools).display);
+    const btn=q('.tt-btn[data-act="row-add-below"]',block);
+    const r=btn.getBoundingClientRect();
+    const hit=W.document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+    ok('表格工具栏','按钮没有被滚动容器裁剪','elementFromPoint hits button',hit===btn||btn.contains(hit),
+      hit&&hit.className||'none');
+    const mdEv=new W.MouseEvent('mousedown',{bubbles:true,cancelable:true});
+    btn.dispatchEvent(mdEv);
+    ok('表格工具栏','按下按钮不丢失活动单元格','mousedown defaultPrevented',mdEv.defaultPrevented);
+    const before=qa('tr',block).length;
+    btn.click();await settle();
+    eq('表格工具栏','点击 + 行 生效','tr count',String(before+1),qa('tr',block).length);
+  });
+
+  // 34. 表格复制粘贴：系统剪贴板 TSV/HTML，外部网格自动扩列扩行
+  msg('表格剪贴板','范围复制 + 外部 TSV 扩列扩行','copy/paste clipboard',async()=>{
+    load('| h1 | h2 |\n| --- | --- |\n| a | b |\n| c | d |');await settle();
+    const block=q('.table-block'),cells=qa('td',block);
+    A.cellSel.anchor=cells[0];A.cellSel.table=block;A.cellSel.active=true;
+    A.paintCellRangeTo(cells[1]);
+    eq('表格剪贴板','范围选中 2 格','.cell-selected','2',qa('.cell-selected',block).length);
+    const copyDt=new W.DataTransfer();
+    const copyEv=new W.ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:copyDt});
+    q('#editor').dispatchEvent(copyEv);
+    ok('表格剪贴板','copy 事件被接管','defaultPrevented',copyEv.defaultPrevented);
+    eq('表格剪贴板','复制范围写入 TSV','text/plain','a\tb',copyDt.getData('text/plain'));
+    ok('表格剪贴板','复制范围写入 HTML 表格','text/html',/<table/i.test(copyDt.getData('text/html')),copyDt.getData('text/html').slice(0,80));
+
+    const target=cells[3];A.setCaret(target,0);S().activeBlock=block;
+    const pasteDt=new W.DataTransfer();pasteDt.setData('text/plain','x\ty\tz\n1\t2\t3');
+    const pasteEv=new W.ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:pasteDt});
+    target.dispatchEvent(pasteEv);await settle();
+    ok('表格剪贴板','外部 TSV paste 被接管','defaultPrevented',pasteEv.defaultPrevented);
+    eq('表格剪贴板','自动扩到 4 列','th count','4',qa('th',block).length);
+    eq('表格剪贴板','自动扩到 4 行','tr count','4',qa('tr',block).length);
+    assert('表格剪贴板','目标右侧列被写入','x/y/z 网格',/\| c \| x \| y \| z \|/.test(md()),md());
+    assert('表格剪贴板','新增行写入第二行网格','1/2/3 网格',/\| 1 \| 2 \| 3 \|/.test(md()),md());
+  });
+
+  // 35. 启动工作区权限恢复：无权限时先挂起，点击后主动 requestPermission
   msg('工作区权限','启动恢复挂起 + 点击请求权限','restoreWorkspaceRecord',async()=>{
     const id='workspace-auth-probe';let granted=false;const calls={request:0};
     const handle={

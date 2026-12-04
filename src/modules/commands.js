@@ -148,6 +148,7 @@ export function closeAllPopups(){
   $$('.modal-mask.show').forEach(m=>m.classList.remove('show'));
   closeFind();$('#sel-toolbar').classList.remove('show');
   $('#ctx-menu').classList.remove('show');$('#img-ctx-menu').classList.remove('show');
+  const tabMenu=$('#tab-ctx-menu');if(tabMenu)tabMenu.classList.remove('show');
   $$('.menu-root.open,.mi-sub.open').forEach(m=>m.classList.remove('open'));
   hideFileContextMenu();
   if($('#lightbox').classList.contains('show'))closeLightbox();
