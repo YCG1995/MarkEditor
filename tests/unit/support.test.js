@@ -56,6 +56,8 @@ test('欢迎文档：精确识别标题与离线说明', () => {
   assert.equal(welcome.isWelcomeMarkdown('# 欢迎使用 MarkEditorX\n完全离线'), false);
   assert.equal(welcome.isWelcomeMarkdown('# 欢迎使用 MarkEditor\n在线'), false);
   assert.equal(welcome.isWelcomeMarkdown(null), false);
+  assert.match(welcome.WELCOME, /手机 \/ 平板操作/);
+  assert.equal(welcome.WELCOME_REV, '2026-12-04');
 });
 
 test('片段桥：未绑定时默认实现返回 DocumentFragment', () => {

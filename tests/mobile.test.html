@@ -37,6 +37,16 @@ const start=async()=>{
     ok('mobile bar fits one screen', mbar && mbar.scrollWidth<=mbar.clientWidth+1, mbar && (mbar.scrollWidth+'/'+mbar.clientWidth));
     ok('mobile bar 9 buttons', d.querySelectorAll('#mobile-bar .mbar-btn').length===9, d.querySelectorAll('#mobile-bar .mbar-btn').length);
     ok('mobile bar above statusbar', mbar && status && Math.abs(mbar.getBoundingClientRect().bottom-status.getBoundingClientRect().top)<=1);
+    ok('sidebar boot class cleared', !d.documentElement.classList.contains('sb-booting'));
+    const toastWrap=d.querySelector('#toast-wrap');
+    const fakeToast=d.createElement('div');fakeToast.className='toast';fakeToast.textContent='移动端 Toast 遮挡测试';toastWrap.appendChild(fakeToast);
+    await sleep(260);await frame();
+    const toastRect=fakeToast.getBoundingClientRect(),mbarRect=mbar.getBoundingClientRect();
+    ok('toast above mobile bar',toastRect.bottom<=mbarRect.top+1,Math.round(toastRect.bottom)+' vs '+Math.round(mbarRect.top));
+    ok('toast inside viewport',toastRect.left>=0&&toastRect.right<=vw+1,Math.round(toastRect.left)+'..'+Math.round(toastRect.right));
+    fakeToast.remove();
+    const menuHint=d.querySelector('.menu-dropdown .mi-k');
+    ok('mobile menu hides shortcut hints',!!menuHint&&w.getComputedStyle(menuHint).display==='none',menuHint&&w.getComputedStyle(menuHint).display);
     ok('paper fits viewport', paper && paper.getBoundingClientRect().right<=vw+1, paper && Math.round(paper.getBoundingClientRect().right));
     ok('editor no horizontal overflow', editor && editor.scrollWidth<=editor.clientWidth+2, editor && (editor.scrollWidth+'/'+editor.clientWidth));
 
@@ -82,6 +92,9 @@ const start=async()=>{
     const tb=d.querySelector('#sel-toolbar');
     const tbRect=tb&&tb.getBoundingClientRect();
     ok('selection toolbar fits viewport', !!tb && tb.classList.contains('show') && tbRect.width<=vw, tbRect && Math.round(tbRect.width));
+    const tabBottom=d.querySelector('#tabbar').getBoundingClientRect().bottom;
+    ok('selection toolbar below top chrome',!!tbRect&&tbRect.top>=tabBottom+1,tbRect&&(Math.round(tbRect.top)+' vs '+Math.round(tabBottom)));
+    ok('selection toolbar above mobile bar',!!tbRect&&tbRect.bottom<=mbar.getBoundingClientRect().top+1,tbRect&&(Math.round(tbRect.bottom)+' vs '+Math.round(mbar.getBoundingClientRect().top)));
     const visibleSelBtns=tb?Array.from(tb.querySelectorAll('.sel-btn')).filter(b=>b.offsetParent!==null).length:0;
     ok('selection toolbar compact on mobile', visibleSelBtns===5, visibleSelBtns);
     const boldBtn=d.querySelector('#mobile-bar .mbar-btn[data-cmd="bold"]');
@@ -121,7 +134,9 @@ const start=async()=>{
     ok('mobile table toolbar fits viewport',!!tr&&tr.left>=0&&tr.right<=vw+1,tr&&(Math.round(tr.left)+'..'+Math.round(tr.right)));
     const ttBtns=tools?Array.from(tools.querySelectorAll('button')):[];
     ok('mobile table toolbar 11 buttons',ttBtns.length===11,ttBtns.length);
-    ok('mobile table toolbar touch targets',ttBtns.every(b=>b.getBoundingClientRect().height>=24),ttBtns.map(b=>Math.round(b.getBoundingClientRect().height)).join(','));
+    ok('mobile table toolbar touch targets',ttBtns.every(b=>b.getBoundingClientRect().height>=40),ttBtns.map(b=>Math.round(b.getBoundingClientRect().height)).join(','));
+    ok('mobile table toolbar single row',!!tr&&tr.height<=56,tr&&Math.round(tr.height));
+    ok('mobile table toolbar scrolls horizontally',!!tools&&tools.scrollWidth>tools.clientWidth+2,tools&&(tools.scrollWidth+'/'+tools.clientWidth));
     const rowsBefore=d.querySelectorAll('#editor .table-block tr').length;
     tools.querySelector('[data-act="row-add-below"]').dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true}));
     await frame();
@@ -167,12 +182,25 @@ const start=async()=>{
     ok('mobile tab bar scrolls',tabList.scrollWidth>tabList.clientWidth+2,`${tabList.scrollWidth}/${tabList.clientWidth}`);
     ok('mobile tab bar above editor',d.querySelector('#tabbar').getBoundingClientRect().bottom<=d.querySelector('#editor').getBoundingClientRect().top+1);
     const active=w.getSelection&&d.querySelector('#tab-list .tab-item.active');
+    const tabClose=active&&active.querySelector('.tab-close');
+    const tcr=tabClose&&tabClose.getBoundingClientRect();
+    ok('mobile tab close touch target',!!tcr&&tcr.width>=28&&tcr.height>=28,tcr&&(Math.round(tcr.width)+'x'+Math.round(tcr.height)));
     active.dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:120,clientY:80}));await frame();
     const ctx=d.querySelector('#tab-ctx-menu'),cr=ctx&&ctx.getBoundingClientRect();
     ok('mobile tab menu fits viewport',!!ctx&&ctx.classList.contains('show')&&cr.left>=0&&cr.right<=vw+1&&cr.bottom<=d.defaultView.innerHeight+1,cr&&(Math.round(cr.left)+'..'+Math.round(cr.right)));
     ok('mobile tab menu items touch',Array.from(ctx?ctx.querySelectorAll('.ctx-item'):[]).every(el=>el.getBoundingClientRect().height>=24));
     d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await frame();
     ok('mobile tab menu closes',!ctx.classList.contains('show'));
+
+    // 触屏长按标签：和右键菜单同一入口
+    const longItem=d.querySelector('#tab-list .tab-item');
+    const press=new w.PointerEvent('pointerdown',{bubbles:true,cancelable:true,pointerId:11,pointerType:'touch',clientX:120,clientY:60});
+    longItem.dispatchEvent(press);
+    await sleep(560);await frame();
+    const touchCtx=d.querySelector('#tab-ctx-menu');
+    ok('mobile tab long press opens menu',!!touchCtx&&touchCtx.classList.contains('show'));
+    longItem.dispatchEvent(new w.PointerEvent('pointerup',{bubbles:true,cancelable:true,pointerId:11,pointerType:'touch',clientX:120,clientY:60}));
+    d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await frame();
 
     // 移动栏触控尺寸
     const mbarBtns=Array.from(d.querySelectorAll('#mobile-bar .mbar-btn'));

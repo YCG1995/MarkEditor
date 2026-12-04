@@ -128,6 +128,8 @@ npm run test:coverage:check  # 只做合并与阈值门禁
 npm run test:coverage:changed -- --base origin/main  # 变更行覆盖率（PR 用）
 ```
 
+`npm run test:mobile` 在 390×844 视口执行 55 项移动端检查，并切换 844×390 横屏验证无横向溢出；覆盖 Toast/选区工具条避让、表格工具条 40px 触控、标签长按菜单等。
+
 覆盖率分三个口径，不混成一个“全仓百分比”：
 
 - **Unit**：c8 统计纯逻辑模块，`coverage/unit/`。

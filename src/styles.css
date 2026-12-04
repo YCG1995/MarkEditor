@@ -527,15 +527,24 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   .mb-btn{width:36px;height:36px;flex:0 0 36px}
   .menu-dropdown{position:fixed;top:calc(44px + env(safe-area-inset-top));left:6px;right:6px;min-width:0;width:auto;max-height:60vh;border-radius:10px;padding:6px}
   .mi{padding:11px 12px;font-size:15px}
+  /* 手机上没有 Ctrl 快捷键，隐藏右侧提示，把宽度留给命令名 */
+  .mi-k{display:none}
   .mi-sub>.mi-sub-panel{position:static;min-width:0;box-shadow:none;border:none;background:var(--ui-hover);margin:2px 0;padding:4px}
   /* sidebar as overlay drawer */
   #sb-resize{display:none}
   #sidebar{position:fixed;top:calc(44px + env(safe-area-inset-top));bottom:calc(34px + env(safe-area-inset-bottom));left:0;width:82vw;max-width:320px;flex-basis:auto;z-index:100;
     transform:translateX(0);transition:transform .22s ease;box-shadow:var(--menu-shadow)}
+  /* 首屏在 JS 初始化前先隐藏抽屉，避免慢网时侧栏先盖住正文再收起 */
+  html.sb-booting #sidebar{transform:translateX(-105%)}
   #sidebar.collapsed{margin-left:0;transform:translateX(-105%);border-right:1px solid var(--ui-border)}
+  /* 标签关闭按钮放大到 32px，减少触屏误触 */
+  .tab-close{flex:0 0 32px;width:32px;height:32px;margin-right:-4px}
   /* 常驻快捷格式栏：9 个高频动作一屏放下，拇指可达 */
   #mobile-bar{display:flex;flex:0 0 48px;align-items:center;gap:2px;padding:4px 6px;background:var(--ui-bg);border-top:1px solid var(--ui-border);overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}
   #mobile-bar::-webkit-scrollbar{display:none}
+  /* Toast 让开底部快捷栏和状态栏，避免首次进入时盖住撤销/加粗按钮 */
+  #toast-wrap{bottom:calc(48px + 34px + env(safe-area-inset-bottom) + 8px);max-width:calc(100vw - 24px)}
+  .toast{max-width:100%;text-align:center}
   .mbar-btn{flex:0 0 40px;height:40px;border-radius:8px;font-size:15px;line-height:1;color:var(--ui-text);background:var(--ui-bg2);border:1px solid var(--ui-border);display:flex;align-items:center;justify-content:center;touch-action:manipulation;transition:background .12s,transform .12s}
   .mbar-btn:active{background:var(--ui-hover);transform:scale(.95)}
   /* 纸张全宽，舒适的触摸间距 */
@@ -562,7 +571,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   .task-box{left:calc(22px * var(--indent,0) + 4px)}
   /* 块工具栏保持可达且可水平滚动 */
   .code-actions{opacity:1;position:static;margin:6px 0 0;flex-wrap:wrap}
-  .table-tools{position:static;margin:6px 0 0;flex-wrap:wrap}
+  .table-tools{position:static;margin:6px 0 0;width:100%;flex-wrap:nowrap;max-width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .table-tools::-webkit-scrollbar{display:none}
   .table-block.has-focus{overflow:visible}
   .codeblock{overflow:visible}
   .codeblock pre{padding:12px 12px 10px}
@@ -570,8 +580,10 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   .table-block{overflow:visible;max-width:100%;min-width:0}
   .table-block table{min-width:100%}
   .md-img.img-missing::after{max-width:60vw}
-  .table-block.has-focus .table-tools{display:flex;gap:4px;flex-wrap:wrap}
+  .table-block.has-focus .table-tools{display:flex;gap:6px;flex-wrap:nowrap}
   .tt-btn,.code-lang,.code-copy,.mermaid-toggle{padding:6px 11px;font-size:13px}
+  /* 表格工具条单行横滑，触控目标抬到 40px，避免 11 个按钮挤成两行 */
+  .table-tools .tt-btn{flex:0 0 auto;min-height:40px;padding:8px 12px;font-size:14px}
   /* selection floating toolbar */
   #sel-toolbar{max-width:94vw;flex-wrap:wrap}
   .sel-btn{width:38px;height:38px;font-size:15px}

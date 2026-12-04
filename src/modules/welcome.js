@@ -1,5 +1,5 @@
 /* 欢迎文档独立成模块：内容归内容，io.js 只负责加载时机与草稿迁移。 */
-export const WELCOME_REV='2026-11-28';
+export const WELCOME_REV='2026-12-04';
 
 export function isWelcomeMarkdown(md){
   const s=String(md==null?'':md).trimStart();
@@ -16,6 +16,13 @@ export const WELCOME=`# 欢迎使用 MarkEditor
 1. 点击下方任意文字直接输入，Markdown 会即时渲染。
 2. 用 **Ctrl+B** 加粗、**Ctrl+K** 插入链接、**Ctrl+Shift+K** 插入代码块。
 3. 按 **Ctrl+S** 保存为 \`.md\`，或从「文件」菜单导出 HTML / Word。
+
+## 手机 / 平板操作
+
+- **选中文字**：轻点并拖动选中，浮动工具条可直接加粗、斜体、高亮或插入链接。
+- **底部快捷栏**：撤销/重做、加粗、标题、列表、代码、引用、链接都在这里；按钮可左右滑动。
+- **表格**：宽表在容器内左右滑动；点单元格后，表格工具栏出现在表格下方，可插入或删除行列。
+- **侧栏**：点左下角「侧栏」按钮打开大纲/文件；点遮罩或再点一次按钮关闭。
 
 ## 常用快捷键
 

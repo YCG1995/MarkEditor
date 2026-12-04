@@ -147,10 +147,17 @@ export function updateSelToolbar(){
   tb.style.position='fixed';tb.classList.add('show');
   const tw=tb.offsetWidth, th=tb.offsetHeight;
   const gap=8;
-  // 优先放在选区上方；上方空间不足（手机端靠近菜单栏/键盘）时翻到下方，避免遮住选中的文字
+  const mobile=window.matchMedia('(max-width:820px)').matches;
+  const menubar=$('#menubar'), tabbar=$('#tabbar'), mbar=$('#mobile-bar'), status=$('#statusbar');
+  const topChrome=mobile?Math.max((menubar&&menubar.getBoundingClientRect().bottom)||0,(tabbar&&tabbar.getBoundingClientRect().bottom)||0)+gap:46;
+  const bottomChrome=mobile?((mbar&&mbar.offsetHeight)||0)+((status&&status.offsetHeight)||0):0;
+  const maxTop=Math.max(topChrome,window.innerHeight-bottomChrome-th-gap);
+  // 优先放在选区上方；上方空间不足（手机端靠近菜单栏/键盘）时翻到下方，
+  // 并始终避开顶部菜单/标签栏与底部快捷栏，避免压住导航控件。
   let top=rect.top-th-gap;
-  if(top<46) top=Math.min(window.innerHeight-th-gap, rect.bottom+gap);
-  tb.style.top=Math.max(46,top)+'px';
+  if(top<topChrome) top=rect.bottom+gap;
+  top=Math.max(topChrome,Math.min(maxTop,top));
+  tb.style.top=top+'px';
   tb.style.left=Math.max(12,Math.min(window.innerWidth-tw-12,rect.left+rect.width/2-tw/2))+'px';
 }
 

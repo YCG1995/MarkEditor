@@ -30,6 +30,7 @@ export function init(){
   const sbPref=lsGet('me-sidebar');
   if(sbPref==='1'||(sbPref===null&&window.matchMedia('(max-width:820px)').matches))$('#sidebar').classList.add('collapsed');
   {const _sbt=$('#st-sidebar');if(_sbt)_sbt.classList.toggle('on',!$('#sidebar').classList.contains('collapsed'));}
+  document.documentElement.classList.remove('sb-booting');
   const isExported=!!document.querySelector('meta[name="me-exp'+'orted"]')||!!document.getElementById('me-export-doc');
   const exportPayload=readExportPayload();
   const draftHead=draft&&draft.md?String(draft.md).trimStart():'';

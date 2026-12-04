@@ -22,6 +22,11 @@ let switching=false;
 let rootUseSeq=0;
 let ctxTabId=null;
 let tabMenuTrigger=null;
+let tabPressTimer=null;
+let tabPressTarget=null;
+let tabPressX=0;
+let tabPressY=0;
+let tabSuppressClick=false;
 
 // 非活动大文档的 md 用 UTF-8 字节保存：中文 1MB 字符串在 V8 里约 2MB，20 个标签就是几十 MB。
 // 切换回来时再解码，CPU 成本只是一次 TextDecoder，不动 DOM/解析。
@@ -463,7 +468,32 @@ export function bootstrapTabs(){
   }
   const list=$('#tab-list');
   if(list){
+    // 触屏长按标签打开同一套右键菜单；移动 10px 以上视为滚动，取消长按。
+    const cancelTabPress=()=>{if(tabPressTimer){clearTimeout(tabPressTimer);tabPressTimer=null;}tabPressTarget=null;};
+    list.addEventListener('pointerdown',e=>{
+      if(e.pointerType==='mouse')return;
+      const item=e.target.closest('.tab-item');
+      if(!item||e.target.closest('.tab-close'))return;
+      cancelTabPress();
+      tabSuppressClick=false;
+      tabPressTarget=item;tabPressX=e.clientX;tabPressY=e.clientY;
+      tabPressTimer=setTimeout(()=>{
+        tabPressTimer=null;
+        if(!tabPressTarget)return;
+        tabSuppressClick=true;
+        showTabContextMenu(tabPressTarget.dataset.id,tabPressX,tabPressY+16,tabPressTarget);
+        setTimeout(()=>{tabSuppressClick=false;},800);
+      },480);
+    });
+    list.addEventListener('pointermove',e=>{
+      if(!tabPressTarget)return;
+      if(Math.abs(e.clientX-tabPressX)>10||Math.abs(e.clientY-tabPressY)>10)cancelTabPress();
+    });
+    list.addEventListener('pointerup',cancelTabPress);
+    list.addEventListener('pointercancel',cancelTabPress);
+    list.addEventListener('pointerleave',cancelTabPress);
     list.addEventListener('click',e=>{
+      if(tabSuppressClick){tabSuppressClick=false;e.preventDefault();e.stopPropagation();return;}
       const close=e.target.closest('.tab-close');
       if(close){e.stopPropagation();const item=close.closest('.tab-item');if(item)tabClose(item.dataset.id);return;}
       const item=e.target.closest('.tab-item');if(item)switchToDoc(item.dataset.id);
