@@ -48,3 +48,12 @@ test('expandReplacement: 未定义捕获组输出空串', () => {
 test('expandReplacement: 中文内容', () => {
   assert.equal(expandReplacement('$1年$2月', '2026-12', ['2026', '12']), '2026年12月');
 });
+
+
+test('expandReplacement: $ 字面量与两位分组回退', () => {
+  assert.equal(expandReplacement('$1', 'm', ['a']), 'a');
+  assert.equal(expandReplacement('$99', 'm', ['a']), '$99');
+  assert.equal(expandReplacement('$0', 'm', ['a']), '$0');
+  assert.equal(expandReplacement('a$', 'm', ['a']), 'a$');
+  assert.equal(expandReplacement('$$1', 'm', ['a']), '$1');
+});

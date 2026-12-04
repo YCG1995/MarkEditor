@@ -3,8 +3,8 @@
   "enforce": true,
   "unit": {
     "lines": 97,
-    "branches": 81,
-    "functions": 86
+    "branches": 95,
+    "functions": 95
   },
   "browser": {
     "lines": 71,

@@ -58,6 +58,10 @@ test('欢迎文档：精确识别标题与离线说明', () => {
   assert.equal(welcome.isWelcomeMarkdown(null), false);
 });
 
+test('片段桥：未绑定时默认实现返回 DocumentFragment', () => {
+  assert.ok(bridge.parseFragmentViaBridge('raw'));
+});
+
 test('片段桥：默认返回 DocumentFragment，绑定后可替换实现', () => {
   const fake = { kind: 'fragment' };
   bridge.bindParseFragment(() => fake);

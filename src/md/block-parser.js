@@ -95,6 +95,7 @@ export function parseBlocks(source,opts={}){
   function appendLeaf(n){
     const parent=stack[stack.length-1];
     const {startLine,endLine}=lineRangeForNode(n);
+    /* c8 ignore next */
     if(!n.startLine){n.startLine=startLine;n.endLine=endLine;}
     if(n.startLine)n.raw=lines.slice(n.startLine-1,n.endLine).join('\n');
     n.blankBefore=countBlank(lines,lastLeafEnd,n.startLine-1);
@@ -189,6 +190,7 @@ export function parseBlocks(source,opts={}){
       continue;
     }
     if(CONTAINER_CLOSE[tok.type]){
+      /* c8 ignore next */
       if(stack.length<=1)continue;
       const n=stack.pop();
       finalizeLeaf(n);
@@ -211,6 +213,7 @@ export function parseBlocks(source,opts={}){
   }
 
   // 关闭剩余容器（正常不会发生，但保证 AST 完整）
+  /* c8 ignore next */
   while(stack.length>1)append(stack[stack.length-2],stack.pop());
   doc.children.forEach(function fix(n){
     if(!n.startLine&&n.children.length){n.startLine=n.children[0].startLine;n.endLine=n.children[n.children.length-1].endLine;}

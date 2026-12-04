@@ -128,3 +128,65 @@ test('文档模型：newDoc 接受显式 id 与 source/raw 分支', () => {
   assert.equal(d._serDirty, false);
   assert.ok(dm.DocStore.seq >= 42);
 });
+
+
+test('文档模型：空值、非数组与 source 往返分支', () => {
+  const d = dm.newDoc({ id: 'custom-id', filename: null, _serCache: null, _astSource: null, referenceDefinitions: 'bad', mode: 'source' });
+  assert.equal(d.filename, 'untitled.md');
+  assert.equal(d._serCache, null);
+  assert.equal(d._astSource, null);
+  assert.deepEqual(d.referenceDefinitions, []);
+  const docs = dm.DocStore.docs.slice(), active = dm.DocStore.activeId;
+  const savedMode = core.State.sourceMode;
+  try {
+    dm.DocStore.docs = [d]; dm.DocStore.activeId = d.id;
+    core.State.sourceMode = true;
+    assert.equal(dm.captureDocFields(d).mode, 'source');
+    assert.equal(dm.applyDocFields(d).id, d.id);
+    assert.equal(core.State.sourceMode, true);
+  } finally {
+    dm.DocStore.docs = docs; dm.DocStore.activeId = active; core.State.sourceMode = savedMode;
+  }
+});
+
+test('文档模型：未命名文件名空值不参与比较', () => {
+  const docs = dm.DocStore.docs.slice();
+  try {
+    dm.DocStore.docs = [{ id: 'x', filename: null }, { id: 'y', filename: 'untitled.md' }];
+    assert.equal(dm.nextUntitledName(), 'untitled-2.md');
+  } finally { dm.DocStore.docs = docs; }
+});
+
+
+test('文档模型：缓存字段保留原值与渲染模式', () => {
+  const d = dm.newDoc({ _serCache: { a: 1 }, _astSource: 'src', referenceDefinitions: ['x'] });
+  assert.deepEqual(d._serCache, { a: 1 });
+  assert.equal(d._astSource, 'src');
+  assert.deepEqual(d.referenceDefinitions, ['x']);
+  const docs = dm.DocStore.docs.slice(), active = dm.DocStore.activeId, mode = core.State.sourceMode;
+  try {
+    dm.DocStore.docs = [d]; dm.DocStore.activeId = d.id;
+    core.State.sourceMode = false;
+    assert.equal(dm.captureDocFields(d).mode, 'render');
+  } finally { dm.DocStore.docs = docs; dm.DocStore.activeId = active; core.State.sourceMode = mode; }
+});
+
+
+test('文档模型：启动时使用 State.filename 作为首个文档名', async () => {
+  const saved = core.State.filename;
+  core.State.filename = 'seed.md';
+  try {
+    const fresh = await import('../../src/modules/doc-model.js?seed-name');
+    assert.equal(fresh.DocStore.docs[0].filename, 'seed.md');
+  } finally { core.State.filename = saved; }
+});
+
+
+test('文档模型：启动时文件名为空回退 untitled', async () => {
+  const saved = core.State.filename;
+  core.State.filename = '';
+  try {
+    const fresh = await import('../../src/modules/doc-model.js?empty-name');
+    assert.equal(fresh.DocStore.docs[0].filename, 'untitled.md');
+  } finally { core.State.filename = saved; }
+});

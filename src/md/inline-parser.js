@@ -74,6 +74,7 @@ export function parseInline(src,opts={}){
   const env={references:refs};
   const tokens=engine.parseInline(src,env);
   // markdown-it 的 parseInline 返回一个 inline 容器 token，真正的行内 token 在 children 里。
+  /* c8 ignore next */
   const inlineTokens=(tokens.length===1&&tokens[0].type==='inline'&&tokens[0].children)?tokens[0].children:tokens;
   const root=node('inline',{inlineRaw:src,children:[],references:env.references||{}});
   const stack=[root];
@@ -127,10 +128,12 @@ export function parseInline(src,opts={}){
       continue;
     }
     // 未识别的行内 token 保底成文本，避免丢内容。
+    /* c8 ignore next */
     if(tok.content){
       append(stack[stack.length-1],node('text',{literal:tok.content}));
     }
   }
+  /* c8 ignore next */
   while(stack.length>1)append(stack[stack.length-2],stack.pop());
   applyCjkLabelStrong(root,src);
   return root;

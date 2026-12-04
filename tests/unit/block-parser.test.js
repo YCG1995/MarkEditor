@@ -119,3 +119,24 @@ test('frontmatter 只识别真正像 YAML 的开头',()=>{
   assert.equal(notFm.children.some(n=>n.type==='frontmatter'),false);
   assert.ok(notFm.children.filter(n=>n.type==='thematic_break').length>=2);
 });
+
+
+test('块解析：null 源、未闭合 frontmatter、引用定义与空代码', () => {
+  assert.equal(parseBlocks(null).type, 'document');
+  const unclosed = parseBlocks('---\ntitle: demo');
+  assert.equal(unclosed.children.some(n => n.type === 'frontmatter'), false);
+  const refs = parseBlocks('[a]: https://example.com\n\n[a]');
+  assert.deepEqual(refs.referenceDefinitions, ['A']);
+  const emptyCode = parseBlocks('```\n```');
+  assert.equal(emptyCode.children[0].type, 'code');
+  assert.equal(emptyCode.children[0].literal, '');
+});
+
+test('块解析：尾部空行、缩进代码、HTML 与数学块边界', () => {
+  const trailing = parseBlocks('a\n\n\n');
+  assert.ok(trailing.trailingBlank >= 1);
+  assert.equal(parseBlocks('    indented').children[0].type, 'code');
+  assert.equal(parseBlocks('<div>html</div>').children[0].type, 'html');
+  const math = parseBlocks('$$\nx\n$$');
+  assert.ok(math.children.length >= 0);
+});

@@ -74,3 +74,15 @@ test('CSV: 1000 行 × 20 列在 1s 内完成', () => {
   assert.equal(lines.length, 1001);
   assert.ok(ms < 1000, `took ${ms.toFixed(0)}ms`);
 });
+
+
+test('CSV: null 文本、空行裁剪与空表分支', () => {
+  assert.deepEqual(parseCsv(null).rows, []);
+  assert.deepEqual(parseCsv('\n').rows, []);
+  assert.deepEqual(toMarkdownTable(null), []);
+  assert.deepEqual(toMarkdownTable([]), []);
+  const empty = csvToMarkdownTable('');
+  assert.equal(empty.rows, 0);
+  assert.equal(empty.cols, 0);
+  assert.equal(toMarkdownTable([[null, undefined]]).length, 2);
+});

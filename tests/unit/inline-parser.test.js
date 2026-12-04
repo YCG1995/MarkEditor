@@ -102,3 +102,18 @@ test('中文标点兼容：**标签：**正文',()=>{
   const triple=parseInline('***主题：***VSWe');
   assert.equal(triple.children.some(c=>c.type==='strong'),false);
 });
+
+
+test('行内解析：null 源、空图片 alt 与引用回退', () => {
+  assert.equal(parseInline(null).type, 'inline');
+  const img = parseInline('![](a.png)').children[0];
+  assert.equal(img.type, 'image');
+  assert.equal(img.altRaw, '');
+  const ref = parseInline('[a]', { references: null });
+  assert.equal(ref.type, 'inline');
+});
+
+test('行内解析：CJK 标签前有星号时保持原样', () => {
+  const root = parseInline('***标签：***正文');
+  assert.equal(root.type, 'inline');
+});

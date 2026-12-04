@@ -37,3 +37,29 @@ test('根节点缓存：非法列表与缺失活动标签安全降级', () => {
   const docs = [fakeDoc(1), fakeDoc(2), fakeDoc(3)];
   assert.deepEqual(selectEvictedRoots(docs, 'missing', 2).map(d => d.id), ['doc-1']);
 });
+
+
+test('根节点缓存：非法列表、零预算回退与活跃根占位', () => {
+  assert.deepEqual(selectEvictedRoots(null), []);
+  assert.deepEqual(selectEvictedRoots('bad'), []);
+  const docs = [fakeDoc(1), fakeDoc(2), fakeDoc(3)];
+  assert.deepEqual(selectEvictedRoots(docs, 'doc-3', 0), [], '0 回退到默认 20，不淘汰');
+  assert.deepEqual(selectEvictedRoots(docs, 'doc-1', 1).map(d => d.id), ['doc-3', 'doc-2']);
+});
+
+
+test('根节点缓存：活跃文档缺失或无根时的分支', () => {
+  const docs = [fakeDoc(1), { id: 'doc-2', editorRoot: null, rootLastUsed: 2 }];
+  assert.deepEqual(selectEvictedRoots(docs, 'doc-2', 2).map(d => d.id), []);
+  assert.deepEqual(selectEvictedRoots(docs, 'missing', 2).map(d => d.id), []);
+});
+
+
+test('根节点缓存：rootLastUsed 缺省按 0 排序', () => {
+  const docs = [
+    { id: 'a', editorRoot: { id: 'a' } },
+    { id: 'b', editorRoot: { id: 'b' }, rootLastUsed: 0 },
+    { id: 'c', editorRoot: { id: 'c' }, rootLastUsed: 5 },
+  ];
+  assert.deepEqual(selectEvictedRoots(docs, 'c', 2).map(d => d.id), ['b']);
+});

@@ -146,3 +146,77 @@ test('版本历史：IndexedDB 不可用时降级不抛异常', async () => {
   }
   vh.resetVersionDb();
 });
+
+
+test('版本历史：纯函数空值与缺失字段', () => {
+  assert.equal(docKeyOf(null, null), 'untitled.md');
+  assert.equal(docKeyOf('  ', '   '), 'untitled.md');
+  assert.match(contentHash(null), /^[0-9a-f]{16}$/);
+  const list = [
+    { id: 'a', ts: undefined, bytes: 'x', label: '手动保存' },
+    { id: 'b', ts: 1, bytes: undefined, label: '自动' },
+    { id: 'c', ts: null, bytes: 1 },
+    { id: 'd', ts: 2, bytes: 0, label: '自动' },
+  ];
+  const plan = planRetention(list, { keepRecent: 1, keepManual: 1, maxCount: 2, maxBytes: 10 });
+  assert.ok(plan.keepIds.includes('d'));
+  assert.ok(plan.count <= 2);
+});
+
+test('版本历史：putVersion 默认输入与 raw/null 数据读取', async () => {
+  vh.resetVersionDb();
+  const r = await vh.putVersion({});
+  assert.equal(r.ok, true);
+  assert.equal(r.record.docKey, 'untitled.md');
+  const r2 = await vh.putVersion();
+  assert.equal(r2.skipped, true);
+
+  const db = await vh.openVersionDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(vh.VERSION_STORE, 'readwrite');
+    tx.objectStore(vh.VERSION_STORE).put({
+      id: 'v_raw_null', docKey: 'raw/doc', docName: 'raw', ts: 10, label: '快照',
+      encoding: 'raw', data: null, bytes: 0, storedBytes: 0, hash: contentHash(''),
+    });
+    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+  });
+  const got = await vh.getVersion('v_raw_null');
+  assert.equal(got.md, '');
+});
+
+test('版本历史：解压不可用与数据库异常降级', async () => {
+  const db = await vh.openVersionDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(vh.VERSION_STORE, 'readwrite');
+    tx.objectStore(vh.VERSION_STORE).put({
+      id: 'v_gzip_missing', docKey: 'gzip/doc', docName: 'gzip', ts: 11, label: '快照',
+      encoding: 'gzip', data: new ArrayBuffer(8), bytes: 0, storedBytes: 8, hash: 'h',
+    });
+    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+  });
+  const old = globalThis.DecompressionStream;
+  delete globalThis.DecompressionStream;
+  try { await assert.rejects(() => vh.getVersion('v_gzip_missing'), /不支持解压/); }
+  finally { globalThis.DecompressionStream = old; }
+
+  const oldDb = globalThis.indexedDB;
+  globalThis.indexedDB = undefined; vh.resetVersionDb();
+  try { assert.equal(await vh.latestVersion('x'), null); }
+  finally { globalThis.indexedDB = oldDb; vh.resetVersionDb(); }
+});
+
+
+test('版本历史：空文档 latest 与 null md 写入', async () => {
+  vh.resetVersionDb();
+  assert.equal(await vh.latestVersion('no-such-doc'), null);
+  const r = await vh.putVersion({ docKey: 'null-md', md: null });
+  assert.equal(r.ok, true);
+  assert.equal(r.record.hash, contentHash(''));
+});
+
+
+test('版本历史：保留计划中正字节数的分支', () => {
+  const plan = planRetention([{ id: 'a', ts: 1, bytes: 5 }], { keepRecent: 0, maxCount: 1, maxBytes: 100 });
+  assert.deepEqual(plan.keepIds, ['a']);
+  assert.equal(plan.bytes, 5);
+});

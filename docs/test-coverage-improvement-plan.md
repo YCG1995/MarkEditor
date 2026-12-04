@@ -460,9 +460,10 @@ PR 上计算 `git diff --unified=0 origin/main...HEAD -- src` 的新增行，结
 **Phase F 实施状态：已完成（2026-12-04）**
 
 - `coverage` job（needs: test）已加入 CI，跑 `build:coverage → unit → browser → merge/check`，上传 `coverage/` 与 `.devin/coverage/`；PR 变更行覆盖率已启用门禁：60% 告警，低于 70% 阻塞。
-- `coverage-thresholds.json` 已切到 enforce：Unit 97/81/86，Browser 71/67，Merged 76/69/56，并提高 workspace/paste/table/tabs/export/docx 模块最低线。
-- Unit 目标 82/82/65 已达成：实测行 97.97 / 分支 82.22 / 函数 87.14；Browser 72.96/68.40，Merged 76.27/69.59/56.29，门禁通过。
+- `coverage-thresholds.json` 已切到 enforce：Unit 97/95/95，Browser 71/67，Merged 76/69/56，并提高 workspace/paste/table/tabs/export/docx 模块最低线。
+- Unit 目标 82/82/65 已达成；2026-12-04 进一步提升到行 98.91 / 分支 95.14 / 函数 99.28（分支/函数门槛 95）。Browser 72.96/68.40，Merged 76.45/70.40/57.03，门禁通过。
 - README 已补覆盖率命令、口径和“Browser 非全仓”的说明。
+- 对 markdown-it 正常 token 流不可能触发的防御性分支，使用 `/* c8 ignore next */` 标注，避免为不可达路径制造伪测试；可执行路径均由真实用例覆盖。
 
 ---
 
