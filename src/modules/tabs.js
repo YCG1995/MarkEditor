@@ -21,6 +21,7 @@ import { copyText } from './line-type.js';
 let switching=false;
 let rootUseSeq=0;
 let ctxTabId=null;
+let tabMenuTrigger=null;
 
 // 非活动大文档的 md 用 UTF-8 字节保存：中文 1MB 字符串在 V8 里约 2MB，20 个标签就是几十 MB。
 // 切换回来时再解码，CPU 成本只是一次 TextDecoder，不动 DOM/解析。
@@ -337,15 +338,19 @@ export function openInTab(opts={}){
   return doc;
 }
 
-function hideTabContextMenu(){
+function hideTabContextMenu(restoreFocus=false){
   const m=$('#tab-ctx-menu');
   if(m)m.classList.remove('show');
   ctxTabId=null;
+  if(restoreFocus&&tabMenuTrigger&&document.contains(tabMenuTrigger)){
+    try{tabMenuTrigger.focus({preventScroll:true});}catch(e){}
+  }
+  tabMenuTrigger=null;
 }
 
 function tabContextMenuHtml(doc){
   const idx=DocStore.docs.indexOf(doc),n=DocStore.docs.length;
-  const item=(act,label,hint='')=>'<div class="ctx-item" data-act="'+act+'"><span class="ctx-ico">'+(
+  const item=(act,label,hint='')=>'<div class="ctx-item" role="menuitem" tabindex="-1" data-act="'+act+'"><span class="ctx-ico">'+(
     act==='new'?'＋':act==='close'?'×':act.startsWith('close')?'⊘':'⧉'
   )+'</span><span>'+label+'</span>'+(hint?'<span class="ctx-arrow">'+hint+'</span>':'')+'</div>';
   let html=item('new','新建标签','Ctrl+T')+'<div class="ctx-sep"></div>'+item('close','关闭当前标签','Ctrl+W');
@@ -359,16 +364,17 @@ function tabContextMenuHtml(doc){
   return html;
 }
 
-function showTabContextMenu(id,x,y){
+function showTabContextMenu(id,x,y,trigger){
   const doc=docById(id),menu=$('#tab-ctx-menu');
   if(!doc||!menu)return;
-  ctxTabId=id;
+  ctxTabId=id;tabMenuTrigger=trigger||null;
   menu.innerHTML=tabContextMenuHtml(doc);
   menu.classList.add('show');
   menu.style.left='0px';menu.style.top='0px';
   const r=menu.getBoundingClientRect();
   menu.style.left=Math.max(8,Math.min(x,window.innerWidth-r.width-8))+'px';
   menu.style.top=Math.max(8,Math.min(y,window.innerHeight-r.height-8))+'px';
+  requestAnimationFrame(()=>{const first=$('.ctx-item',menu);if(first)first.focus({preventScroll:true});});
 }
 
 function closeTabs(ids){
@@ -469,7 +475,29 @@ export function bootstrapTabs(){
     list.addEventListener('contextmenu',e=>{
       const item=e.target.closest('.tab-item');if(!item)return;
       e.preventDefault();e.stopPropagation();
-      showTabContextMenu(item.dataset.id,e.clientX,e.clientY);
+      showTabContextMenu(item.dataset.id,e.clientX,e.clientY,item);
+    });
+    // WAI-ARIA tabs 键盘模型：左右/Home/End 切换，Enter/Space 激活，Delete 关闭。
+    list.addEventListener('keydown',e=>{
+      const item=e.target.closest('.tab-item');if(!item)return;
+      if(e.key==='ArrowLeft'||e.key==='ArrowRight'||e.key==='Home'||e.key==='End'){
+        e.preventDefault();
+        const docs=DocStore.docs;if(docs.length<2)return;
+        let i=docs.findIndex(d=>d.id===DocStore.activeId);if(i<0)i=0;
+        if(e.key==='Home')i=0;
+        else if(e.key==='End')i=docs.length-1;
+        else i=(i+(e.key==='ArrowRight'?1:-1)+docs.length)%docs.length;
+        const target=docs[i];
+        switchToDoc(target.id);
+        requestAnimationFrame(()=>{
+          const next=$('#tab-list .tab-item[data-id="'+target.id+'"]');
+          if(next){next.focus({preventScroll:true});next.scrollIntoView({block:'nearest',inline:'nearest'});}
+        });
+      }else if(e.key==='Enter'||e.key===' '){
+        e.preventDefault();switchToDoc(item.dataset.id);
+      }else if(e.key==='Delete'){
+        e.preventDefault();tabClose(item.dataset.id);
+      }
     });
   }
   const menu=$('#tab-ctx-menu');
@@ -479,14 +507,25 @@ export function bootstrapTabs(){
       const item=e.target.closest('.ctx-item');if(!item)return;
       e.stopPropagation();handleTabMenuAction(item.dataset.act);
     });
+    menu.addEventListener('keydown',e=>{
+      const items=$$('.ctx-item',menu);if(!items.length)return;
+      const i=items.indexOf(document.activeElement);
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+        e.preventDefault();
+        const n=(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length;
+        items[n].focus();
+      }else if(e.key==='Escape'){
+        e.preventDefault();hideTabContextMenu(true);
+      }
+    });
   }
   document.addEventListener('pointerdown',e=>{
     if(!e.target.closest||!e.target.closest('#tab-ctx-menu'))hideTabContextMenu();
   },true);
   document.addEventListener('keydown',e=>{
-    if(e.key==='Escape')hideTabContextMenu();
+    if(e.key==='Escape')hideTabContextMenu(true);
   });
-  window.addEventListener('resize',hideTabContextMenu);
+  window.addEventListener('resize',()=>hideTabContextMenu());
   const add=$('#tab-new');if(add)add.addEventListener('click',()=>tabNew());
   document.addEventListener('me:doc-status',()=>{
     const d=activeDoc();

@@ -66,7 +66,9 @@ function clearPreview(){
 }
 
 export async function previewVersion(id){
-  const rec=await getVersion(id);if(!rec)return;
+  let rec=null;
+  try{rec=await getVersion(id);}catch(e){toast('版本读取失败：'+(e&&e.message?e.message:e));return null;}
+  if(!rec)return null;
   selectedId=id;
   document.querySelectorAll('#version-list .version-item').forEach(el=>el.classList.toggle('active',el.dataset.id===id));
   const meta=$('#version-preview-meta');
@@ -81,14 +83,21 @@ export async function previewVersion(id){
 }
 
 export async function restoreVersion(id){
-  const rec=await getVersion(id);if(!rec){toast('版本不存在或已损坏');return false;}
+  let rec=null;
+  try{rec=await getVersion(id);}catch(e){toast('版本读取失败，原正文未改变：'+(e&&e.message?e.message:e));return false;}
+  if(!rec){toast('版本不存在或已损坏');return false;}
   const current=persistedMd();
   if(contentHash(current)===rec.hash){
     toast('当前内容与该版本一致，无需恢复');return false;
   }
   if(!confirm('恢复将覆盖当前编辑区内容。\n恢复前会自动保存一份“恢复前备份”，确定继续吗？'))return false;
-  await snapshotVersion('恢复前备份',current);
-  loadMarkdown(rec.md);
+  try{
+    await snapshotVersion('恢复前备份',current);
+    loadMarkdown(rec.md);
+  }catch(e){
+    toast('版本恢复失败，原正文未改变：'+(e&&e.message?e.message:e));
+    return false;
+  }
   markDirty();
   $('#version-modal').classList.remove('show');
   toast('已恢复 '+formatVersionTime(rec.ts)+' 的版本，按 Ctrl+S 保存到磁盘',4200);

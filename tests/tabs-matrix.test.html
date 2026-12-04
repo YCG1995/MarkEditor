@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor tabs matrix</title>
+<style>
+  html,body{margin:0;padding:0;font:12px/1.5 Consolas,monospace}
+  #app{width:1200px;height:760px;border:0;display:block}
+  #result{white-space:pre-wrap;padding:12px;background:#111;color:#0f0}
+</style>
+</head>
+<body>
+<iframe id="app" src="../offline-markdown-editor.html"></iframe>
+<div id="result">PENDING</div>
+<script>
+const app=document.getElementById('app'),out=document.getElementById('result');
+const logs=[];let fails=0,started=false,w=null,d=null;
+function ok(name,cond,extra){logs.push((cond?'ok   ':'FAIL ')+name+(extra?'  | '+extra:''));if(!cond)fails++;}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const frame=()=>new Promise(r=>setTimeout(r,60));
+async function boot(){
+  for(let i=0;i<120;i++){
+    if(app.contentWindow&&app.contentWindow.ME&&app.contentDocument){w=app.contentWindow;d=app.contentDocument;await sleep(300);return;}
+    await sleep(50);
+  }
+  throw new Error('ME 未启动');
+}
+const tabs=()=>Array.from(d.querySelectorAll('#tab-list .tab-item'));
+const activeTab=()=>d.querySelector('#tab-list .tab-item.active');
+function setDoc(name,path=''){
+  const ds=w.ME_TEST.DocStore;const doc=ds&&ds.docs&&ds.docs.find(x=>x.id===ds.activeId);
+  if(doc){doc.filename=name;doc.currentPath=path;}
+  w.ME.State.filename=name;w.ME.State.currentPath=path;
+  w.ME.updateFileStatus();
+}
+async function newTab(name,content=''){
+  const id=w.ME.tabNew();
+  await frame();
+  w.ME.loadMarkdown(content||('content of '+name));
+  w.ME.markSaved(content||('content of '+name));
+  setDoc(name,'docs/'+name);
+  await frame();
+  return id;
+}
+async function closeTabsByMenu(idx,act){
+  const items=tabs();const target=items[idx]||items[0];if(!target)return false;
+  target.dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:80,clientY:80}));
+  await frame();
+  const menu=d.querySelector('#tab-ctx-menu');
+  const item=menu&&menu.querySelector(`[data-act="${act}"]`);
+  if(!item)return false;
+  item.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true}));
+  await frame();
+  return true;
+}
+async function run(){
+  if(started)return;started=true;
+  try{
+    await boot();
+    // 先建立一个已知的 4 标签集合
+    while(w.ME.listTabs().length<4)await newTab('tab-'+w.ME.listTabs().length+'.md');
+    const names=['A.md','B.md','C.md','D.md'];
+    w.ME_TEST.DocStore.docs.forEach((doc,i)=>{doc.filename=names[i]||('T'+i+'.md');doc.currentPath='docs/'+(names[i]||('T'+i+'.md'));});
+    w.ME.updateFileStatus();await frame();
+    ok('标签栏存在 4 个标签',tabs().length===4,tabs().length);
+    ok('tablist role 正确',d.querySelector('#tabbar')?.getAttribute('role')==='tablist');
+    ok('每个标签 role=tab',tabs().every(t=>t.getAttribute('role')==='tab'));
+    ok('活动标签 aria-selected=true',activeTab()?.getAttribute('aria-selected')==='true');
+    ok('活动标签 tabIndex=0',activeTab()?.tabIndex===0);
+    ok('非活动标签 tabIndex=-1',tabs().filter(t=>!t.classList.contains('active')).every(t=>t.tabIndex===-1));
+
+    // 右键菜单：所有动作与分隔项
+    const second=tabs()[1];
+    second.dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:100}));
+    await frame();
+    const menu=d.querySelector('#tab-ctx-menu');
+    ok('右键菜单打开',menu.classList.contains('show'));
+    for(const act of ['new','close','close-others','close-left','close-right','close-all','copy-path'])
+      ok('菜单动作 '+act,!!menu.querySelector(`[data-act="${act}"]`));
+    ok('菜单项 role=menuitem',Array.from(menu.querySelectorAll('.ctx-item')).every(el=>el.getAttribute('role')==='menuitem'));
+    ok('菜单第一项可聚焦',d.activeElement&&d.activeElement.classList.contains('ctx-item'),d.activeElement&&d.activeElement.className);
+    menu.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    await frame();
+    ok('Escape 关闭菜单',!menu.classList.contains('show'));
+    ok('Escape 后焦点回到标签',d.activeElement===second,d.activeElement&&d.activeElement.className);
+
+    // 菜单外点击 / resize
+    second.dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:100}));await frame();
+    d.body.dispatchEvent(new w.PointerEvent('pointerdown',{bubbles:true,cancelable:true}));await frame();
+    ok('菜单外 pointerdown 关闭',!menu.classList.contains('show'));
+    second.dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:100}));await frame();
+    w.dispatchEvent(new w.Event('resize'));await frame();
+    ok('resize 关闭菜单',!menu.classList.contains('show'));
+
+    // close-left：在第 3 个标签上关闭左侧
+    const leftOk=await closeTabsByMenu(2,'close-left');
+    ok('close-left 菜单可执行',leftOk===true);
+    ok('close-left 保留右侧标签',tabs().length===2,`${tabs().length}: ${w.ME.listTabs().map(t=>t.filename).join(',')}`);
+    ok('close-left 移除 A/B',w.ME.listTabs().every(t=>t.filename!=='A.md'&&t.filename!=='B.md'));
+
+    // close-right：在第一个标签上关闭右侧
+    const rightOk=await closeTabsByMenu(0,'close-right');
+    ok('close-right 菜单可执行',rightOk===true);
+    ok('close-right 保留当前',tabs().length===1,`${tabs().length}`);
+
+    // close-others
+    while(w.ME.listTabs().length<4)await newTab('X'+w.ME.listTabs().length+'.md');
+    const othersOk=await closeTabsByMenu(1,'close-others');
+    ok('close-others 菜单可执行',othersOk===true);
+    ok('close-others 只留当前',tabs().length===1,tabs().length);
+
+    // 脏标签关闭：取消不关，确认才关
+    await newTab('dirty.md','dirty body');
+    const dirtyId=w.ME_TEST.DocStore.activeId;
+    w.ME.State.dirty=true;w.ME.updateFileStatus();await frame();
+    const beforeCount=tabs().length;
+    w.confirm=()=>false;
+    const denied=w.ME.tabClose(dirtyId);
+    ok('脏标签取消关闭',denied===false&&tabs().length===beforeCount);
+    w.confirm=()=>true;
+    const accepted=w.ME.tabClose(dirtyId);
+    ok('脏标签确认关闭',accepted===true&&tabs().length===beforeCount-1);
+
+    // close-all：始终保留一个空白标签
+    while(w.ME.listTabs().length<4)await newTab('C'+w.ME.listTabs().length+'.md');
+    const allOk=await closeTabsByMenu(1,'close-all');
+    ok('close-all 菜单可执行',allOk===true);
+    ok('close-all 保留一个标签',tabs().length===1,tabs().length);
+    ok('close-all 空白标签名',/^untitled(-\d+)?\.md$/.test(w.ME.State.filename),w.ME.State.filename);
+
+    // 复制文件名 / 路径：菜单项随路径存在切换
+    await newTab('copy.md','copy body');
+    w.ME.State.currentPath='';setDoc('copy.md','');await frame();
+    let cur=activeTab();
+    cur.dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:100}));await frame();
+    ok('无路径显示复制文件名',!!d.querySelector('#tab-ctx-menu [data-act="copy-name"]'));
+    d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await frame();
+    w.ME.State.currentPath='docs/copy.md';setDoc('copy.md','docs/copy.md');await frame();
+    cur=activeTab();
+    cur.dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:100}));await frame();
+    ok('有路径显示复制路径',!!d.querySelector('#tab-ctx-menu [data-act="copy-path"]'));
+    d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await frame();
+
+    // 键盘左右切换
+    await newTab('k1.md','k1');await newTab('k2.md','k2');await newTab('k3.md','k3');
+    const firstId=w.ME_TEST.DocStore.docs[0].id;
+    w.ME.switchToDoc(firstId);await frame();
+    const active=activeTab();
+    active.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}));
+    await frame();await frame();
+    ok('ArrowRight 切换下一个',w.ME_TEST.DocStore.activeId!==firstId,w.ME_TEST.DocStore.activeId);
+    ok('切换后 aria-selected 跟随',activeTab()?.getAttribute('aria-selected')==='true');
+    ok('切换后 tabIndex 跟随',activeTab()?.tabIndex===0);
+
+    // 溢出横向滚动
+    while(w.ME.listTabs().length<18)await newTab('long-overflow-'+w.ME.listTabs().length+'.md');
+    await frame();
+    const list=d.querySelector('#tab-list');
+    ok('多标签横向溢出',list.scrollWidth>list.clientWidth+2,`${list.scrollWidth}/${list.clientWidth}`);
+    ok('标签栏不覆盖大纲',d.querySelector('#tabbar').getBoundingClientRect().left>=d.querySelector('#sidebar').getBoundingClientRect().right-1);
+
+    // LRU：22 个标签后切回第一个，正文与标签仍正确
+    while(w.ME.listTabs().length<22)await newTab('lru-'+w.ME.listTabs().length+'.md','LRU body '+w.ME.listTabs().length);
+    const first=w.ME_TEST.DocStore.docs[0];
+    w.ME.switchToDoc(first.id);await frame();
+    ok('LRU 后切回正文保留',w.ME.serialize().includes(first.md.slice(0,20))||first.md.length===0,first.md.slice(0,30));
+    const last=w.ME_TEST.DocStore.docs[w.ME_TEST.DocStore.docs.length-1];
+    w.ME.switchToDoc(last.id);await frame();
+    ok('LRU 后切到末标签',w.ME_TEST.DocStore.activeId===last.id);
+    ok('LRU 文档数量保持 22',w.ME.listTabs().length===22,w.ME.listTabs().length);
+  }catch(e){
+    ok('exception',false,e&&(e.stack||e.message||String(e)));
+  }finally{
+    out.textContent=(fails?'FAIL ':'PASS ')+logs.length+' checks\n'+logs.join('\n');
+    document.title=fails?'FAIL':'PASS';
+  }
+}
+app.onload=()=>{frame().then(run);};
+if(app.contentWindow&&app.contentWindow.ME)run();
+</script>
+</body>
+</html>

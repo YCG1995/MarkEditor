@@ -10,7 +10,7 @@
     "build:web": "node build/build.mjs",
     "check:undef": "node scripts/check-undeclared.mjs",
     "test:unit": "node --test tests/unit/core.test.js tests/unit/serialize.test.js tests/unit/io.test.js tests/unit/block-parser.test.js tests/unit/inline-parser.test.js tests/unit/replace-expand.test.js tests/unit/csv.test.js tests/unit/tasks.test.js tests/unit/version-history.test.js tests/unit/doc-model.test.js tests/unit/editor-root-cache.test.js",
-    "test:coverage:unit": "c8 --clean=true --all=false --include=src/md/**/*.js --include=src/modules/core.js --include=src/modules/csv.js --include=src/modules/doc-model.js --include=src/modules/editor-root-cache.js --include=src/modules/events.js --include=src/modules/fragment-bridge.js --include=src/modules/blocks.js --include=src/modules/replace-expand.js --include=src/modules/task-stats.js --include=src/modules/version-history.js --include=src/modules/welcome.js --include=src/modules/io/encoding.js --reporter=text --reporter=json --reporter=json-summary --reporter=lcovonly --report-dir=coverage/unit node --test tests/unit/core.test.js tests/unit/serialize.test.js tests/unit/io.test.js tests/unit/block-parser.test.js tests/unit/inline-parser.test.js tests/unit/replace-expand.test.js tests/unit/csv.test.js tests/unit/tasks.test.js tests/unit/version-history.test.js tests/unit/doc-model.test.js tests/unit/editor-root-cache.test.js",
+    "test:coverage:unit": "c8 --clean=true --all=false --include=src/md/**/*.js --include=src/modules/core.js --include=src/modules/csv.js --include=src/modules/doc-model.js --include=src/modules/editor-root-cache.js --include=src/modules/events.js --include=src/modules/fragment-bridge.js --include=src/modules/blocks.js --include=src/modules/replace-expand.js --include=src/modules/task-stats.js --include=src/modules/version-history.js --include=src/modules/welcome.js --include=src/modules/io/encoding.js --reporter=text --reporter=json --reporter=json-summary --reporter=lcovonly --report-dir=coverage/unit node --test tests/unit/core.test.js tests/unit/serialize.test.js tests/unit/io.test.js tests/unit/block-parser.test.js tests/unit/inline-parser.test.js tests/unit/replace-expand.test.js tests/unit/csv.test.js tests/unit/tasks.test.js tests/unit/version-history.test.js tests/unit/doc-model.test.js tests/unit/editor-root-cache.test.js tests/unit/workspace.test.js",
     "build:coverage": "node build/build.mjs --coverage",
     "test:coverage:browser": "node tests/coverage/run-browser-coverage.mjs",
     "test:coverage:merge": "node tests/coverage/merge-coverage.mjs",
@@ -30,9 +30,17 @@
     "test:spec": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-spec-tests.ps1",
     "test:mobile": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-mobile-test.ps1",
     "test:docx": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-docx-test.ps1",
+    "test:io-failure": "node tests/run-test-cdp.mjs --file io-failure.test.html --name io-failure --timeout 90000",
+    "test:table-matrix": "node tests/run-test-cdp.mjs --file table-matrix.test.html --name table-matrix --timeout 90000",
+    "test:tabs-matrix": "node tests/run-test-cdp.mjs --file tabs-matrix.test.html --name tabs-matrix --timeout 120000",
+    "test:export-golden": "node tests/run-test-cdp.mjs --file export-golden.test.html --name export-golden --timeout 120000",
+    "test:a11y": "node tests/run-test-cdp.mjs --file accessibility.test.html --name a11y --timeout 90000",
     "test:fresh": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-fresh-profile.ps1",
     "test:clean-env": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-clean-env.ps1",
-    "test": "npm run check:undef && npm run test:unit && npm run test:e2e && npm run test:fresh && npm run test:clean-env && npm run test:edit-ops && npm run test:mode-matrix && npm run test:compact && npm run test:blank && npm run test:ui && npm run test:session && npm run test:mobile && npm run test:docx && npm run test:p0 && npm run test:spec && npm run test:user-journey"
+    "test": "npm run check:undef && npm run test:unit && npm run test:e2e && npm run test:fresh && npm run test:clean-env && npm run test:edit-ops && npm run test:mode-matrix && npm run test:compact && npm run test:blank && npm run test:ui && npm run test:session && npm run test:mobile && npm run test:docx && npm run test:p0 && npm run test:spec && npm run test:user-journey && npm run test:io-failure && npm run test:table-matrix && npm run test:tabs-matrix && npm run test:export-golden && npm run test:a11y && npm run test:paste-matrix",
+    "test:export-golden:update": "node tests/update-export-golden.mjs",
+    "test:coverage:changed": "node tests/coverage/changed-coverage.mjs",
+    "test:paste-matrix": "node tests/run-test-cdp.mjs --file paste-matrix.test.html --name paste-matrix --timeout 90000"
   },
   "license": "MIT",
   "devDependencies": {

@@ -130,6 +130,24 @@ jobs:
       - name: User journey
         run: npm run test:user-journey
 
+      - name: IO failure paths
+        run: npm run test:io-failure
+
+      - name: Table interaction matrix
+        run: npm run test:table-matrix
+
+      - name: Tabs interaction matrix
+        run: npm run test:tabs-matrix
+
+      - name: Export golden
+        run: npm run test:export-golden
+
+      - name: Accessibility
+        run: npm run test:a11y
+
+      - name: Paste matrix
+        run: npm run test:paste-matrix
+
       - name: Upload test artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -140,5 +158,54 @@ jobs:
             .devin/*.log
             .devin/*.err
             .devin/*.html
+          if-no-files-found: ignore
+          include-hidden-files: true
+
+  coverage:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build instrumented bundle
+        run: npm run build:coverage
+
+      - name: Unit coverage
+        run: npm run test:coverage:unit
+
+      - name: Browser coverage
+        run: npm run test:coverage:browser
+
+      - name: Merge and enforce thresholds
+        run: |
+          npm run test:coverage:merge
+          npm run test:coverage:check
+
+      - name: Changed lines coverage (PR, warn first)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: node tests/coverage/changed-coverage.mjs --base origin/${{ github.base_ref }} --threshold 70 --warn-threshold 60
+
+      - name: Upload coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: |
+            coverage/**
+            .devin/coverage/**
           if-no-files-found: ignore
           include-hidden-files: true

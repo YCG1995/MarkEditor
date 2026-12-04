@@ -30,6 +30,8 @@ export { download, cleanInlineHtml };
 export { CALLOUT_COLORS, WC, applyWordImageSize } from './export/shared.js';
 export { buildExportBody, buildExportHtml, buildNoscriptFallback, exportDocCss, sanitizeExportHtml, SANITIZE_TAGS, SANITIZE_EVENTS } from './export/html.js';
 export { buildWordHtml, wInline, wordParagraphHtml, emitWordBlock, buildWordBody, captureWordExportState, restoreWordExportState } from './export/word.js';
+export { snapshotVersion, currentDocKey, currentDocName, forgetSnapshotClock } from './io/version-snapshots.js';
+export { putVersion, getVersion, listVersions, latestVersion, clearVersions, pruneVersions, openVersionDb, resetVersionDb } from './version-history.js';
 
 /* ============================================================
    文件 IO · 导出 · 自动保存

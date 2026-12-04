@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor export golden test</title>
+<style>
+  #app{width:1200px;height:760px;border:0;display:block}
+  #result{white-space:pre-wrap;padding:12px;background:#111;color:#0f0;font:12px/1.5 Consolas,monospace}
+</style>
+<script src="fixtures/export/golden.js"></script>
+</head>
+<body>
+<iframe id="app" src="../offline-markdown-editor.html"></iframe>
+<div id="result">PENDING</div>
+<script>
+const app=document.getElementById('app'),out=document.getElementById('result');
+const logs=[];let fails=0,started=false,w=null,d=null;
+const GOLDEN=window.EXPORT_GOLDEN||{};
+function ok(name,cond,extra){logs.push((cond?'ok   ':'FAIL ')+name+(extra?'  | '+extra:''));if(!cond)fails++;}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const frame=()=>new Promise(r=>setTimeout(r,60));
+const IMG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC';
+const SRC=`# 导出验证
+
+这是一个段落，包含 **加粗**、*斜体*、\`行内代码\`、[链接](https://example.com) 和 ==高亮==。
+
+> 引用文字。
+
+- 项目一
+- 项目二
+- [x] 已完成任务
+
+| 列A | 列B |
+| --- | --- |
+| 单元格1 | 单元格2 |
+| 单元格3 | 单元格4 |
+
+\`\`\`js
+const a = 1;
+\`\`\`
+
+![像素图](${IMG})
+
+$$
+x^2 + y^2 = z^2
+$$
+`;
+async function boot(){
+  for(let i=0;i<120;i++){
+    if(app.contentWindow&&app.contentWindow.ME&&app.contentDocument){w=app.contentWindow;d=app.contentDocument;await sleep(300);return;}
+    await sleep(50);
+  }
+  throw new Error('ME 未启动');
+}
+async function sha256(text){
+  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+function normHtml(s){
+  return String(s).replace(/\s+/g,' ').replace(/> </g,'><').trim();
+}
+function normXml(s){
+  return String(s).replace(/\s+w:rsid\w*="[^"]*"/g,'').replace(/<w:lastRenderedPageBreak\s*\/>/g,'').replace(/\s+/g,' ').replace(/> </g,'><').trim();
+}
+async function unzip(buf){
+  const bytes=new Uint8Array(buf),dv=new DataView(bytes.buffer);
+  let eocd=-1;
+  for(let i=bytes.length-22;i>=Math.max(0,bytes.length-66000);i--){
+    if(dv.getUint32(i,true)===0x06054b50){eocd=i;break;}
+  }
+  if(eocd<0)throw new Error('ZIP EOCD 未找到');
+  const count=dv.getUint16(eocd+10,true),cdOff=dv.getUint32(eocd+16,true);
+  const files={};let p=cdOff;
+  for(let i=0;i<count;i++){
+    if(dv.getUint32(p,true)!==0x02014b50)throw new Error('ZIP 中央目录损坏');
+    const method=dv.getUint16(p+10,true),csize=dv.getUint32(p+20,true);
+    const nameLen=dv.getUint16(p+28,true),extraLen=dv.getUint16(p+30,true),commentLen=dv.getUint16(p+32,true);
+    const localOff=dv.getUint32(p+42,true);
+    const name=new TextDecoder().decode(bytes.subarray(p+46,p+46+nameLen));
+    const lnameLen=dv.getUint16(localOff+26,true),lextraLen=dv.getUint16(localOff+28,true);
+    const dataStart=localOff+30+lnameLen+lextraLen;
+    const comp=bytes.subarray(dataStart,dataStart+csize);
+    if(method===0)files[name]=comp;
+    else if(method===8){
+      const stream=new Blob([comp]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      files[name]=new Uint8Array(await new Response(stream).arrayBuffer());
+    }else throw new Error('不支持的 ZIP 压缩方法 '+method);
+    p+=46+nameLen+extraLen+commentLen;
+  }
+  return files;
+}
+function xmlText(xml){
+  const out=[];
+  for(const m of xml.matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g))out.push(m[1]);
+  return out.join('');
+}
+function countTag(xml,tag){return (xml.match(new RegExp('<'+tag+'[ >]','g'))||[]).length;}
+async function run(){
+  if(started)return;started=true;
+  try{
+    await boot();
+    w.ME.State.filename='export-golden.md';
+    w.ME.State.settings.export.header='MarkEditor 导出 {page}/{pages}';
+    w.ME.State.settings.export.footer='第 {page} 页';
+    w.ME.loadMarkdown(SRC);await sleep(700);await frame();
+
+    // ---------- HTML ----------
+    const body=w.ME_TEST.buildExportBody();
+    ok('HTML 导出正文非空',body.length>300,body.length);
+    ok('HTML 标题',body.includes('<h1')&&body.includes('导出验证'),body.slice(0,180));
+    ok('HTML 加粗',body.includes('<strong>加粗</strong>'));
+    ok('HTML 行内代码',body.includes('<code>行内代码</code>'));
+    ok('HTML 链接',body.includes('href="https://example.com"'));
+    ok('HTML 高亮',body.includes('<mark>高亮</mark>'));
+    ok('HTML 引用',body.includes('<blockquote>'));
+    ok('HTML 代码块',body.includes('<pre><code')&&body.includes('const a = 1;'));
+    ok('HTML 图片 data URI',body.includes('src="'+IMG+'"'));
+    ok('HTML 表格存在',body.includes('<table>'));
+    ok('HTML 表格 2 列',body.includes('<th>列A</th>')&&body.includes('<th>列B</th>'));
+    ok('HTML 表格 3 行',countTag(body,'tr')===3,countTag(body,'tr'));
+    ok('HTML 任务列表 checkbox',body.includes('type="checkbox"'));
+    ok('HTML 公式不丢源码',body.includes('x^2 + y^2')||body.includes('math'));
+    const full=w.ME_TEST.buildExportHtml();
+    ok('HTML 完整文档 doctype',full.startsWith('<!-- saved from url=(0014)about:internet -->\n<!DOCTYPE html>'));
+    ok('HTML 完整文档 title',full.includes('<title>export-golden</title>'));
+    ok('HTML 完整文档内嵌样式',full.includes('<style>')&&full.includes('max-width:820px'));
+    ok('HTML 完整文档无脚本',!full.includes('<script'));
+
+    // 消毒
+    const dirty='<p onclick="x()">ok</p><script>alert(1)<\/script><img src="x" onerror="alert(1)"><a href="javascript:alert(1)">bad</a><iframe src="x"></iframe>';
+    const clean=w.ME_DEBUG.sanitizeExportHtml(dirty);
+    ok('消毒移除 script',!clean.includes('<script'));
+    ok('消毒移除事件属性',!/onerror|onclick/i.test(clean),clean);
+    ok('消毒移除 javascript 协议',!clean.includes('javascript:'),clean);
+    ok('消毒移除 iframe',!clean.includes('<iframe'));
+    ok('消毒保留普通内容',clean.includes('ok')&&clean.includes('<a'));
+
+    // Mermaid 降级：非法 mermaid 不抛异常，不产生脚本
+    w.ME.loadMarkdown('```mermaid\nthis is not a diagram\n```');await sleep(500);
+    let mermaidBody='',mermaidErr=null;
+    try{mermaidBody=w.ME_TEST.buildExportBody();}catch(e){mermaidErr=e;}
+    ok('Mermaid 降级不抛异常',!mermaidErr,mermaidErr&&mermaidErr.message);
+    ok('Mermaid 降级保留文本',!mermaidErr&&/mermaid|this is not a diagram/i.test(mermaidBody));
+    ok('Mermaid 降级无 script',!mermaidErr&&!mermaidBody.includes('<script'));
+
+    // ---------- Word HTML ----------
+    w.ME.loadMarkdown(SRC);await sleep(600);await frame();
+    const word=w.ME_TEST.buildWordHtml();
+    ok('Word HTML 非空',word.length>400,word.length);
+    ok('Word HTML 命名空间',word.includes('xmlns:w="urn:schemas-microsoft-com:office:word"'));
+    ok('Word HTML 页面设置',word.includes('@page{size:A4'));
+    ok('Word HTML 标题',word.includes('<h1')&&word.includes('导出验证'));
+    ok('Word HTML 表格',word.includes('<table')&&word.includes('列A')&&word.includes('单元格1'));
+    ok('Word HTML 图片',word.includes('<img')&&word.includes(IMG));
+    ok('Word HTML 代码',word.includes('const a = 1;'));
+    ok('Word HTML 任务列表',word.includes('已完成任务')&&(/checkbox|☑|\[x\]/.test(word)));
+    const wbody=w.ME_TEST.buildWordBody();
+    ok('Word 正文表格列不丢',(wbody.match(/<td/g)||[]).length===4,(wbody.match(/<td/g)||[]).length);
+    ok('Word 正文无半截标签',!/(<table[^>]*>(?![\s\S]*<\/table>))/i.test(wbody));
+
+    // ---------- DOCX ----------
+    const bytes=await w.ME.buildDocx();
+    ok('DOCX 非空',bytes.length>3000,bytes.length);
+    ok('DOCX ZIP magic',bytes[0]===0x50&&bytes[1]===0x4b);
+    const files=await unzip(bytes);
+    for(const name of ['[Content_Types].xml','_rels/.rels','word/document.xml','word/styles.xml','word/_rels/document.xml.rels','word/header1.xml','word/footer1.xml'])
+      ok('DOCX 条目 '+name,!!files[name]);
+    const docXml=new TextDecoder().decode(files['word/document.xml']);
+    const text=xmlText(docXml);
+    ok('DOCX 中文正文',text.includes('导出验证')&&text.includes('单元格1'));
+    ok('DOCX 代码文本',text.includes('const a = 1;'));
+    ok('DOCX 表格存在',docXml.includes('<w:tbl>'));
+    ok('DOCX 表格单元格数',countTag(docXml,'w:tc')===6,countTag(docXml,'w:tc'));
+    ok('DOCX 图片 drawing',countTag(docXml,'w:drawing')===1,countTag(docXml,'w:drawing'));
+    ok('DOCX sectPr',docXml.includes('<w:sectPr'));
+    const rels=new TextDecoder().decode(files['word/_rels/document.xml.rels']);
+    ok('DOCX 图片关系',rels.includes('image1.png'));
+    ok('DOCX 页眉页脚关系',rels.includes('header1.xml')&&rels.includes('footer1.xml'));
+    const hdr=new TextDecoder().decode(files['word/header1.xml']);
+    const ftr=new TextDecoder().decode(files['word/footer1.xml']);
+    ok('DOCX 页眉 PAGE/NUMPAGES',hdr.includes('PAGE')&&hdr.includes('NUMPAGES'));
+    ok('DOCX 页脚 PAGE',ftr.includes('PAGE'));
+
+    // 空文档
+    w.ME.loadMarkdown('');await sleep(400);await frame();
+    const empty=await w.ME.buildDocx();
+    const efiles=await unzip(empty);
+    const edoc=new TextDecoder().decode(efiles['word/document.xml']);
+    ok('DOCX 空文档仍可生成',empty.length>1000,empty.length);
+    ok('DOCX 空文档无表格',!edoc.includes('<w:tbl>'));
+    ok('DOCX 空文档仍有 sectPr',edoc.includes('<w:sectPr'));
+
+    // 长文档 + 中文
+    const long=Array.from({length:120},(_,i)=>`第${i+1}段：中文长文档内容 **加粗**。`).join('\n\n');
+    w.ME.loadMarkdown(long);await sleep(700);await frame();
+    const longBytes=await w.ME.buildDocx();
+    const lfiles=await unzip(longBytes);
+    const ldoc=new TextDecoder().decode(lfiles['word/document.xml']);
+    ok('DOCX 长文档生成',longBytes.length>2500,longBytes.length);
+    ok('DOCX 长文档首尾段',xmlText(ldoc).includes('第1段')&&xmlText(ldoc).includes('第120段'));
+
+    // 稳定结构 hash（golden）
+    w.ME.loadMarkdown(SRC);await sleep(600);await frame();
+    const stableBody=normHtml(w.ME_TEST.buildExportBody());
+    const htmlHash=await sha256(stableBody);
+    const finalDoc=await w.ME.buildDocx();
+    const ffiles=await unzip(finalDoc);
+    const finalXml=normXml(new TextDecoder().decode(ffiles['word/document.xml']));
+    const docxHash=await sha256(finalXml);
+    ok('HTML golden hash 已配置',!!GOLDEN.htmlHash,htmlHash);
+    if(GOLDEN.htmlHash)ok('HTML golden hash 匹配',htmlHash===GOLDEN.htmlHash,htmlHash);
+    ok('DOCX golden hash 已配置',!!GOLDEN.docxHash,docxHash);
+    if(GOLDEN.docxHash)ok('DOCX golden hash 匹配',docxHash===GOLDEN.docxHash,docxHash);
+    ok('HTML golden 字节长度稳定',!GOLDEN.htmlLength||stableBody.length===GOLDEN.htmlLength,`${stableBody.length}/${GOLDEN.htmlLength||'-'}`);
+  }catch(e){
+    ok('exception',false,e&&(e.stack||e.message||String(e)));
+  }finally{
+    out.textContent=(fails?'FAIL ':'PASS ')+logs.length+' checks\n'+logs.join('\n');
+    document.title=fails?'FAIL':'PASS';
+  }
+}
+app.onload=()=>{frame().then(run);};
+if(app.contentWindow&&app.contentWindow.ME)run();
+</script>
+</body>
+</html>

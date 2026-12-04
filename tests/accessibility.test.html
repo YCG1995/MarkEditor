@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor accessibility test</title>
+<style>
+  #app{width:1200px;height:800px;border:0;display:block}
+  #result{white-space:pre-wrap;padding:12px;background:#111;color:#0f0;font:12px/1.5 Consolas,monospace}
+</style>
+</head>
+<body>
+<iframe id="app" src="../offline-markdown-editor.html"></iframe>
+<div id="result">PENDING</div>
+<script>
+const app=document.getElementById('app'),out=document.getElementById('result');
+const logs=[];let fails=0,started=false,w=null,d=null;
+function ok(name,cond,extra){logs.push((cond?'ok   ':'FAIL ')+name+(extra?'  | '+extra:''));if(!cond)fails++;}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const frame=()=>new Promise(r=>setTimeout(r,60));
+const IMG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC';
+async function boot(){
+  for(let i=0;i<120;i++){
+    if(app.contentWindow&&app.contentWindow.ME&&app.contentDocument){w=app.contentWindow;d=app.contentDocument;await sleep(300);return;}
+    await sleep(50);
+  }
+  throw new Error('ME 未启动');
+}
+const tabs=()=>Array.from(d.querySelectorAll('#tab-list .tab-item'));
+const activeTab=()=>d.querySelector('#tab-list .tab-item.active');
+function accessibleName(el){return (el.getAttribute('aria-label')||el.getAttribute('title')||el.textContent||'').trim();}
+async function run(){
+  if(started)return;started=true;
+  try{
+    await boot();
+    const menu=d.querySelector('#menubar');
+    ok('主菜单 role=menubar',menu&&menu.getAttribute('role')==='menubar',menu&&menu.getAttribute('role'));
+    ok('主菜单有可读名称',menu&&(menu.getAttribute('aria-label')||'').length>0,menu&&menu.getAttribute('aria-label'));
+    const menuItems=Array.from(d.querySelectorAll('#menubar button'));
+    ok('主菜单项有可读名称',menuItems.length>0&&menuItems.every(el=>accessibleName(el).length>0),menuItems.length+':'+menuItems.map(accessibleName).join(','));
+
+    const editor=d.querySelector('#editor');
+    ok('编辑区 role=textbox',editor&&editor.getAttribute('role')==='textbox',editor&&editor.getAttribute('role'));
+    ok('编辑区 aria-multiline=true',editor&&editor.getAttribute('aria-multiline')==='true');
+    ok('编辑区有可读名称',editor&&(editor.getAttribute('aria-label')||'').length>0,editor&&editor.getAttribute('aria-label'));
+    ok('源码区有可读名称',!!d.querySelector('#source-area')&&!!d.querySelector('#source-area').getAttribute('aria-label'));
+    const status=d.querySelector('#statusbar');
+    ok('状态栏 role=contentinfo',status&&status.getAttribute('role')==='contentinfo',status&&status.getAttribute('role'));
+    ok('状态栏有可读名称',status&&!!status.getAttribute('aria-label'));
+
+    const tabbar=d.querySelector('#tabbar');
+    ok('标签栏 role=tablist',tabbar&&tabbar.getAttribute('role')==='tablist');
+    ok('标签栏有可读名称',tabbar&&(tabbar.getAttribute('aria-label')||'').length>0,tabbar&&tabbar.getAttribute('aria-label'));
+    ok('新建标签按钮有可读名称',accessibleName(d.querySelector('#tab-new')).length>0,accessibleName(d.querySelector('#tab-new')));
+    ok('标签按钮 role=tab',tabs().length>0&&tabs().every(t=>t.getAttribute('role')==='tab'),tabs().length);
+    ok('活动标签 aria-selected=true',activeTab()&&activeTab().getAttribute('aria-selected')==='true');
+    ok('非活动标签 aria-selected=false',tabs().filter(t=>!t.classList.contains('active')).every(t=>t.getAttribute('aria-selected')==='false'));
+    ok('活动标签 tabIndex=0',activeTab()&&activeTab().tabIndex===0);
+    ok('非活动标签 tabIndex=-1',tabs().filter(t=>!t.classList.contains('active')).every(t=>t.tabIndex===-1));
+
+    // 建立三个标签，验证键盘 roving
+    while(w.ME.listTabs().length<3)w.ME.tabNew();
+    await frame();
+    const ids=w.ME.listTabs();
+    w.ME.switchToDoc(ids[0].id);await frame();
+    const first=activeTab();
+    first.focus();
+    first.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}));
+    await frame();await frame();
+    ok('ArrowRight 切换标签',w.ME.listTabs().find(t=>t.active).id===ids[1].id);
+    const second=activeTab();second.focus();
+    second.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true,cancelable:true}));
+    await frame();await frame();
+    ok('ArrowLeft 切换标签',w.ME.listTabs().find(t=>t.active).id===ids[0].id);
+    activeTab().focus();
+    activeTab().dispatchEvent(new w.KeyboardEvent('keydown',{key:'End',bubbles:true,cancelable:true}));
+    await frame();await frame();
+    ok('End 切到最后一个标签',w.ME.listTabs().find(t=>t.active).id===ids[ids.length-1].id);
+
+    // 标签右键菜单键盘导航和焦点恢复
+    const trigger=activeTab();trigger.focus();
+    trigger.dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:200,clientY:100}));
+    await frame();
+    const ctx=d.querySelector('#tab-ctx-menu');
+    ok('标签菜单 role=menu',ctx&&ctx.getAttribute('role')==='menu');
+    ok('标签菜单有可读名称',ctx&&!!ctx.getAttribute('aria-label'));
+    ok('标签菜单项 role=menuitem',ctx&&Array.from(ctx.querySelectorAll('.ctx-item')).every(el=>el.getAttribute('role')==='menuitem'));
+    ok('菜单打开后首项获得焦点',ctx&&ctx.contains(d.activeElement),d.activeElement&&d.activeElement.className);
+    const firstItem=d.activeElement;
+    firstItem.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+    await frame();
+    ok('ArrowDown 移动菜单焦点',d.activeElement!==firstItem,d.activeElement&&d.activeElement.textContent);
+    d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    await frame();
+    ok('Escape 关闭菜单',!ctx.classList.contains('show'));
+    ok('Escape 焦点返回触发标签',d.activeElement===trigger,d.activeElement&&d.activeElement.className);
+
+    // 表格工具栏：role、aria-label、按钮可聚焦
+    w.ME.loadMarkdown('# 标题\n\n| H1 | H2 |\n| --- | --- |\n| A | B |\n\n![像素图]('+IMG+')');await sleep(500);await frame();
+    const cell=d.querySelector('#editor .table-block td');
+    cell.focus();
+    cell.dispatchEvent(new w.FocusEvent('focusin',{bubbles:true}));
+    await frame();
+    const tools=d.querySelector('#editor .table-tools');
+    ok('表格工具栏 role=toolbar',tools&&tools.getAttribute('role')==='toolbar',tools&&tools.getAttribute('role'));
+    ok('表格工具栏有可读名称',tools&&!!tools.getAttribute('aria-label'));
+    const toolButtons=Array.from(tools?tools.querySelectorAll('button'):[]);
+    ok('表格工具栏按钮数量 11',toolButtons.length===11,toolButtons.length);
+    ok('表格工具栏按钮均有 aria-label',toolButtons.length===11&&toolButtons.every(b=>(b.getAttribute('aria-label')||'').length>0));
+    ok('表格工具栏按钮 type=button',toolButtons.every(b=>b.getAttribute('type')==='button'));
+    ok('表格工具栏按钮可聚焦',toolButtons.every(b=>b.tabIndex>=0));
+    firstTool: if(toolButtons[1]){
+      toolButtons[1].focus();
+      ok('表格按钮可获得 DOM 焦点',d.activeElement===toolButtons[1],d.activeElement&&d.activeElement.getAttribute('aria-label'));
+      const before=d.querySelectorAll('#editor .table-block tr').length;
+      toolButtons[1].click();
+      await frame();
+      ok('表格按钮可执行',d.querySelectorAll('#editor .table-block tr').length>before,`${before}->${d.querySelectorAll('#editor .table-block tr').length}`);
+    }
+
+    // 内容语义
+    const h1=d.querySelector('#editor [role="heading"][aria-level="1"]'),h2=d.querySelector('#editor [role="heading"][aria-level="2"]');
+    ok('标题语义 role=heading/aria-level',!!h1||!!h2,`${h1?1:0}/${h2?1:0}`);
+    const img=d.querySelector('#editor .md-img img');
+    ok('图片有 alt',!!img&&img.getAttribute('alt')==='像素图',img&&img.getAttribute('alt'));
+    const ths=Array.from(d.querySelectorAll('#editor .table-block th'));
+    ok('表格表头使用 th',ths.length===2,ths.length);
+
+    // 对话框与命令面板
+    for(const [id,label] of [['settings-modal','设置'],['link-modal','链接'],['table-modal','表格'],['about-modal','关于']]){
+      const m=d.getElementById(id);
+      ok(`对话框 ${id} role=dialog`,m&&m.getAttribute('role')==='dialog',m&&m.getAttribute('role'));
+      ok(`对话框 ${id} aria-modal`,m&&m.getAttribute('aria-modal')==='true');
+      ok(`对话框 ${id} 可读名称`,m&&!!m.getAttribute('aria-label'),m&&m.getAttribute('aria-label'));
+    }
+    const cmdk=d.querySelector('#cmdk');
+    ok('命令面板 role=dialog',cmdk&&cmdk.getAttribute('role')==='dialog');
+    ok('命令面板 aria-modal',cmdk&&cmdk.getAttribute('aria-modal')==='true');
+    w.ME.openPalette();await frame();
+    const cmdkInput=d.querySelector('#cmdk-input');
+    ok('命令面板输入 role=combobox',cmdkInput&&cmdkInput.getAttribute('role')==='combobox');
+    ok('命令面板 aria-expanded=true',cmdkInput&&cmdkInput.getAttribute('aria-expanded')==='true');
+    ok('命令面板列表 role=listbox',!!d.querySelector('#cmdk-list[role="listbox"]'));
+    ok('命令面板选项 role=option',Array.from(d.querySelectorAll('#cmdk-list .cmdk-item')).every(el=>el.getAttribute('role')==='option'));
+
+    // 移动端快捷栏
+    const mbar=d.querySelector('#mobile-bar');
+    ok('移动栏 role=toolbar',mbar&&mbar.getAttribute('role')==='toolbar');
+    ok('移动栏有可读名称',mbar&&!!mbar.getAttribute('aria-label'));
+    const mbtns=Array.from(mbar?mbar.querySelectorAll('.mbar-btn'):[]);
+    ok('移动栏 9 个按钮',mbtns.length===9,mbtns.length);
+    ok('移动栏按钮均有 aria-label',mbtns.every(b=>(b.getAttribute('aria-label')||'').length>0));
+    ok('移动栏按钮 type=button',mbtns.every(b=>b.getAttribute('type')==='button'));
+  }catch(e){
+    ok('exception',false,e&&(e.stack||e.message||String(e)));
+  }finally{
+    out.textContent=(fails?'FAIL ':'PASS ')+logs.length+' checks\n'+logs.join('\n');
+    document.title=fails?'FAIL':'PASS';
+  }
+}
+app.onload=()=>{frame().then(run);};
+if(app.contentWindow&&app.contentWindow.ME)run();
+</script>
+</body>
+</html>

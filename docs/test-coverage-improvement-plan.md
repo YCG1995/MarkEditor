@@ -331,6 +331,11 @@ Phase A 完成后先记录一次基线，不立刻卡 CI。
 - `io/version-snapshots.js` ≥ 45% 行覆盖
 - 每个失败路径都有“内容未丢失”断言
 
+**Phase B 实施状态：已完成（2026-12-04）**
+
+- `tests/io-failure.test.html` 35 项通过，覆盖工作区授权/拒绝/恢复/文件树、自动保存失败与重试、配额降级、版本快照/损坏恢复。
+- 实测：`io/workspace.js` 50.43%、`io/autosave.js` 89.47%、`version-history.js` 76.72%、`io/version-snapshots.js` 89.47%，均超过验收线。
+
 ### Phase C：表格与标签矩阵（预计 3 天）
 
 新增 `tests/table-matrix.test.html`：
@@ -361,6 +366,11 @@ Phase A 完成后先记录一次基线，不立刻卡 CI。
 - `paste.js` ≥ 50% 行覆盖
 - 原有 mode-matrix 643/643 不回归
 
+**Phase C 实施状态：已完成（2026-12-04）**
+
+- `table-matrix` 41 项、`tabs-matrix` 42 项、`paste-matrix` 28 项通过；粘贴矩阵补充了拖放文本/URI/文件、无活动块与代码块插入。
+- 实测：`table.js` 85.03% 行 / 80% 函数，`tabs.js` 72.83% / 82.26%，`paste.js` 67.06% 行，均超过验收线。
+
 ### Phase D：导出 golden 测试（预计 2 天）
 
 新增 `tests/export-golden.test.html` 与 `tests/fixtures/export/`。
@@ -384,6 +394,11 @@ Phase A 完成后先记录一次基线，不立刻卡 CI。
 - `export/word.js` ≥ 50% 行覆盖
 - `docx.js` ≥ 45% 行覆盖
 - golden 文件可一键更新，更新需人工 review diff
+
+**Phase D 实施状态：已完成（2026-12-04）**
+
+- `tests/export-golden.test.html` 65 项通过，HTML/DOCX golden hash 已固定，`test:export-golden:update` 可重写夹具。
+- 实测：`export/html.js` 59.12%、`export/word.js` 80.28%、`docx.js` 77.88%，均超过验收线。
 
 ### Phase E：移动端、可访问性、跨浏览器（预计 2 天）
 
@@ -414,6 +429,10 @@ Phase A 完成后先记录一次基线，不立刻卡 CI。
 - 可访问性新增 ≥ 10 项断言
 - 不改变桌面现有行为
 
+**Phase E 实施状态：已完成（2026-12-04）**
+
+- `mobile.test.html` 45 项、`accessibility.test.html` 61 项通过；覆盖表格触控、标签横向滚动、菜单焦点、工具栏/对话框/命令面板 ARIA。
+
 ### Phase F：CI 门禁与文档（预计 1 天）
 
 修改 `.github/workflows/ci.yml`：
@@ -437,6 +456,13 @@ PR 上计算 `git diff --unified=0 origin/main...HEAD -- src` 的新增行，结
 - `docs/test-coverage-improvement-plan.md` 保留本计划与基线
 - 说明“Browser 覆盖范围”不是全仓，避免误读
 - 记录阈值调整历史
+
+**Phase F 实施状态：已完成（2026-12-04）**
+
+- `coverage` job（needs: test）已加入 CI，跑 `build:coverage → unit → browser → merge/check`，上传 `coverage/` 与 `.devin/coverage/`；PR 变更行覆盖率 60% 告警，`--enforce` 时 70% 阻塞；CI 首版保持告警。
+- `coverage-thresholds.json` 已切到 enforce：Unit 76/78/43，Browser 71/67，Merged 73/67/54，并提高 workspace/paste/table/tabs/export/docx 模块最低线。
+- 当前实测 Unit 77.33/79.49/43.93，Browser 72.96/68.40，Merged 74.62/68.40/55.41，门禁通过。Unit 函数覆盖距原方向值 65% 仍有差距，作为后续专项，不阻塞本阶段。
+- README 已补覆盖率命令、口径和“Browser 非全仓”的说明。
 
 ---
 

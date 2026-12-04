@@ -109,6 +109,82 @@ const start=async()=>{
     await sleep(700);
     const count=d.querySelector('#st-count').textContent;
     ok('mobile status compact', !count.includes('分钟'), count);
+
+    // ===== 表格：工具栏、触控、复制粘贴、宽表溢出 =====
+    const TABLE='| H1 | H2 |\n| --- | --- |\n| A | B |';
+    w.ME.loadMarkdown(TABLE);await sleep(350);await frame();
+    const td=d.querySelector('#editor .table-block td');
+    td.focus();td.dispatchEvent(new w.FocusEvent('focusin',{bubbles:true}));await frame();
+    const tools=d.querySelector('#editor .table-tools');
+    const tr=tools&&tools.getBoundingClientRect();
+    ok('mobile table toolbar visible',!!tools&&tools.offsetParent!==null&&tr.height>0,tr&&Math.round(tr.height));
+    ok('mobile table toolbar fits viewport',!!tr&&tr.left>=0&&tr.right<=vw+1,tr&&(Math.round(tr.left)+'..'+Math.round(tr.right)));
+    const ttBtns=tools?Array.from(tools.querySelectorAll('button')):[];
+    ok('mobile table toolbar 11 buttons',ttBtns.length===11,ttBtns.length);
+    ok('mobile table toolbar touch targets',ttBtns.every(b=>b.getBoundingClientRect().height>=24),ttBtns.map(b=>Math.round(b.getBoundingClientRect().height)).join(','));
+    const rowsBefore=d.querySelectorAll('#editor .table-block tr').length;
+    tools.querySelector('[data-act="row-add-below"]').dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true}));
+    await frame();
+    ok('mobile table add row works',d.querySelectorAll('#editor .table-block tr').length>rowsBefore,`${rowsBefore}->${d.querySelectorAll('#editor .table-block tr').length}`);
+
+    w.ME.loadMarkdown(TABLE);await sleep(300);await frame();
+    const cells=d.querySelectorAll('#editor .table-block td');
+    const csel=w.ME_DEBUG.cellSel;csel.active=true;csel.anchor=cells[0];csel.table=d.querySelector('#editor .table-block table');
+    w.ME_TEST.paintCellRangeTo(cells[1]);await frame();
+    const copied=w.ME.copyCellRange();
+    ok('mobile cell copy works',copied===true&&JSON.stringify(w.ME.State.cellClipboard)==='[["A","B"]]',JSON.stringify(w.ME.State.cellClipboard));
+    w.ME.clearCellSelection();w.ME.setCaret(cells[0],0);cells[0].focus();cells[0].dispatchEvent(new w.FocusEvent('focusin',{bubbles:true}));await frame();
+    csel.active=true;csel.anchor=cells[0];csel.table=d.querySelector('#editor .table-block table');
+    w.ME.State.cellClipboard=[['X','Y']];
+    const pasted=w.ME.pasteCellRange(cells[0]);
+    ok('mobile cell paste works',pasted===true&&d.querySelectorAll('#editor .table-block td')[0].textContent==='X',d.querySelectorAll('#editor .table-block td')[0].textContent);
+    ok('mobile page no horizontal overflow',d.documentElement.scrollWidth<=vw+2,`${d.documentElement.scrollWidth}/${vw}`);
+
+    // 宽表内部滚动，不撑破页面
+    const WIDE='| '+Array.from({length:12},(_,i)=>'列'+i).join(' | ')+' |\n| '+Array(12).fill('---').join(' | ')+' |\n| '+Array.from({length:12},(_,i)=>'很长的单元格内容'+i).join(' | ')+' |';
+    w.ME.loadMarkdown(WIDE);await sleep(400);await frame();
+    const wideWrap=d.querySelector('#editor .table-block');
+    const wideScroll=wideWrap&&wideWrap.querySelector('.table-scroll');
+    ok('mobile wide table scrolls internally',!!wideScroll&&wideScroll.scrollWidth>wideScroll.clientWidth,wideScroll&&(wideScroll.scrollWidth+'/'+wideScroll.clientWidth));
+    ok('mobile wide table page fits',!!wideWrap&&wideWrap.getBoundingClientRect().right<=vw+1,wideWrap&&Math.round(wideWrap.getBoundingClientRect().right));
+    const wideTable=wideWrap&&wideWrap.querySelector('table');
+    ok('mobile wide table not clipped by editor',!!wideTable&&wideScroll.scrollWidth>=wideTable.scrollWidth,wideTable&&wideTable.scrollWidth);
+
+    // 图片不超出正文
+    w.ME.loadMarkdown('![像素](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC)');await sleep(400);
+    const im=d.querySelector('#editor .md-img img');
+    ok('mobile image fits editor',!!im&&im.getBoundingClientRect().width<=d.querySelector('#editor').clientWidth+1,im&&Math.round(im.getBoundingClientRect().width));
+    ok('mobile image has alt',!!im&&im.getAttribute('alt')==='像素',im&&im.getAttribute('alt'));
+
+    // 长 URL 换行，不产生横向滚动
+    w.ME.loadMarkdown('[长链接](https://example.com/'+'a'.repeat(180)+')');await sleep(350);await frame();
+    ok('mobile long URL wraps',d.querySelector('#editor').scrollWidth<=d.querySelector('#editor').clientWidth+2,`${d.querySelector('#editor').scrollWidth}/${d.querySelector('#editor').clientWidth}`);
+
+    // 标签栏：溢出滚动、右键菜单在视口内
+    while(w.ME.listTabs().length<4)w.ME.tabNew();
+    await frame();
+    const tabList=d.querySelector('#tab-list');
+    ok('mobile tab bar scrolls',tabList.scrollWidth>tabList.clientWidth+2,`${tabList.scrollWidth}/${tabList.clientWidth}`);
+    ok('mobile tab bar above editor',d.querySelector('#tabbar').getBoundingClientRect().bottom<=d.querySelector('#editor').getBoundingClientRect().top+1);
+    const active=w.getSelection&&d.querySelector('#tab-list .tab-item.active');
+    active.dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:120,clientY:80}));await frame();
+    const ctx=d.querySelector('#tab-ctx-menu'),cr=ctx&&ctx.getBoundingClientRect();
+    ok('mobile tab menu fits viewport',!!ctx&&ctx.classList.contains('show')&&cr.left>=0&&cr.right<=vw+1&&cr.bottom<=d.defaultView.innerHeight+1,cr&&(Math.round(cr.left)+'..'+Math.round(cr.right)));
+    ok('mobile tab menu items touch',Array.from(ctx?ctx.querySelectorAll('.ctx-item'):[]).every(el=>el.getBoundingClientRect().height>=24));
+    d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await frame();
+    ok('mobile tab menu closes',!ctx.classList.contains('show'));
+
+    // 移动栏触控尺寸
+    const mbarBtns=Array.from(d.querySelectorAll('#mobile-bar .mbar-btn'));
+    ok('mobile bar touch targets >=34',mbarBtns.every(b=>b.getBoundingClientRect().height>=34),mbarBtns.map(b=>Math.round(b.getBoundingClientRect().height)).join(','));
+
+    // 横屏：布局仍不溢出，切回竖屏
+    app.style.width='844px';app.style.height='390px';w.dispatchEvent(new w.Event('resize'));await sleep(500);await frame();
+    const lvw=d.documentElement.clientWidth;
+    const lpaper=d.querySelector('#paper').getBoundingClientRect();
+    ok('landscape paper fits',lvw>=800&&lpaper.right<=lvw+1,`${Math.round(lpaper.right)}/${lvw}`);
+    ok('landscape no page overflow',d.documentElement.scrollWidth<=lvw+2,`${d.documentElement.scrollWidth}/${lvw}`);
+    app.style.width='390px';app.style.height='844px';w.dispatchEvent(new w.Event('resize'));await sleep(400);await frame();
   }catch(e){
     ok('exception', false, e && (e.stack||e.message||String(e)));
   }finally{

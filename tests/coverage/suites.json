@@ -37,5 +37,41 @@
     "file": "tests/docx.test.html",
     "selector": "#result",
     "timeoutMs": 90000
+  },
+  {
+    "name": "io-failure",
+    "file": "tests/io-failure.test.html",
+    "selector": "#result",
+    "timeoutMs": 90000
+  },
+  {
+    "name": "table-matrix",
+    "file": "tests/table-matrix.test.html",
+    "selector": "#result",
+    "timeoutMs": 90000
+  },
+  {
+    "name": "tabs-matrix",
+    "file": "tests/tabs-matrix.test.html",
+    "selector": "#result",
+    "timeoutMs": 120000
+  },
+  {
+    "name": "export-golden",
+    "file": "tests/export-golden.test.html",
+    "selector": "#result",
+    "timeoutMs": 120000
+  },
+  {
+    "name": "accessibility",
+    "file": "tests/accessibility.test.html",
+    "selector": "#result",
+    "timeoutMs": 90000
+  },
+  {
+    "name": "paste-matrix",
+    "file": "tests/paste-matrix.test.html",
+    "selector": "#result",
+    "timeoutMs": 90000
   }
 ]

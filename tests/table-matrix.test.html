@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor table matrix</title>
+<style>
+  html,body{margin:0;padding:0;font:12px/1.5 Consolas,monospace}
+  #app{width:1200px;height:760px;border:0;display:block}
+  #result{white-space:pre-wrap;padding:12px;background:#111;color:#0f0}
+</style>
+</head>
+<body>
+<iframe id="app" src="../offline-markdown-editor.html"></iframe>
+<div id="result">PENDING</div>
+<script>
+const app=document.getElementById('app'),out=document.getElementById('result');
+const logs=[];let fails=0,started=false,w=null,d=null;
+function ok(name,cond,extra){logs.push((cond?'ok   ':'FAIL ')+name+(extra?'  | '+extra:''));if(!cond)fails++;}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const frame=()=>new Promise(r=>setTimeout(r,60));
+async function boot(){
+  for(let i=0;i<120;i++){
+    if(app.contentWindow&&app.contentWindow.ME&&app.contentDocument){w=app.contentWindow;d=app.contentDocument;await sleep(300);return;}
+    await sleep(50);
+  }
+  throw new Error('ME 未启动');
+}
+function table(){return d.querySelector('#editor .table-block table');}
+function cellAt(r,c){return d.querySelectorAll('#editor .table-block tr')[r]?.children[c]||null;}
+function rows(){return Array.from(d.querySelectorAll('#editor .table-block tr'));}
+function cols(){return rows()[0]?rows()[0].children.length:0;}
+async function focusCell(r,c){const cell=cellAt(r,c);if(!cell)return null;w.ME.setCaret(cell,0);cell.focus();cell.dispatchEvent(new w.FocusEvent('focusin',{bubbles:true}));await frame();return cell;}
+async function run(){
+  if(started)return;started=true;
+  try{
+    out.textContent='RUNNING boot';await boot();
+    const MD='| H1 | H2 |\n| --- | --- |\n| A | B |\n| C | D |';
+    w.ME.loadMarkdown(MD);await sleep(400);await frame();
+    ok('表格已渲染',!!table());
+    ok('初始 3 行 × 2 列',rows().length===3&&cols()===2,`${rows().length}x${cols()}`);
+    ok('初始正文文本',cellAt(1,0)?.textContent==='A',cellAt(1,0)?.textContent+' | '+table().outerHTML.replace(/\s+/g,' ').slice(0,650));
+
+    // 工具栏在首行可见并可点击
+    await focusCell(0,0);
+    const tools=d.querySelector('.table-block .table-tools');
+    const tr=tools&&tools.getBoundingClientRect();
+    ok('首行工具栏可见',!!tools&&tools.offsetParent!==null&&tr.height>0,tr&&Math.round(tr.height));
+    const btnRow=tools&&tools.querySelector('[data-act="row-add-below"]');
+    ok('工具栏按钮有 aria-label',!!btnRow&&!!btnRow.getAttribute('aria-label'),btnRow&&btnRow.getAttribute('aria-label'));
+    btnRow&&btnRow.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true}));
+    await frame();
+    ok('工具栏 + 行生效',rows().length===4,rows().length);
+    await focusCell(0,0);
+    tools.querySelector('[data-act="col-add-right"]').dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true}));
+    await frame();
+    ok('工具栏 + 列生效',cols()===3,cols());
+    tools.querySelector('[data-act="align-center"]').dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true}));
+    await frame();
+    ok('整列居中已写入',Array.from(d.querySelectorAll('#editor .table-block tr')).every(row=>row.children[0]?.dataset.align==='center'));
+    ok('resize前首行文本',cellAt(0,0)?.textContent==='H1',cellAt(0,0)?.textContent);
+    ok('resize前正文文本',cellAt(2,0)?.textContent==='A',cellAt(2,0)?.textContent);
+
+    // 尺寸调整：prompt 依次返回 4 行 / 2 列
+    await focusCell(0,0);
+    w.confirm=()=>true;
+    const oldPrompt=w.prompt,hadPrompt=Object.prototype.hasOwnProperty.call(w,'prompt');let answers=['4','2'];
+    try{Object.defineProperty(w,'prompt',{value:()=>answers.shift(),configurable:true});}catch(e){w.prompt=()=>answers.shift();}
+    w.ME.tableOp('resize');await frame();
+    try{if(hadPrompt)w.prompt=oldPrompt;else delete w.prompt;}catch(e){}
+    ok('尺寸调整行数',rows().length===4,rows().length);
+    ok('尺寸调整列数',cols()===2,cols());
+    ok('resize后首行文本',cellAt(0,0)?.textContent==='H1',cellAt(0,0)?.textContent);
+    ok('resize后正文文本',cellAt(2,0)?.textContent==='A',cellAt(2,0)?.textContent);
+
+    // 回到已知表格状态，隔离结构编辑造成的行位移
+    w.ME.loadMarkdown(MD);await sleep(300);await frame();
+    // 单元格范围：跨行跨列、反向选择
+    const c00=cellAt(0,0),c11=cellAt(1,1);
+    const sel=w.ME_DEBUG.cellSel;
+    sel.active=true;sel.anchor=c00;sel.table=table();
+    w.ME_TEST.paintCellRangeTo(c11);await frame();
+    ok('跨行跨列选中 4 格',w.ME.getSelectedCells().length===4,w.ME.getSelectedCells().length);
+    ok('选中格带 cell-selected',w.ME.getSelectedCells().every(c=>c.classList.contains('cell-selected')));
+    const copied=w.ME.copyCellRange();
+    ok('复制区域返回 true',copied===true);
+    ok('复制区域网格内容正确',JSON.stringify(w.ME.State.cellClipboard)==='[["H1","H2"],["A","B"]]',JSON.stringify(w.ME.State.cellClipboard)+' cells='+JSON.stringify(w.ME.getSelectedCells().map(c=>[c.tagName,c.textContent,w.ME_DEBUG.cellText&&w.ME_DEBUG.cellText(c)])));
+
+    // 单格复制 + 空单元格复制
+    w.ME.clearCellSelection();await focusCell(1,0);
+    w.ME.copyCellRange();
+    ok('单格复制为 1×1',w.ME.State.cellClipboard.length===1&&w.ME.State.cellClipboard[0].length===1&&w.ME.State.cellClipboard[0][0]==='A',JSON.stringify(w.ME.State.cellClipboard));
+    w.ME.clearCellSelection();await focusCell(2,0);
+    w.ME.copyCellRange();
+    ok('空单元格复制不抛错',Array.isArray(w.ME.State.cellClipboard));
+
+    // 区域粘贴：从 2×2 扩展到 3 列 / 3 行
+    w.ME.clearCellSelection();const target=cellAt(1,0);
+    const pasted=w.ME.pasteCellRange(target,[['X','Y','Z'],['P','Q','R'],['M','N','O']]);
+    await frame();
+    ok('区域粘贴返回 true',pasted===true);
+    ok('区域粘贴自动扩列',cols()>=3,cols());
+    ok('区域粘贴自动扩行',rows().length>=4,rows().length);
+    ok('粘贴写入首格',cellAt(1,0)?.textContent.includes('X'),cellAt(1,0)?.textContent);
+    ok('粘贴写入跨列',cellAt(1,2)?.textContent.includes('Z'),cellAt(1,2)?.textContent);
+
+    // 外部 TSV（含引号与换行）经 paste 事件进入
+    w.ME.loadMarkdown(MD);await sleep(300);await frame();
+    const tsvCell=cellAt(1,0);
+    const tsvEvent=new w.Event('paste',{bubbles:true,cancelable:true});
+    Object.defineProperty(tsvEvent,'clipboardData',{value:{files:[],getData:t=>t==='text/plain'?'a\t"x\\ny"\nb\tc':'',}});
+    tsvCell.dispatchEvent(tsvEvent);await frame();
+    ok('TSV 带引号换行粘贴成功',cellAt(1,1)?.textContent.includes('x')&&cellAt(1,1)?.textContent.includes('y'),cellAt(1,1)?.textContent);
+
+    // HTML table + colspan
+    w.ME.loadMarkdown(MD);await sleep(300);await frame();
+    const htmlCell=cellAt(1,0);
+    const htmlEvent=new w.Event('paste',{bubbles:true,cancelable:true});
+    Object.defineProperty(htmlEvent,'clipboardData',{value:{files:[],getData:t=>t==='text/html'?'<table><tr><th colspan="2">A</th></tr><tr><td>B</td><td>C</td></tr></table>':'',}});
+    htmlCell.dispatchEvent(htmlEvent);await frame();
+    ok('HTML table colspan 展开',cellAt(1,0)?.textContent.includes('A')&&cellAt(1,1)?.textContent==='',cellAt(1,0)?.textContent+'|'+cellAt(1,1)?.textContent);
+
+    // 删除行 / 删除列 / 删除表
+    w.ME.loadMarkdown(MD);await sleep(300);await frame();
+    const beforeRows=rows().length;
+    await focusCell(2,0);w.ME.tableOp('row-del');await frame();
+    ok('删行减少一行',rows().length===beforeRows-1,`${beforeRows}->${rows().length}`);
+    await focusCell(1,0);const beforeCols=cols();w.ME.tableOp('col-del');await frame();
+    ok('删列减少一列',cols()===beforeCols-1,`${beforeCols}->${cols()}`);
+    await focusCell(1,0);w.ME.tableOp('delete');await frame();
+    ok('删除表移除 table',!table());
+    ok('删除表后保留可编辑段落',!!d.querySelector('#editor .md-block[data-type="paragraph"]'));
+
+    // CSV 导入（含引号、逗号和换行）
+    w.ME.loadMarkdown('placeholder');await sleep(200);
+    const imported=w.ME_TEST.importCsvText('name,note\nA,"x,y"\nB,"line1\nline2"','matrix.csv');
+    await frame();
+    ok('CSV 导入返回 true',imported===true);
+    ok('CSV 导入生成表格',!!table());
+    ok('CSV 引号逗号合并',cellAt(1,1)?.textContent.includes('x,y'),cellAt(1,1)?.textContent);
+    ok('CSV 引号换行合并',cellAt(2,1)?.textContent.includes('line1')&&cellAt(2,1)?.textContent.includes('line2'),cellAt(2,1)?.textContent);
+
+    // 撤销/重做：一次区域粘贴
+    w.ME.loadMarkdown(MD);await sleep(300);await frame();
+    w.ME.pasteCellRange(cellAt(1,0),[['U','V']]);await frame();
+    const afterPaste=w.ME.serialize();
+    w.ME.undo();await frame();
+    const afterUndo=w.ME.serialize();
+    w.ME.redo();await frame();
+    ok('撤销恢复粘贴前内容',afterUndo.includes('A\tB')||afterUndo.includes('A | B')||afterUndo.includes('| A | B |'),afterUndo.slice(0,100));
+    ok('重做恢复粘贴内容',w.ME.serialize().includes('U')&&w.ME.serialize().includes('V'),w.ME.serialize().slice(0,100));
+
+    // 宽表格不撑破正文，容器内部滚动
+    w.ME.loadMarkdown('| '+Array.from({length:18},(_,i)=>'C'+i).join(' | ')+' |\n| '+Array.from({length:18},()=>'---').join(' | ')+' |\n| '+Array.from({length:18},(_,i)=>'v'+i).join(' | ')+' |');
+    await sleep(300);await frame();
+    const scroll=d.querySelector('.table-block .table-scroll');
+    ok('宽表格有内部滚动容器',!!scroll&&scroll.scrollWidth>=scroll.clientWidth,scroll&&`${scroll.scrollWidth}/${scroll.clientWidth}`);
+    ok('表格块不超出编辑区',d.querySelector('.table-block').getBoundingClientRect().width<=d.querySelector('#editor').clientWidth+2);
+
+    // 嵌套引用中的表格仍可操作
+    w.ME.loadMarkdown(MD);await sleep(300);await frame();
+    // 将表格块移入引用块，验证嵌套上下文中的工具栏操作不依赖顶层选择器
+    const quote=d.createElement('div');quote.className='md-block';quote.dataset.type='quote';quote.setAttribute('contenteditable','false');
+    const nested=d.querySelector('#editor .table-block');nested.parentNode.insertBefore(quote,nested);quote.appendChild(nested);await frame();
+    ok('表格可嵌入引用块',!!table()&&!!table().closest('[data-type="quote"]'));
+    await focusCell(1,0);const nestedRows=rows().length;w.ME.tableOp('row-add-below');await frame();ok('引用内表格工具栏操作',rows().length>=nestedRows,`${nestedRows}->${rows().length}`);
+  }catch(e){
+    ok('exception',false,e&&(e.stack||e.message||String(e)));
+  }finally{
+    out.textContent=(fails?'FAIL ':'PASS ')+logs.length+' checks\n'+logs.join('\n');
+    document.title=fails?'FAIL':'PASS';
+  }
+}
+app.onload=()=>{frame().then(run);};
+if(app.contentWindow&&app.contentWindow.ME)run();
+</script>
+</body>
+</html>

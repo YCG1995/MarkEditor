@@ -188,7 +188,7 @@ export function buildTextBlock(raw){
   const el=createBlock(info.type==='paragraph'?'paragraph':info.type);
   let cls='md-block',html='';
   if(info.type==='heading'){
-    cls+=' heading h'+info.level;el.dataset.level=info.level;
+    cls+=' heading h'+info.level;el.dataset.level=info.level;el.setAttribute('role','heading');el.setAttribute('aria-level',String(info.level));
     html='<span class="md-marker block-prefix" contenteditable="false">'+escapeHtml(info.prefix)+'</span><span class="block-content">'+inlineRender(info.content)+'</span><span class="heading-fold" contenteditable="false" title="折叠/展开本节" aria-label="折叠或展开本节">▾</span>';
   }else if(info.type==='quote'){
     cls+=' quote';el.dataset.depth=info.depth;el.style.setProperty('--d',info.depth);
@@ -260,7 +260,7 @@ export function buildHtmlP(attrs,content){
 }
 export function buildHeadingBlock(level,content,prefix,setext,raw){
   const el=createBlock('heading');
-  el.className='md-block heading h'+level;el.dataset.level=level;
+  el.className='md-block heading h'+level;el.dataset.level=level;el.setAttribute('role','heading');el.setAttribute('aria-level',String(level));
   if(setext)el.dataset.setext='1';
   if(raw)el.dataset.raw=raw;
   el.innerHTML='<span class="md-marker block-prefix" contenteditable="false">'+escapeHtml(prefix||('#'+level+' '))+'</span><span class="block-content">'+inlineRender(content||'')+'</span><span class="heading-fold" contenteditable="false" title="折叠/展开本节" aria-label="折叠或展开本节">▾</span>';
@@ -473,18 +473,18 @@ export function buildTable(rows){
   // 保存原始分隔行，使 tableToMd 能精确回写用户书写的对齐格式（如 |:--|:-:|--:|）
   wrap.dataset.sep=sepRow;
   wrap.setAttribute('contenteditable','false');
-  let html='<div class="table-tools" contenteditable="false">'+
-    '<button class="tt-btn" data-act="resize" type="button">尺寸…</button>'+
-    '<button class="tt-btn" data-act="row-add-below" type="button">+ 行</button>'+
-    '<button class="tt-btn" data-act="row-del" type="button">− 行</button>'+
-    '<button class="tt-btn" data-act="col-add-right" type="button">+ 列</button>'+
-    '<button class="tt-btn" data-act="col-del" type="button">− 列</button>'+
-    '<button class="tt-btn" data-act="align-left" type="button">左对齐</button>'+
-    '<button class="tt-btn" data-act="align-center" type="button">居中</button>'+
-    '<button class="tt-btn" data-act="align-right" type="button">右对齐</button>'+
-    '<button class="tt-btn" data-act="import-csv" type="button">导入CSV</button>'+
-    '<button class="tt-btn" data-act="export-csv" type="button">导出CSV</button>'+
-    '<button class="tt-btn danger" data-act="delete" type="button">删除表</button></div>'+
+  let html='<div class="table-tools" contenteditable="false" role="toolbar" aria-label="表格工具栏">'+
+    '<button class="tt-btn" data-act="resize" type="button" aria-label="调整表格尺寸">尺寸…</button>'+
+    '<button class="tt-btn" data-act="row-add-below" type="button" aria-label="在下方插入行">+ 行</button>'+
+    '<button class="tt-btn" data-act="row-del" type="button" aria-label="删除当前行">− 行</button>'+
+    '<button class="tt-btn" data-act="col-add-right" type="button" aria-label="在右侧插入列">+ 列</button>'+
+    '<button class="tt-btn" data-act="col-del" type="button" aria-label="删除当前列">− 列</button>'+
+    '<button class="tt-btn" data-act="align-left" type="button" aria-label="整列左对齐">左对齐</button>'+
+    '<button class="tt-btn" data-act="align-center" type="button" aria-label="整列居中">居中</button>'+
+    '<button class="tt-btn" data-act="align-right" type="button" aria-label="整列右对齐">右对齐</button>'+
+    '<button class="tt-btn" data-act="import-csv" type="button" aria-label="从 CSV 导入表格">导入CSV</button>'+
+    '<button class="tt-btn" data-act="export-csv" type="button" aria-label="导出表格为 CSV">导出CSV</button>'+
+    '<button class="tt-btn danger" data-act="delete" type="button" aria-label="删除整个表格">删除表</button></div>'+
     '<div class="table-scroll"><table><thead><tr>';
   header.forEach((h,i)=>html+='<th contenteditable="true" data-align="'+(aligns[i]||'')+'">'+cellRender(h)+'</th>');
   html+='</tr></thead><tbody>';

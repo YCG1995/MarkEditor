@@ -77,6 +77,7 @@ async function decodeBody(rec){
 }
 
 let _dbPromise=null;
+export function resetVersionDb(){_dbPromise=null;}
 export function openVersionDb(){
   if(!globalThis.indexedDB)return Promise.reject(new Error('IndexedDB unavailable'));
   if(_dbPromise)return _dbPromise;

@@ -25,7 +25,7 @@ export function renderPalette(){
   palIdx=Math.min(palIdx,Math.max(0,palList.length-1));
   const list=$('#cmdk-list');
   if(!palList.length){list.innerHTML='<div class="cmdk-empty">没有匹配的命令</div>';return;}
-  list.innerHTML=palList.map((c,i)=>'<div class="cmdk-item '+(i===palIdx?'active':'')+'" data-i="'+i+'"><span>'+escapeHtml(c.title)+'</span>'+(c.hot?'<span class="ck">'+escapeHtml(hotLabel(c.hot))+'</span>':'')+'</div>').join('');
+  list.innerHTML=palList.map((c,i)=>'<div class="cmdk-item '+(i===palIdx?'active':'')+'" role="option" aria-selected="'+(i===palIdx?'true':'false')+'" data-i="'+i+'"><span>'+escapeHtml(c.title)+'</span>'+(c.hot?'<span class="ck">'+escapeHtml(hotLabel(c.hot))+'</span>':'')+'</div>').join('');
   list.querySelectorAll('.cmdk-item').forEach(el=>el.addEventListener('click',()=>{palIdx=+el.dataset.i;execPalette();}));
 }
 export function execPalette(){

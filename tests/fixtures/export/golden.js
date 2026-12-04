@@ -1,0 +1,5 @@
+window.EXPORT_GOLDEN={
+  htmlHash:'9476f4410356e8227d76fd17ceeaa40313c532d098af7308c305292aa799c1d2',
+  docxHash:'48ed05b7a9fe992a1d2b3ddcb6f7be1a226532ad443864c913e0e5b11e1d3012',
+  htmlLength:3130
+};

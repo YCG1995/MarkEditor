@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor paste matrix</title>
+<style>
+  #app{width:1100px;height:760px;border:0;display:block}
+  #result{white-space:pre-wrap;padding:12px;background:#111;color:#0f0;font:12px/1.5 Consolas,monospace}
+</style>
+</head>
+<body>
+<iframe id="app" src="../offline-markdown-editor.html"></iframe>
+<div id="result">PENDING</div>
+<script>
+const app=document.getElementById('app'),out=document.getElementById('result');
+const logs=[];let fails=0,started=false,w=null,d=null;
+function ok(name,cond,extra){logs.push((cond?'ok   ':'FAIL ')+name+(extra?'  | '+extra:''));if(!cond)fails++;}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const frame=()=>new Promise(r=>setTimeout(r,60));
+async function boot(){
+  for(let i=0;i<120;i++){
+    if(app.contentWindow&&app.contentWindow.ME&&app.contentDocument){w=app.contentWindow;d=app.contentDocument;await sleep(300);return;}
+    await sleep(50);
+  }
+  throw new Error('ME 未启动');
+}
+function para(){return d.querySelector('#editor .md-block[data-type="paragraph"]');}
+function caretAtEnd(el){w.ME.setCaret(el,el.textContent.length);el.focus();}
+async function run(){
+  if(started)return;started=true;
+  try{
+    await boot();
+    const T=Object.assign({},w.ME,w.ME_TEST,w.ME_DEBUG);
+    ok('paste API 可用',!!T.htmlToMarkdown&&!!T.insertTextAtCaret&&!!T.safeAssetName);
+
+    // HTML -> Markdown
+    const html1='<h2>标题</h2><p>正文 <strong>加粗</strong> 和 <a href="https://example.com">链接</a></p>';
+    const md1=T.htmlToMarkdown(html1);
+    ok('HTML 标题转换',md1.includes('## 标题'),md1);
+    ok('HTML 加粗转换',md1.includes('**加粗**'),md1);
+    ok('HTML 链接转换',md1.includes('[链接](https://example.com)'),md1);
+    const mdTable=T.htmlToMarkdown('<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>');
+    ok('HTML 表格转换',mdTable.includes('| A | B |')&&mdTable.includes('| --- | --- |')&&mdTable.includes('| 1 | 2 |'),mdTable);
+    const mdList=T.htmlToMarkdown('<ul><li>one</li><li>two</li></ul><blockquote>quote</blockquote><img alt="x" src="a.png">');
+    ok('HTML 列表转换',mdList.includes('- one')&&mdList.includes('- two'),mdList);
+    ok('HTML 引用转换',mdList.includes('> quote'),mdList);
+    ok('HTML 图片转换',mdList.includes('![x](a.png)'),mdList);
+
+    const mdPre=T.htmlToMarkdown('<pre><code class="language-js">const x = 1;\n</code></pre>');
+    ok('HTML 代码块转换',mdPre.includes('```js')&&mdPre.includes('const x = 1;'),mdPre);
+    const mdInline=T.htmlToMarkdown('<p><del>old</del><br><em>new</em></p>');
+    ok('HTML 删除线/换行/斜体转换',mdInline.includes('~~old~~')&&mdInline.includes('*new*'),mdInline);
+
+    // 光标插入：普通多行、块级粘贴、表格粘贴
+    w.ME.loadMarkdown('start');await sleep(300);await frame();
+    let p=para();caretAtEnd(p);
+    T.insertTextAtCaret('line1\nline2');await sleep(250);await frame();
+    let md=w.ME.serialize();
+    ok('多行粘贴写入两段',md.includes('line1')&&md.includes('line2'),md);
+    w.ME.loadMarkdown('start');await sleep(250);await frame();
+    p=para();caretAtEnd(p);
+    T.insertTextAtCaret('## 新标题');await sleep(250);await frame();
+    md=w.ME.serialize();
+    ok('块级标题粘贴',md.includes('## 新标题'),md);
+    w.ME.loadMarkdown('start');await sleep(250);await frame();
+    p=para();caretAtEnd(p);
+    T.insertTextAtCaret('| A | B |\n| --- | --- |\n| 1 | 2 |');await sleep(300);await frame();
+    ok('表格文本粘贴生成表格',!!d.querySelector('#editor .table-block table'),w.ME.serialize().slice(0,120));
+
+    // 无活动块与代码块内的插入降级
+    w.ME.loadMarkdown('');await sleep(250);await frame();
+    const selection=w.getSelection();selection.removeAllRanges();
+    const beforeTail=w.ME.serialize();
+    T.insertTextAtCaret('tail');await sleep(250);
+    ok('无活动块粘贴安全忽略',w.ME.serialize()===beforeTail);
+    w.ME.loadMarkdown('```js\nconst a = 1;\n```');await sleep(300);await frame();
+    const cb=d.querySelector('#editor .md-block[data-type="codeblock"]');
+    cb.focus();w.ME.setCaret(cb,0);T.insertTextAtCaret('line');await sleep(250);
+    ok('代码块粘贴走源码编辑',w.ME.serialize().includes('line')&&w.ME.serialize().includes('const a = 1;'),w.ME.serialize().slice(0,100));
+
+    // 拖放：文本、URI 图片、文件打开、遮罩
+    const ed=d.getElementById('editor');
+    w.ME.loadMarkdown('drop start');await sleep(250);await frame();
+    caretAtEnd(para());
+    const dtText=new w.DataTransfer();dtText.setData('text/plain',' dropped text');
+    ed.dispatchEvent(new w.DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dtText}));
+    await sleep(250);
+    ok('拖放文本插入光标处',w.ME.serialize().includes('dropped text'),w.ME.serialize().slice(0,100));
+    const dtUri=new w.DataTransfer();dtUri.setData('text/uri-list','https://example.com/p.png');
+    ed.dispatchEvent(new w.DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dtUri}));
+    await sleep(250);
+    ok('拖放图片 URI 转 Markdown 图片',w.ME.serialize().includes('![](https://example.com/p.png)'),w.ME.serialize().slice(0,140));
+    const dtFile=new w.DataTransfer();dtFile.items.add(new w.File(['# dropped file\n\nbody'],'drop.md',{type:'text/markdown'}));
+    const origConfirm=w.confirm;w.confirm=()=>true;
+    ed.dispatchEvent(new w.DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dtFile}));
+    await sleep(1200);await frame();
+    ok('拖放 Markdown 文件打开',w.ME.serialize().includes('dropped file')&&w.ME.State.filename==='drop.md',w.ME.serialize().slice(0,100));
+    w.confirm=origConfirm;
+    const dtMask=new w.DataTransfer();dtMask.items.add(new w.File(['x'],'x.png',{type:'image/png'}));
+    d.dispatchEvent(new w.DragEvent('dragenter',{bubbles:true,cancelable:true,dataTransfer:dtMask}));
+    ok('拖入文件显示遮罩',d.querySelector('#drop-overlay').classList.contains('show'));
+    d.dispatchEvent(new w.DragEvent('dragleave',{bubbles:true,cancelable:true,dataTransfer:dtMask}));
+    ok('拖出文件隐藏遮罩',!d.querySelector('#drop-overlay').classList.contains('show'));
+
+    // 资源文件名安全化
+    ok('safeAssetName 去除非法字符',T.safeAssetName({name:'a b:c?.png',type:'image/png'})==='a b-c-.png',T.safeAssetName({name:'a b:c?.png',type:'image/png'}));
+    ok('safeAssetName 补扩展名',T.safeAssetName({name:'photo',type:'image/jpeg'})==='photo.jpg',T.safeAssetName({name:'photo',type:'image/jpeg'}));
+    ok('safeAssetName 空名回退',T.safeAssetName({name:'',type:'image/png'})==='image.png',T.safeAssetName({name:'',type:'image/png'}));
+
+    // 图片插入（base64 模式）
+    w.ME.loadMarkdown('image here');await sleep(250);await frame();
+    caretAtEnd(para());
+    w.ME.State.settings.image.mode='base64';
+    ok('图片模式与 FileReader 可用',w.ME.State.settings.image.mode==='base64'&&typeof w.FileReader!=='undefined',w.ME.State.settings.image.mode+'/'+typeof w.FileReader);
+    const f=new w.File([new Uint8Array([137,80,78,71,13,10,26,10])],'pixel.png',{type:'image/png'});
+    T.readImageInsert(f);await sleep(1200);
+    ok('图片 base64 插入',w.ME.serialize().includes('data:image/png;base64'),w.ME.serialize().slice(0,120));
+
+    // 遗留 FileEntry 包装器
+    const fileEntry={name:'a.md',file:(res)=>res(new w.File(['x'],'a.md',{type:'text/markdown'}))};
+    const wrapped=T.wrapFileEntry(fileEntry);
+    const got=await wrapped.getFile();
+    ok('wrapFileEntry 读取文件',wrapped.kind==='file'&&wrapped.name==='a.md'&&got instanceof w.File);
+    const dirEntry={name:'docs',getDirectory:(n,o,okCb)=>okCb({name:n,getDirectory(){},getFile(){}})};
+    const wrappedDir=T.wrapDirEntry(dirEntry);
+    const child=await wrappedDir.getDirectoryHandle('sub');
+    ok('wrapDirEntry 包装目录',wrappedDir.kind==='directory'&&child.kind==='directory');
+
+    // 当前文档目录（工作区子路径）
+    const root={kind:'directory',name:'ws',getDirectoryHandle:async(name)=>name==='docs'?root:null};
+    w.ME.State.workspaceRoot=root;w.ME.State.workspaceWritable=true;w.ME.State.currentPath='docs/a.md';
+    const dir=await T.currentDocumentDir(false);
+    ok('currentDocumentDir 返回目录',dir===root,dir&&dir.name);
+  }catch(e){
+    ok('exception',false,e&&(e.stack||e.message||String(e)));
+  }finally{
+    out.textContent=(fails?'FAIL ':'PASS ')+logs.length+' checks\n'+logs.join('\n');
+    document.title=fails?'FAIL':'PASS';
+  }
+}
+app.onload=()=>{frame().then(run);};
+if(app.contentWindow&&app.contentWindow.ME)run();
+</script>
+</body>
+</html>

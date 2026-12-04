@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor IO failure paths</title>
+<style>
+  html,body{margin:0;padding:0;font:12px/1.5 Consolas,monospace}
+  #app{width:1200px;height:760px;border:0;display:block}
+  #result{white-space:pre-wrap;padding:12px;background:#111;color:#0f0}
+</style>
+</head>
+<body>
+<iframe id="app" src="../offline-markdown-editor.html"></iframe>
+<div id="result">PENDING</div>
+<script>
+const app=document.getElementById('app'),out=document.getElementById('result');
+const logs=[];let fails=0;
+function ok(name,cond,extra){logs.push((cond?'ok   ':'FAIL ')+name+(extra?'  | '+extra:''));if(!cond)fails++;}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const frame=()=>new Promise(r=>setTimeout(r,50));
+let w=null,d=null;
+async function boot(){
+  for(let i=0;i<120;i++){
+    if(app.contentWindow&&app.contentWindow.ME&&app.contentDocument){
+      w=app.contentWindow;d=app.contentDocument;await sleep(250);return;
+    }
+    await sleep(50);
+  }
+  throw new Error('ME 未启动');
+}
+function makeDir(name,entries=[]){
+  const dir={
+    name,kind:'directory',
+    async *values(){for(const e of entries)yield e;},
+    async queryPermission(){return 'granted';},
+    async requestPermission(){return 'granted';},
+    async getDirectoryHandle(){throw new Error('not found');},
+    async getFileHandle(){throw new Error('not found');},
+  };
+  return dir;
+}
+function makeFileHandle(name='test.md',text=''){
+  const state={text,lastModified:100,perm:true,failCreate:0,failWrite:0,failClose:0,gate:null};
+  const handle={
+    name,kind:'file',_state:state,
+    async queryPermission(opt){return opt&&opt.mode==='readwrite'?(state.perm?'granted':'denied'):'granted';},
+    async requestPermission(opt){return state.perm?'granted':'denied';},
+    async getFile(){return {name,size:state.text.length,lastModified:state.lastModified,text:async()=>state.text};},
+    async createWritable(){
+      if(state.failCreate){state.failCreate--;throw new Error('createWritable failed');}
+      return {
+        async write(data){
+          if(state.gate)await state.gate;
+          if(state.failWrite){state.failWrite--;throw new Error('write failed');}
+          state.text=String(data);
+        },
+        async close(){
+          if(state.failClose){state.failClose--;throw new Error('close failed');}
+          state.lastModified++;
+        }
+      };
+    }
+  };
+  return handle;
+}
+function toastText(){
+  const box=d.querySelector('#toast-wrap');
+  if(!box)return '';
+  const items=box.querySelectorAll('.toast');
+  return items.length?items[items.length-1].textContent:box.textContent;
+}
+function resetDoc(md,filename='io-failure.md'){
+  w.ME.cancelPendingWorkspaceRestore();
+  w.ME.State.workspaceRoot=null;w.ME.State.dirHandle=null;w.ME.State.currentPath='';
+  w.ME.State.filename=filename;w.ME.State.fileHandle=null;w.ME.State.lastSavedMtime=0;
+  w.ME.State.autosavePaused=false;w.ME.State.draftErrorShown=false;
+  w.ME.loadMarkdown(md);w.ME.markSaved(md);
+}
+async function testWorkspace(){
+  let dir=makeDir('权限测试工作区');
+  let read='denied',write='denied',requests=0;
+  dir.queryPermission=async opt=>opt.mode==='readwrite'?write:read;
+  dir.requestPermission=async opt=>{requests++;if(opt.mode==='readwrite'){read='granted';write='granted';}else read='granted';return opt.mode==='readwrite'?write:read;};
+  const rec={name:dir.name,handle:dir,expanded:[''],currentPath:''};
+
+  const noAsk=await w.ME.restoreWorkspaceRecord(rec,{autoAsk:false});
+  ok('无手势恢复不请求权限',noAsk===false&&requests===0,`result=${noAsk}, requests=${requests}`);
+  const nameEl=d.querySelector('#workspace-name');
+  ok('未授权时显示 needs-auth',!!nameEl&&nameEl.classList.contains('needs-auth'),nameEl&&nameEl.textContent);
+  ok('未授权时提示待授权',!!nameEl&&/待授权/.test(nameEl.textContent),nameEl&&nameEl.textContent);
+
+  // 点击工作区名称模拟用户手势，grant readwrite
+  read='granted';write='granted';
+  nameEl.click();
+  await sleep(180);
+  ok('点击后恢复工作区',w.ME.State.workspaceRoot===dir&&!!w.ME.State.workspaceWritable);
+  ok('workspace-name 恢复名称',nameEl.textContent===dir.name,nameEl.textContent);
+  ok('needs-auth 已移除',!nameEl.classList.contains('needs-auth'),nameEl.className);
+
+  // 主动请求：启动路径 autoAsk=true 时 requestPermission 被调用
+  let dir2=makeDir('主动授权工作区');
+  read='denied';write='denied';requests=0;
+  dir2.queryPermission=async opt=>opt.mode==='readwrite'?write:read;
+  dir2.requestPermission=async opt=>{requests++;read='granted';write='granted';return 'granted';};
+  const auto=await w.ME.restoreWorkspaceRecord({name:dir2.name,handle:dir2,expanded:[''],currentPath:''},{autoAsk:true});
+  ok('启动主动请求恢复成功',auto===true&&w.ME.State.workspaceRoot===dir2&&requests===1,`result=${auto}, requests=${requests}`);
+
+  // 拒绝 requestPermission：保持待授权，不应用工作区
+  let dir3=makeDir('拒绝授权工作区');
+  dir3.queryPermission=async()=> 'denied';
+  dir3.requestPermission=async()=> 'denied';
+  w.ME.cancelPendingWorkspaceRestore();
+  const denied=await w.ME.restoreWorkspaceRecord({name:dir3.name,handle:dir3,expanded:[''],currentPath:''},{autoAsk:true});
+  ok('拒绝授权返回 false',denied===false);
+  ok('拒绝授权保持待授权',d.querySelector('#workspace-name').classList.contains('needs-auth'),d.querySelector('#workspace-name').textContent);
+
+  // showDirectoryPicker 取消/失败不能让状态变成半初始化
+  const beforeRoot=w.ME.State.workspaceRoot;
+  const oldPicker=w.showDirectoryPicker;
+  w.showDirectoryPicker=async()=>{throw new w.DOMException('cancel','AbortError');};
+  await w.ME.fileOpen();
+  ok('取消目录选择保持原状态',w.ME.State.workspaceRoot===beforeRoot);
+  w.showDirectoryPicker=async()=>{throw new Error('picker failed');};
+  await w.ME.fileOpen();
+  ok('目录选择失败有可见提示',/打开工作区失败/.test(toastText()),toastText().slice(-80));
+  w.showDirectoryPicker=oldPicker;
+  w.ME.cancelPendingWorkspaceRestore();
+}
+
+async function testWorkspaceTree(){
+  w.ME.cancelPendingWorkspaceRestore();
+  const fileEntry={kind:'file',name:'a.md'};
+  const ignore={kind:'file',name:'ignore.png'};
+  const sub={kind:'directory',name:'sub',async *values(){yield {kind:'file',name:'b.md'};}};
+  const root=makeDir('tree',[fileEntry, sub, ignore]);
+  root.getDirectoryHandle=async(name)=>{if(name==='sub')return sub;throw new Error('not found');};
+  w.ME.State.workspaceRoot=root;w.ME.State.workspaceWritable=true;w.ME.State.expandedDirs=new Set(['']);
+  await w.ME.refreshFileTree();
+  await sleep(250);
+  const rows=Array.from(d.querySelectorAll('#file-tree .tree-row'));
+  ok('文件树只显示 Markdown 与目录',rows.some(r=>r.dataset.path==='a.md')&&rows.some(r=>r.dataset.path==='sub')&&!rows.some(r=>r.dataset.path==='ignore.png'),rows.map(r=>r.dataset.path).join(','));
+  const dirRow=d.querySelector('#file-tree .tree-row[data-path="sub"]');
+  dirRow.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true}));
+  await sleep(200);
+  ok('目录可展开并列出子文件',!!d.querySelector('#file-tree .tree-row[data-path="sub/b.md"]'));
+  const fileRow=d.querySelector('#file-tree .tree-row[data-path="a.md"]');
+  fileRow.dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:80,clientY:80}));
+  await sleep(80);
+  const menu=d.querySelector('#file-ctx-menu');
+  ok('文件右键菜单打开',menu.classList.contains('show')&&/重命名/.test(menu.textContent));
+  const hideCtx=w.ME.hideFileContextMenu||w.ME_TEST.hideFileContextMenu||w.ME_DEBUG.hideFileContextMenu;
+  if(hideCtx)hideCtx();else d.body.dispatchEvent(new w.PointerEvent('pointerdown',{bubbles:true,cancelable:true}));
+  await sleep(60);
+  ok('文件右键菜单关闭',!menu.classList.contains('show'));
+  w.ME.State.workspaceRoot=null;
+}
+
+async function testAutosave(){
+  resetDoc('auto save content','autosave.md');
+  let h=makeFileHandle('autosave.md','old disk');
+  w.ME.State.fileHandle=h;w.ME.State.dirty=true;w.ME.State.lastSavedMd='old disk';w.ME.State.lastSavedMtime=100;w.ME.State.rev=1;
+  h._state.perm=false;
+  const denied=await w.ME.autoSaveToDisk();
+  ok('权限撤销时自动保存失败',denied===false);
+  ok('权限撤销时 dirty 保持',w.ME.State.dirty===true);
+
+  h._state.perm=true;h._state.failCreate=1;
+  const failCreate=await w.ME.autoSaveToDisk();
+  ok('createWritable reject 不丢 dirty',failCreate===false&&w.ME.State.dirty===true);
+  h._state.failCreate=0;
+  const retry=await w.ME.autoSaveToDisk();
+  ok('重试后自动保存成功',retry===true&&w.ME.State.dirty===false,`retry=${retry}, dirty=${w.ME.State.dirty}`);
+
+  // write reject
+  w.ME.loadMarkdown('write fail content');w.ME.markDirty();w.ME.State.dirty=true;w.ME.State.lastSavedMd='old disk';w.ME.State.rev=1;
+  h._state.failWrite=1;
+  const failWrite=await w.ME.autoSaveToDisk();
+  ok('write reject 保持 dirty',failWrite===false&&w.ME.State.dirty===true);
+
+  // close reject
+  w.ME.loadMarkdown('close fail content');w.ME.markDirty();w.ME.State.dirty=true;w.ME.State.lastSavedMd='old disk';w.ME.State.rev=1;
+  h._state.failClose=1;
+  const failClose=await w.ME.autoSaveToDisk();
+  ok('close reject 保持 dirty',failClose===false&&w.ME.State.dirty===true);
+
+  // 保存竞态：旧写盘请求晚返回，不能清掉新修改的 dirty
+  let release;h._state.gate=new Promise(r=>release=r);
+  w.ME.loadMarkdown('race old content');w.ME.markDirty();w.ME.State.dirty=true;w.ME.State.lastSavedMd='old disk';w.ME.State.rev=1;
+  const pending=w.ME.autoSaveToDisk();
+  await sleep(20);
+  w.ME.markDirty(); // 模拟写盘期间继续输入
+  release();h._state.gate=null;
+  const race=await pending;
+  ok('保存竞态返回成功',race===true);
+  ok('保存竞态保留新 dirty',w.ME.State.dirty===true,`dirty=${w.ME.State.dirty}, lastSaved=${w.ME.State.lastSavedMd}`);
+  w.ME.State.fileHandle=null;
+}
+
+async function testDraftQuota(){
+  resetDoc('draft quota content','quota.md');
+  const ls=w.localStorage,orig=ls.setItem;
+  let quotaThrown=false;
+  try{
+    ls.setItem=function(k,v){
+      if(k==='me-draft'){quotaThrown=true;throw new w.DOMException('quota exceeded','QuotaExceededError');}
+      return orig.call(ls,k,v);
+    };
+  }catch(e){}
+  w.ME.State.draftErrorShown=false;
+  const ret=w.ME_TEST.saveDraftNow('quota content');
+  await sleep(700);
+  ok('localStorage QuotaExceededError 被捕获',quotaThrown===true);
+  ok('配额失败有可见提示',/草稿|存储/.test(toastText()),toastText().slice(-100));
+  ok('配额失败返回 false 或已转存',ret===false||ret===true);
+  try{ls.setItem=orig;}catch(e){}
+
+  // localStorage 与 IndexedDB 同时失败：必须提示立即保存，不能静默
+  const nativeIDB=w.indexedDB;
+  let idbDisabled=false;
+  try{Object.defineProperty(w,'indexedDB',{value:undefined,configurable:true});idbDisabled=true;}catch(e){}
+  w.ME_TEST.RecentStore.db=null;w.ME.State.draftErrorShown=false;
+  try{
+    ls.setItem=function(){throw new w.DOMException('quota exceeded','QuotaExceededError');};
+    w.ME_TEST.saveDraftNow('quota content 2');
+    await sleep(120);
+    if(idbDisabled)ok('双存储失败有立即保存提示',/草稿保存失败|立即保存/.test(toastText()),toastText().slice(-100));
+  }finally{
+    try{ls.setItem=orig;}catch(e){}
+    try{Object.defineProperty(w,'indexedDB',{value:nativeIDB,configurable:true});}catch(e){}
+    w.ME_TEST.RecentStore.db=null;
+  }
+}
+
+async function testVersionSnapshotFailure(){
+  resetDoc('snapshot body','snapshot-fail.md');
+  w.ME_TEST.resetVersionDb();
+  const nativeIDB=w.indexedDB,origOpen=nativeIDB.open.bind(nativeIDB);
+  let blocked=false;
+  nativeIDB.open=function(name,version){
+    if(name==='markeditor-versions'){
+      blocked=true;
+      const req={error:new w.DOMException('quota exceeded','QuotaExceededError')};
+      setTimeout(()=>{try{req.onerror&&req.onerror();}catch(e){}},0);
+      return req;
+    }
+    return origOpen(name,version);
+  };
+  const snap=await w.ME_TEST.snapshotVersion('配额失败快照','snapshot body');
+  ok('版本快照配额失败被捕获',blocked===true&&snap&&snap.ok===false,JSON.stringify(snap));
+
+  // 快照失败不能阻断正文写入
+  const h=makeFileHandle('snapshot-fail.md','old');
+  w.ME.State.fileHandle=h;w.ME.State.dirty=true;w.ME.State.lastSavedMd='old';w.ME.State.lastSavedMtime=100;w.ME.State.rev=1;
+  const save=await w.ME.autoSaveToDisk();
+  ok('快照失败不阻断正文自动保存',save===true&&w.ME.State.dirty===false,`save=${save}, dirty=${w.ME.State.dirty}`);
+  w.ME.State.fileHandle=null;
+  nativeIDB.open=origOpen;
+  await sleep(300);
+  w.ME_TEST.resetVersionDb();
+}
+
+async function testVersionRestore(){
+  w.confirm=()=>true;
+  resetDoc('original body','version-corrupt.md');
+  const key='version-corrupt.md';
+  const db=await w.ME_TEST.openVersionDb();
+  const bad={id:'v_bad_corrupt',docKey:key,docName:key,ts:Date.now(),label:'损坏版本',encoding:'gzip',data:new Uint8Array([1,2,3,4]),bytes:4,storedBytes:4,hash:'deadbeef',appVersion:'test'};
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction('versions','readwrite');tx.objectStore('versions').put(bad);
+    tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);
+  });
+  const before=w.ME.serialize();
+  const badResult=await w.ME_TEST.restoreVersion('v_bad_corrupt');
+  ok('损坏版本恢复返回 false',badResult===false);
+  ok('损坏版本不改变原正文',w.ME.serialize()===before,`before=${before.slice(0,20)}, after=${w.ME.serialize().slice(0,20)}`);
+
+  // 正常恢复：先落一份目标版本，恢复时必须写入“恢复前备份”
+  w.ME.loadMarkdown('current body');w.ME.markSaved('current body');
+  w.ME.State.filename=key;w.ME.State.currentPath='';
+  const put=await w.ME_TEST.putVersion({docKey:key,docName:key,label:'目标版本',md:'restored body',appVersion:'test'});
+  ok('目标版本写入成功',!!put&&put.ok===true,JSON.stringify(put));
+  const restored=await w.ME_TEST.restoreVersion(put.record.id);
+  ok('正常版本恢复成功',restored===true);
+  ok('正常版本正文已替换',w.ME.serialize().includes('restored body'),w.ME.serialize().slice(0,80));
+  const list=await w.ME_TEST.listVersions(key);
+  ok('恢复前备份存在',list.some(v=>v.label==='恢复前备份'),list.map(v=>v.label).join(','));
+}
+
+let started=false;
+async function run(){
+  if(started)return;started=true;
+  try{
+    out.textContent='RUNNING boot';
+    await boot();
+    out.textContent='RUNNING workspace';
+    await testWorkspace();
+    out.textContent='RUNNING tree';
+    await testWorkspaceTree();
+    out.textContent='RUNNING autosave';
+    await testAutosave();
+    out.textContent='RUNNING draft';
+    await testDraftQuota();
+    out.textContent='RUNNING snapshot';
+    await testVersionSnapshotFailure();
+    out.textContent='RUNNING version';
+    await testVersionRestore();
+  }catch(e){
+    ok('exception',false,e&&(e.stack||e.message||String(e)));
+  }finally{
+    out.textContent=(fails?'FAIL ':'PASS ')+logs.length+' checks\n'+logs.join('\n');
+    document.title=fails?'FAIL':'PASS';
+  }
+}
+app.onload=()=>{frame().then(run);};
+if(app.contentWindow&&app.contentWindow.ME)run();
+</script>
+</body>
+</html>

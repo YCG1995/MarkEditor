@@ -82,15 +82,15 @@
 
   <!-- ============ 移动端快捷格式栏（仅窄屏显示） ============ -->
   <div id="mobile-bar" role="toolbar" aria-label="移动端快捷格式栏">
-    <button class="mbar-btn" data-cmd="undo" title="撤销">↶</button>
-    <button class="mbar-btn" data-cmd="redo" title="重做">↷</button>
-    <button class="mbar-btn" data-cmd="bold" title="加粗"><b>B</b></button>
-    <button class="mbar-btn" data-cmd="italic" title="斜体"><i>I</i></button>
-    <button class="mbar-btn" data-cmd="h1" title="一级标题">H1</button>
-    <button class="mbar-btn" data-cmd="ul" title="无序列表">•≡</button>
-    <button class="mbar-btn" data-cmd="codeblock" title="代码块">&lt;/&gt;</button>
-    <button class="mbar-btn" data-cmd="quote" title="引用">❝</button>
-    <button class="mbar-btn" data-cmd="link" title="链接">🔗</button>
+    <button class="mbar-btn" type="button" data-cmd="undo" title="撤销" aria-label="撤销">↶</button>
+    <button class="mbar-btn" type="button" data-cmd="redo" title="重做" aria-label="重做">↷</button>
+    <button class="mbar-btn" type="button" data-cmd="bold" title="加粗" aria-label="加粗"><b>B</b></button>
+    <button class="mbar-btn" type="button" data-cmd="italic" title="斜体" aria-label="斜体"><i>I</i></button>
+    <button class="mbar-btn" type="button" data-cmd="h1" title="一级标题" aria-label="一级标题">H1</button>
+    <button class="mbar-btn" type="button" data-cmd="ul" title="无序列表" aria-label="无序列表">•≡</button>
+    <button class="mbar-btn" type="button" data-cmd="codeblock" title="代码块" aria-label="代码块">&lt;/&gt;</button>
+    <button class="mbar-btn" type="button" data-cmd="quote" title="引用" aria-label="引用">❝</button>
+    <button class="mbar-btn" type="button" data-cmd="link" title="链接" aria-label="链接">🔗</button>
   </div>
 
   <!-- ============ 状态栏 ============ -->
@@ -231,7 +231,7 @@
 <div id="cmdk" role="dialog" aria-modal="true" aria-label="命令面板">
   <div class="cmdk-box" role="listbox" aria-label="命令列表">
     <input id="cmdk-input" placeholder="输入命令名称或快捷键…" role="combobox" aria-autocomplete="list" aria-controls="cmdk-list" aria-expanded="true">
-    <div id="cmdk-list"></div>
+    <div id="cmdk-list" role="listbox" aria-label="命令列表"></div>
   </div>
 </div>
 

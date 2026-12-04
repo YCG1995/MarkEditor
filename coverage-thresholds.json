@@ -1,38 +1,39 @@
 {
-  "mode": "baseline",
-  "enforce": false,
+  "mode": "enforce",
+  "enforce": true,
   "unit": {
-    "lines": 75,
-    "branches": 75,
-    "functions": 40
+    "lines": 76,
+    "branches": 78,
+    "functions": 43
   },
   "browser": {
-    "lines": 60,
-    "functions": 55
+    "lines": 71,
+    "functions": 67
   },
   "merged": {
-    "lines": 65,
-    "functions": 55,
-    "branches": 45
+    "lines": 73,
+    "functions": 67,
+    "branches": 54
   },
   "modules": {
-    "src/md/block-parser.js": 90,
-    "src/md/inline-parser.js": 90,
-    "src/modules/core.js": 75,
-    "src/modules/csv.js": 95,
-    "src/modules/doc-model.js": 90,
-    "src/modules/editor-root-cache.js": 95,
-    "src/modules/history.js": 75,
-    "src/modules/serialize.js": 70,
-    "src/modules/table.js": 70,
-    "src/modules/tabs.js": 65,
-    "src/modules/paste.js": 30,
-    "src/modules/io/autosave.js": 80,
-    "src/modules/io/drafts.js": 85,
-    "src/modules/io/version-snapshots.js": 65,
-    "src/modules/io/workspace.js": 30,
-    "src/modules/version-history.js": 70,
-    "src/modules/docx.js": 70,
-    "src/modules/export/html.js": 30
+    "src/md/block-parser.js": 95,
+    "src/md/inline-parser.js": 92,
+    "src/modules/core.js": 78,
+    "src/modules/csv.js": 98,
+    "src/modules/doc-model.js": 95,
+    "src/modules/editor-root-cache.js": 98,
+    "src/modules/history.js": 92,
+    "src/modules/serialize.js": 88,
+    "src/modules/table.js": 82,
+    "src/modules/tabs.js": 70,
+    "src/modules/paste.js": 60,
+    "src/modules/io/autosave.js": 85,
+    "src/modules/io/drafts.js": 90,
+    "src/modules/io/version-snapshots.js": 85,
+    "src/modules/io/workspace.js": 45,
+    "src/modules/version-history.js": 72,
+    "src/modules/docx.js": 75,
+    "src/modules/export/html.js": 55,
+    "src/modules/export/word.js": 75
   }
 }
