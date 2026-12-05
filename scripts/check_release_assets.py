@@ -95,6 +95,7 @@ def main():
     ap.add_argument("--dir", default="dist/release")
     ap.add_argument("--version", required=True)
     ap.add_argument("--app-name", default="MarkEditor")
+    ap.add_argument("--extra", action="append", default=[], help="额外参与校验和的发布资产（相对 --dir）")
     ap.add_argument("--no-sums", action="store_true", help="不生成 SHA256SUMS.txt")
     args = ap.parse_args()
 
@@ -127,6 +128,15 @@ def main():
     if len(hashes) != len(TARGETS):
         errors.append("归档数量 %d，预期 %d" % (len(hashes), len(TARGETS)))
 
+    for name in args.extra:
+        path = os.path.join(args.dir, name)
+        if not os.path.isfile(path):
+            errors.append("缺少额外资产: " + name)
+            continue
+        digest = sha256(path)
+        hashes.append((digest, name))
+        print("OK  %-42s %10d bytes  sha256=%s" % (name, os.path.getsize(path), digest))
+
     if not args.no_sums and hashes:
         sums = os.path.join(args.dir, "SHA256SUMS.txt")
         with open(sums, "w", encoding="utf-8", newline="\n") as f:
@@ -138,7 +148,7 @@ def main():
         for e in errors:
             print("ERROR:", e, file=sys.stderr)
         sys.exit(1)
-    print("DONE: %d archives verified" % len(hashes))
+    print("DONE: %d assets verified" % len(hashes))
 
 
 if __name__ == "__main__":

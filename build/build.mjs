@@ -1,7 +1,8 @@
 // 构建：esbuild 打包 src/main.js -> 内联进 src/template.html -> 单文件 offline-markdown-editor.html
 // 产物保持单文件、零运行时依赖（esbuild 仅在构建期使用）。
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = new URL('../', import.meta.url);
@@ -39,6 +40,18 @@ const outPath = coverage
   ? new URL('../offline-markdown-editor.coverage.html', import.meta.url)
   : new URL('../offline-markdown-editor.html', import.meta.url);
 writeFileSync(outPath, out);
+
+// 生产构建一次生成三份同源产物：单文件下载、Pages 入口、Neutralino 资源。
+// index.html 与 resources/index.html 入库；CI 在构建后做 git diff，确保提交的副本不过期。
+if (!coverage) {
+  for (const rel of ['index.html', 'resources/index.html']) {
+    const target = fileURLToPath(new URL('../' + rel, import.meta.url));
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, out);
+    console.log('synced', rel);
+  }
+}
+
 console.log(
   coverage
     ? 'built offline-markdown-editor.coverage.html | bytes:'

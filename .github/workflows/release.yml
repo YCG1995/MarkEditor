@@ -28,15 +28,21 @@ jobs:
       - name: Build web bundle
         run: npm run build:web
 
-      - name: Sync embedded resources
-        shell: pwsh
-        run: Copy-Item -LiteralPath offline-markdown-editor.html -Destination resources/index.html -Force
+      - name: Check generated bundles
+        run: npm run check:bundles
 
       - name: Download Neutralino runtimes
         run: npx neu update
 
       - name: Build desktop binaries
         run: npx neu build --release --embed-resources
+
+      - name: Stage single-file HTML
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          New-Item -ItemType Directory -Force dist/release | Out-Null
+          Copy-Item -LiteralPath offline-markdown-editor.html -Destination "dist/release/MarkEditor-$version.html" -Force
 
       - name: Pack platform archives
         shell: pwsh
@@ -48,7 +54,7 @@ jobs:
         shell: pwsh
         run: |
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          python scripts/check_release_assets.py --dir dist/release --version $version --app-name MarkEditor
+          python scripts/check_release_assets.py --dir dist/release --version $version --app-name MarkEditor --extra "MarkEditor-$version.html"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

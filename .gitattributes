@@ -1,0 +1,4 @@
+# Generated bundles are compared byte-for-byte after build in CI.
+# Keep them LF in the working tree on every platform.
+/index.html text eol=lf
+/resources/index.html text eol=lf

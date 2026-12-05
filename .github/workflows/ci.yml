@@ -31,6 +31,12 @@ jobs:
       - name: Build web bundle
         run: npm run build:web
 
+      - name: Check generated bundles
+        run: npm run check:bundles
+
+      - name: Verify committed bundles are current
+        run: git diff --exit-code -- index.html resources/index.html
+
       - name: Unit tests
         run: npm run test:unit
 
