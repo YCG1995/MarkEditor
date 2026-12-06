@@ -275,6 +275,7 @@ export const ME_API=[
   "encodeImages",
   "ensureOutlineDefaultCollapsed",
   "execPalette",
+  "fileSearchCase",
   "fileSearchGeneration",
   "fileSearchIdx",
   "fileSearchMode",
