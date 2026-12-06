@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor backup import</title>
+<style>
+  html,body{margin:0;padding:0;font:12px/1.5 Consolas,monospace}
+  #app{width:1200px;height:760px;border:0;display:block}
+  #result{white-space:pre-wrap;padding:12px;background:#111;color:#0f0}
+</style>
+</head>
+<body>
+<iframe id="app" src="../offline-markdown-editor.html"></iframe>
+<div id="result">PENDING</div>
+<script>
+const app=document.getElementById('app'),out=document.getElementById('result');
+const logs=[];let fails=0;
+function ok(name,cond,extra){logs.push((cond?'ok   ':'FAIL ')+name+(extra?'  | '+extra:''));if(!cond)fails++;}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let w=null,d=null;
+async function boot(){
+  for(let i=0;i<160;i++){
+    if(app.contentWindow&&app.contentWindow.ME&&app.contentDocument){w=app.contentWindow;d=app.contentDocument;await sleep(250);return;}
+    await sleep(50);
+  }
+  throw new Error('ME 未启动');
+}
+function payload(){
+  return {
+    schema:'markeditor-backup',schemaVersion:1,appVersion:'test',exportedAt:new Date(0).toISOString(),
+    session:{version:2,activeId:'bk-a',tabs:[
+      {id:'bk-a',filename:'backup-a.md',currentPath:'/backup/a.md',draftKey:'me-draft:bk-a',mode:'render'},
+      {id:'bk-b',filename:'backup-b.md',currentPath:'/backup/b.md',draftKey:'me-draft:bk-b',mode:'render'},
+    ]},
+    drafts:[
+      {key:'me-draft:bk-a',record:{md:'# 备份 A\n\n内容 A',filename:'backup-a.md',currentPath:'/backup/a.md',dirty:false,ts:1}},
+      {key:'me-draft:bk-b',record:{md:'# 备份 B\n\n内容 B',filename:'backup-b.md',currentPath:'/backup/b.md',dirty:true,ts:2}},
+    ],
+    versions:[],
+  };
+}
+async function run(){
+  await boot();
+  const before=w.ME.listTabs().length;
+  const r=await w.ME_TEST.applyBackupData(payload(),{maxTabs:20});
+  ok('导入返回统计',r.tabs===2&&r.versions===0,JSON.stringify(r));
+  const tabs=w.ME.listTabs();
+  const a=tabs.find(t=>t.filename==='backup-a.md');
+  const b=tabs.find(t=>t.filename==='backup-b.md');
+  ok('两个标签均已创建',!!a&&!!b,JSON.stringify(tabs));
+  ok('标签数量增加',tabs.length>=before+1,`${before} -> ${tabs.length}`);
+  if(a){
+    w.ME.switchToDoc(a.id);
+    await sleep(120);
+    ok('备份 A 正文已恢复',w.ME.currentMd().includes('内容 A'),w.ME.currentMd().slice(0,80));
+  }
+  if(b){
+    w.ME.switchToDoc(b.id);
+    await sleep(120);
+    ok('备份 B 正文已恢复',w.ME.currentMd().includes('内容 B'),w.ME.currentMd().slice(0,80));
+    ok('备份 B 保留未保存状态',!!b.dirty,JSON.stringify(b));
+  }
+  const beforeDup=w.ME.listTabs().length;
+  const r2=await w.ME_TEST.applyBackupData(payload(),{maxTabs:20});
+  ok('再次导入追加而不覆盖',r2.tabs===2&&w.ME.listTabs().length>=beforeDup+1,`${beforeDup} -> ${w.ME.listTabs().length}`);
+  const bad=await w.ME_TEST.importBackupText('{bad',{skipConfirm:true});
+  ok('损坏备份被拒绝',bad.ok===false&&bad.errors.length>0,JSON.stringify(bad));
+  const invalid=await w.ME_TEST.importBackupText(JSON.stringify({schema:'x',schemaVersion:1}),{skipConfirm:true});
+  ok('错误 schema 被拒绝',invalid.ok===false,JSON.stringify(invalid));
+  const exported=await w.ME.exportBackup();
+  ok('导出负载包含当前会话与草稿',!!exported&&exported.schema==='markeditor-backup'&&exported.session.tabs.length>=2&&exported.drafts.length>=2,exported?`${exported.session.tabs.length} tabs / ${exported.drafts.length} drafts`:'null');
+  w.ME_TEST.refreshInstallUi();
+  const installBtn=d.querySelector('#install-native');
+  ok('无安装事件时按钮隐藏',installBtn&&installBtn.hidden===true,String(installBtn&&installBtn.hidden));
+  const prompted=await w.ME.promptInstall();
+  ok('无安装事件时安装安全返回 false',prompted===false,String(prompted));
+  const oldMatch=w.matchMedia;
+  try{
+    w.matchMedia=()=>({matches:true});
+    ok('standalone 显示模式可识别',w.ME.isStandalone()===true);
+  }finally{w.matchMedia=oldMatch;}
+}
+run().catch(e=>{logs.push('FAIL 异常: '+(e.stack||e.message));fails++;}).finally(()=>{
+  out.textContent=(fails?'FAIL\n':'PASS\n')+logs.join('\n');
+});
+</script>
+</body>
+</html>

@@ -212,13 +212,19 @@
 <!-- 安装引导弹窗 -->
 <div class="modal-mask" id="install-modal" role="dialog" aria-modal="true" aria-label="安装应用">
   <div class="modal">
-    <div class="modal-head">固定为 Windows 应用</div>
+    <div class="modal-head">安装为应用 / 添加到主屏幕</div>
     <div class="modal-body" style="line-height:1.8">
-      <b>Microsoft Edge：</b>点击右上角“…” → 应用 → 将此站点安装为应用。<br>
-      <b>Google Chrome：</b>点击右上角“⋮” → 投放、保存和分享 → 将网页安装为应用。<br>
-      <span style="color:var(--ui-muted)">安装入口需要通过 localhost 或 HTTPS 打开；直接双击 HTML 时可使用上方“无边框应用窗口”。</span>
+      <p id="install-status" style="margin:0 0 10px">在线版支持安装为独立应用，并在断网后继续启动。</p>
+      <b>Android / 桌面 Chrome、Edge：</b>点击浏览器菜单中的“安装应用”，或使用下方的一键安装按钮。<br>
+      <b>iPhone / iPad Safari：</b>点击“分享” → “添加到主屏幕”。<br>
+      <b>Windows 桌面版：</b>可直接使用“打开无边框窗口”，或安装在线版 PWA。<br>
+      <span style="color:var(--ui-muted)">安装与离线启动需要 localhost 或 HTTPS；直接双击单文件 HTML 时不启用 Service Worker。</span>
     </div>
-    <div class="modal-foot"><button class="btn" data-close>关闭</button><button class="btn btn-primary" id="install-app-window">打开无边框窗口</button></div>
+    <div class="modal-foot">
+      <button class="btn" data-close>关闭</button>
+      <button class="btn" id="install-app-window">打开无边框窗口</button>
+      <button class="btn btn-primary" id="install-native" hidden>立即安装</button>
+    </div>
   </div>
 </div>
 

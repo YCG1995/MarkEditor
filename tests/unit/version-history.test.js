@@ -54,6 +54,12 @@ test('版本历史：空列表', () => {
   assert.deepEqual(planRetention([]), { keepIds: [], deleteIds: [], count: 0, bytes: 0 });
 });
 
+test('版本历史：缺失字节按 0 计入', () => {
+  const plan = planRetention([{ id: 'zero', ts: 1 }], { keepRecent: 1, maxCount: 1 });
+  assert.equal(plan.bytes, 0);
+  assert.deepEqual(plan.keepIds, ['zero']);
+});
+
 
 test('版本历史：真实 IndexedDB 写入、列表、读取与去重', async () => {
   vh.resetVersionDb();
@@ -97,6 +103,25 @@ test('版本历史：无压缩环境回退 raw 并可读回', async () => {
   assert.equal(vh.gzipAvailable(), true);
 });
 
+test('版本历史：备份导出全部文档并可按原时间戳导入', async () => {
+  vh.resetVersionDb();
+  await vh.putVersion({ docKey: 'backup/a.md', docName: 'a.md', ts: 100, label: '手动保存', md: '# A1' });
+  await vh.putVersion({ docKey: 'backup/b.md', docName: 'b.md', ts: 200, label: '快照', md: '# B1' });
+  const exported = await vh.exportAllVersions();
+  const mine = exported.filter(v => v.docKey.startsWith('backup/'));
+  assert.equal(mine.length, 2);
+  assert.equal(mine.find(v => v.docKey === 'backup/a.md').md, '# A1');
+  await vh.clearVersions('backup/a.md');
+  await vh.clearVersions('backup/b.md');
+  const imported = await vh.importVersions(mine);
+  assert.equal(imported.imported, 2);
+  assert.equal(imported.failed, 0);
+  assert.equal((await vh.listVersions('backup/a.md')).length, 1);
+  assert.equal((await vh.getVersion((await vh.listVersions('backup/a.md'))[0].id)).md, '# A1');
+  const duplicate = await vh.importVersions(mine);
+  assert.equal(duplicate.skipped, 2);
+});
+
 test('版本历史：并发写入串行化且不丢版本', async () => {
   vh.resetVersionDb();
   await Promise.all([
@@ -108,6 +133,25 @@ test('版本历史：并发写入串行化且不丢版本', async () => {
   assert.equal(list.length, 3);
   const bodies = await Promise.all(list.map(v => vh.getVersion(v.id)));
   assert.deepEqual(bodies.map(x => x.md).sort(), ['one', 'three', 'two']);
+});
+
+test('版本历史：备份导入的非法列表与数据库失败分支', async () => {
+  vh.resetVersionDb();
+  const empty = await vh.importVersions(null);
+  assert.deepEqual(empty, { imported: 0, skipped: 0, failed: 0 });
+  const skipped = await vh.importVersions([null, { md: 1 }, { docKey: 'x', md: 'ok' }]);
+  assert.equal(skipped.imported, 1);
+  const idb = globalThis.indexedDB;
+  globalThis.indexedDB = undefined;
+  vh.resetVersionDb();
+  try {
+    assert.deepEqual(await vh.exportAllVersions(), []);
+    const failed = await vh.importVersions([{ docKey: 'x', md: 'will fail' }]);
+    assert.equal(failed.failed, 1);
+  } finally {
+    globalThis.indexedDB = idb;
+    vh.resetVersionDb();
+  }
 });
 
 test('版本历史：删除、清空与按保留策略裁剪', async () => {

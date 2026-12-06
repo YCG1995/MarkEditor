@@ -196,6 +196,45 @@ export async function pruneVersions(docKey,limits){
   return plan;
 }
 
+/* 备份导出：读取所有文档的版本并解压正文。损坏的单条记录跳过，不阻断其余数据。 */
+export async function exportAllVersions(){
+  try{
+    const db=await openVersionDb();
+    const recs=await new Promise((resolve,reject)=>{
+      const tx=db.transaction(VERSION_STORE,'readonly');
+      const req=tx.objectStore(VERSION_STORE).getAll();
+      req.onsuccess=()=>resolve(req.result||[]);
+      req.onerror=()=>reject(req.error);
+    });
+    const out=[];
+    for(const rec of recs.sort((a,b)=>(a.ts||0)-(b.ts||0))){
+      try{
+        out.push({
+          docKey:rec.docKey,docName:rec.docName,ts:rec.ts,label:rec.label,
+          appVersion:rec.appVersion,md:await decodeBody(rec)
+        });
+      }catch(e){}
+    }
+    return out;
+  }catch(e){return [];}
+}
+
+/* 备份导入：按原时间戳合并；putVersion 内部仍会去重与执行保留策略。 */
+export async function importVersions(list){
+  let imported=0,skipped=0,failed=0;
+  for(const item of Array.isArray(list)?list:[]){
+    if(!item||typeof item.md!=='string')continue;
+    try{
+      const result=await putVersion({
+        docKey:item.docKey,docName:item.docName,ts:item.ts,label:item.label,
+        appVersion:item.appVersion,md:item.md
+      });
+      if(result&&result.skipped)skipped++;else imported++;
+    }catch(e){failed++;}
+  }
+  return {imported,skipped,failed};
+}
+
 /* 写入快照。同内容跳过；同一文档的写入串行化，避免手动保存与自动快照并发产生重复版本。
    配额不足时先删到只剩最新 3 个再重试一次。 */
 const writeQueues=new Map();

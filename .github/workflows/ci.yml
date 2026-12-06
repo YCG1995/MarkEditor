@@ -37,6 +37,9 @@ jobs:
       - name: Verify committed bundles are current
         run: git diff --exit-code -- index.html resources/index.html
 
+      - name: Stage PWA site
+        run: npm run stage:pwa
+
       - name: Unit tests
         run: npm run test:unit
 
@@ -153,6 +156,12 @@ jobs:
 
       - name: Paste matrix
         run: npm run test:paste-matrix
+
+      - name: Backup export/import
+        run: npm run test:backup
+
+      - name: PWA manifest and offline reload
+        run: npm run test:pwa
 
       - name: Upload test artifacts
         if: always()

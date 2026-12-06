@@ -16,6 +16,8 @@ import { THEMES, openSettings, commitSettings, setTheme } from './commands/setti
 import { computeHasChild, refreshOutline, syncOutlineVisibility, ensureOutlineDefaultCollapsed, invalidateHeadingOffsets, getHeadingOffsets, refreshTocAll, updateStatus, updateBlockType, updateHeadingNumbering, updateHeadingStatus, buildHeadingNumberMap } from './commands/outline.js';
 import { canonicalBlockRanges, visibleCanonicalBookmark, selectionViewportY, textareaCaretY } from './geometry.js';
 import { tabNew, tabCloseActive, tabNext } from './tabs.js';
+import { exportBackup, pickBackupFile } from './backup.js';
+import { refreshInstallUi, promptInstall } from './pwa.js';
 
 export { canonicalBlockRanges, visibleCanonicalBookmark, selectionViewportY, textareaCaretY } from './geometry.js';
 
@@ -244,7 +246,10 @@ export function openAppWindow(){
   const w=window.open(location.href,'MarkEditorApp','popup=yes,width=1280,height=860,resizable=yes,scrollbars=no');
   if(!w){toggleFullscreen();toast('弹窗被拦截，已切换为全屏模式');}
 }
-export function showInstallGuide(){showModal('#install-modal');}
+export function showInstallGuide(){refreshInstallUi();showModal('#install-modal');}
+export async function installNativeApp(){const ok=await promptInstall();if(ok){const m=$('#install-modal');if(m)m.classList.remove('show');}}
+export function exportLocalBackup(){return exportBackup();}
+export function importLocalBackup(){pickBackupFile();}
 export function toggleSpellcheck(){State.spellcheck=!State.spellcheck;editor.spellcheck=State.spellcheck;sourceArea.spellcheck=State.spellcheck;saveDraft();toast(State.spellcheck?'已开启拼写检查':'已关闭拼写检查');}
 export function syncModeButtons(){
   $('#st-source').classList.toggle('on',State.sourceMode);
@@ -388,7 +393,10 @@ cmd('focus','专注模式','F8',toggleFocus);
 cmd('typewriter','打字机模式','F9',toggleTypewriter);
 cmd('fullscreen','全屏','F11',toggleFullscreen);
 cmd('appWindow','无边框应用窗口','',openAppWindow);
-cmd('installGuide','固定为 Windows 应用…','',showInstallGuide);
+cmd('installGuide','安装为应用 / 添加到主屏幕…','',showInstallGuide);
+cmd('installNative','立即安装 MarkEditor','',installNativeApp);
+cmd('backupExport','导出本地备份…','',exportLocalBackup);
+cmd('backupImport','导入本地备份…','',importLocalBackup);
 cmd('zoomIn','放大','Ctrl+Shift+=',()=>setZoom(State.zoom+0.1));
 cmd('zoomOut','缩小','Ctrl+Shift+-',()=>setZoom(State.zoom-0.1));
 cmd('zoomReset','重置缩放','Ctrl+Shift+0',()=>setZoom(1));

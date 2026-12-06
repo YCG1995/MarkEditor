@@ -859,13 +859,19 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 <!-- 安装引导弹窗 -->
 <div class="modal-mask" id="install-modal" role="dialog" aria-modal="true" aria-label="安装应用">
   <div class="modal">
-    <div class="modal-head">固定为 Windows 应用</div>
+    <div class="modal-head">安装为应用 / 添加到主屏幕</div>
     <div class="modal-body" style="line-height:1.8">
-      <b>Microsoft Edge：</b>点击右上角“…” → 应用 → 将此站点安装为应用。<br>
-      <b>Google Chrome：</b>点击右上角“⋮” → 投放、保存和分享 → 将网页安装为应用。<br>
-      <span style="color:var(--ui-muted)">安装入口需要通过 localhost 或 HTTPS 打开；直接双击 HTML 时可使用上方“无边框应用窗口”。</span>
+      <p id="install-status" style="margin:0 0 10px">在线版支持安装为独立应用，并在断网后继续启动。</p>
+      <b>Android / 桌面 Chrome、Edge：</b>点击浏览器菜单中的“安装应用”，或使用下方的一键安装按钮。<br>
+      <b>iPhone / iPad Safari：</b>点击“分享” → “添加到主屏幕”。<br>
+      <b>Windows 桌面版：</b>可直接使用“打开无边框窗口”，或安装在线版 PWA。<br>
+      <span style="color:var(--ui-muted)">安装与离线启动需要 localhost 或 HTTPS；直接双击单文件 HTML 时不启用 Service Worker。</span>
     </div>
-    <div class="modal-foot"><button class="btn" data-close>关闭</button><button class="btn btn-primary" id="install-app-window">打开无边框窗口</button></div>
+    <div class="modal-foot">
+      <button class="btn" data-close>关闭</button>
+      <button class="btn" id="install-app-window">打开无边框窗口</button>
+      <button class="btn btn-primary" id="install-native" hidden>立即安装</button>
+    </div>
   </div>
 </div>
 
@@ -982,7 +988,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.1.0";
+  var APP_VERSION = "2.2.0";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -1632,9 +1638,9 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       _hlReCache.set(reKey, re);
     }
     re.lastIndex = 0;
-    const tokenize = (src) => src.replace(re, (m, com, str, num, id) => {
+    const tokenize = (src) => src.replace(re, (m, com, str2, num, id) => {
       if (com) return '<span class="tok-com">' + m + "</span>";
-      if (str) return '<span class="tok-str">' + m + "</span>";
+      if (str2) return '<span class="tok-str">' + m + "</span>";
       if (num) return '<span class="tok-num">' + m + "</span>";
       if (id) {
         if (kwSet.has(id)) return '<span class="tok-kw">' + id + "</span>";
@@ -3274,8 +3280,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       this.cache = {};
       return this;
     }
-    escapeRE(str) {
-      return str.replace(/[.?*+^$[\]\\(){}|-]/g, "\\$&");
+    escapeRE(str2) {
+      return str2.replace(/[.?*+^$[\]\\(){}|-]/g, "\\$&");
     }
     nestedPairRE(open, close, depth = 4) {
       const openRE = this.escapeRE(open);
@@ -4101,13 +4107,13 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     if (decoded !== match) return decoded;
     return match;
   }
-  function unescapeMd(str) {
-    if (str.indexOf("\\") < 0) return str;
-    return str.replace(UNESCAPE_MD_RE, "$1");
+  function unescapeMd(str2) {
+    if (str2.indexOf("\\") < 0) return str2;
+    return str2.replace(UNESCAPE_MD_RE, "$1");
   }
-  function unescapeAll(str) {
-    if (str.indexOf("\\") < 0 && str.indexOf("&") < 0) return str;
-    return str.replace(UNESCAPE_ALL_RE, function(match, escaped, entity2) {
+  function unescapeAll(str2) {
+    if (str2.indexOf("\\") < 0 && str2.indexOf("&") < 0) return str2;
+    return str2.replace(UNESCAPE_ALL_RE, function(match, escaped, entity2) {
       if (escaped) return escaped;
       return replaceEntityPattern(match, entity2);
     });
@@ -4123,13 +4129,13 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   function replaceUnsafeChar(ch) {
     return HTML_REPLACEMENTS[ch];
   }
-  function escapeHtml2(str) {
-    if (HTML_ESCAPE_TEST_RE.test(str)) return str.replace(HTML_ESCAPE_REPLACE_RE, replaceUnsafeChar);
-    return str;
+  function escapeHtml2(str2) {
+    if (HTML_ESCAPE_TEST_RE.test(str2)) return str2.replace(HTML_ESCAPE_REPLACE_RE, replaceUnsafeChar);
+    return str2;
   }
   var REGEXP_ESCAPE_RE = /[.?*+^$[\]\\(){}|-]/g;
-  function escapeRE(str) {
-    return str.replace(REGEXP_ESCAPE_RE, "\\$&");
+  function escapeRE(str2) {
+    return str2.replace(REGEXP_ESCAPE_RE, "\\$&");
   }
   function isSpace(code2) {
     switch (code2) {
@@ -4202,19 +4208,19 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         return false;
     }
   }
-  function normalizeReference(str) {
-    str = str.trim().replace(/\s+/g, " ");
-    return str.toLowerCase().toUpperCase();
+  function normalizeReference(str2) {
+    str2 = str2.trim().replace(/\s+/g, " ");
+    return str2.toLowerCase().toUpperCase();
   }
   function isAsciiTrimmable(c) {
     return c === 32 || c === 9 || c === 10 || c === 13;
   }
-  function asciiTrim(str) {
+  function asciiTrim(str2) {
     let start = 0;
-    for (; start < str.length; start++) if (!isAsciiTrimmable(str.charCodeAt(start))) break;
-    let end = str.length - 1;
-    for (; end >= start; end--) if (!isAsciiTrimmable(str.charCodeAt(end))) break;
-    return str.slice(start, end + 1);
+    for (; start < str2.length; start++) if (!isAsciiTrimmable(str2.charCodeAt(start))) break;
+    let end = str2.length - 1;
+    for (; end >= start; end--) if (!isAsciiTrimmable(str2.charCodeAt(end))) break;
+    return str2.slice(start, end + 1);
   }
   var lib = {
     mdurl: mdurl_exports,
@@ -4250,7 +4256,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     state.pos = oldPos;
     return labelEnd;
   }
-  function parseLinkDestination(str, start, max) {
+  function parseLinkDestination(str2, start, max) {
     let code2;
     let pos = start;
     const result = {
@@ -4258,15 +4264,15 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       pos: 0,
       str: ""
     };
-    if (str.charCodeAt(pos) === 60) {
+    if (str2.charCodeAt(pos) === 60) {
       pos++;
       while (pos < max) {
-        code2 = str.charCodeAt(pos);
+        code2 = str2.charCodeAt(pos);
         if (code2 === 10) return result;
         if (code2 === 60) return result;
         if (code2 === 62) {
           result.pos = pos + 1;
-          result.str = unescapeAll(str.slice(start + 1, pos));
+          result.str = unescapeAll(str2.slice(start + 1, pos));
           result.ok = true;
           return result;
         }
@@ -4280,11 +4286,11 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     }
     let level = 0;
     while (pos < max) {
-      code2 = str.charCodeAt(pos);
+      code2 = str2.charCodeAt(pos);
       if (code2 === 32) break;
       if (code2 < 32 || code2 === 127) break;
       if (code2 === 92 && pos + 1 < max) {
-        if (str.charCodeAt(pos + 1) === 32) {
+        if (str2.charCodeAt(pos + 1) === 32) {
           pos++;
           continue;
         }
@@ -4303,12 +4309,12 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     }
     if (start === pos) return result;
     if (level !== 0) return result;
-    result.str = unescapeAll(str.slice(start, pos));
+    result.str = unescapeAll(str2.slice(start, pos));
     result.pos = pos;
     result.ok = true;
     return result;
   }
-  function parseLinkTitle(str, start, max, prev_state) {
+  function parseLinkTitle(str2, start, max, prev_state) {
     let code2;
     let pos = start;
     const state = {
@@ -4323,7 +4329,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       state.marker = prev_state.marker;
     } else {
       if (pos >= max) return state;
-      let marker = str.charCodeAt(pos);
+      let marker = str2.charCodeAt(pos);
       if (marker !== 34 && marker !== 39 && marker !== 40) return state;
       start++;
       pos++;
@@ -4331,10 +4337,10 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       state.marker = marker;
     }
     while (pos < max) {
-      code2 = str.charCodeAt(pos);
+      code2 = str2.charCodeAt(pos);
       if (code2 === state.marker) {
         state.pos = pos + 1;
-        state.str += unescapeAll(str.slice(start, pos));
+        state.str += unescapeAll(str2.slice(start, pos));
         state.ok = true;
         return state;
       } else if (code2 === 40 && state.marker === 41) return state;
@@ -4342,7 +4348,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       pos++;
     }
     state.can_continue = true;
-    state.str += unescapeAll(str.slice(start, pos));
+    state.str += unescapeAll(str2.slice(start, pos));
     return state;
   }
   var helpers_exports = /* @__PURE__ */ __exportAll({
@@ -4908,10 +4914,10 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   var UNNORMALIZED_NEWLINE_RE = /\r\n?/g;
   var NULL_RE = /\0/g;
   function normalize(state) {
-    let str;
-    str = state.src.replace(UNNORMALIZED_NEWLINE_RE, "\n");
-    str = str.replace(NULL_RE, "�");
-    state.src = str;
+    let str2;
+    str2 = state.src.replace(UNNORMALIZED_NEWLINE_RE, "\n");
+    str2 = str2.replace(NULL_RE, "�");
+    state.src = str2;
   }
   function block(state) {
     let token;
@@ -4940,11 +4946,11 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       if (tok.type === "inline") state.md.inline.parse(tok.content, state.md, state.env, tok.children);
     }
   }
-  function isLinkOpen$1(str) {
-    return /^<a[>\s]/i.test(str);
+  function isLinkOpen$1(str2) {
+    return /^<a[>\s]/i.test(str2);
   }
-  function isLinkClose$1(str) {
-    return /^<\/a\s*>/i.test(str);
+  function isLinkClose$1(str2) {
+    return /^<\/a\s*>/i.test(str2);
   }
   function linkify$1(state) {
     const blockTokens = state.tokens;
@@ -5093,16 +5099,16 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       ch
     });
   }
-  function applyReplacements(str, replacements) {
+  function applyReplacements(str2, replacements) {
     let result = "";
     let lastPos = 0;
     replacements.sort((a, b) => a.pos - b.pos);
     for (let i2 = 0; i2 < replacements.length; i2++) {
       const replacement = replacements[i2];
-      result += str.slice(lastPos, replacement.pos) + replacement.ch;
+      result += str2.slice(lastPos, replacement.pos) + replacement.ch;
       lastPos = replacement.pos + 1;
     }
-    return result + str.slice(lastPos);
+    return result + str2.slice(lastPos);
   }
   function process_inlines(tokens, state) {
     let j;
@@ -5390,30 +5396,30 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     const max = state.eMarks[line];
     return state.src.slice(pos, max);
   }
-  function escapedSplit(str) {
+  function escapedSplit(str2) {
     const result = [];
-    const max = str.length;
+    const max = str2.length;
     let pos = 0;
-    let ch = str.charCodeAt(pos);
+    let ch = str2.charCodeAt(pos);
     let isEscaped = false;
     let lastPos = 0;
     let current = "";
     while (pos < max) {
       if (ch === 124) {
         if (!isEscaped) {
-          result.push(current + str.substring(lastPos, pos));
+          result.push(current + str2.substring(lastPos, pos));
           current = "";
           lastPos = pos + 1;
         } else {
-          current += str.substring(lastPos, pos - 1);
+          current += str2.substring(lastPos, pos - 1);
           lastPos = pos;
         }
       }
       isEscaped = ch === 92;
       pos++;
-      ch = str.charCodeAt(pos);
+      ch = str2.charCodeAt(pos);
     }
-    result.push(current + str.substring(lastPos));
+    result.push(current + str2.substring(lastPos));
     return result;
   }
   function table(state, startLine, endLine, silent) {
@@ -5860,12 +5866,12 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     return true;
   }
   var MAX_LABEL_LENGTH = 999;
-  function countCodePoints(str) {
-    let length = str.length;
-    for (let i2 = 0; i2 < str.length - 1; i2++) {
-      const high = str.charCodeAt(i2);
+  function countCodePoints(str2) {
+    let length = str2.length;
+    for (let i2 = 0; i2 < str2.length - 1; i2++) {
+      const high = str2.charCodeAt(i2);
       if (high < 55296 || high > 56319) continue;
-      const low = str.charCodeAt(i2 + 1);
+      const low = str2.charCodeAt(i2 + 1);
       if (low >= 56320 && low <= 57343) {
         length--;
         i2++;
@@ -7024,11 +7030,11 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     }
     return false;
   }
-  function isLinkOpen(str) {
-    return /^<a[>\s]/i.test(str);
+  function isLinkOpen(str2) {
+    return /^<a[>\s]/i.test(str2);
   }
-  function isLinkClose(str) {
-    return /^<\/a\s*>/i.test(str);
+  function isLinkClose(str2) {
+    return /^<\/a\s*>/i.test(str2);
   }
   function isLetter(ch) {
     const lc2 = ch | 32;
@@ -7292,8 +7298,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     /**
     * Process input string and push inline tokens into `outTokens`
     */
-    parse(str, md, env, outTokens) {
-      const state = new this.State(str, md, env, outTokens);
+    parse(str2, md, env, outTokens) {
+      const state = new this.State(str2, md, env, outTokens);
       this.tokenize(state);
       const rules = this.ruler2.getRules("");
       const len = rules.length;
@@ -7425,8 +7431,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     * ```
     */
     validateLink(url) {
-      const str = url.trim().toLowerCase();
-      return BAD_PROTO_RE.test(str) ? GOOD_DATA_RE.test(str) : true;
+      const str2 = url.trim().toLowerCase();
+      return BAD_PROTO_RE.test(str2) ? GOOD_DATA_RE.test(str2) : true;
     }
     /**
     * Function used to encode link url to a machine-readable format,
@@ -9608,6 +9614,55 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     const plan = planRetention(list2, limits);
     await deleteIds(plan.deleteIds);
     return plan;
+  }
+  async function exportAllVersions() {
+    try {
+      const db = await openVersionDb();
+      const recs = await new Promise((resolve, reject) => {
+        const tx = db.transaction(VERSION_STORE, "readonly");
+        const req = tx.objectStore(VERSION_STORE).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+      const out = [];
+      for (const rec of recs.sort((a, b) => (a.ts || 0) - (b.ts || 0))) {
+        try {
+          out.push({
+            docKey: rec.docKey,
+            docName: rec.docName,
+            ts: rec.ts,
+            label: rec.label,
+            appVersion: rec.appVersion,
+            md: await decodeBody(rec)
+          });
+        } catch (e) {
+        }
+      }
+      return out;
+    } catch (e) {
+      return [];
+    }
+  }
+  async function importVersions(list2) {
+    let imported = 0, skipped = 0, failed = 0;
+    for (const item of Array.isArray(list2) ? list2 : []) {
+      if (!item || typeof item.md !== "string") continue;
+      try {
+        const result = await putVersion({
+          docKey: item.docKey,
+          docName: item.docName,
+          ts: item.ts,
+          label: item.label,
+          appVersion: item.appVersion,
+          md: item.md
+        });
+        if (result && result.skipped) skipped++;
+        else imported++;
+      } catch (e) {
+        failed++;
+      }
+    }
+    return { imported, skipped, failed };
   }
   var writeQueues = /* @__PURE__ */ new Map();
   function putVersion(input, limits) {
@@ -12244,6 +12299,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     encodeImages: () => encodeImages,
     ensureOutlineDefaultCollapsed: () => ensureOutlineDefaultCollapsed,
     execPalette: () => execPalette,
+    exportLocalBackup: () => exportLocalBackup,
     fileSearchGeneration: () => fileSearchGeneration,
     fileSearchIdx: () => fileSearchIdx,
     fileSearchMode: () => fileSearchMode,
@@ -12262,6 +12318,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     headingPlainText: () => headingPlainText,
     healMarkerNode: () => healMarkerNode,
     hotLabel: () => hotLabel,
+    importLocalBackup: () => importLocalBackup,
     insertCodeblock: () => insertCodeblock,
     insertDate: () => insertDate,
     insertHr: () => insertHr,
@@ -12269,6 +12326,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     insertMermaid: () => insertMermaid,
     insertNewBlock: () => insertNewBlock,
     insertToc: () => insertToc,
+    installNativeApp: () => installNativeApp,
     invalidateHeadingOffsets: () => invalidateHeadingOffsets,
     linkCaret: () => linkCaret,
     linkTarget: () => linkTarget,
@@ -15517,17 +15575,17 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     tds = 1;
   } catch (e) {
   }
-  function strToU8(str, latin1) {
+  function strToU8(str2, latin1) {
     if (latin1) {
-      var ar_1 = new u8(str.length);
-      for (var i2 = 0; i2 < str.length; ++i2)
-        ar_1[i2] = str.charCodeAt(i2);
+      var ar_1 = new u8(str2.length);
+      for (var i2 = 0; i2 < str2.length; ++i2)
+        ar_1[i2] = str2.charCodeAt(i2);
       return ar_1;
     }
     if (te)
-      return te.encode(str);
-    var l = str.length;
-    var ar = new u8(str.length + (str.length >> 1));
+      return te.encode(str2);
+    var l = str2.length;
+    var ar = new u8(str2.length + (str2.length >> 1));
     var ai = 0;
     var w = function(v) {
       ar[ai++] = v;
@@ -15538,13 +15596,13 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         n.set(ar);
         ar = n;
       }
-      var c = str.charCodeAt(i2);
+      var c = str2.charCodeAt(i2);
       if (c < 128 || latin1)
         w(c);
       else if (c < 2048)
         w(192 | c >> 6), w(128 | c & 63);
       else if (c > 55295 && c < 57344)
-        c = 65536 + (c & 1023 << 10) | str.charCodeAt(++i2) & 1023, w(240 | c >> 18), w(128 | c >> 12 & 63), w(128 | c >> 6 & 63), w(128 | c & 63);
+        c = 65536 + (c & 1023 << 10) | str2.charCodeAt(++i2) & 1023, w(240 | c >> 18), w(128 | c >> 12 & 63), w(128 | c >> 6 & 63), w(128 | c & 63);
       else
         w(224 | c >> 12), w(128 | c >> 6 & 63), w(128 | c & 63);
     }
@@ -17257,6 +17315,407 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     toast("设置已保存");
   }
 
+  // src/modules/backup.js
+  var backup_exports = {};
+  __export(backup_exports, {
+    applyBackupData: () => applyBackupData,
+    exportBackup: () => exportBackup,
+    importBackupText: () => importBackupText,
+    pickBackupFile: () => pickBackupFile
+  });
+
+  // src/modules/backup-format.js
+  var BACKUP_SCHEMA = "markeditor-backup";
+  var BACKUP_SCHEMA_VERSION = 1;
+  var MAX_BACKUP_TABS = 20;
+  var MAX_BACKUP_DRAFTS = 50;
+  var MAX_BACKUP_VERSIONS = 2e3;
+  var MAX_BACKUP_CHARS = 64 * 1024 * 1024;
+  function str(v, fallback = "") {
+    return typeof v === "string" ? v : v == null ? fallback : String(v);
+  }
+  function normalizeDraft(record) {
+    const rec = record && typeof record === "object" ? record : {};
+    const out = {
+      md: str(rec.md),
+      filename: str(rec.filename, "untitled.md") || "untitled.md",
+      currentPath: str(rec.currentPath),
+      dirty: !!rec.dirty,
+      ts: Number.isFinite(Number(rec.ts)) ? Number(rec.ts) : Date.now()
+    };
+    if (typeof rec.theme === "string") out.theme = rec.theme;
+    if (Number.isFinite(Number(rec.zoom))) out.zoom = Number(rec.zoom);
+    if (typeof rec.pageWidth === "string") out.pageWidth = rec.pageWidth;
+    if (rec.hn && typeof rec.hn === "object") out.hn = { enabled: !!rec.hn.enabled, startLevel: Number(rec.hn.startLevel) || 1 };
+    return out;
+  }
+  function sanitizeDraftEntry(entry) {
+    const e = entry && typeof entry === "object" ? entry : {};
+    return { key: str(e.key), record: normalizeDraft(e.record) };
+  }
+  function sanitizeSession(session) {
+    if (!session || typeof session !== "object" || !Array.isArray(session.tabs)) return null;
+    const tabs = session.tabs.slice(0, MAX_BACKUP_TABS).map((t) => ({
+      id: str(t && t.id),
+      filename: str(t && t.filename, "untitled.md") || "untitled.md",
+      currentPath: str(t && t.currentPath),
+      draftKey: str(t && t.draftKey),
+      mode: t && t.mode === "source" ? "source" : "render"
+    })).filter((t) => t.id);
+    return { version: 2, activeId: str(session.activeId), tabs };
+  }
+  function sanitizeVersionEntry(entry) {
+    const v = entry && typeof entry === "object" ? entry : {};
+    return {
+      docKey: str(v.docKey, "untitled.md") || "untitled.md",
+      docName: str(v.docName),
+      ts: Number.isFinite(Number(v.ts)) ? Number(v.ts) : 0,
+      label: str(v.label, "快照"),
+      appVersion: str(v.appVersion),
+      md: str(v.md)
+    };
+  }
+  function buildBackupPayload({ appVersion = "", exportedAt, now = Date.now(), session = null, drafts = [], versions = [] } = {}) {
+    return {
+      schema: BACKUP_SCHEMA,
+      schemaVersion: BACKUP_SCHEMA_VERSION,
+      appVersion: str(appVersion),
+      exportedAt: exportedAt || new Date(now).toISOString(),
+      session: sanitizeSession(session),
+      drafts: (Array.isArray(drafts) ? drafts : []).slice(0, MAX_BACKUP_DRAFTS).map(sanitizeDraftEntry),
+      versions: (Array.isArray(versions) ? versions : []).slice(0, MAX_BACKUP_VERSIONS).map(sanitizeVersionEntry)
+    };
+  }
+  function collectDrafts(storage = globalThis.localStorage) {
+    const out = [];
+    if (!storage || typeof storage.length !== "number") return out;
+    for (let i2 = 0; i2 < storage.length; i2++) {
+      let key = "";
+      try {
+        key = storage.key(i2) || "";
+      } catch (e) {
+        continue;
+      }
+      if (!/^me-draft(?::[^:]+)?$/.test(key)) continue;
+      try {
+        const rec = JSON.parse(storage.getItem(key) || "null");
+        if (rec && typeof rec.md === "string") out.push({ key, record: rec });
+      } catch (e) {
+      }
+    }
+    return out.slice(0, MAX_BACKUP_DRAFTS);
+  }
+  function validTab(t) {
+    return t && typeof t === "object" && typeof t.id === "string" && t.id.length > 0 && typeof t.filename === "string";
+  }
+  function validateBackup(payload) {
+    const errors2 = [];
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) errors2.push("备份根节点必须是对象");
+    if (payload && payload.schema !== BACKUP_SCHEMA) errors2.push("不是 MarkEditor 备份文件（schema 不匹配）");
+    if (payload && payload.schemaVersion !== BACKUP_SCHEMA_VERSION) errors2.push("备份格式版本不支持");
+    const session = payload && payload.session;
+    if (session != null) {
+      if (typeof session !== "object" || !Array.isArray(session.tabs)) errors2.push("会话数据损坏");
+      else {
+        if (session.tabs.length > MAX_BACKUP_TABS) errors2.push(`标签数量超过 ${MAX_BACKUP_TABS}`);
+        if (!session.tabs.every(validTab)) errors2.push("标签元数据损坏");
+      }
+    }
+    const drafts = payload && payload.drafts;
+    if (drafts != null) {
+      if (!Array.isArray(drafts)) errors2.push("草稿列表损坏");
+      else {
+        if (drafts.length > MAX_BACKUP_DRAFTS) errors2.push(`草稿数量超过 ${MAX_BACKUP_DRAFTS}`);
+        for (const d of drafts) {
+          if (!d || typeof d.key !== "string" || !d.record || typeof d.record.md !== "string") {
+            errors2.push("草稿记录损坏");
+            break;
+          }
+        }
+      }
+    }
+    const versions = payload && payload.versions;
+    if (versions != null) {
+      if (!Array.isArray(versions)) errors2.push("版本列表损坏");
+      else {
+        if (versions.length > MAX_BACKUP_VERSIONS) errors2.push(`版本数量超过 ${MAX_BACKUP_VERSIONS}`);
+        for (const v of versions) {
+          if (!v || typeof v.docKey !== "string" || typeof v.md !== "string") {
+            errors2.push("版本记录损坏");
+            break;
+          }
+        }
+      }
+    }
+    const stats = {
+      tabs: session && Array.isArray(session.tabs) ? session.tabs.length : 0,
+      drafts: Array.isArray(drafts) ? drafts.length : 0,
+      versions: Array.isArray(versions) ? versions.length : 0,
+      chars: 0
+    };
+    try {
+      stats.chars = JSON.stringify(payload).length;
+    } catch (e) {
+      errors2.push("备份无法序列化");
+    }
+    if (stats.chars > MAX_BACKUP_CHARS) errors2.push("备份文件过大（上限 64 MB）");
+    return { ok: errors2.length === 0, errors: errors2, stats };
+  }
+  function parseBackupText(text2) {
+    if (typeof text2 !== "string" || !text2.trim()) return { ok: false, errors: ["备份文件为空"], stats: null, data: null };
+    if (text2.length > MAX_BACKUP_CHARS) return { ok: false, errors: ["备份文件过大（上限 64 MB）"], stats: null, data: null };
+    let data = null;
+    try {
+      data = JSON.parse(text2);
+    } catch (e) {
+      return { ok: false, errors: ["JSON 解析失败，文件可能已损坏"], stats: null, data: null };
+    }
+    const checked = validateBackup(data);
+    return { ...checked, data: checked.ok ? data : null };
+  }
+  function backupFilename(date = /* @__PURE__ */ new Date()) {
+    const pad2 = (n) => String(n).padStart(2, "0");
+    return `MarkEditor-备份-${date.getFullYear()}${pad2(date.getMonth() + 1)}${pad2(date.getDate())}-${pad2(date.getHours())}${pad2(date.getMinutes())}.json`;
+  }
+
+  // src/modules/backup.js
+  async function exportBackup() {
+    try {
+      const session = saveSession();
+      const payload = buildBackupPayload({
+        appVersion: APP_VERSION,
+        session,
+        drafts: collectDrafts(),
+        versions: await exportAllVersions()
+      });
+      const text2 = JSON.stringify(payload, null, 2);
+      download(backupFilename(), "application/json;charset=utf-8", text2);
+      const tabs = payload.session ? payload.session.tabs.length : 0;
+      toast(`已导出备份：${tabs} 个标签、${payload.drafts.length} 份草稿、${payload.versions.length} 个版本`, 6e3);
+      return payload;
+    } catch (e) {
+      warnLog("导出备份失败:", e);
+      toast("导出备份失败，请查看控制台", 5e3);
+      return null;
+    }
+  }
+  function draftMapOf(data) {
+    const map2 = /* @__PURE__ */ new Map();
+    for (const entry of data && Array.isArray(data.drafts) ? data.drafts : []) {
+      if (entry && entry.key && entry.record) map2.set(entry.key, entry.record);
+    }
+    return map2;
+  }
+  function tabDraft(data, tab, map2, index) {
+    const byKey = map2.get(tab.draftKey);
+    if (byKey) return byKey;
+    const byId = map2.get("me-draft:" + tab.id);
+    if (byId) return byId;
+    if (index === 0 && (!tab.draftKey || tab.draftKey === "me-draft")) return map2.get("me-draft") || null;
+    return null;
+  }
+  function uniquePath(path, taken) {
+    if (!path) return "";
+    if (!taken.has(path)) return path;
+    return "";
+  }
+  async function applyBackupData(data, opts = {}) {
+    const result = { tabs: 0, skippedTabs: 0, versions: 0, versionSkipped: 0, versionFailed: 0 };
+    const map2 = draftMapOf(data);
+    const taken = new Set(listTabs().map((t) => t.path).filter(Boolean));
+    const session = sanitizeSession(data && data.session);
+    const tabs = session && session.tabs.length ? session.tabs : [];
+    const maxTabs = opts.maxTabs || 20;
+    for (let i2 = 0; i2 < tabs.length && i2 < maxTabs; i2++) {
+      const tab = tabs[i2];
+      const draft = tabDraft(data, tab, map2, i2);
+      const md = draft && typeof draft.md === "string" ? draft.md : "";
+      if (!md && !tab.filename) {
+        result.skippedTabs++;
+        continue;
+      }
+      const path = uniquePath(tab.currentPath, taken);
+      const doc = openInTab({ filename: tab.filename || "导入的文档.md", path, md });
+      if (!doc) {
+        result.skippedTabs++;
+        continue;
+      }
+      doc.mode = "render";
+      doc.dirty = !!(draft && draft.dirty);
+      doc.lastSavedMd = doc.dirty ? null : md;
+      doc.view = null;
+      doc.welcome = false;
+      if (draft && draft.eol) doc.eol = draft.eol;
+      if (draft && draft.encoding) doc.encoding = draft.encoding;
+      saveDraftForDoc(doc);
+      if (activeDoc() && activeDoc().id === doc.id) {
+        State.dirty = doc.dirty;
+        State.lastSavedMd = doc.lastSavedMd;
+        updateFileStatus();
+      }
+      taken.add(path || doc.currentPath || "");
+      result.tabs++;
+    }
+    const versions = await importVersions(data && data.versions);
+    result.versions = versions.imported;
+    result.versionSkipped = versions.skipped;
+    result.versionFailed = versions.failed;
+    saveSession();
+    return result;
+  }
+  async function importBackupText(text2, opts = {}) {
+    const parsed = parseBackupText(text2);
+    if (!parsed.ok) {
+      toast("备份文件无效：" + (parsed.errors[0] || "未知错误"), 6e3);
+      return { ok: false, errors: parsed.errors, stats: parsed.stats };
+    }
+    const stats = parsed.stats;
+    const message = `将导入 ${stats.tabs} 个标签、${stats.drafts} 份草稿、${stats.versions} 个版本。
+
+当前标签不会被删除；同名路径会作为新标签打开，偏好设置不会被覆盖。继续吗？`;
+    if (!opts.skipConfirm && typeof confirm === "function" && !confirm(message)) return { ok: false, cancelled: true, stats };
+    const result = await applyBackupData(parsed.data, opts);
+    toast(`备份导入完成：新增 ${result.tabs} 个标签，合并 ${result.versions} 个版本${result.versionFailed ? "（" + result.versionFailed + " 个版本失败）" : ""}`, 6500);
+    return { ok: true, stats, result };
+  }
+  function pickBackupFile() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.style.display = "none";
+    input.onchange = async () => {
+      const file = input.files && input.files[0];
+      try {
+        if (file) await importBackupText(await file.text());
+      } catch (e) {
+        warnLog("读取备份失败:", e);
+        toast("读取备份失败，请重试", 5e3);
+      } finally {
+        input.remove();
+      }
+    };
+    document.body.appendChild(input);
+    input.click();
+  }
+
+  // src/modules/pwa.js
+  var pwa_exports = {};
+  __export(pwa_exports, {
+    bootstrapPwa: () => bootstrapPwa,
+    canInstall: () => canInstall,
+    isStandalone: () => isStandalone,
+    promptInstall: () => promptInstall,
+    refreshInstallUi: () => refreshInstallUi
+  });
+  var WEB = /^https?:$/.test(location.protocol);
+  var deferredPrompt = null;
+  var initialized = false;
+  function isStandalone() {
+    try {
+      return window.matchMedia && window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    } catch (e) {
+      return false;
+    }
+  }
+  function canInstall() {
+    return !!deferredPrompt;
+  }
+  function ensureMeta() {
+    const head = document.head;
+    if (!head) return;
+    const add = (rel, href, extra) => {
+      if (!href || head.querySelector(`link[rel="${rel}"]`)) return;
+      const link2 = document.createElement("link");
+      link2.rel = rel;
+      link2.href = href;
+      if (extra) Object.assign(link2, extra);
+      head.appendChild(link2);
+    };
+    add("manifest", "./manifest.webmanifest");
+    add("apple-touch-icon", "./icons/apple-touch-icon.png");
+    if (!head.querySelector('meta[name="theme-color"]')) {
+      const meta = document.createElement("meta");
+      meta.name = "theme-color";
+      meta.content = "#1f6feb";
+      head.appendChild(meta);
+    }
+    if (!head.querySelector('meta[name="apple-mobile-web-app-capable"]')) {
+      const meta = document.createElement("meta");
+      meta.name = "apple-mobile-web-app-capable";
+      meta.content = "yes";
+      head.appendChild(meta);
+      const title = document.createElement("meta");
+      title.name = "apple-mobile-web-app-title";
+      title.content = "MarkEditor";
+      head.appendChild(title);
+    }
+  }
+  function refreshInstallUi() {
+    const btn = $("#install-native");
+    if (btn) {
+      btn.hidden = !deferredPrompt;
+      btn.textContent = deferredPrompt ? "立即安装" : "当前浏览器不支持自动安装";
+    }
+    const tip = $("#install-status");
+    if (tip) {
+      if (isStandalone()) tip.textContent = "MarkEditor 已作为独立应用运行。";
+      else if (deferredPrompt) tip.textContent = "当前浏览器支持一键安装；也可以按下面的手动方式添加。";
+      else tip.textContent = "当前浏览器未提供自动安装入口，请按下面针对设备的方式手动添加。";
+    }
+  }
+  async function promptInstall() {
+    if (!deferredPrompt) {
+      toast("当前浏览器未提供自动安装入口，请按弹窗中的手动方式添加", 5e3);
+      return false;
+    }
+    const prompt2 = deferredPrompt;
+    deferredPrompt = null;
+    try {
+      prompt2.prompt();
+      const choice = await prompt2.userChoice;
+      refreshInstallUi();
+      if (choice && choice.outcome === "accepted") {
+        toast("正在安装 MarkEditor…", 4e3);
+        return true;
+      }
+      toast("已取消安装", 3e3);
+      return false;
+    } catch (e) {
+      warnLog("安装提示失败:", e);
+      toast("安装未完成，请使用浏览器菜单中的“安装应用”", 5e3);
+      return false;
+    }
+  }
+  function bootstrapPwa() {
+    if (!WEB || initialized) return;
+    initialized = true;
+    ensureMeta();
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      deferredPrompt = event;
+      refreshInstallUi();
+    });
+    window.addEventListener("appinstalled", () => {
+      deferredPrompt = null;
+      refreshInstallUi();
+      toast("MarkEditor 已安装", 4e3);
+    });
+    const btn = $("#install-native");
+    if (btn) btn.addEventListener("click", () => {
+      void promptInstall();
+    });
+    if ("serviceWorker" in navigator) {
+      const start = () => navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((reg) => {
+        if (reg && reg.waiting) reg.waiting.postMessage("SKIP_WAITING");
+      }).catch((e) => warnLog("Service Worker 注册失败（离线能力不可用）:", e));
+      if (document.readyState === "complete") void start();
+      else window.addEventListener("load", () => {
+        void start();
+      }, { once: true });
+    }
+    refreshInstallUi();
+  }
+
   // src/modules/commands/registry.js
   var Cmds = [];
   function cmd(id, title, hot, run2) {
@@ -17397,7 +17856,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
 
   // src/modules/commands/menus.js
   var MENUS = [
-    { label: "文件", items: ["new", "tabNew", "tabClose", "-", "open", "openFile", { sub: "最近工作区", recent: "workspace" }, { sub: "最近文件", recent: "file" }, "refreshWorkspace", "-", "save", "saveAs", "versionHistory", "-", "exportDocx", "exportWord", "exportHtml", "exportEditable", "copyMd", "-", "print"] },
+    { label: "文件", items: ["new", "tabNew", "tabClose", "-", "open", "openFile", { sub: "最近工作区", recent: "workspace" }, { sub: "最近文件", recent: "file" }, "refreshWorkspace", "-", "save", "saveAs", "versionHistory", "-", "backupExport", "backupImport", "-", "exportDocx", "exportWord", "exportHtml", "exportEditable", "copyMd", "-", "print"] },
     { label: "编辑", items: ["undo", "redo", "-", "find", "replace", "spellcheck", "globalSearch", "quickOpen", "-", "copyRich", "-", "palette"] },
     { label: "段落", items: ["text", "h1", "h2", "h3", "h4", "h5", "h6", "-", "quote", "ul", "ol", "task", "-", "codeblock", "mathblock", "table", "hr", "toc", "-", "indent", "outdent"] },
     { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "link", "image", "-", "clearInline", "removeBlankLines"] },
@@ -18396,7 +18855,21 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
   }
   function showInstallGuide() {
+    refreshInstallUi();
     showModal("#install-modal");
+  }
+  async function installNativeApp() {
+    const ok = await promptInstall();
+    if (ok) {
+      const m = $("#install-modal");
+      if (m) m.classList.remove("show");
+    }
+  }
+  function exportLocalBackup() {
+    return exportBackup();
+  }
+  function importLocalBackup() {
+    pickBackupFile();
   }
   function toggleSpellcheck() {
     State.spellcheck = !State.spellcheck;
@@ -18574,7 +19047,10 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     cmd("typewriter", "打字机模式", "F9", toggleTypewriter);
     cmd("fullscreen", "全屏", "F11", toggleFullscreen);
     cmd("appWindow", "无边框应用窗口", "", openAppWindow);
-    cmd("installGuide", "固定为 Windows 应用…", "", showInstallGuide);
+    cmd("installGuide", "安装为应用 / 添加到主屏幕…", "", showInstallGuide);
+    cmd("installNative", "立即安装 MarkEditor", "", installNativeApp);
+    cmd("backupExport", "导出本地备份…", "", exportLocalBackup);
+    cmd("backupImport", "导入本地备份…", "", importLocalBackup);
     cmd("zoomIn", "放大", "Ctrl+Shift+=", () => setZoom(State.zoom + 0.1));
     cmd("zoomOut", "缩小", "Ctrl+Shift+-", () => setZoom(State.zoom - 0.1));
     cmd("zoomReset", "重置缩放", "Ctrl+Shift+0", () => setZoom(1));
@@ -19879,6 +20355,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "visibleCanonicalBookmark",
     "wrapTextarea",
     "wrapTextareaSel",
+    "exportBackup",
+    "importBackupText",
+    "pickBackupFile",
+    "applyBackupData",
+    "isStandalone",
+    "canInstall",
+    "promptInstall",
+    "refreshInstallUi",
+    "bootstrapPwa",
     "CALLOUT_COLORS",
     "SANITIZE_EVENTS",
     "SANITIZE_TAGS",
@@ -19968,6 +20453,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "latestVersion",
     "clearVersions",
     "pruneVersions",
+    "exportAllVersions",
+    "importVersions",
     "snapshotVersion",
     "currentDocKey",
     "bindVersionUi",
@@ -20139,6 +20626,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "tabClose",
     "switchToDoc",
     "listTabs",
+    "exportBackup",
+    "pickBackupFile",
+    "isStandalone",
+    "canInstall",
+    "promptInstall",
     "activeCell",
     "tableMove",
     "tableOp",
@@ -20172,6 +20664,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   bootstrapTabs();
   bootstrap_fold();
   bootstrap_mobile();
+  bootstrapPwa();
   var NS = [
     core_exports,
     line_type_exports,
@@ -20193,7 +20686,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     fold_exports,
     mobile_exports,
     app_init_exports,
-    tabs_exports
+    tabs_exports,
+    backup_exports,
+    pwa_exports
   ];
   var API = new Set(ME_API);
   var PUBLIC = new Set(ME_PUBLIC);

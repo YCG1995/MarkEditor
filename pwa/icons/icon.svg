@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="MarkEditor">
+  <rect width="512" height="512" fill="#1f6feb"/>
+  <rect x="112" y="84" width="288" height="344" rx="30" fill="#ffffff"/>
+  <rect x="168" y="156" width="176" height="24" rx="12" fill="#1f6feb"/>
+  <rect x="168" y="216" width="176" height="24" rx="12" fill="#8ab4f8"/>
+  <rect x="168" y="276" width="128" height="24" rx="12" fill="#8ab4f8"/>
+  <rect x="168" y="336" width="88" height="24" rx="12" fill="#c6dafc"/>
+</svg>

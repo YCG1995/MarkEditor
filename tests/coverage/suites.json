@@ -73,5 +73,11 @@
     "file": "tests/paste-matrix.test.html",
     "selector": "#result",
     "timeoutMs": 90000
+  },
+  {
+    "name": "backup",
+    "file": "tests/backup.test.html",
+    "selector": "#result",
+    "timeoutMs": 90000
   }
 ]

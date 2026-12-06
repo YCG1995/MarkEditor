@@ -2,3 +2,6 @@
 # Keep them LF in the working tree on every platform.
 /index.html text eol=lf
 /resources/index.html text eol=lf
+/pwa/*.js text eol=lf
+/pwa/*.webmanifest text eol=lf
+/pwa/icons/*.svg text eol=lf

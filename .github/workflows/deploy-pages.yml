@@ -39,11 +39,8 @@ jobs:
       - name: Check generated bundles
         run: npm run check:bundles
 
-      - name: Stage site
-        run: |
-          mkdir -p _site
-          cp offline-markdown-editor.html _site/index.html
-          touch _site/.nojekyll
+      - name: Stage site with PWA assets
+        run: npm run stage:pwa
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
