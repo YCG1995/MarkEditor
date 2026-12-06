@@ -5,6 +5,7 @@ import { rerenderCode } from './caret.js';
 import { commitHistory } from './history.js';
 import { saveDraft } from './io/drafts.js';
 import { renderMermaidBlock } from './block-build.js';
+import { on } from './events.js';
 import { bindFileSearchMulti } from './commands/search.js';
 import { formatCode, clampDiagramZoom } from './p1c-utils.js';
 
@@ -273,6 +274,11 @@ export function bootstrapP1C() {
   bindCodeEvents();
   bindDiagramEvents();
   bindFileSearchMulti();
+  // 标签切换会换入新的 #editor；全屏块可能已脱离文档，必须解除 body 滚动锁。
+  on('load:after-structure', () => {
+    closeDiagramFullscreen();
+    decorateP1C();
+  });
   decorateP1C();
   const observer = new MutationObserver((records) => {
     let relevant = false;

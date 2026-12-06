@@ -93,6 +93,13 @@ async function run(){
     eq(block.classList.contains('p1c-diagram-full'),false,'Escape 退出全屏');
   });
 
+  test('切换标签会退出图表全屏并解除滚动锁',async()=>{
+    const block=q('#editor .mermaid-block');
+    if(block){q('[data-p1c-diagram="fit"]',block).click();await frame();W.ME.tabNew();await sleep(260);}
+    eq(qa('#editor .mermaid-block.p1c-diagram-full').length,0,'新标签页没有残留全屏块');
+    eq(D.body.classList.contains('p1c-diagram-lock'),false,'body 滚动锁已解除');
+  });
+
   test('多关键词搜索按 AND 语义匹配内容',async()=>{
     closeSearch();
     W.ME.State.workspaceRoot={name:'p1c-ws'};

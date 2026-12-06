@@ -23987,6 +23987,10 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     bindCodeEvents();
     bindDiagramEvents();
     bindFileSearchMulti();
+    on("load:after-structure", () => {
+      closeDiagramFullscreen();
+      decorateP1C();
+    });
     decorateP1C();
     const observer = new MutationObserver((records) => {
       let relevant = false;
