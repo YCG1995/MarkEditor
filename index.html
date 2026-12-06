@@ -673,6 +673,139 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 }
 
 
+/* ============================================================
+   P0：阅读视图 / 右侧大纲 / 折叠 / 模板 / 快捷动作
+   ============================================================ */
+/* 只读 */
+body.p0-readonly #editor{cursor:default}
+body.p0-readonly .md-block.active>.md-marker,body.p0-readonly .editing>.md-marker{opacity:0!important}
+body.p0-readonly #sel-toolbar{display:none!important}
+
+/* 隐藏图片：保留 alt 占位，恢复后不改变 Markdown */
+body.p0-no-image .md-img img{display:none!important}
+body.p0-no-image .md-img::before{
+  content:"🖼 " attr(data-alt);
+  display:inline-flex;align-items:center;max-width:100%;padding:3px 9px;margin:1px 0;
+  border:1px dashed var(--border);border-radius:6px;background:var(--code-bg);
+  color:var(--muted);font:.82em/1.45 var(--mono);vertical-align:middle;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+body.p0-no-image .md-img-toggle{display:none!important}
+
+/* 非当前块模糊 */
+body.p0-blur #editor>.md-block:not(.active):not(.table-block),
+body.p0-blur #editor>.table-block:not(.active):not(.has-focus){
+  filter:blur(2px);opacity:.5;transition:filter .18s ease,opacity .18s ease
+}
+body.p0-blur #editor>.md-block.active,body.p0-blur #editor>.table-block.has-focus{filter:none;opacity:1}
+
+/* 图片/表格折叠 */
+.md-img{position:relative}
+.md-img-toggle{
+  position:absolute;right:3px;top:3px;display:inline-flex;align-items:center;justify-content:center;
+  width:18px;height:18px;border-radius:4px;background:rgba(0,0,0,.42);color:#fff;
+  font:12px/1 var(--mono);cursor:pointer;opacity:0;transition:opacity .15s ease;z-index:2
+}
+.md-img:hover .md-img-toggle,.md-img-toggle:focus{opacity:1}
+.md-img.p0-img-collapsed img{max-height:72px;object-fit:cover;object-position:top;filter:saturate(.75);border-radius:6px}
+.md-img.p0-img-collapsed::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:34px;pointer-events:none;
+  background:linear-gradient(transparent,var(--paper))
+}
+.table-block.table-collapsed .table-scroll{max-height:132px;overflow:hidden;position:relative}
+.table-block.table-collapsed .table-scroll::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:38px;pointer-events:none;
+  background:linear-gradient(transparent,var(--paper))
+}
+.table-block.table-collapsed .table-tools{display:flex}
+
+/* 右侧大纲 */
+.p0-right-outline{
+  position:fixed;right:16px;top:104px;bottom:64px;width:232px;z-index:35;display:none;
+  background:color-mix(in srgb,var(--ui-bg) 94%,transparent);backdrop-filter:blur(12px);
+  border:1px solid var(--ui-border);border-radius:12px;box-shadow:var(--menu-shadow);
+  flex-direction:column;overflow:hidden
+}
+.p0-right-outline.show{display:flex}
+.p0-ro-head{display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid var(--ui-border);font-size:12px;font-weight:600;color:var(--ui-muted)}
+.p0-ro-count{margin-left:auto;font-weight:400;font-family:var(--mono);font-size:11px}
+.p0-ro-close{width:22px;height:22px;border-radius:5px;color:var(--ui-muted);font-size:16px;line-height:1}
+.p0-ro-close:hover{background:var(--ui-hover);color:var(--accent)}
+.p0-ro-tabs{display:flex;gap:3px;padding:6px 7px;border-bottom:1px solid var(--ui-border)}
+.p0-ro-tab{flex:1;padding:4px 2px;border-radius:5px;font-size:11.5px;color:var(--ui-muted)}
+.p0-ro-tab:hover{background:var(--ui-hover)}
+.p0-ro-tab.active{background:var(--accent-soft);color:var(--accent)}
+.p0-ro-list{flex:1;overflow:auto;padding:5px 6px 10px}
+.p0-ro-item{display:flex;align-items:flex-start;gap:6px;width:100%;text-align:left;padding:5px 7px;border-radius:5px;color:var(--ui-text);font-size:12.5px;line-height:1.4}
+.p0-ro-item:hover{background:var(--ui-hover);color:var(--accent)}
+.p0-ro-idx{flex:0 0 18px;color:var(--ui-muted);font:10.5px/1.6 var(--mono);text-align:right}
+.p0-ro-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p0-ro-l1 .p0-ro-label{font-weight:700}
+.p0-ro-l2{padding-left:14px}.p0-ro-l3{padding-left:26px}.p0-ro-l4,.p0-ro-l5,.p0-ro-l6{padding-left:38px;font-size:12px;color:var(--ui-muted)}
+.p0-ro-empty{padding:22px 12px;color:var(--ui-muted);font-size:12.5px;line-height:1.6;text-align:center}
+.p0-flash{animation:p0flash 1.1s ease}
+@keyframes p0flash{0%{box-shadow:0 0 0 0 rgba(9,105,218,.38)}45%{box-shadow:0 0 0 5px rgba(9,105,218,.15)}100%{box-shadow:0 0 0 0 transparent}}
+
+/* 模板 */
+.p0-template-modal{width:660px!important;max-width:calc(100vw - 28px)}
+.p0-template-list{display:grid;grid-template-columns:1fr 1fr;gap:9px;max-height:62vh;overflow:auto;padding:2px}
+.p0-tpl-card{position:relative;padding:12px 13px;border:1px solid var(--ui-border);border-radius:9px;cursor:pointer;background:var(--ui-bg2);transition:var(--transition)}
+.p0-tpl-card:hover{border-color:var(--accent);background:var(--accent-soft)}
+.p0-tpl-name{font-weight:600;font-size:13.5px;margin-bottom:4px}
+.p0-tpl-desc{font-size:12px;color:var(--ui-muted);line-height:1.5}
+.p0-tpl-del{position:absolute;right:5px;top:4px;width:22px;height:22px;border-radius:5px;color:var(--ui-muted);font-size:16px}
+.p0-tpl-del:hover{background:var(--ui-hover);color:#e5534b}
+
+/* 快捷动作与宽度滑杆 */
+.p0-actions{position:fixed;right:18px;bottom:50px;z-index:34;display:none;gap:5px;padding:5px;background:var(--ui-bg);border:1px solid var(--ui-border);border-radius:10px;box-shadow:var(--menu-shadow)}
+.p0-actions.show{display:flex}
+.p0-action-btn{padding:5px 9px;border-radius:6px;font-size:12px;color:var(--ui-muted);white-space:nowrap}
+.p0-action-btn:hover{background:var(--ui-hover);color:var(--accent)}
+.p0-width{display:flex;align-items:center;gap:5px;color:var(--ui-muted);font-size:11px;margin-right:4px}
+.p0-width input{width:92px;accent-color:var(--accent);cursor:pointer}
+.p0-width span:last-child{font-family:var(--mono);min-width:42px}
+.p0-st-btn{font-size:11px;padding:2px 5px}
+.st-btn.p0-st-btn.on{color:var(--accent);background:var(--accent-soft)}
+@media (max-width:900px){
+  .p0-right-outline{right:8px;top:96px;bottom:104px;width:min(78vw,260px)}
+  .p0-actions{right:10px;bottom:92px}
+  .p0-width{display:none}
+  .p0-st-btn{display:none}
+  .p0-template-list{grid-template-columns:1fr}
+}
+@media print{
+  .p0-right-outline,.p0-actions,.p0-width,.p0-st-btn,.md-img-toggle{display:none!important}
+  body.p0-no-image .md-img::before{display:none!important}
+  body.p0-blur #editor>.md-block{filter:none!important;opacity:1!important}
+  .md-img.p0-img-collapsed img{max-height:none!important;object-fit:contain!important;filter:none!important}
+  .table-block.table-collapsed .table-scroll{max-height:none!important;overflow:visible!important}
+  .table-block.table-collapsed .table-scroll::after{display:none!important}
+}
+
+/* 右侧大纲打开时让正文让位，避免覆盖画布；弹窗打开时隐藏浮动层，保证遮罩完整。 */
+body.p0-outline-open #paper-scroll{margin-right:248px}
+body.p0-outline-open .p0-actions{right:264px}
+body:has(.modal-mask.show) .p0-right-outline,
+body:has(.modal-mask.show) .p0-actions{display:none!important}
+@media (max-width:900px){
+  body.p0-outline-open #paper-scroll{margin-right:0}
+  body.p0-outline-open .p0-actions{right:10px}
+}
+
+/* 快捷键编辑器 */
+.p0-hotkey-modal{width:640px!important;max-width:calc(100vw - 28px)}
+.p0-hk-tip{font-size:12px;color:var(--ui-muted);line-height:1.55;margin-bottom:8px}
+.p0-hk-search{width:100%;padding:7px 10px;border:1px solid var(--ui-border);border-radius:7px;background:var(--ui-bg2);color:var(--ui-text);font-size:13px;outline:none;margin-bottom:8px}
+.p0-hk-search:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.p0-hk-list{max-height:54vh;overflow:auto;border-top:1px solid var(--ui-border)}
+.p0-hk-row{display:flex;align-items:center;gap:8px;padding:7px 3px;border-bottom:1px solid var(--ui-border)}
+.p0-hk-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
+.p0-hk-input{width:132px;padding:4px 8px;border:1px solid var(--ui-border);border-radius:5px;background:var(--ui-bg2);color:var(--ui-muted);font:11.5px/1.5 var(--mono);text-align:center;cursor:pointer;outline:none}
+.p0-hk-input:focus{border-color:var(--accent);color:var(--accent);background:var(--ui-bg)}
+.p0-hk-input.saved{border-color:#2a7;color:#2a7}
+.p0-hk-reset{width:24px;height:24px;border-radius:5px;color:var(--ui-muted);font-size:14px}
+.p0-hk-reset:hover{background:var(--ui-hover);color:var(--accent)}
+
 </style>
 </head>
 <body>
@@ -1096,6 +1229,9 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     sourceMode: false,
     focusMode: false,
     typewriter: false,
+    // P0 阅读视图：只读、隐藏图片、非当前块模糊、右侧大纲、页面宽度像素值
+    view: { readOnly: false, noImage: false, blur: false, rightOutline: false, rightTab: "headings" },
+    pageWidthPx: null,
     savedTimer: null,
     pageWidth: "standard",
     hn: { enabled: false, startLevel: 1 },
@@ -1137,7 +1273,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   var DEFAULT_SETTINGS = {
     image: { mode: "copy", directory: "assets", path: "relative" },
     markdown: { emoji: true, autoDraft: true, autoSave: true },
-    appearance: { fontSize: 16, lineHeight: 1.7, fontFamily: "" },
+    appearance: { fontSize: 16, lineHeight: 1.7, fontFamily: "", pageWidth: null },
     export: { paper: "A4", orientation: "portrait", fontSize: 10.5, imageWidth: 100, margin: 64, frontMatter: false, header: "", footer: "" }
   };
   function loadSettings() {
@@ -2175,9 +2311,9 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     const code2 = block2.dataset.code || "", id = "mmd" + ++mermaidSeq;
     const token = (block2._mmdToken || 0) + 1;
     block2._mmdToken = token;
-    const view = $(".mermaid-view", block2);
-    if (!view) return;
-    const svgBox = $(".mermaid-svg", view), msg = $(".mermaid-msg", view);
+    const view2 = $(".mermaid-view", block2);
+    if (!view2) return;
+    const svgBox = $(".mermaid-svg", view2), msg = $(".mermaid-msg", view2);
     block2.classList.remove("fallback");
     if (!code2.trim()) {
       svgBox.innerHTML = "";
@@ -2232,10 +2368,10 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     return el;
   }
   function toggleMermaidEdit(block2) {
-    const ta = $(".mermaid-edit", block2), view = $(".mermaid-view", block2), btn = $(".mermaid-toggle", block2);
+    const ta = $(".mermaid-edit", block2), view2 = $(".mermaid-view", block2), btn = $(".mermaid-toggle", block2);
     if (ta.hidden) {
       ta.hidden = false;
-      view.hidden = true;
+      view2.hidden = true;
       btn.textContent = "完成";
       ta.value = block2.dataset.code;
       ta.focus();
@@ -2259,7 +2395,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     } else {
       block2.dataset.code = ta.value;
       ta.hidden = true;
-      view.hidden = false;
+      view2.hidden = false;
       btn.textContent = "编辑";
       renderMermaidBlock(block2);
       emit("history:commit", "struct");
@@ -9916,6 +10052,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       theme: State.theme,
       zoom: State.zoom,
       pageWidth: State.pageWidth,
+      pageWidthPx: State.pageWidthPx,
+      view: State.view,
       hn: State.hn,
       ts
     };
@@ -18300,12 +18438,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
 
   // src/modules/commands/menus.js
   var MENUS = [
-    { label: "文件", items: ["new", "tabNew", "tabClose", "-", "open", "openFile", { sub: "最近工作区", recent: "workspace" }, { sub: "最近文件", recent: "file" }, "refreshWorkspace", "-", "save", "saveAs", "versionHistory", "-", "backupExport", "backupImport", "-", "exportDocx", "exportWord", "exportHtml", "exportEditable", "copyMd", "-", "print"] },
-    { label: "编辑", items: ["undo", "redo", "-", "find", "replace", "spellcheck", "globalSearch", "quickOpen", "-", "copyRich", "-", "palette"] },
+    { label: "文件", items: ["new", "tabNew", "templateNew", "templateSave", "tabClose", "-", "open", "openFile", { sub: "最近工作区", recent: "workspace" }, { sub: "最近文件", recent: "file" }, "refreshWorkspace", "-", "save", "saveAs", "versionHistory", "-", "backupExport", "backupImport", "-", "exportDocx", "exportWord", "exportHtml", "exportEditable", "copyMd", "-", "print"] },
+    { label: "编辑", items: ["undo", "redo", "-", "find", "replace", "spellcheck", "globalSearch", "quickOpen", "-", "copyRich", "-", "mdPadding", "-", "palette"] },
     { label: "段落", items: ["text", "h1", "h2", "h3", "h4", "h5", "h6", "-", "quote", "ul", "ol", "task", "-", "codeblock", "mathblock", "table", "hr", "toc", "-", "indent", "outdent"] },
     { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "link", "image", "-", "clearInline", "removeBlankLines"] },
     { label: "插入", items: ["codeblock", "mathblock", "mermaidblock", "table", "hr", "toc", "-", "link", "image", "dateTime"] },
-    { label: "视图", items: ["sidebar", "showFiles", "showOutline", "source", "-", "focus", "typewriter", "fullscreen", "appWindow", "installGuide", "-", "zoomOut", "zoomReset", "zoomIn", "-", "pageNarrow", "pageStandard", "pageWide", "pageFull", "-", "headingNumber", { sub: "编号起始级别", items: [{ cmd: "headingStart1", label: "从 H1 开始" }, { cmd: "headingStart2", label: "从 H2 开始" }, { cmd: "headingStart3", label: "从 H3 开始" }, { cmd: "headingStart4", label: "从 H4 开始" }] }, { sub: "主题", items: THEMES.map((t) => ({ theme: t[0], label: t[1] })) }] },
+    { label: "视图", items: ["sidebar", "showFiles", "showOutline", "source", "-", "focus", "typewriter", "fullscreen", "appWindow", "installGuide", "-", "rightOutline", "readOnly", "noImage", "blurMode", "actionDock", "hotkeys", "-", "collapseAll", "expandAll", "-", "zoomOut", "zoomReset", "zoomIn", "-", "pageNarrow", "pageStandard", "pageWide", "pageFull", "-", "headingNumber", { sub: "编号起始级别", items: [{ cmd: "headingStart1", label: "从 H1 开始" }, { cmd: "headingStart2", label: "从 H2 开始" }, { cmd: "headingStart3", label: "从 H3 开始" }, { cmd: "headingStart4", label: "从 H4 开始" }] }, { sub: "主题", items: THEMES.map((t) => ({ theme: t[0], label: t[1] })) }] },
     { label: "帮助", items: ["palette", "-", "settings", "about", "welcome"] }
   ];
   function buildMenus() {
@@ -18533,9 +18671,21 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     $$(".mi-sub-panel").forEach((p) => p.querySelectorAll(".mi").forEach((b) => {
       const label = b.querySelector("span:last-child"), check = b.querySelector(".mi-check");
       if (!label || !check) return;
-      if (b.dataset.cmd && b.dataset.cmd.indexOf("headingStart") === 0) {
-        const lv = +b.dataset.cmd.slice(-1);
+      const cmdId = b.dataset.cmd;
+      if (cmdId && cmdId.indexOf("headingStart") === 0) {
+        const lv = +cmdId.slice(-1);
         check.textContent = State.hn && State.hn.enabled && lv === State.hn.startLevel ? "✓" : "";
+        return;
+      }
+      const v = State.view || {};
+      const viewChecks = { readOnly: v.readOnly, noImage: v.noImage, blurMode: v.blur, rightOutline: v.rightOutline, actionDock: v.actionDock };
+      if (cmdId && Object.prototype.hasOwnProperty.call(viewChecks, cmdId)) {
+        check.textContent = viewChecks[cmdId] ? "✓" : "";
+        return;
+      }
+      const pageChecks = { pageNarrow: "narrow", pageStandard: "standard", pageWide: "wide", pageFull: "full" };
+      if (cmdId && Object.prototype.hasOwnProperty.call(pageChecks, cmdId)) {
+        check.textContent = State.pageWidth === pageChecks[cmdId] ? "✓" : "";
         return;
       }
       const themeName = THEMES.find((t) => t[1] === label.textContent);
@@ -19684,12 +19834,24 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
   var PAGE_WIDTHS = { narrow: 680, standard: 860, wide: 1100, full: "none" };
   function setPageWidth(k) {
-    State.pageWidth = k;
-    const v = PAGE_WIDTHS[k];
-    document.documentElement.style.setProperty("--paper-max", v === "none" ? "none" : v + "px");
+    let px = null;
+    if (typeof k === "number" && Number.isFinite(k)) {
+      px = Math.max(560, Math.min(1500, Math.round(k)));
+      State.pageWidth = "custom";
+    } else {
+      const v = PAGE_WIDTHS[k];
+      State.pageWidth = PAGE_WIDTHS[k] === void 0 ? "standard" : k;
+      px = v === "none" ? null : typeof v === "number" ? v : 860;
+    }
+    State.pageWidthPx = px;
+    document.documentElement.style.setProperty("--paper-max", px ? px + "px" : "none");
     saveDraft();
     refreshMenuChecks();
     invalidateHeadingOffsets();
+    const range = $("#p0-width-range");
+    if (range && px && +range.value !== px) range.value = String(px);
+    const label = $("#p0-width-val");
+    if (label && px) label.textContent = px + "px";
   }
   function toggleHeadingNumber() {
     State.hn.enabled = !State.hn.enabled;
@@ -20663,7 +20825,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     editor.spellcheck = State.spellcheck;
     sourceArea.spellcheck = State.spellcheck;
     setZoom(draft && draft.zoom || 1);
-    if (draft && draft.pageWidth) setPageWidth(draft.pageWidth);
+    if (draft && draft.view && typeof draft.view === "object") State.view = Object.assign({ readOnly: false, noImage: false, blur: false, rightOutline: false, rightTab: "headings" }, draft.view);
+    if (draft && draft.pageWidthPx) setPageWidth(draft.pageWidthPx);
+    else if (draft && draft.pageWidth) setPageWidth(draft.pageWidth);
     else setPageWidth("standard");
     if (draft && draft.hn) {
       State.hn = Object.assign({ enabled: false, startLevel: 1 }, draft.hn);
@@ -20789,6 +20953,974 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }
     });
     init();
+  }
+
+  // src/modules/p0.js
+  var p0_exports = {};
+  __export(p0_exports, {
+    applyHotkeyOverrides: () => applyHotkeyOverrides,
+    applyTemplate: () => applyTemplate,
+    applyViewPrefs: () => applyViewPrefs,
+    bootstrapP0: () => bootstrapP0,
+    collapseAllBlocks: () => collapseAllBlocks,
+    ensureCollapseControls: () => ensureCollapseControls,
+    formatCjkSpacing: () => formatCjkSpacing,
+    formatDocument: () => formatDocument,
+    openHotkeyModal: () => openHotkeyModal,
+    openTemplateModal: () => openTemplateModal,
+    refreshRightOutline: () => refreshRightOutline,
+    renderTemplateList: () => renderTemplateList,
+    resetCommandHotkey: () => resetCommandHotkey,
+    saveCurrentTemplate: () => saveCurrentTemplate,
+    setCommandHotkey: () => setCommandHotkey,
+    setPageWidthPx: () => setPageWidthPx,
+    toggleBlur: () => toggleBlur,
+    toggleImageCollapse: () => toggleImageCollapse,
+    toggleNoImage: () => toggleNoImage,
+    toggleReadOnly: () => toggleReadOnly,
+    toggleRightOutline: () => toggleRightOutline,
+    toggleTableCollapse: () => toggleTableCollapse
+  });
+
+  // src/modules/cjk-format.js
+  var CJK_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+  var ASCII_WORD = /[A-Za-z0-9]/;
+  function isCjkChar(ch) {
+    return !!ch && CJK_CHAR.test(ch);
+  }
+  function isAsciiWordChar(ch) {
+    return !!ch && ASCII_WORD.test(ch);
+  }
+  function protectInline(line) {
+    const parts = [];
+    let out = "";
+    let i2 = 0;
+    const hold = (s) => {
+      const key = "" + parts.length + "";
+      parts.push(s);
+      return key;
+    };
+    while (i2 < line.length) {
+      const ch = line[i2];
+      if (ch === "`") {
+        let n = 1;
+        while (line[i2 + n] === "`") n++;
+        const fence2 = line.slice(i2, i2 + n), end = line.indexOf(fence2, i2 + n);
+        if (end >= 0) {
+          out += hold(line.slice(i2, end + n));
+          i2 = end + n;
+          continue;
+        }
+      }
+      if (ch === "<") {
+        let end = -1;
+        if (line.startsWith("<!--", i2)) {
+          const e = line.indexOf("-->", i2 + 4);
+          if (e >= 0) end = e + 3;
+        } else {
+          const e = line.indexOf(">", i2 + 1);
+          if (e >= 0) end = e + 1;
+        }
+        if (end > i2) {
+          out += hold(line.slice(i2, end));
+          i2 = end;
+          continue;
+        }
+      }
+      if (ch === "$" && line[i2 + 1] !== "$") {
+        let j = i2 + 1, closed = -1;
+        while (j < line.length) {
+          if (line[j] === "\\") {
+            j += 2;
+            continue;
+          }
+          if (line[j] === "$") {
+            closed = j;
+            break;
+          }
+          j++;
+        }
+        if (closed > i2) {
+          out += hold(line.slice(i2, closed + 1));
+          i2 = closed + 1;
+          continue;
+        }
+      }
+      if (ch === "]" && line[i2 + 1] === "(") {
+        let depth = 1, j = i2 + 2;
+        while (j < line.length) {
+          if (line[j] === "\\") {
+            j += 2;
+            continue;
+          }
+          if (line[j] === "(") depth++;
+          else if (line[j] === ")") {
+            depth--;
+            if (depth === 0) break;
+          }
+          j++;
+        }
+        if (j < line.length) {
+          out += hold(line.slice(i2, j + 1));
+          i2 = j + 1;
+          continue;
+        }
+      }
+      if (ch === "h" && /^https?:\/\//i.test(line.slice(i2)) || ch === "w" && /^www\./i.test(line.slice(i2))) {
+        let j = i2;
+        while (j < line.length && !/[\s<>"'`]/.test(line[j])) j++;
+        out += hold(line.slice(i2, j));
+        i2 = j;
+        continue;
+      }
+      if (ch === "&") {
+        const m = line.slice(i2).match(/^&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]+);/i);
+        if (m) {
+          out += hold(m[0]);
+          i2 += m[0].length;
+          continue;
+        }
+      }
+      out += ch;
+      i2++;
+    }
+    return { text: out, parts };
+  }
+  function restoreInline(text2, parts) {
+    return text2.replace(/\uE100(\d+)\uE101/g, (m, n) => parts[+n] !== void 0 ? parts[+n] : m);
+  }
+  function padCjkText(text2) {
+    if (!text2) return text2;
+    let out = "";
+    for (let i2 = 0; i2 < text2.length; i2++) {
+      const ch = text2[i2], prev = out[out.length - 1];
+      if (prev && (isCjkChar(prev) && isAsciiWordChar(ch) || isAsciiWordChar(prev) && isCjkChar(ch)) && prev !== " " && ch !== " ") {
+        out += " ";
+      }
+      out += ch;
+    }
+    out = out.replace(/\s+([，。、；：！？）》」』】〕｝’”])/gu, "$1");
+    out = out.replace(/([（《「『【〔｛‘“])\s+/gu, "$1");
+    return out;
+  }
+  function padEmphasisBoundary(text2) {
+    if (!text2) return text2;
+    const marker = "(\\*{1,3}|_{1,3}|~~|==)";
+    text2 = text2.replace(new RegExp(marker + "([^*_~=]*?[\\p{Script=Han}][^*_~=]*?)\\1([A-Za-z0-9])", "gu"), "$1$2$1 $3");
+    text2 = text2.replace(new RegExp(marker + "([^*_~=]*?[A-Za-z0-9][^*_~=]*?)\\1([\\p{Script=Han}])", "gu"), "$1$2$1 $3");
+    text2 = text2.replace(new RegExp("([\\p{Script=Han}])" + marker + "([^*_~=]*?[A-Za-z0-9][^*_~=]*?)\\2", "gu"), "$1 $2$3$2");
+    return text2;
+  }
+  function processLine(line) {
+    if (!line) return line;
+    const { text: text2, parts } = protectInline(line);
+    let padded = padCjkText(text2);
+    padded = padEmphasisBoundary(padded);
+    return restoreInline(padded, parts);
+  }
+  function formatCjkSpacing(md) {
+    const src = String(md == null ? "" : md).replace(/\r\n?/g, "\n");
+    if (!src) return src;
+    const lines = src.split("\n");
+    let inFence = false, fence2 = "";
+    let frontMatter = false, frontMatterDone = false;
+    let blockMath = false;
+    if (lines[0] && /^---\s*$/.test(lines[0])) {
+      for (let i2 = 1; i2 < lines.length; i2++) if (/^---\s*$/.test(lines[i2])) {
+        frontMatter = true;
+        break;
+      }
+    }
+    const out = [];
+    for (let i2 = 0; i2 < lines.length; i2++) {
+      const line = lines[i2];
+      if (frontMatter && !frontMatterDone) {
+        out.push(line);
+        if (i2 > 0 && /^---\s*$/.test(line)) {
+          frontMatterDone = true;
+          frontMatter = false;
+        }
+        continue;
+      }
+      if (inFence) {
+        out.push(line);
+        if (new RegExp("^\\s{0,3}" + fence2 + "\\s*$").test(line)) {
+          inFence = false;
+          fence2 = "";
+        }
+        continue;
+      }
+      if (blockMath) {
+        out.push(line);
+        if (/^\s*\$\$\s*$/.test(line)) blockMath = false;
+        continue;
+      }
+      const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+      if (fenceMatch) {
+        inFence = true;
+        fence2 = fenceMatch[1];
+        out.push(line);
+        continue;
+      }
+      if (/^\s*\$\$\s*$/.test(line)) {
+        blockMath = true;
+        out.push(line);
+        continue;
+      }
+      if (/^(?: {4}|\t)/.test(line) || /^\s*\|?[\s:|-]+\|?\s*$/.test(line) && line.includes("-") || /^\s*(?:[-*_]\s*){3,}$/.test(line)) {
+        out.push(line);
+        continue;
+      }
+      out.push(processLine(line));
+    }
+    return out.join("\n");
+  }
+
+  // src/modules/p0.js
+  var TEMPLATE_KEY = "me-p0-templates";
+  var ACTION_KEY = "me-p0-actions";
+  var HOTKEY_KEY = "me-p0-hotkeys";
+  var BUILTIN_TEMPLATES = [
+    { id: "blank", name: "空白文档", desc: "从零开始", filename: "untitled", md: "" },
+    { id: "meeting", name: "会议记录", desc: "主题、时间、地点、结论与待办", filename: "会议记录", md: `# 会议记录
+
+**主题：**
+
+**时间：** ${(/* @__PURE__ */ new Date()).toLocaleString("zh-CN", { hour12: false })}
+
+**地点：**
+
+## 参会人
+
+-
+
+## 议题
+
+1.
+
+## 结论
+
+## 待办
+
+- [ ]
+` },
+    { id: "spec", name: "技术方案", desc: "背景、目标、方案、风险与验收", filename: "技术方案", md: `# 技术方案
+
+## 背景
+
+## 目标
+
+## 方案
+
+### 总体设计
+
+### 关键流程
+
+## 风险与取舍
+
+## 验收标准
+
+- [ ]
+` },
+    { id: "weekly", name: "工作周报", desc: "本周完成、问题与下周计划", filename: "工作周报", md: `# 工作周报
+
+**周期：** ${(/* @__PURE__ */ new Date()).toLocaleDateString("zh-CN")}
+
+## 本周完成
+
+-
+
+## 问题与风险
+
+-
+
+## 下周计划
+
+- [ ]
+` },
+    { id: "reading", name: "读书笔记", desc: "观点、摘录与行动", filename: "读书笔记", md: `# 读书笔记
+
+**书名：**
+
+**作者：**
+
+## 核心观点
+
+## 摘录
+
+>
+
+## 我的思考
+
+## 行动清单
+
+- [ ]
+` }
+  ];
+  function view() {
+    if (!State.view || typeof State.view !== "object") State.view = { readOnly: false, noImage: false, blur: false, rightOutline: false, rightTab: "headings" };
+    const v = State.view;
+    if (typeof v.readOnly !== "boolean") v.readOnly = false;
+    if (typeof v.noImage !== "boolean") v.noImage = false;
+    if (typeof v.blur !== "boolean") v.blur = false;
+    if (typeof v.rightOutline !== "boolean") v.rightOutline = false;
+    if (!v.rightTab) v.rightTab = "headings";
+    return v;
+  }
+  function formatDocument() {
+    if (view().readOnly) {
+      toast("只读模式下不能修改文档");
+      return false;
+    }
+    if (State.sourceMode) {
+      const src = sourceArea.value, out = formatCjkSpacing(src);
+      if (out === src) {
+        toast("排版没有需要调整的内容");
+        return false;
+      }
+      const pos = sourceArea.selectionStart;
+      sourceArea.value = out;
+      sourceArea.setSelectionRange(Math.min(pos, out.length), Math.min(pos, out.length));
+      markDirty();
+      saveDraft();
+      commitHistory("struct");
+      toast("已优化中英文混排");
+      return true;
+    }
+    const before = serialize(), after = formatCjkSpacing(before);
+    if (after === before) {
+      toast("排版没有需要调整的内容");
+      return false;
+    }
+    loadMarkdown(after, true);
+    State._serDirty = true;
+    markDirty();
+    saveDraft();
+    commitHistory("struct");
+    toast("已优化中英文混排");
+    return true;
+  }
+  function syncImageAlt() {
+    if (!view().noImage) return;
+    $$(".md-img", editor).forEach((w) => {
+      const img = $("img", w);
+      if (img && !w.dataset.alt) w.dataset.alt = img.getAttribute("alt") || "图片";
+    });
+  }
+  function syncViewButtons() {
+    const v = view();
+    const set = (id, on2) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("on", !!on2);
+    };
+    set("st-readonly", v.readOnly);
+    set("st-noimage", v.noImage);
+    set("st-blur", v.blur);
+    set("st-rightoutline", v.rightOutline);
+    const ro = $("#right-outline");
+    if (ro) ro.classList.toggle("show", v.rightOutline);
+    const dock = $("#p0-actions");
+    if (dock) dock.classList.toggle("show", !!v.actionDock);
+  }
+  function applyViewPrefs() {
+    const v = view();
+    document.body.classList.toggle("p0-readonly", v.readOnly);
+    document.body.classList.toggle("p0-no-image", v.noImage);
+    document.body.classList.toggle("p0-blur", v.blur);
+    document.body.classList.toggle("p0-outline-open", v.rightOutline);
+    if (editor) {
+      try {
+        editor.contentEditable = v.readOnly ? "false" : "true";
+      } catch (e) {
+      }
+    }
+    if (sourceArea) sourceArea.readOnly = v.readOnly;
+    syncImageAlt();
+    syncViewButtons();
+    refreshRightOutline();
+  }
+  function toggleReadOnly(force) {
+    const v = view();
+    v.readOnly = typeof force === "boolean" ? force : !v.readOnly;
+    applyViewPrefs();
+    saveDraft();
+    toast(v.readOnly ? "已进入只读模式" : "已退出只读模式");
+  }
+  function toggleNoImage(force) {
+    const v = view();
+    v.noImage = typeof force === "boolean" ? force : !v.noImage;
+    applyViewPrefs();
+    saveDraft();
+    toast(v.noImage ? "已隐藏图片（保留 alt 占位）" : "已显示图片");
+  }
+  function toggleBlur(force) {
+    const v = view();
+    v.blur = typeof force === "boolean" ? force : !v.blur;
+    applyViewPrefs();
+    saveDraft();
+    toast(v.blur ? "已开启非当前块模糊" : "已关闭非当前块模糊");
+  }
+  function toggleRightOutline(force) {
+    const v = view();
+    v.rightOutline = typeof force === "boolean" ? force : !v.rightOutline;
+    applyViewPrefs();
+    saveDraft();
+    if (v.rightOutline) refreshRightOutline();
+    refreshMenuChecks();
+  }
+  function setPageWidthPx(px) {
+    const n = Math.max(560, Math.min(1500, Math.round(Number(px) || 860)));
+    State.pageWidth = "custom";
+    State.pageWidthPx = n;
+    document.documentElement.style.setProperty("--paper-max", n + "px");
+    saveDraft();
+    refreshMenuChecks();
+    const label = $("#p0-width-val");
+    if (label) label.textContent = n + "px";
+    const range = $("#p0-width-range");
+    if (range && +range.value !== n) range.value = String(n);
+  }
+  function syncWidthSlider() {
+    const range = $("#p0-width-range"), label = $("#p0-width-val");
+    if (!range) return;
+    const fallback = { narrow: 680, standard: 860, wide: 1100, full: 1500 };
+    const value = State.pageWidthPx || fallback[State.pageWidth] || 860;
+    range.value = String(value);
+    if (label) label.textContent = value + "px";
+  }
+  function outlineData(tab) {
+    if (State.sourceMode) {
+      const lines = sourceArea.value.split("\n");
+      if (tab === "headings") {
+        const out = [];
+        lines.forEach((line, i2) => {
+          const m = line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
+          if (m) out.push({ label: m[2], level: m[1].length, line: i2 });
+        });
+        return out;
+      }
+      return [];
+    }
+    if (tab === "headings") return $$(".heading", editor).map((h, i2) => ({ label: headingPlainText(h), level: +h.dataset.level || 1, target: h, index: i2 }));
+    if (tab === "images") return $$(".md-img", editor).map((w, i2) => {
+      const img = $("img", w);
+      return { label: img && img.getAttribute("alt") || "图片 " + (i2 + 1), target: w, image: img };
+    });
+    if (tab === "tables") return $$(".table-block", editor).map((t, i2) => {
+      const heads = $$("th", t).slice(0, 4).map((th) => th.textContent.trim()).filter(Boolean);
+      return { label: heads.length ? heads.join(" · ") : "表格 " + (i2 + 1), target: t };
+    });
+    if (tab === "code") return $$(".codeblock,.mermaid-block", editor).map((b, i2) => {
+      const lang = b.dataset.lang || (b.classList.contains("mermaid-block") ? "mermaid" : "code");
+      const first = (b.dataset.code || $("code", b) && $("code", b).textContent || "").split("\n").find(Boolean) || "";
+      return { label: lang + (first ? " · " + first.slice(0, 30) : ""), target: b };
+    });
+    return [];
+  }
+  function flash(el) {
+    if (!el) return;
+    el.classList.remove("p0-flash");
+    void el.offsetWidth;
+    el.classList.add("p0-flash");
+    setTimeout(() => el.classList.remove("p0-flash"), 1200);
+  }
+  function jumpToItem(item, tab) {
+    if (State.sourceMode && typeof item.line === "number") {
+      const text2 = sourceArea.value.split("\n").slice(0, item.line).join("\n");
+      const pos = text2.length ? text2.length + 1 : 0;
+      sourceArea.focus();
+      sourceArea.setSelectionRange(pos, pos);
+      const lh = parseFloat(getComputedStyle(sourceArea).lineHeight) || 22;
+      sourceArea.scrollTop = Math.max(0, (item.line - 4) * lh);
+      return;
+    }
+    if (item.image && tab === "images") {
+      openLightbox(item.image.src);
+      return;
+    }
+    if (item.target && item.target.scrollIntoView) {
+      item.target.scrollIntoView({ behavior: "smooth", block: "center" });
+      flash(item.target);
+    }
+  }
+  var refreshRightOutline = debounce(() => {
+    const panel = $("#right-outline");
+    if (!panel || !panel.classList.contains("show")) return;
+    const v = view(), tab = v.rightTab || "headings";
+    $$(".p0-ro-tab", panel).forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+    const list2 = $("#p0-ro-list", panel);
+    if (!list2) return;
+    const items = outlineData(tab);
+    const count = $("#p0-ro-count", panel);
+    if (count) count.textContent = String(items.length);
+    if (!items.length) {
+      list2.innerHTML = '<div class="p0-ro-empty">' + (State.sourceMode && tab !== "headings" ? "切回渲染模式查看" : "暂无内容") + "</div>";
+      return;
+    }
+    list2.innerHTML = "";
+    items.forEach((item, i2) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "p0-ro-item";
+      if (tab === "headings") b.classList.add("p0-ro-l" + (item.level || 1));
+      b.innerHTML = '<span class="p0-ro-idx">' + (tab === "headings" ? item.index + 1 : i2 + 1) + '</span><span class="p0-ro-label">' + escapeHtml(item.label) + "</span>";
+      b.title = item.label;
+      b.addEventListener("click", () => jumpToItem(item, tab));
+      list2.appendChild(b);
+    });
+  }, 80);
+  function ensureRightOutline() {
+    if ($("#right-outline")) return;
+    const panel = document.createElement("aside");
+    panel.id = "right-outline";
+    panel.className = "p0-right-outline";
+    panel.setAttribute("aria-label", "右侧导航");
+    panel.innerHTML = '<div class="p0-ro-head"><span>导航</span><span id="p0-ro-count" class="p0-ro-count">0</span><button type="button" class="p0-ro-close" title="关闭">×</button></div><div class="p0-ro-tabs"><button type="button" class="p0-ro-tab active" data-tab="headings">标题</button><button type="button" class="p0-ro-tab" data-tab="images">图片</button><button type="button" class="p0-ro-tab" data-tab="tables">表格</button><button type="button" class="p0-ro-tab" data-tab="code">代码</button></div><div id="p0-ro-list" class="p0-ro-list"></div>';
+    document.body.appendChild(panel);
+    panel.addEventListener("click", (e) => {
+      if (e.target.closest(".p0-ro-close")) {
+        toggleRightOutline(false);
+        return;
+      }
+      const tab = e.target.closest(".p0-ro-tab");
+      if (!tab) return;
+      view().rightTab = tab.dataset.tab;
+      refreshRightOutline();
+      saveDraft();
+    });
+  }
+  function scheduleCollapseControls() {
+    const run2 = () => ensureCollapseControls();
+    if (editor.children.length > 3e3 && typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(run2, { timeout: 1200 });
+    } else if (editor.children.length > 3e3) {
+      setTimeout(run2, 300);
+    } else run2();
+  }
+  function ensureCollapseControls() {
+    $$(".md-img", editor).forEach((w) => {
+      if (w.querySelector(".md-img-toggle")) return;
+      const b = document.createElement("span");
+      b.className = "md-img-toggle";
+      b.contentEditable = "false";
+      b.title = "折叠/展开图片";
+      b.textContent = "⌃";
+      b.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleImageCollapse(w);
+      });
+      w.appendChild(b);
+    });
+    $$(".table-block", editor).forEach((t) => {
+      const tools = $(".table-tools", t);
+      if (!tools || tools.querySelector('[data-act="collapse"]')) return;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "tt-btn";
+      b.dataset.act = "collapse";
+      b.textContent = "折叠";
+      b.title = "折叠/展开表格";
+      b.setAttribute("aria-label", "折叠或展开表格");
+      tools.appendChild(b);
+    });
+  }
+  function toggleImageCollapse(w) {
+    if (!w) return;
+    const on2 = w.classList.toggle("p0-img-collapsed");
+    const b = $(".md-img-toggle", w);
+    if (b) b.textContent = on2 ? "⌄" : "⌃";
+  }
+  function toggleTableCollapse(t) {
+    if (!t) return;
+    const on2 = t.classList.toggle("table-collapsed");
+    const b = $('[data-act="collapse"]', t);
+    if (b) b.textContent = on2 ? "展开" : "折叠";
+  }
+  function collapseAllBlocks(collapsed) {
+    $$(".md-img", editor).forEach((w) => {
+      if (w.classList.contains("p0-img-collapsed") !== collapsed) toggleImageCollapse(w);
+    });
+    $$(".table-block", editor).forEach((t) => {
+      if (t.classList.contains("table-collapsed") !== collapsed) toggleTableCollapse(t);
+    });
+    toast(collapsed ? "已折叠全部图片和表格" : "已展开全部图片和表格");
+  }
+  function getSavedTemplates() {
+    try {
+      const a = JSON.parse(lsGet(TEMPLATE_KEY) || "[]");
+      return Array.isArray(a) ? a.filter((t) => t && typeof t.md === "string") : [];
+    } catch (e) {
+      return [];
+    }
+  }
+  function setSavedTemplates(list2) {
+    try {
+      lsSet(TEMPLATE_KEY, JSON.stringify(list2.slice(0, 30)));
+    } catch (e) {
+    }
+  }
+  function ensureTemplateModal() {
+    if ($("#p0-template-modal")) return;
+    const m = document.createElement("div");
+    m.className = "modal-mask";
+    m.id = "p0-template-modal";
+    m.innerHTML = '<div class="modal p0-template-modal"><div class="modal-head">从模板新建</div><div class="modal-body"><div id="p0-template-list" class="p0-template-list"></div></div><div class="modal-foot"><button class="btn" data-p0-tpl-save>保存当前为模板</button><button class="btn" data-p0-tpl-close>取消</button></div></div>';
+    document.body.appendChild(m);
+    m.addEventListener("click", (e) => {
+      if (e.target === m || e.target.closest("[data-p0-tpl-close]")) {
+        m.classList.remove("show");
+        return;
+      }
+      if (e.target.closest("[data-p0-tpl-save]")) {
+        saveCurrentTemplate();
+        return;
+      }
+      const del = e.target.closest("[data-p0-tpl-del]");
+      if (del) {
+        e.stopPropagation();
+        const list2 = getSavedTemplates();
+        list2.splice(+del.dataset.p0TplDel, 1);
+        setSavedTemplates(list2);
+        renderTemplateList();
+        return;
+      }
+    });
+  }
+  function renderTemplateList() {
+    const list2 = $("#p0-template-list");
+    if (!list2) return;
+    const saved = getSavedTemplates();
+    const all = BUILTIN_TEMPLATES.concat(saved.map((t, i2) => ({ id: "saved-" + i2, name: t.name || "模板 " + (i2 + 1), desc: "自定义模板", filename: t.name || "模板", md: t.md, savedIndex: i2 })));
+    list2.innerHTML = "";
+    all.forEach((t) => {
+      const card = document.createElement("div");
+      card.className = "p0-tpl-card";
+      card.innerHTML = '<div class="p0-tpl-name">' + escapeHtml(t.name) + '</div><div class="p0-tpl-desc">' + escapeHtml(t.desc || "") + "</div>" + (t.savedIndex != null ? '<button type="button" class="p0-tpl-del" data-p0-tpl-del="' + t.savedIndex + '" title="删除模板">×</button>' : "");
+      card.addEventListener("click", (e) => {
+        if (e.target.closest("[data-p0-tpl-del]")) return;
+        applyTemplate(t);
+      });
+      list2.appendChild(card);
+    });
+  }
+  function openTemplateModal() {
+    ensureTemplateModal();
+    renderTemplateList();
+    $("#p0-template-modal").classList.add("show");
+  }
+  function applyTemplate(tpl) {
+    if (!tpl) return false;
+    if (!confirmDiscard()) return false;
+    tabNew();
+    loadMarkdown(tpl.md || "");
+    State.filename = (tpl.filename || tpl.name || "untitled") + ".md";
+    State.currentPath = "";
+    State.fileHandle = null;
+    State.lastSavedMtime = 0;
+    markDirty();
+    updateFileStatus();
+    commitHistory("struct");
+    saveDraft();
+    const modal = $("#p0-template-modal");
+    if (modal) modal.classList.remove("show");
+    toast("已从模板新建：" + tpl.name);
+    return true;
+  }
+  function saveCurrentTemplate() {
+    const name = prompt("模板名称", "我的模板");
+    if (name == null) return false;
+    const n = name.trim();
+    if (!n) return false;
+    const list2 = getSavedTemplates();
+    list2.unshift({ name: n, md: serialize(), ts: Date.now() });
+    setSavedTemplates(list2);
+    renderTemplateList();
+    toast("已保存模板：" + n);
+    return true;
+  }
+  function getHotkeyOverrides() {
+    try {
+      const o = JSON.parse(lsGet(HOTKEY_KEY) || "{}");
+      return o && typeof o === "object" && !Array.isArray(o) ? o : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function setHotkeyOverrides(o) {
+    try {
+      lsSet(HOTKEY_KEY, JSON.stringify(o));
+    } catch (e) {
+    }
+  }
+  function applyHotkeyOverrides() {
+    const o = getHotkeyOverrides();
+    for (const c of Cmds) c._hot = parseHot(Object.prototype.hasOwnProperty.call(o, c.id) ? o[c.id] : c.hot);
+  }
+  function setCommandHotkey(id, hot) {
+    const c = Cmds.find((x2) => x2.id === id);
+    if (!c) return false;
+    const o = getHotkeyOverrides();
+    if (hot) o[id] = hot;
+    else o[id] = "";
+    setHotkeyOverrides(o);
+    applyHotkeyOverrides();
+    return true;
+  }
+  function resetCommandHotkey(id) {
+    const o = getHotkeyOverrides();
+    delete o[id];
+    setHotkeyOverrides(o);
+    applyHotkeyOverrides();
+  }
+  function eventHot(e) {
+    const mods = [];
+    if (e.ctrlKey || e.metaKey) mods.push("Ctrl");
+    if (e.altKey) mods.push("Alt");
+    if (e.shiftKey) mods.push("Shift");
+    let k = e.key;
+    if (!k || ["Control", "Alt", "Shift", "Meta"].includes(k)) return "";
+    if (k === " ") k = "Space";
+    else if (k.length === 1) k = k.toUpperCase();
+    else if (k === "Esc") k = "Escape";
+    return mods.concat([k]).join("+");
+  }
+  function ensureHotkeyModal() {
+    if ($("#p0-hotkey-modal")) return;
+    const m = document.createElement("div");
+    m.className = "modal-mask";
+    m.id = "p0-hotkey-modal";
+    m.innerHTML = '<div class="modal p0-hotkey-modal"><div class="modal-head">自定义快捷键</div><div class="modal-body"><div class="p0-hk-tip">点击右侧输入框后直接按组合键；Esc 取消，Backspace 清除。</div><input id="p0-hk-search" class="p0-hk-search" placeholder="搜索命令…" autocomplete="off"><div id="p0-hk-list" class="p0-hk-list"></div></div><div class="modal-foot"><button class="btn" data-p0-hk-resetall>全部恢复默认</button><button class="btn" data-p0-hk-close>关闭</button></div></div>';
+    document.body.appendChild(m);
+    m.addEventListener("click", (e) => {
+      if (e.target === m || e.target.closest("[data-p0-hk-close]")) {
+        m.classList.remove("show");
+        return;
+      }
+      if (e.target.closest("[data-p0-hk-resetall]")) {
+        setHotkeyOverrides({});
+        applyHotkeyOverrides();
+        renderHotkeyList();
+        toast("快捷键已恢复默认");
+      }
+    });
+    $("#p0-hk-search", m).addEventListener("input", (e) => renderHotkeyList(e.target.value));
+  }
+  function renderHotkeyList(filter = "") {
+    const list2 = $("#p0-hk-list");
+    if (!list2) return;
+    const overrides = getHotkeyOverrides();
+    const effectiveHot = (c) => Object.prototype.hasOwnProperty.call(overrides, c.id) ? overrides[c.id] || "" : c.hot || "";
+    const q = String(filter || "").trim().toLowerCase();
+    const rows = Cmds.filter((c) => !q || c.title.toLowerCase().includes(q) || c.id.toLowerCase().includes(q));
+    list2.innerHTML = "";
+    rows.forEach((c) => {
+      const row = document.createElement("div");
+      row.className = "p0-hk-row";
+      row.innerHTML = '<span class="p0-hk-name" title="' + escapeHtml(c.id) + '">' + escapeHtml(c.title) + '</span><input class="p0-hk-input" readonly value="' + escapeHtml(effectiveHot(c)) + '" placeholder="未设置"><button type="button" class="p0-hk-reset" title="恢复默认">↺</button>';
+      const input = $(".p0-hk-input", row);
+      input.addEventListener("keydown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          input.blur();
+          return;
+        }
+        if (e.key === "Backspace" || e.key === "Delete") {
+          setCommandHotkey(c.id, "");
+          input.value = "";
+          return;
+        }
+        const hot = eventHot(e);
+        if (!hot) return;
+        setCommandHotkey(c.id, hot);
+        input.value = hot;
+        input.classList.add("saved");
+        setTimeout(() => input.classList.remove("saved"), 700);
+      });
+      $(".p0-hk-reset", row).addEventListener("click", () => {
+        resetCommandHotkey(c.id);
+        input.value = c.hot || "";
+      });
+      list2.appendChild(row);
+    });
+    if (!rows.length) list2.innerHTML = '<div class="p0-ro-empty">没有匹配的命令</div>';
+  }
+  function openHotkeyModal() {
+    ensureHotkeyModal();
+    const s = $("#p0-hk-search");
+    if (s) s.value = "";
+    renderHotkeyList();
+    $("#p0-hotkey-modal").classList.add("show");
+  }
+  function getActions() {
+    try {
+      const a = JSON.parse(lsGet(ACTION_KEY) || "null");
+      if (Array.isArray(a) && a.length) return a.slice(0, 8);
+    } catch (e) {
+    }
+    return ["mdPadding", "rightOutline", "readOnly", "templateNew"];
+  }
+  function buildActionDock() {
+    if ($("#p0-actions")) return;
+    const dock = document.createElement("div");
+    dock.id = "p0-actions";
+    dock.className = "p0-actions";
+    dock.setAttribute("aria-label", "快捷动作");
+    const shortLabels = { mdPadding: "排版", rightOutline: "大纲", readOnly: "只读", templateNew: "模板", noImage: "隐图", blurMode: "模糊", collapseAll: "全折叠", expandAll: "全展开", actionDock: "动作", templateSave: "存模板" };
+    getActions().forEach((id) => {
+      const c = CmdMap[id] || Cmds.find((x2) => x2.id === id);
+      if (!c) return;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "p0-action-btn";
+      b.dataset.cmd = id;
+      b.textContent = shortLabels[id] || c.title.replace(/…$/, "").slice(0, 6);
+      b.title = c.title;
+      dock.appendChild(b);
+    });
+    document.body.appendChild(dock);
+    dock.addEventListener("mousedown", (e) => e.preventDefault());
+    dock.addEventListener("click", (e) => {
+      const b = e.target.closest(".p0-action-btn");
+      if (!b) return;
+      const c = CmdMap[b.dataset.cmd];
+      if (!c) return;
+      c.run();
+      if (!["readOnly", "rightOutline", "templateNew"].includes(c.id)) commitHistory("struct");
+    });
+    view().actionDock = lsGet(ACTION_KEY + "-visible") !== "0";
+    syncViewButtons();
+  }
+  function buildStatusControls() {
+    const status = $("#statusbar");
+    if (!status || $("#p0-width-range")) return;
+    const width = document.createElement("label");
+    width.className = "p0-width";
+    width.title = "页面宽度";
+    width.innerHTML = '<span>宽</span><input id="p0-width-range" type="range" min="560" max="1500" step="20" aria-label="页面宽度"><span id="p0-width-val">860px</span>';
+    const source = $("#st-source");
+    status.insertBefore(width, source || null);
+    $("#p0-width-range").addEventListener("input", (e) => setPageWidthPx(e.target.value));
+    const add = (id, label, title, fn) => {
+      const b = document.createElement("button");
+      b.className = "st-btn p0-st-btn";
+      b.id = id;
+      b.textContent = label;
+      b.title = title;
+      b.onclick = fn;
+      status.insertBefore(b, source || null);
+    };
+    add("st-readonly", "只读", "只读模式", () => toggleReadOnly());
+    add("st-noimage", "隐图", "隐藏图片", () => toggleNoImage());
+    add("st-blur", "模糊", "非当前块模糊", () => toggleBlur());
+    add("st-rightoutline", "右纲", "右侧大纲", () => toggleRightOutline());
+    syncWidthSlider();
+  }
+  function registerCommands() {
+    cmd("mdPadding", "中文排版：中英文加空格", "Ctrl+Alt+P", formatDocument);
+    cmd("templateNew", "从模板新建…", "", openTemplateModal);
+    cmd("templateSave", "保存当前文档为模板…", "", saveCurrentTemplate);
+    cmd("rightOutline", "右侧大纲", "", () => toggleRightOutline());
+    cmd("readOnly", "只读模式", "", () => toggleReadOnly());
+    cmd("noImage", "隐藏图片", "", () => toggleNoImage());
+    cmd("blurMode", "非当前块模糊", "", () => toggleBlur());
+    cmd("collapseAll", "折叠全部图片和表格", "", () => collapseAllBlocks(true));
+    cmd("expandAll", "展开全部图片和表格", "", () => collapseAllBlocks(false));
+    cmd("hotkeys", "自定义快捷键…", "", openHotkeyModal);
+    cmd("actionDock", "显示/隐藏快捷动作", "", () => {
+      const v = view();
+      v.actionDock = !v.actionDock;
+      lsSet(ACTION_KEY + "-visible", v.actionDock ? "1" : "0");
+      syncViewButtons();
+    });
+    applyHotkeyOverrides();
+    setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
+  }
+  function bootstrapP0() {
+    registerCommands();
+    ensureRightOutline();
+    ensureTemplateModal();
+    buildStatusControls();
+    buildActionDock();
+    applyViewPrefs();
+    editorHost.addEventListener("beforeinput", (e) => {
+      if (view().readOnly) {
+        e.preventDefault();
+        return;
+      }
+      if (e.inputType === "insertText" && e.data === "/" && !State.composing) {
+        const b = activeBlock();
+        if (b && isTextBlock(b)) {
+          const c = getCaret(b), src = nodeToMd(b), before = c ? src.slice(0, c.s) : "";
+          if (!before.trim()) {
+            e.preventDefault();
+            openPalette();
+            const inp = $("#cmdk-input");
+            if (inp) inp.placeholder = "输入命令名称…";
+            return;
+          }
+        }
+      }
+    }, true);
+    editorHost.addEventListener("keydown", (e) => {
+      if (!view().readOnly) return;
+      const k = e.key;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && ["c", "a", "f", "s"].includes(String(k).toLowerCase())) return;
+      if (k === "Tab" || k === "Escape" || k.startsWith("Arrow") || k === "Home" || k === "End" || k === "PageUp" || k === "PageDown") return;
+      if (k === "Backspace" || k === "Delete" || k === "Enter" || k.length === 1) e.preventDefault();
+    }, true);
+    editorHost.addEventListener("paste", (e) => {
+      if (view().readOnly) e.preventDefault();
+    }, true);
+    editorHost.addEventListener("drop", (e) => {
+      if (view().readOnly) e.preventDefault();
+    }, true);
+    editorHost.addEventListener("cut", (e) => {
+      if (view().readOnly) e.preventDefault();
+    }, true);
+    editorHost.addEventListener("click", (e) => {
+      const btn = e.target.closest('.tt-btn[data-act="collapse"]');
+      if (btn) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleTableCollapse(btn.closest(".table-block"));
+      }
+    }, true);
+    editorHost.addEventListener("dblclick", (e) => {
+      const img = e.target.closest(".md-img img");
+      if (!img) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openLightbox(img.src);
+    }, true);
+    on("view:refresh", () => {
+      scheduleCollapseControls();
+      syncImageAlt();
+      refreshRightOutline();
+      syncViewButtons();
+      syncWidthSlider();
+    });
+    on("load:after-structure", () => {
+      setTimeout(() => {
+        applyViewPrefs();
+        scheduleCollapseControls();
+        refreshRightOutline();
+        syncWidthSlider();
+      }, 0);
+    });
+    document.addEventListener("me:doc-status", () => {
+      applyViewPrefs();
+      scheduleCollapseControls();
+      refreshRightOutline();
+      syncWidthSlider();
+    });
+    paperScroll.addEventListener("scroll", debounce(refreshRightOutline, 180));
+    window.addEventListener("resize", debounce(() => {
+      refreshRightOutline();
+      syncWidthSlider();
+    }, 160));
   }
 
   // src/modules/public-api.js
@@ -21129,6 +22261,28 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "setBlockTypeSource",
     "setHeadingStartLevel",
     "setPageWidth",
+    "formatCjkSpacing",
+    "formatDocument",
+    "applyViewPrefs",
+    "ensureCollapseControls",
+    "renderTemplateList",
+    "openHotkeyModal",
+    "applyHotkeyOverrides",
+    "setCommandHotkey",
+    "resetCommandHotkey",
+    "bootstrapP0",
+    "setPageWidthPx",
+    "toggleReadOnly",
+    "toggleNoImage",
+    "toggleBlur",
+    "toggleRightOutline",
+    "refreshRightOutline",
+    "toggleImageCollapse",
+    "toggleTableCollapse",
+    "collapseAllBlocks",
+    "openTemplateModal",
+    "applyTemplate",
+    "saveCurrentTemplate",
     "setTheme",
     "setZoom",
     "showInstallGuide",
@@ -21399,6 +22553,16 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "setTheme",
     "setZoom",
     "setPageWidth",
+    "setPageWidthPx",
+    "formatDocument",
+    "toggleReadOnly",
+    "toggleNoImage",
+    "toggleBlur",
+    "toggleRightOutline",
+    "openTemplateModal",
+    "saveCurrentTemplate",
+    "openHotkeyModal",
+    "setCommandHotkey",
     "syncModeButtons",
     "openSettings",
     "commitSettings",
@@ -21503,6 +22667,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   bootstrap_features();
   bootstrap_input();
   bootstrap_commands();
+  bootstrapP0();
   bootstrap_io();
   bootstrapTabs();
   bootstrap_fold();
@@ -21535,7 +22700,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     workspace_snapshot_exports,
     trash_exports,
     trash_ui_exports,
-    recovery_exports
+    recovery_exports,
+    p0_exports
   ];
   var API = new Set(ME_API);
   var PUBLIC = new Set(ME_PUBLIC);

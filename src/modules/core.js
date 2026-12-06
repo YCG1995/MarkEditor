@@ -32,6 +32,9 @@ export const State={
   theme:'github-light', zoom:1, filename:'untitled.md',
   tabSize:4, lineNumbers:true,
   sourceMode:false, focusMode:false, typewriter:false,
+  // P0 阅读视图：只读、隐藏图片、非当前块模糊、右侧大纲、页面宽度像素值
+  view:{readOnly:false,noImage:false,blur:false,rightOutline:false,rightTab:'headings'},
+  pageWidthPx:null,
   savedTimer:null, pageWidth:'standard',
   hn:{enabled:false,startLevel:1},
   dirty:false, rev:0, lastSavedMd:null, draftErrorShown:false, imageUrls:new Set(), imageUrlCache:new Map(),
@@ -48,7 +51,7 @@ export const State={
 export const DEFAULT_SETTINGS={
   image:{mode:'copy',directory:'assets',path:'relative'},
   markdown:{emoji:true,autoDraft:true,autoSave:true},
-  appearance:{fontSize:16,lineHeight:1.7,fontFamily:''},
+  appearance:{fontSize:16,lineHeight:1.7,fontFamily:'',pageWidth:null},
   export:{paper:'A4',orientation:'portrait',fontSize:10.5,imageWidth:100,margin:64,frontMatter:false,header:'',footer:''}
 };
 export function loadSettings(){try{const saved=JSON.parse(lsGet('me-settings')||'null')||{};State.settings={

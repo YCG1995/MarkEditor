@@ -28,7 +28,10 @@ export function init(){
   State.theme=(draft&&draft.theme)||'github-light';document.documentElement.dataset.theme=State.theme;
   State.spellcheck=!!(draft&&draft.spellcheck);editor.spellcheck=State.spellcheck;sourceArea.spellcheck=State.spellcheck;
   setZoom(draft&&draft.zoom||1);
-  if(draft&&draft.pageWidth)setPageWidth(draft.pageWidth);else setPageWidth('standard');
+  if(draft&&draft.view&&typeof draft.view==='object')State.view=Object.assign({readOnly:false,noImage:false,blur:false,rightOutline:false,rightTab:'headings'},draft.view);
+  if(draft&&draft.pageWidthPx)setPageWidth(draft.pageWidthPx);
+  else if(draft&&draft.pageWidth)setPageWidth(draft.pageWidth);
+  else setPageWidth('standard');
   if(draft&&draft.hn){State.hn=Object.assign({enabled:false,startLevel:1},draft.hn);updateHeadingNumbering();}
   const sbPref=lsGet('me-sidebar');
   if(sbPref==='1'||(sbPref===null&&window.matchMedia('(max-width:820px)').matches))$('#sidebar').classList.add('collapsed');

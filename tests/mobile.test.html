@@ -133,7 +133,7 @@ const start=async()=>{
     ok('mobile table toolbar visible',!!tools&&tools.offsetParent!==null&&tr.height>0,tr&&Math.round(tr.height));
     ok('mobile table toolbar fits viewport',!!tr&&tr.left>=0&&tr.right<=vw+1,tr&&(Math.round(tr.left)+'..'+Math.round(tr.right)));
     const ttBtns=tools?Array.from(tools.querySelectorAll('button')):[];
-    ok('mobile table toolbar 11 buttons',ttBtns.length===11,ttBtns.length);
+    ok('mobile table toolbar 12 buttons',ttBtns.length===12,ttBtns.length);
     ok('mobile table toolbar touch targets',ttBtns.every(b=>b.getBoundingClientRect().height>=40),ttBtns.map(b=>Math.round(b.getBoundingClientRect().height)).join(','));
     ok('mobile table toolbar single row',!!tr&&tr.height<=56,tr&&Math.round(tr.height));
     ok('mobile table toolbar scrolls horizontally',!!tools&&tools.scrollWidth>tools.clientWidth+2,tools&&(tools.scrollWidth+'/'+tools.clientWidth));

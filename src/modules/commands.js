@@ -267,10 +267,21 @@ export function setZoom(z){
 /* 页面宽度 */
 export const PAGE_WIDTHS={narrow:680,standard:860,wide:1100,full:'none'};
 export function setPageWidth(k){
-  State.pageWidth=k;
-  const v=PAGE_WIDTHS[k];
-  document.documentElement.style.setProperty('--paper-max',v==='none'?'none':v+'px');
+  // 支持预设名和 P0 宽度滑杆传入的像素值；像素值统一落到 pageWidthPx，预设名保留用于菜单勾选。
+  let px=null;
+  if(typeof k==='number'&&Number.isFinite(k)){
+    px=Math.max(560,Math.min(1500,Math.round(k)));
+    State.pageWidth='custom';
+  }else{
+    const v=PAGE_WIDTHS[k];
+    State.pageWidth=PAGE_WIDTHS[k]===undefined?'standard':k;
+    px=v==='none'?null:(typeof v==='number'?v:860);
+  }
+  State.pageWidthPx=px;
+  document.documentElement.style.setProperty('--paper-max',px?px+'px':'none');
   saveDraft();refreshMenuChecks();invalidateHeadingOffsets();
+  const range=$('#p0-width-range');if(range&&px&&+range.value!==px)range.value=String(px);
+  const label=$('#p0-width-val');if(label&&px)label.textContent=px+'px';
 }
 /* 标题自动编号 */
 export function toggleHeadingNumber(){State.hn.enabled=!State.hn.enabled;updateHeadingNumbering();saveDraft();refreshMenuChecks();toast(State.hn.enabled?'已开启标题自动编号':'已关闭标题自动编号');afterImmediate();}

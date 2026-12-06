@@ -104,8 +104,8 @@ async function run(){
     ok('表格工具栏 role=toolbar',tools&&tools.getAttribute('role')==='toolbar',tools&&tools.getAttribute('role'));
     ok('表格工具栏有可读名称',tools&&!!tools.getAttribute('aria-label'));
     const toolButtons=Array.from(tools?tools.querySelectorAll('button'):[]);
-    ok('表格工具栏按钮数量 11',toolButtons.length===11,toolButtons.length);
-    ok('表格工具栏按钮均有 aria-label',toolButtons.length===11&&toolButtons.every(b=>(b.getAttribute('aria-label')||'').length>0));
+    ok('表格工具栏按钮数量 12',toolButtons.length===12,toolButtons.length);
+    ok('表格工具栏按钮均有 aria-label',toolButtons.length===12&&toolButtons.every(b=>(b.getAttribute('aria-label')||'').length>0));
     ok('表格工具栏按钮 type=button',toolButtons.every(b=>b.getAttribute('type')==='button'));
     ok('表格工具栏按钮可聚焦',toolButtons.every(b=>b.tabIndex>=0));
     firstTool: if(toolButtons[1]){

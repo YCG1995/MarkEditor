@@ -1486,6 +1486,7 @@ async function run(){
   journey.checks=results;
   document.getElementById('report-data').textContent=JSON.stringify(journey);
   console.log('[mode-matrix] '+summary);
+  fails.forEach(f=>console.log('[mode-matrix] FAIL '+f.category+' / '+f.name+' — expected '+f.expected+', got '+f.actual));
 }
 let _matrixStarted=false;
 function _startMatrix(){if(_matrixStarted)return;_matrixStarted=true;setTimeout(()=>run().catch(e=>{document.getElementById('summary').textContent='FAIL (runner error) '+e;console.error(e);}),300);}

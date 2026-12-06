@@ -12,12 +12,12 @@ import { buildExportBody } from '../export/html.js';
 import { emit, on } from '../events.js';
 /* ---------- 菜单 ---------- */
 export const MENUS=[
- {label:'文件',items:['new','tabNew','tabClose','-','open','openFile',{sub:'最近工作区',recent:'workspace'},{sub:'最近文件',recent:'file'},'refreshWorkspace','-','save','saveAs','versionHistory','-','backupExport','backupImport','-','exportDocx','exportWord','exportHtml','exportEditable','copyMd','-','print']},
- {label:'编辑',items:['undo','redo','-','find','replace','spellcheck','globalSearch','quickOpen','-','copyRich','-','palette']},
+ {label:'文件',items:['new','tabNew','templateNew','templateSave','tabClose','-','open','openFile',{sub:'最近工作区',recent:'workspace'},{sub:'最近文件',recent:'file'},'refreshWorkspace','-','save','saveAs','versionHistory','-','backupExport','backupImport','-','exportDocx','exportWord','exportHtml','exportEditable','copyMd','-','print']},
+ {label:'编辑',items:['undo','redo','-','find','replace','spellcheck','globalSearch','quickOpen','-','copyRich','-','mdPadding','-','palette']},
  {label:'段落',items:['text','h1','h2','h3','h4','h5','h6','-','quote','ul','ol','task','-','codeblock','mathblock','table','hr','toc','-','indent','outdent']},
  {label:'格式',items:['bold','italic','underline','strike','mark','inlineCode','-','link','image','-','clearInline','removeBlankLines']},
  {label:'插入',items:['codeblock','mathblock','mermaidblock','table','hr','toc','-','link','image','dateTime']},
- {label:'视图',items:['sidebar','showFiles','showOutline','source','-','focus','typewriter','fullscreen','appWindow','installGuide','-','zoomOut','zoomReset','zoomIn','-','pageNarrow','pageStandard','pageWide','pageFull','-','headingNumber',{sub:'编号起始级别',items:[{cmd:'headingStart1',label:'从 H1 开始'},{cmd:'headingStart2',label:'从 H2 开始'},{cmd:'headingStart3',label:'从 H3 开始'},{cmd:'headingStart4',label:'从 H4 开始'}]},{sub:'主题',items:THEMES.map(t=>({theme:t[0],label:t[1]}))}]},
+ {label:'视图',items:['sidebar','showFiles','showOutline','source','-','focus','typewriter','fullscreen','appWindow','installGuide','-','rightOutline','readOnly','noImage','blurMode','actionDock','hotkeys','-','collapseAll','expandAll','-','zoomOut','zoomReset','zoomIn','-','pageNarrow','pageStandard','pageWide','pageFull','-','headingNumber',{sub:'编号起始级别',items:[{cmd:'headingStart1',label:'从 H1 开始'},{cmd:'headingStart2',label:'从 H2 开始'},{cmd:'headingStart3',label:'从 H3 开始'},{cmd:'headingStart4',label:'从 H4 开始'}]},{sub:'主题',items:THEMES.map(t=>({theme:t[0],label:t[1]}))}]},
  {label:'帮助',items:['palette','-','settings','about','welcome']},
 ];
 export function buildMenus(){
@@ -114,9 +114,21 @@ export function renderMenuItems(container,items){
 export function refreshMenuChecks(){
   $$('.mi-sub-panel').forEach(p=>p.querySelectorAll('.mi').forEach(b=>{
     const label=b.querySelector('span:last-child'),check=b.querySelector('.mi-check');if(!label||!check)return;
-    if(b.dataset.cmd&&b.dataset.cmd.indexOf('headingStart')===0){
-      const lv=+b.dataset.cmd.slice(-1);
+    const cmdId=b.dataset.cmd;
+    if(cmdId&&cmdId.indexOf('headingStart')===0){
+      const lv=+cmdId.slice(-1);
       check.textContent=(State.hn&&State.hn.enabled&&lv===State.hn.startLevel)?'✓':'';
+      return;
+    }
+    const v=State.view||{};
+    const viewChecks={readOnly:v.readOnly,noImage:v.noImage,blurMode:v.blur,rightOutline:v.rightOutline,actionDock:v.actionDock};
+    if(cmdId&&Object.prototype.hasOwnProperty.call(viewChecks,cmdId)){
+      check.textContent=viewChecks[cmdId]?'✓':'';
+      return;
+    }
+    const pageChecks={pageNarrow:'narrow',pageStandard:'standard',pageWide:'wide',pageFull:'full'};
+    if(cmdId&&Object.prototype.hasOwnProperty.call(pageChecks,cmdId)){
+      check.textContent=State.pageWidth===pageChecks[cmdId]?'✓':'';
       return;
     }
     const themeName=THEMES.find(t=>t[1]===label.textContent);

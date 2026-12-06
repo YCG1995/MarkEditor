@@ -14,7 +14,8 @@ function draftBase(doc,md,ts,fromState){
     filename:fromState?State.filename:(doc&&doc.filename)||State.filename,
     currentPath:fromState?State.currentPath:(doc&&doc.currentPath)||'',
     dirty:fromState?!!State.dirty:!!(doc&&doc.dirty),
-    spellcheck:State.spellcheck,theme:State.theme,zoom:State.zoom,pageWidth:State.pageWidth,hn:State.hn,ts,
+    spellcheck:State.spellcheck,theme:State.theme,zoom:State.zoom,pageWidth:State.pageWidth,pageWidthPx:State.pageWidthPx,
+    view:State.view,hn:State.hn,ts,
   };
 }
 function draftId(doc){return doc&&doc.id&&doc.id!=='doc-1'?doc.id:'current';}

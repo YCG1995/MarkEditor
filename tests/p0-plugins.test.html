@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P0 plugins regression</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1100px;height:700px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✘ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function eq(a,b,name){record(a===b,name,a===b?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');let W,D;
+const q=sel=>D.querySelector(sel);
+const qa=sel=>Array.from(D.querySelectorAll(sel));
+const md=()=>W.ME.serialize();
+const T=[];const test=(name,fn)=>T.push({name,fn});
+function frame(){return new Promise(r=>W.requestAnimationFrame(()=>r()));}
+
+async function run(){
+  W=F.contentWindow;D=W.document;
+  if(!W.ME)throw new Error('window.ME 未就绪');
+
+  test('中文排版命令',async()=>{
+    W.ME.loadMarkdown('中文English 和 数字2026年');await frame();
+    const ok=W.ME.formatDocument();await sleep(80);
+    record(ok===true,'formatDocument 返回已修改');
+    eq(md(),'中文 English 和 数字 2026 年\n','中英文边界补空格');
+    const no=W.ME.formatDocument();
+    record(no===false,'已排版文档再次执行不再改动');
+  });
+
+  test('源码模式中文排版',async()=>{
+    W.ME.loadMarkdown('');await frame();
+    W.ME.toggleSource();await frame();
+    const ta=q('#source-area');ta.value='中文English 和 数字2026年';
+    W.ME.formatDocument();await frame();
+    eq(ta.value,'中文 English 和 数字 2026 年','源码模式排版生效');
+    W.ME.toggleSource();await frame();
+  });
+
+  test('只读模式',async()=>{
+    W.ME.loadMarkdown('只读测试');await frame();
+    W.ME.toggleReadOnly(true);
+    eq(q('#editor').contentEditable,'false','渲染区 contenteditable=false');
+    eq(q('#source-area').readOnly,true,'源码区 readOnly=true');
+    record(D.body.classList.contains('p0-readonly'),'body 增加 p0-readonly');
+    W.ME.toggleReadOnly(false);
+    eq(q('#editor').contentEditable,'true','退出只读恢复编辑');
+  });
+
+  test('隐藏图片与图片折叠',async()=>{
+    W.ME.loadMarkdown('![示例图](data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=)');await sleep(120);
+    W.ME.toggleNoImage(true);
+    record(D.body.classList.contains('p0-no-image'),'body 增加 p0-no-image');
+    const wrap=q('#editor .md-img');
+    eq(wrap&&wrap.dataset.alt,'示例图','图片 alt 写入 data-alt');
+    record(!!q('.md-img-toggle'),'图片生成折叠按钮');
+    q('.md-img-toggle').click();await frame();
+    record(wrap.classList.contains('p0-img-collapsed'),'点击折叠图片');
+    q('.md-img-toggle').click();await frame();
+    record(!wrap.classList.contains('p0-img-collapsed'),'再次点击展开图片');
+    W.ME.toggleNoImage(false);
+  });
+
+  test('表格折叠',async()=>{
+    W.ME.loadMarkdown('| A | B |\n| --- | --- |\n| 1 | 2 |');await sleep(120);
+    const table=q('#editor .table-block');
+    const btn=table&&table.querySelector('[data-act="collapse"]');
+    record(!!btn,'表格工具条含折叠按钮');
+    btn.click();await frame();
+    record(table.classList.contains('table-collapsed'),'点击折叠表格');
+    eq(btn.textContent,'展开','折叠后按钮文案为展开');
+    btn.click();await frame();
+    record(!table.classList.contains('table-collapsed'),'再次点击展开表格');
+  });
+
+  test('右侧大纲',async()=>{
+    W.ME.loadMarkdown('# 一级标题\n\n## 二级标题\n\n正文\n\n| A | B |\n| --- | --- |\n| 1 | 2 |');await sleep(150);
+    W.ME.toggleRightOutline(true);await sleep(120);
+    record(q('#right-outline').classList.contains('show'),'右侧大纲显示');
+    eq(qa('#right-outline .p0-ro-item').length,2,'标题页签 2 项');
+    q('#right-outline [data-tab="tables"]').click();await sleep(100);
+    eq(qa('#right-outline .p0-ro-item').length,1,'表格页签 1 项');
+  });
+
+  test('页面宽度滑杆',async()=>{
+    W.ME.setPageWidthPx(720);
+    eq(D.documentElement.style.getPropertyValue('--paper-max'),'720px','页面宽度变量更新');
+    eq(W.ME.State.pageWidthPx,720,'pageWidthPx 持久化字段');
+  });
+
+  test('双击图片打开灯箱',async()=>{
+    W.ME.loadMarkdown('![示例图](data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=)');await sleep(100);
+    const im=q('#editor .md-img img');
+    im.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}));
+    await frame();
+    record(q('#lightbox').classList.contains('show'),'双击图片打开灯箱');
+    W.ME.closeLightbox();
+  });
+
+  test('空块斜杠唤起命令面板',async()=>{
+    W.ME.loadMarkdown('');await frame();
+    const b=q('#editor .md-block');
+    W.ME.setCaret(b,0);await frame();
+    const ev=new InputEvent('beforeinput',{inputType:'insertText',data:'/',bubbles:true,cancelable:true});
+    b.dispatchEvent(ev);await frame();
+    record(ev.defaultPrevented,'斜杠输入被命令面板接管');
+    record(q('#cmdk').classList.contains('show'),'命令面板打开');
+    eq(md(),'','斜杠没有被写进正文');
+    q('#cmdk').classList.remove('show');
+  });
+
+  test('自定义快捷键',async()=>{
+    W.ME.setCommandHotkey('bold','Ctrl+Alt+B');
+    W.ME.openHotkeyModal();await frame();
+    record(q('#p0-hotkey-modal').classList.contains('show'),'快捷键弹窗打开');
+    const row=qa('#p0-hk-list .p0-hk-row').find(r=>r.textContent.includes('加粗'));
+    record(!!row,'快捷键列表含加粗命令');
+    const input=row&&row.querySelector('.p0-hk-input');
+    eq(input&&input.value,'Ctrl+Alt+B','自定义快捷键回显');
+    input.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,altKey:true,bubbles:true,cancelable:true}));
+    await frame();
+    eq(input.value,'Ctrl+Alt+K','按组合键后更新');
+    row.querySelector('.p0-hk-reset').click();
+    eq(input.value,'Ctrl+B','恢复默认快捷键');
+    q('#p0-hotkey-modal').classList.remove('show');
+  });
+
+  test('模板新建与动作按钮',async()=>{
+    W.ME.markSaved(W.ME.currentMd());
+    W.ME.openTemplateModal();await frame();
+    record(q('#p0-template-modal').classList.contains('show'),'模板弹窗打开');
+    record(qa('#p0-template-list .p0-tpl-card').length>=4,'内置模板列表至少 4 项');
+    const meeting=qa('#p0-template-list .p0-tpl-card').find(c=>c.textContent.includes('会议记录'));
+    record(!!meeting,'内置会议记录模板');
+    meeting.click();await sleep(220);
+    record(md().includes('# 会议记录'),'点击会议模板后正文已载入');
+    record(q('#p0-actions')&&q('#p0-actions').classList.contains('show'),'快捷动作按钮显示');
+    record(qa('#p0-actions .p0-action-btn').length>=3,'快捷动作按钮至少 3 个');
+  });
+
+  for(const t of T){
+    try{await t.fn();}catch(e){record(false,t.name,'异常: '+(e&&e.stack||e));}
+  }
+  const fails=results.filter(r=>!r.ok);
+  const txt=(fails.length?'FAIL ':'PASS ')+(results.length-fails.length)+'/'+results.length;
+  document.getElementById('result').textContent=txt;document.title=txt;
+  console.log('[p0-plugins.test] '+txt);fails.forEach(f=>console.log('[p0-plugins.test] FAIL '+f.name+' — '+f.detail));
+}
+F.addEventListener('load',()=>{setTimeout(()=>run().catch(e=>{document.getElementById('result').textContent='FAIL (runner error) '+e;console.error(e);}),400);});
+</script>
+</body>
+</html>
