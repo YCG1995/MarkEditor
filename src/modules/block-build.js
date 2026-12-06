@@ -343,13 +343,16 @@ let mermaidChain=Promise.resolve();
 export function cleanupMermaidArtifacts(){
   $$('body > [id^="dmmd"],body > [id^="dmermaid"]').forEach(el=>el.remove());
 }
+function notifyMermaidRendered(block){
+  try{block.dispatchEvent(new CustomEvent('me:mermaid-rendered',{bubbles:true}));}catch(e){}
+}
 export function renderMermaidBlock(block){
   const code=block.dataset.code||'',id='mmd'+(++mermaidSeq);
   const token=(block._mmdToken||0)+1;block._mmdToken=token;
   const view=$('.mermaid-view',block);if(!view)return;
   const svgBox=$('.mermaid-svg',view),msg=$('.mermaid-msg',view);
   block.classList.remove('fallback');
-  if(!code.trim()){svgBox.innerHTML='';msg.textContent='（空图表）';return;}
+  if(!code.trim()){svgBox.innerHTML='';msg.textContent='（空图表）';notifyMermaidRendered(block);return;}
   msg.textContent='图表加载中…';
   // Mermaid 的 render 使用全局临时容器，不能并发；串行队列避免多标签切换时互相污染。
   mermaidChain=mermaidChain.then(()=>loadMermaid()).then(mr=>{
@@ -364,9 +367,10 @@ export function renderMermaidBlock(block){
         block.classList.add('fallback');
         svgBox.innerHTML='<pre class="mermaid-fallback">'+escapeHtml(code)+'</pre>';
         msg.textContent='（图表语法或渲染错误，显示源码）';
+        notifyMermaidRendered(block);
         return;
       }
-      svgBox.innerHTML=out.svg;msg.textContent='';block.classList.add('rendered');
+      svgBox.innerHTML=out.svg;msg.textContent='';block.classList.add('rendered');notifyMermaidRendered(block);
     });
   }).catch(e=>{
     if(!block.isConnected||block._mmdToken!==token)return;
@@ -374,6 +378,7 @@ export function renderMermaidBlock(block){
     svgBox.innerHTML='<pre class="mermaid-fallback">'+escapeHtml(code)+'</pre>';
     const network=!navigator.onLine||/cdn|offline|load|network/i.test(e&&e.message||'');
     msg.textContent=network?'（离线/CDN 不可用，显示源码；联网后可重新渲染）':'（图表语法或渲染错误，显示源码）';
+    notifyMermaidRendered(block);
   });
 }
 export function renderPendingMermaidBlocks(root=document){

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P1-C plugins regression</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1100px;height:700px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✖ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function eq(a,b,name){record(a===b,name,a===b?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');let W,D;
+const q=(sel,root=D)=>root.querySelector(sel);
+const qa=(sel,root=D)=>Array.from(root.querySelectorAll(sel));
+const T=[];const test=(name,fn)=>T.push({name,fn});
+function frame(){return new Promise(r=>W.requestAnimationFrame(()=>r()));}
+function topBlocks(){return qa('#editor > .md-block');}
+function closeSearch(){q('#file-search')?.classList.remove('show');}
+function setSearch(value){const el=q('#file-search-input');el.value=value;el.dispatchEvent(new W.Event('input',{bubbles:true}));}
+function fileHandle(name,text){return{name,kind:'file',getFile:async()=>new W.File([text],name,{type:'text/markdown'})};}
+function resultPaths(){return qa('#file-search-list .fs-result .fs-path').map(el=>el.textContent.trim());}
+
+const CODE='```json\n{"a":1,"b":[2,3]}\n```\n\n```js\nconst x = 1;   \n\n```';
+const MERMAID='```mermaid\ngraph TD\nA-->B\n```';
+
+async function run(){
+  W=F.contentWindow;D=W.document;
+  if(!W.ME)throw new Error('window.ME 未就绪');
+
+  test('围栏工具条自动挂载且默认行号可见',async()=>{
+    W.ME.State.filename='p1c-code.md';
+    W.ME.loadMarkdown(CODE);await sleep(260);
+    const blocks=qa('#editor .codeblock');
+    eq(blocks.length,2,'渲染两个代码块');
+    eq(qa('#editor .codeblock .p1c-code-tools').length,2,'每个代码块都有 P1-C 工具条');
+    eq(q('code',blocks[0]).classList.contains('show-ln'),true,'默认显示行号');
+    eq(q('[data-p1c-code="ln"]',blocks[0]).getAttribute('aria-pressed'),'true','行号按钮为按下态');
+  });
+
+  test('行号/换行/折叠状态按代码块独立保存',async()=>{
+    const blocks=qa('#editor .codeblock');
+    q('[data-p1c-code="ln"]',blocks[0]).click();await frame();
+    eq(q('code',blocks[0]).classList.contains('show-ln'),false,'关闭第一块行号');
+    eq(blocks[0].dataset.p1cLn,'0','第一块记录行号关闭');
+    eq(q('code',blocks[1]).classList.contains('show-ln'),true,'第二块行号不受影响 class='+q('code',blocks[1]).className);
+    q('[data-p1c-code="wrap"]',blocks[0]).click();await frame();
+    eq(q('code',blocks[0]).classList.contains('code-nowrap'),true,'切换为不换行');
+    eq(blocks[0].dataset.p1cWrap,'nowrap','记录不换行状态');
+    q('[data-p1c-code="fold"]',blocks[0]).click();await frame();
+    eq(blocks[0].classList.contains('p1c-code-folded'),true,'代码块可折叠');
+    eq(q('[data-p1c-code="fold"]',blocks[0]).textContent,'展开','折叠按钮变为展开');
+    q('[data-p1c-code="fold"]',blocks[0]).click();await frame();
+    eq(blocks[0].classList.contains('p1c-code-folded'),false,'再次点击展开');
+  });
+
+  test('整理 JSON 并提交可撤销历史',async()=>{
+    const block=qa('#editor .codeblock')[0];
+    const before=q('code',block).textContent;
+    q('[data-p1c-code="format"]',block).click();await sleep(160);
+    const after=q('code',block).textContent;
+    record(after!==before,'JSON 文本已变化');
+    record(after.includes('"a": 1')&&after.includes('"b": ['),'JSON 已缩进格式化');
+    eq(W.ME.serialize().includes('"a": 1'),true,'序列化结果同步格式化');
+    W.ME.undo();await sleep(100);
+    eq(q('code',qa('#editor .codeblock')[0]).textContent,before,'撤销恢复到格式化前');
+  });
+
+  test('Mermaid 工具栏支持缩放、全屏与 Escape 退出',async()=>{
+    W.ME.State.filename='p1c-mermaid.md';
+    W.ME.loadMarkdown(MERMAID);await sleep(500);
+    const block=q('#editor .mermaid-block');
+    record(!!block,'Mermaid 块已渲染');
+    record(!!q('.p1c-diagram-tools',block),'图表工具条已挂载');
+    const ns='http://www.w3.org/2000/svg';
+    const svg=D.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 100 50');
+    const rect=D.createElementNS(ns,'rect');rect.setAttribute('width','100');rect.setAttribute('height','50');svg.appendChild(rect);
+    q('.mermaid-svg',block).appendChild(svg);
+    block.dispatchEvent(new W.CustomEvent('me:mermaid-rendered',{bubbles:true}));await frame();
+    q('[data-p1c-diagram="in"]',block).click();await frame();
+    eq(svg.style.width,'125%','放大到 125%');
+    eq(q('[data-p1c-diagram="reset"]',block).textContent,'125%','缩放标签同步');
+    q('[data-p1c-diagram="reset"]',block).click();await frame();
+    eq(svg.style.width,'','重置回 100%');
+    q('[data-p1c-diagram="fit"]',block).click();await frame();
+    eq(block.classList.contains('p1c-diagram-full'),true,'进入全屏类');
+    eq(D.body.classList.contains('p1c-diagram-lock'),true,'全屏锁定页面滚动');
+    block.dispatchEvent(new W.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await frame();
+    eq(block.classList.contains('p1c-diagram-full'),false,'Escape 退出全屏');
+  });
+
+  test('多关键词搜索按 AND 语义匹配内容',async()=>{
+    closeSearch();
+    W.ME.State.workspaceRoot={name:'p1c-ws'};
+    W.ME.State.workspaceFiles=[
+      {path:'src/alpha.md',handle:fileHandle('alpha.md','Alpha beta line\nGamma alpha')},
+      {path:'src/beta.md',handle:fileHandle('beta.md','alpha gamma\nbeta')},
+      {path:'docs/Alpha.md',handle:fileHandle('Alpha.md','ALPHA BETA')},
+    ];
+    W.ME.openWorkspaceSearch('global');await sleep(180);
+    setSearch('alpha beta');await sleep(420);
+    const paths=resultPaths();
+    eq(paths.length,3,'两个词同时匹配三个文件');
+    eq(q('#file-search-meta').textContent.includes('3 个文件'),true,'元信息统计文件数');
+    record(qa('#file-search-list .fs-preview mark').length>0,'预览中高亮关键词');
+    setSearch('alpha missing');await sleep(420);
+    eq(resultPaths().length,0,'缺一个词时不匹配');
+  });
+
+  test('引号短语搜索不跨行匹配',async()=>{
+    setSearch('"alpha beta"');await sleep(420);
+    const paths=resultPaths();
+    record(paths.some(p=>p.includes('alpha.md')),'连续短语命中 alpha.md');
+    record(!paths.some(p=>p.includes('beta.md')),'跨行的 beta.md 不命中');
+  });
+
+  test('文件名/内容 scope 与大小写选项可切换',async()=>{
+    setSearch('beta');await sleep(420);
+    q('#file-search-scope-quick').click();await sleep(120);
+    eq(q('#file-search-scope-quick').classList.contains('on'),true,'文件名 scope 激活');
+    const paths=resultPaths();
+    eq(paths.length,1,'文件名只命中 beta.md');
+    record(qa('#file-search-list .fs-path')[0].innerHTML.includes('<mark>beta</mark>'),'文件名命中高亮');
+    q('#file-search-scope-global').click();await sleep(320);
+    eq(q('#file-search-scope-global').classList.contains('on'),true,'内容 scope 激活');
+    setSearch('Alpha');q('#file-search-case').click();await sleep(420);
+    eq(q('#file-search-case').classList.contains('on'),true,'大小写选项激活');
+    const casePaths=resultPaths();
+    eq(casePaths.length,1,'区分大小写只命中 alpha.md');
+    q('#file-search-case').click();await sleep(420);
+    record(resultPaths().length>=2,'忽略大小写命中多个文件');
+    closeSearch();
+  });
+
+  for(const t of T){
+    try{await t.fn();}catch(e){record(false,t.name,'异常: '+(e&&e.stack||e));}
+  }
+  const fails=results.filter(r=>!r.ok);
+  const txt=(fails.length?'FAIL ':'PASS ')+(results.length-fails.length)+'/'+results.length;
+  document.getElementById('result').textContent=txt+(fails.length?' :: '+fails.map(f=>f.name+' — '+f.detail).join(' | '):'');document.title=txt;
+  console.log('[p1c-plugins.test] '+txt);fails.forEach(f=>console.log('[p1c-plugins.test] FAIL '+f.name+' — '+f.detail));
+}
+F.addEventListener('load',()=>{setTimeout(()=>run().catch(e=>{document.getElementById('result').textContent='FAIL (runner error) '+e;console.error(e);}),500);});
+</script>
+</body>
+</html>

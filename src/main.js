@@ -34,6 +34,8 @@ import * as recovery from './modules/recovery.js';
 import * as p0 from './modules/p0.js';
 import * as p1 from './modules/p1.js';
 import * as p1b from './modules/p1b.js';
+import * as p1c from './modules/p1c.js';
+import * as searchQuery from './modules/search-query.js';
 import { ME_API, ME_PUBLIC, ME_TEST, ME_DEBUG } from './modules/public-api.js';
 // 注入 persistedMd 的实现：core 不再直接依赖 serialize / image-codec。
 import './modules/persisted.js';
@@ -48,6 +50,7 @@ import { bootstrap_commands } from './modules/commands.js';
 import { bootstrapP0 } from './modules/p0.js';
 import { bootstrapP1 } from './modules/p1.js';
 import { bootstrapP1B } from './modules/p1b.js';
+import { bootstrapP1C } from './modules/p1c.js';
 import { bootstrap_io } from './modules/app-init.js';
 import { bootstrapTabs } from './modules/tabs.js';
 import { bootstrap_fold } from './modules/fold.js';
@@ -65,6 +68,7 @@ bootstrap_commands();
 bootstrapP0();
 bootstrapP1();
 bootstrapP1B();
+bootstrapP1C();
 bootstrap_io();
 bootstrapTabs();
 bootstrap_fold();
@@ -74,7 +78,7 @@ bootstrapPwa();
 // bootstrap 完成后再聚合命名空间：供浏览器控制台调试与 E2E 测试访问，避免向全局散落数百个符号。
 const NS = [core, lineType, inlineRender, tex, highlight, blocks, parser, history,
   serialize, caret, input, features, table, paste, commands, io, docx, fold, mobile, appInit, tabs, backup, pwa,
-  workspaceSnapshot, trash, trashUi, recovery, p0, p1, p1b];
+  workspaceSnapshot, trash, trashUi, recovery, p0, p1, p1b, p1c, searchQuery];
 const API = new Set(ME_API);
 const PUBLIC = new Set(ME_PUBLIC), TEST = new Set(ME_TEST), DEBUG = new Set(ME_DEBUG);
 const ME = {}, ME_TEST_NS = {}, ME_DEBUG_NS = {};

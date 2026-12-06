@@ -273,7 +273,18 @@
 
 <!-- 工作区搜索 -->
 <div id="file-search">
-  <div class="file-search-box"><input id="file-search-input" placeholder="输入文件名…"><div id="file-search-list"></div></div>
+  <div class="file-search-box">
+    <div class="file-search-head">
+      <input id="file-search-input" placeholder="输入文件名，空格分隔多个关键词…">
+      <div class="file-search-tools" role="toolbar" aria-label="搜索范围与选项">
+        <button type="button" class="fs-opt on" id="file-search-scope-quick" aria-pressed="true" title="按文件名搜索">文件名</button>
+        <button type="button" class="fs-opt" id="file-search-scope-global" aria-pressed="false" title="按文件内容搜索">内容</button>
+        <button type="button" class="fs-opt" id="file-search-case" aria-pressed="false" title="区分大小写">Aa</button>
+      </div>
+    </div>
+    <div id="file-search-meta"></div>
+    <div id="file-search-list"></div>
+  </div>
 </div>
 
 <!-- 命令面板 -->

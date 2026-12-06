@@ -213,6 +213,7 @@ export function rerenderCode(block,code,cStart,cEnd){
   pre.innerHTML=highlightCode(code,block.dataset.lang||'text');
   invalidateTextNodes($('code',block));
   if(cStart!==undefined)setCaret($('code',block),cStart,cEnd===undefined?cStart:cEnd);
+  try{block.dispatchEvent(new CustomEvent('me:code-rerendered',{bubbles:true}));}catch(e){}
   scheduleMutate();markDirty();
 }
 // 渲染表格单元格：空单元格保持为空（不插入占位 <br>）

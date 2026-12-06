@@ -887,6 +887,37 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
   .p1b-table-foot-bar{flex-wrap:wrap}
 }
 
+/* ---------- P1-C：围栏增强、图表增强、多关键词搜索 ---------- */
+.p1c-code-tools,.p1c-diagram-tools{display:flex;gap:4px;align-items:center}
+.code-tool{font-size:11px;line-height:1.5;padding:2px 7px;border-radius:20px;background:var(--ui-bg);border:1px solid var(--border);color:var(--muted);transition:var(--transition);cursor:pointer;white-space:nowrap}
+.code-tool:hover{color:var(--accent);border-color:var(--accent)}
+.code-tool.on{color:var(--accent);border-color:var(--accent);background:var(--ui-hover)}
+.codeblock code.code-nowrap{white-space:pre;word-break:normal;overflow-wrap:normal}
+.codeblock code.code-nowrap .ln{white-space:pre;overflow-wrap:normal}
+.codeblock.p1c-code-folded pre{max-height:12em;overflow:hidden}
+.codeblock.p1c-code-folded::after{content:"";position:absolute;left:1px;right:1px;bottom:1px;height:2.8em;background:linear-gradient(transparent,var(--code-bg));pointer-events:none;border-radius:0 0 10px 10px}
+.mermaid-block.p1c-diagram-zoomed .mermaid-view{overflow:auto;cursor:grab}
+.mermaid-block.p1c-diagram-zoomed .mermaid-svg{justify-content:flex-start;min-width:100%}
+.mermaid-block.p1c-diagram-zoomed .mermaid-view.p1c-diagram-panning{cursor:grabbing;user-select:none}
+.mermaid-block.p1c-diagram-full{position:fixed;inset:2vh 2vw;z-index:300;margin:0;display:flex;flex-direction:column;justify-content:center;background:var(--ui-bg);box-shadow:0 18px 60px rgba(0,0,0,.28);padding:56px 24px 24px}
+.mermaid-block.p1c-diagram-full .mermaid-view{width:100%;max-height:calc(100vh - 150px);overflow:auto;cursor:grab}
+.mermaid-block.p1c-diagram-full .mermaid-svg{justify-content:flex-start;min-width:100%}
+body.p1c-diagram-lock{overflow:hidden}
+.file-search-head{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--ui-border);padding-right:10px}
+.file-search-head #file-search-input{flex:1;min-width:0;border-bottom:0}
+.file-search-tools{display:flex;gap:4px;flex:0 0 auto}
+.fs-opt{font-size:11px;line-height:1.5;padding:3px 8px;border-radius:14px;border:1px solid var(--border);background:var(--ui-bg2);color:var(--muted);cursor:pointer}
+.fs-opt:hover,.fs-opt.on{color:var(--accent);border-color:var(--accent)}
+#file-search-meta{font-size:11.5px;color:var(--ui-muted);padding:7px 18px 4px;border-bottom:1px solid var(--ui-border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#file-search-list mark,.fs-preview mark{background:rgba(255,196,0,.35);color:inherit;border-radius:2px;padding:0 1px}
+@media (max-width:640px){
+  .p1c-code-tools,.p1c-diagram-tools{width:100%;flex-wrap:wrap}
+  .file-search-head{flex-wrap:wrap;padding:8px 10px 0}
+  .file-search-tools{width:100%;padding-bottom:6px}
+  .file-search-head #file-search-input{padding:10px 4px}
+  #file-search-meta{padding:6px 12px 4px}
+}
+
 </style>
 </head>
 <body>
@@ -1154,7 +1185,18 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
 
 <!-- 工作区搜索 -->
 <div id="file-search">
-  <div class="file-search-box"><input id="file-search-input" placeholder="输入文件名…"><div id="file-search-list"></div></div>
+  <div class="file-search-box">
+    <div class="file-search-head">
+      <input id="file-search-input" placeholder="输入文件名，空格分隔多个关键词…">
+      <div class="file-search-tools" role="toolbar" aria-label="搜索范围与选项">
+        <button type="button" class="fs-opt on" id="file-search-scope-quick" aria-pressed="true" title="按文件名搜索">文件名</button>
+        <button type="button" class="fs-opt" id="file-search-scope-global" aria-pressed="false" title="按文件内容搜索">内容</button>
+        <button type="button" class="fs-opt" id="file-search-case" aria-pressed="false" title="区分大小写">Aa</button>
+      </div>
+    </div>
+    <div id="file-search-meta"></div>
+    <div id="file-search-list"></div>
+  </div>
 </div>
 
 <!-- 命令面板 -->
@@ -2388,6 +2430,12 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
   function cleanupMermaidArtifacts() {
     $$('body > [id^="dmmd"],body > [id^="dmermaid"]').forEach((el) => el.remove());
   }
+  function notifyMermaidRendered(block2) {
+    try {
+      block2.dispatchEvent(new CustomEvent("me:mermaid-rendered", { bubbles: true }));
+    } catch (e) {
+    }
+  }
   function renderMermaidBlock(block2) {
     const code2 = block2.dataset.code || "", id = "mmd" + ++mermaidSeq;
     const token = (block2._mmdToken || 0) + 1;
@@ -2399,6 +2447,7 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
     if (!code2.trim()) {
       svgBox.innerHTML = "";
       msg.textContent = "（空图表）";
+      notifyMermaidRendered(block2);
       return;
     }
     msg.textContent = "图表加载中…";
@@ -2418,11 +2467,13 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
           block2.classList.add("fallback");
           svgBox.innerHTML = '<pre class="mermaid-fallback">' + escapeHtml(code2) + "</pre>";
           msg.textContent = "（图表语法或渲染错误，显示源码）";
+          notifyMermaidRendered(block2);
           return;
         }
         svgBox.innerHTML = out.svg;
         msg.textContent = "";
         block2.classList.add("rendered");
+        notifyMermaidRendered(block2);
       });
     }).catch((e) => {
       if (!block2.isConnected || block2._mmdToken !== token) return;
@@ -2430,6 +2481,7 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
       svgBox.innerHTML = '<pre class="mermaid-fallback">' + escapeHtml(code2) + "</pre>";
       const network = !navigator.onLine || /cdn|offline|load|network/i.test(e && e.message || "");
       msg.textContent = network ? "（离线/CDN 不可用，显示源码；联网后可重新渲染）" : "（图表语法或渲染错误，显示源码）";
+      notifyMermaidRendered(block2);
     });
   }
   function renderPendingMermaidBlocks(root = document) {
@@ -10536,6 +10588,10 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
     pre.innerHTML = highlightCode(code2, block2.dataset.lang || "text");
     invalidateTextNodes($("code", block2));
     if (cStart !== void 0) setCaret($("code", block2), cStart, cEnd === void 0 ? cStart : cEnd);
+    try {
+      block2.dispatchEvent(new CustomEvent("me:code-rerendered", { bubbles: true }));
+    } catch (e) {
+    }
     scheduleMutate();
     markDirty();
   }
@@ -12553,6 +12609,7 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
     THEMES: () => THEMES,
     WRAP_PAIRS: () => WRAP_PAIRS,
     _headingOffsetCache: () => _headingOffsetCache,
+    bindFileSearchMulti: () => bindFileSearchMulti,
     bindVersionUi: () => bindVersionUi,
     bootstrap_commands: () => bootstrap_commands,
     buildFindRegex: () => buildFindRegex,
@@ -12582,6 +12639,8 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
     ensureOutlineDefaultCollapsed: () => ensureOutlineDefaultCollapsed,
     execPalette: () => execPalette,
     exportLocalBackup: () => exportLocalBackup,
+    fileSearchCase: () => fileSearchCase,
+    fileSearchCaseSensitive: () => fileSearchCaseSensitive,
     fileSearchGeneration: () => fileSearchGeneration,
     fileSearchIdx: () => fileSearchIdx,
     fileSearchMode: () => fileSearchMode,
@@ -12652,16 +12711,19 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
     selectionViewportY: () => selectionViewportY,
     setBlockType: () => setBlockType,
     setBlockTypeSource: () => setBlockTypeSource,
+    setFileSearchMode: () => setFileSearchMode,
     setHeadingStartLevel: () => setHeadingStartLevel,
     setPageWidth: () => setPageWidth,
     setTheme: () => setTheme,
     setZoom: () => setZoom,
     showInstallGuide: () => showInstallGuide,
     showModal: () => showModal,
+    syncFileSearchTools: () => syncFileSearchTools,
     syncModeButtons: () => syncModeButtons,
     syncOutlineVisibility: () => syncOutlineVisibility,
     takeLinkState: () => takeLinkState,
     textareaCaretY: () => textareaCaretY,
+    toggleFileSearchCase: () => toggleFileSearchCase,
     toggleFocus: () => toggleFocus,
     toggleFullscreen: () => toggleFullscreen,
     toggleHeadingNumber: () => toggleHeadingNumber,
@@ -19210,6 +19272,130 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     refreshInstallUi();
   }
 
+  // src/modules/search-query.js
+  var search_query_exports = {};
+  __export(search_query_exports, {
+    findFirstTermIndex: () => findFirstTermIndex,
+    highlightSearchTerms: () => highlightSearchTerms,
+    matchAllTerms: () => matchAllTerms,
+    parseSearchTerms: () => parseSearchTerms,
+    previewSearchText: () => previewSearchText
+  });
+  function escapeHtml3(value) {
+    return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function parseSearchTerms(query) {
+    const source = String(query == null ? "" : query).trim();
+    if (!source) return [];
+    const terms = [];
+    let i2 = 0;
+    while (i2 < source.length) {
+      while (i2 < source.length && /\s/.test(source[i2])) i2++;
+      if (i2 >= source.length) break;
+      const quote = source[i2];
+      if (quote === '"' || quote === "'") {
+        i2++;
+        let buffer = "";
+        while (i2 < source.length) {
+          if (source[i2] === "\\" && i2 + 1 < source.length) {
+            buffer += source[i2 + 1];
+            i2 += 2;
+            continue;
+          }
+          if (source[i2] === quote) {
+            i2++;
+            break;
+          }
+          buffer += source[i2++];
+        }
+        if (buffer.trim()) terms.push(buffer.trim());
+      } else {
+        const start = i2;
+        while (i2 < source.length && !/\s/.test(source[i2])) i2++;
+        const token = source.slice(start, i2).trim();
+        if (token) terms.push(token);
+      }
+    }
+    const seen = /* @__PURE__ */ new Set();
+    return terms.filter((term) => {
+      const key = term.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+  function matchAllTerms(text2, terms, caseSensitive = false) {
+    if (!terms || !terms.length) return true;
+    const haystack = caseSensitive ? String(text2 == null ? "" : text2) : String(text2 == null ? "" : text2).toLowerCase();
+    return terms.every((term) => {
+      const needle = caseSensitive ? term : term.toLowerCase();
+      return haystack.includes(needle);
+    });
+  }
+  function findFirstTermIndex(text2, terms, caseSensitive = false) {
+    if (!terms || !terms.length) return -1;
+    const raw = String(text2 == null ? "" : text2);
+    const haystack = caseSensitive ? raw : raw.toLowerCase();
+    let best = -1;
+    for (const term of terms) {
+      const needle = caseSensitive ? term : term.toLowerCase();
+      const at = haystack.indexOf(needle);
+      if (at >= 0 && (best < 0 || at < best)) best = at;
+    }
+    return best;
+  }
+  function matchRanges(text2, terms, caseSensitive) {
+    const raw = String(text2 == null ? "" : text2);
+    const haystack = caseSensitive ? raw : raw.toLowerCase();
+    const ranges = [];
+    for (const term of terms || []) {
+      const needle = caseSensitive ? term : term.toLowerCase();
+      if (!needle) continue;
+      let at = haystack.indexOf(needle);
+      while (at >= 0) {
+        ranges.push([at, at + needle.length]);
+        at = haystack.indexOf(needle, at + Math.max(1, needle.length));
+      }
+    }
+    ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const merged = [];
+    for (const range of ranges) {
+      const last = merged[merged.length - 1];
+      if (last && range[0] <= last[1]) last[1] = Math.max(last[1], range[1]);
+      else merged.push([range[0], range[1]]);
+    }
+    return { raw, ranges: merged };
+  }
+  function highlightSearchTerms(text2, terms, caseSensitive = false) {
+    const { raw, ranges } = matchRanges(text2, terms, caseSensitive);
+    if (!ranges.length) return escapeHtml3(raw);
+    let out = "";
+    let cursor = 0;
+    for (const [start, end] of ranges) {
+      out += escapeHtml3(raw.slice(cursor, start));
+      out += "<mark>" + escapeHtml3(raw.slice(start, end)) + "</mark>";
+      cursor = end;
+    }
+    out += escapeHtml3(raw.slice(cursor));
+    return out;
+  }
+  function previewSearchText(text2, terms, caseSensitive = false, before = 45, after = 90) {
+    const raw = String(text2 == null ? "" : text2).replace(/\s+/g, " ");
+    const index = findFirstTermIndex(raw, terms, caseSensitive);
+    if (index < 0) {
+      const plain = raw.slice(0, before + after);
+      return { text: plain, html: escapeHtml3(plain), index: -1 };
+    }
+    const start = Math.max(0, index - before);
+    const end = Math.min(raw.length, index + after);
+    const slice = raw.slice(start, end);
+    return {
+      text: (start > 0 ? "…" : "") + slice + (end < raw.length ? "…" : ""),
+      html: (start > 0 ? "…" : "") + highlightSearchTerms(slice, terms, caseSensitive) + (end < raw.length ? "…" : ""),
+      index
+    };
+  }
+
   // src/modules/commands/search.js
   function paletteReset() {
     palIdx = 0;
@@ -19278,10 +19464,46 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   var fileSearchResults = [];
   var fileSearchIdx = 0;
   var fileSearchGeneration = 0;
+  var fileSearchCase = false;
   function fuzzyMatch(text2, q) {
     let i2 = 0;
     for (const ch of text2.toLowerCase()) if (ch === q[i2]) i2++;
     return i2 === q.length;
+  }
+  function fileSearchCaseSensitive() {
+    return fileSearchCase;
+  }
+  function syncFileSearchTools() {
+    const input = $("#file-search-input");
+    if (!input) return;
+    const quick = $("#file-search-scope-quick"), global = $("#file-search-scope-global"), cs = $("#file-search-case");
+    quick?.classList.toggle("on", fileSearchMode === "quick");
+    global?.classList.toggle("on", fileSearchMode === "global");
+    cs?.classList.toggle("on", fileSearchCase);
+    if (quick) quick.setAttribute("aria-pressed", String(fileSearchMode === "quick"));
+    if (global) global.setAttribute("aria-pressed", String(fileSearchMode === "global"));
+    if (cs) cs.setAttribute("aria-pressed", String(fileSearchCase));
+    input.placeholder = fileSearchMode === "quick" ? "输入文件名，空格分隔多个关键词…" : "搜索内容，空格分隔多个关键词…";
+  }
+  function setFileSearchMode(mode, rerender = true) {
+    if (mode !== "quick" && mode !== "global") return;
+    const changed = fileSearchMode !== mode;
+    fileSearchMode = mode;
+    if (changed) fileSearchIdx = 0;
+    syncFileSearchTools();
+    if (changed && rerender) renderWorkspaceSearch();
+  }
+  function toggleFileSearchCase() {
+    fileSearchCase = !fileSearchCase;
+    fileSearchIdx = 0;
+    syncFileSearchTools();
+    renderWorkspaceSearch();
+  }
+  function bindFileSearchMulti() {
+    $("#file-search-scope-quick")?.addEventListener("click", () => setFileSearchMode("quick"));
+    $("#file-search-scope-global")?.addEventListener("click", () => setFileSearchMode("global"));
+    $("#file-search-case")?.addEventListener("click", toggleFileSearchCase);
+    syncFileSearchTools();
   }
   async function openWorkspaceSearch(mode = "quick") {
     if (!State.workspaceRoot) {
@@ -19290,32 +19512,47 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
     fileSearchMode = mode;
     fileSearchIdx = 0;
+    syncFileSearchTools();
     const box = $("#file-search");
     box.classList.add("show");
     const input = $("#file-search-input");
     input.value = "";
-    input.placeholder = mode === "quick" ? "输入文件名快速打开…" : "搜索工作区文件内容…";
     if (!State.workspaceFiles.length) await refreshWorkspaceIndex();
     renderWorkspaceSearch();
     setTimeout(() => input.focus(), 20);
   }
   function paintWorkspaceSearch() {
     const list2 = $("#file-search-list");
+    if (!list2) return;
+    const q = $("#file-search-input")?.value.trim() || "", terms = parseSearchTerms(q);
+    const emptyText = !q && fileSearchMode === "global" ? "输入关键词开始搜索" : "没有匹配结果";
     fileSearchIdx = Math.min(fileSearchIdx, Math.max(0, fileSearchResults.length - 1));
-    list2.innerHTML = fileSearchResults.length ? fileSearchResults.map((r, i2) => '<div class="fs-result ' + (i2 === fileSearchIdx ? "active" : "") + '" data-i="' + i2 + '"><div class="fs-path">' + escapeHtml(r.file.path) + "</div>" + (r.preview ? '<div class="fs-preview">' + escapeHtml(r.preview) + "</div>" : "") + "</div>").join("") : '<div class="cmdk-empty">没有匹配结果</div>';
+    list2.innerHTML = fileSearchResults.length ? fileSearchResults.map((r, i2) => '<div class="fs-result ' + (i2 === fileSearchIdx ? "active" : "") + '" data-i="' + i2 + '"><div class="fs-path">' + (r.pathHtml || escapeHtml(r.file.path)) + "</div>" + (r.previewHtml || r.preview ? '<div class="fs-preview">' + (r.previewHtml || escapeHtml(r.preview)) + "</div>" : "") + "</div>").join("") : '<div class="cmdk-empty">' + emptyText + "</div>";
     $$(".fs-result", list2).forEach((el) => el.onclick = () => openWorkspaceResult(+el.dataset.i));
+    const meta = $("#file-search-meta");
+    if (meta) meta.innerHTML = q ? fileSearchResults.length + " 个文件 · " + terms.map(escapeHtml).join(" + ") : "输入关键词开始搜索；空格分隔多个关键词表示同时满足";
   }
   async function renderWorkspaceSearch() {
     const generation = ++fileSearchGeneration, q = $("#file-search-input").value.trim(), list2 = $("#file-search-list"), results = [];
     list2.innerHTML = '<div class="cmdk-empty">' + (q ? "正在搜索…" : "输入关键词开始搜索") + "</div>";
-    if (fileSearchMode === "quick") results.push(...State.workspaceFiles.filter((f) => !q || f.path.toLowerCase().includes(q.toLowerCase()) || fuzzyMatch(f.path, q.toLowerCase())).slice(0, 100).map((f) => ({ file: f, preview: "" })));
-    else if (q) for (const file of State.workspaceFiles) {
+    const terms = parseSearchTerms(q), cs = fileSearchCase;
+    if (fileSearchMode === "quick") {
+      const rows = State.workspaceFiles.filter((f) => {
+        if (!terms.length) return true;
+        const path = f.path || "";
+        if (matchAllTerms(path, terms, cs)) return true;
+        return terms.length === 1 && !cs && fuzzyMatch(path, terms[0].toLowerCase());
+      });
+      results.push(...rows.slice(0, 100).map((f) => ({ file: f, preview: "", pathHtml: q ? highlightSearchTerms(f.path, terms, cs) : escapeHtml(f.path) })));
+    } else if (terms.length) for (const file of State.workspaceFiles) {
       try {
         const f = await file.handle.getFile();
         const maxSize = 1024 * 1024;
         const text2 = f.size > maxSize ? await f.slice(0, maxSize).text() : await f.text();
-        const i2 = text2.toLowerCase().indexOf(q.toLowerCase());
-        if (i2 >= 0) results.push({ file, preview: text2.slice(Math.max(0, i2 - 45), i2 + q.length + 90).replace(/\s+/g, " ") });
+        if (matchAllTerms(text2, terms, cs)) {
+          const preview = previewSearchText(text2, terms, cs);
+          results.push({ file, preview: preview.text, previewHtml: preview.html });
+        }
       } catch (e) {
       }
       if (results.length >= 100 || generation !== fileSearchGeneration) break;
@@ -23474,6 +23711,300 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     bindImageResize();
   }
 
+  // src/modules/p1c.js
+  var p1c_exports = {};
+  __export(p1c_exports, {
+    bootstrapP1C: () => bootstrapP1C,
+    clampDiagramZoom: () => clampDiagramZoom,
+    decorateP1C: () => decorateP1C,
+    formatCode: () => formatCode,
+    formatCodeBlock: () => formatCodeBlock
+  });
+
+  // src/modules/p1c-utils.js
+  function trimCode(raw) {
+    const lines = String(raw == null ? "" : raw).replace(/\r\n?/g, "\n").split("\n").map((line) => line.replace(/[ \t]+$/g, ""));
+    while (lines.length && lines[0] === "") lines.shift();
+    while (lines.length && lines[lines.length - 1] === "") lines.pop();
+    return lines.join("\n");
+  }
+  function formatCode(text2, lang = "") {
+    const raw = String(text2 == null ? "" : text2).replace(/\r\n?/g, "\n");
+    const language = String(lang || "").trim().toLowerCase();
+    if (language === "json" || language === "jsonc") {
+      try {
+        const parsed = JSON.parse(raw);
+        return { text: JSON.stringify(parsed, null, 2), ok: true, kind: "json" };
+      } catch (error2) {
+        return { text: trimCode(raw), ok: false, kind: "trim", error: error2.message };
+      }
+    }
+    return { text: trimCode(raw), ok: true, kind: "trim" };
+  }
+  function clampDiagramZoom(value, min = 0.5, max = 3) {
+    const number = Number(value);
+    const safe = Number.isFinite(number) ? number : 1;
+    const clamped = Math.max(min, Math.min(max, safe));
+    return Math.round(clamped * 4) / 4;
+  }
+
+  // src/modules/p1c.js
+  function codeOf(block2) {
+    return $("code", block2);
+  }
+  function diagramOf(block2) {
+    return $(".mermaid-svg svg", block2);
+  }
+  function setPressed(button, on2) {
+    if (!button) return;
+    button.classList.toggle("on", on2);
+    button.setAttribute("aria-pressed", String(on2));
+  }
+  function syncCodeTools(block2) {
+    const code2 = codeOf(block2);
+    if (!code2) return;
+    const tools = $(".p1c-code-tools", block2);
+    if (!tools) return;
+    setPressed($('[data-p1c-code="ln"]', tools), code2.classList.contains("show-ln"));
+    setPressed($('[data-p1c-code="wrap"]', tools), !code2.classList.contains("code-nowrap"));
+    const fold = $('[data-p1c-code="fold"]', tools);
+    if (fold) {
+      fold.textContent = block2.classList.contains("p1c-code-folded") ? "展开" : "折叠";
+      fold.classList.toggle("on", block2.classList.contains("p1c-code-folded"));
+    }
+  }
+  function addCodeTools(block2) {
+    if (!block2 || block2.dataset.type !== "codeblock") return;
+    const actions = $(".code-actions", block2);
+    if (!actions) return;
+    let tools = $(".p1c-code-tools", actions);
+    if (!tools) {
+      tools = document.createElement("span");
+      tools.className = "p1c-code-tools";
+      tools.innerHTML = '<button type="button" class="code-tool" data-p1c-code="ln" title="显示/隐藏行号" aria-label="显示或隐藏行号">行号</button><button type="button" class="code-tool" data-p1c-code="wrap" title="自动换行/横向滚动" aria-label="切换自动换行">换行</button><button type="button" class="code-tool" data-p1c-code="fold" title="折叠/展开长代码" aria-label="折叠或展开代码">折叠</button><button type="button" class="code-tool" data-p1c-code="format" title="格式化 JSON / 去除行尾空格" aria-label="整理代码">整理</button>';
+      actions.appendChild(tools);
+    }
+    syncCodeTools(block2);
+  }
+  function applyCodePrefs(block2) {
+    const code2 = codeOf(block2);
+    if (!code2) return;
+    if (block2.dataset.p1cLn === "1") code2.classList.add("show-ln");
+    else if (block2.dataset.p1cLn === "0") code2.classList.remove("show-ln");
+    if (block2.dataset.p1cWrap === "nowrap") code2.classList.add("code-nowrap");
+    else if (block2.dataset.p1cWrap === "wrap") code2.classList.remove("code-nowrap");
+    syncCodeTools(block2);
+  }
+  function formatCodeBlock(block2) {
+    const code2 = codeOf(block2);
+    if (!code2) return false;
+    const before = code2.textContent;
+    const result = formatCode(before, block2.dataset.lang || "");
+    if (result.text === before) {
+      toast(result.kind === "json" ? "JSON 已是格式化状态" : "代码无需整理");
+      return false;
+    }
+    rerenderCode(block2, result.text);
+    applyCodePrefs(block2);
+    commitHistory("struct");
+    saveDraft();
+    if (result.kind === "json") toast("已格式化 JSON");
+    else if (!result.ok) toast("JSON 解析失败，已去除行尾空格");
+    else toast("已整理：去除行尾空格与首尾空行");
+    return true;
+  }
+  function handleCodeAction(block2, action) {
+    const code2 = codeOf(block2);
+    if (!code2) return;
+    if (action === "ln") {
+      const on2 = !code2.classList.contains("show-ln");
+      code2.classList.toggle("show-ln", on2);
+      block2.dataset.p1cLn = on2 ? "1" : "0";
+      syncCodeTools(block2);
+    } else if (action === "wrap") {
+      const nowrap = !code2.classList.contains("code-nowrap");
+      code2.classList.toggle("code-nowrap", nowrap);
+      block2.dataset.p1cWrap = nowrap ? "nowrap" : "wrap";
+      syncCodeTools(block2);
+    } else if (action === "fold") {
+      const folded2 = block2.classList.toggle("p1c-code-folded");
+      block2.dataset.p1cFold = folded2 ? "1" : "0";
+      syncCodeTools(block2);
+    } else if (action === "format") {
+      formatCodeBlock(block2);
+    }
+  }
+  function diagramZoom(block2) {
+    return clampDiagramZoom(block2.dataset.p1cZoom || 1);
+  }
+  function applyDiagramZoom(block2) {
+    const svg = diagramOf(block2);
+    const zoom = diagramZoom(block2);
+    if (svg) {
+      if (zoom === 1) {
+        svg.style.removeProperty("width");
+        svg.style.removeProperty("max-width");
+      } else {
+        svg.style.width = Math.round(zoom * 100) + "%";
+        svg.style.maxWidth = "none";
+      }
+    }
+    block2.classList.toggle("p1c-diagram-zoomed", zoom !== 1);
+    syncDiagramTools(block2);
+  }
+  function syncDiagramTools(block2) {
+    const tools = $(".p1c-diagram-tools", block2);
+    if (!tools) return;
+    const label = $('[data-p1c-diagram="reset"]', tools);
+    if (label) label.textContent = Math.round(diagramZoom(block2) * 100) + "%";
+    setPressed($('[data-p1c-diagram="fit"]', tools), block2.classList.contains("p1c-diagram-full"));
+    const retry = $('[data-p1c-diagram="retry"]', tools);
+    if (retry) retry.classList.toggle("on", block2.classList.contains("fallback"));
+  }
+  function addDiagramTools(block2) {
+    if (!block2 || block2.dataset.type !== "mermaid") return;
+    const actions = $(".code-actions", block2);
+    if (!actions) return;
+    let tools = $(".p1c-diagram-tools", actions);
+    if (!tools) {
+      tools = document.createElement("span");
+      tools.className = "p1c-diagram-tools";
+      tools.innerHTML = '<button type="button" class="code-tool" data-p1c-diagram="out" title="缩小图表" aria-label="缩小图表">−</button><button type="button" class="code-tool" data-p1c-diagram="reset" title="恢复 100%" aria-label="恢复图表原始大小">100%</button><button type="button" class="code-tool" data-p1c-diagram="in" title="放大图表" aria-label="放大图表">＋</button><button type="button" class="code-tool" data-p1c-diagram="fit" title="全屏查看" aria-label="全屏查看图表">全屏</button><button type="button" class="code-tool" data-p1c-diagram="retry" title="重新渲染图表" aria-label="重新渲染图表">重试</button>';
+      actions.appendChild(tools);
+    }
+    applyDiagramZoom(block2);
+  }
+  function setDiagramZoom(block2, value) {
+    block2.dataset.p1cZoom = String(clampDiagramZoom(value));
+    applyDiagramZoom(block2);
+  }
+  function closeDiagramFullscreen() {
+    $$(".mermaid-block.p1c-diagram-full").forEach((block2) => {
+      block2.classList.remove("p1c-diagram-full");
+      syncDiagramTools(block2);
+    });
+    document.body.classList.remove("p1c-diagram-lock");
+  }
+  function toggleDiagramFullscreen(block2) {
+    const opening = !block2.classList.contains("p1c-diagram-full");
+    closeDiagramFullscreen();
+    if (opening) {
+      block2.classList.add("p1c-diagram-full");
+      document.body.classList.add("p1c-diagram-lock");
+    }
+    syncDiagramTools(block2);
+  }
+  function retryDiagram(block2) {
+    block2.classList.remove("rendered", "fallback");
+    block2._mmdToken = (block2._mmdToken || 0) + 1;
+    renderMermaidBlock(block2);
+  }
+  function handleDiagramAction(block2, action) {
+    const zoom = diagramZoom(block2);
+    if (action === "in") setDiagramZoom(block2, zoom + 0.25);
+    else if (action === "out") setDiagramZoom(block2, zoom - 0.25);
+    else if (action === "reset") setDiagramZoom(block2, 1);
+    else if (action === "fit") toggleDiagramFullscreen(block2);
+    else if (action === "retry") retryDiagram(block2);
+  }
+  function decorateP1C(root = editorHost) {
+    if (!root || !root.querySelectorAll) return;
+    $$(".codeblock", root).forEach(addCodeTools);
+    $$(".mermaid-block", root).forEach(addDiagramTools);
+  }
+  var decorateFrame = 0;
+  function scheduleDecorate() {
+    if (decorateFrame) return;
+    decorateFrame = requestAnimationFrame(() => {
+      decorateFrame = 0;
+      decorateP1C();
+    });
+  }
+  function bindCodeEvents() {
+    editorHost.addEventListener("click", (e) => {
+      const button = e.target.closest && e.target.closest("[data-p1c-code]");
+      if (!button) return;
+      const block2 = button.closest(".codeblock");
+      if (!block2) return;
+      e.preventDefault();
+      handleCodeAction(block2, button.dataset.p1cCode);
+    });
+    editorHost.addEventListener("me:code-rerendered", (e) => {
+      const block2 = e.target.closest && e.target.closest(".codeblock");
+      if (block2) applyCodePrefs(block2);
+    });
+  }
+  function bindDiagramEvents() {
+    editorHost.addEventListener("click", (e) => {
+      const button = e.target.closest && e.target.closest("[data-p1c-diagram]");
+      if (!button) return;
+      const block2 = button.closest(".mermaid-block");
+      if (!block2) return;
+      e.preventDefault();
+      handleDiagramAction(block2, button.dataset.p1cDiagram);
+    });
+    editorHost.addEventListener("me:mermaid-rendered", (e) => {
+      const block2 = e.target.closest && e.target.closest(".mermaid-block");
+      if (block2) {
+        addDiagramTools(block2);
+        applyDiagramZoom(block2);
+      }
+    });
+    editorHost.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && $(".mermaid-block.p1c-diagram-full")) {
+        e.preventDefault();
+        closeDiagramFullscreen();
+      }
+    }, true);
+    let pan = null;
+    editorHost.addEventListener("pointerdown", (e) => {
+      const view2 = e.target.closest && e.target.closest(".mermaid-view");
+      if (!view2 || e.button !== 0) return;
+      const block2 = view2.closest(".mermaid-block");
+      if (!block2 || diagramZoom(block2) <= 1 || block2.classList.contains("p1c-diagram-full")) return;
+      pan = { view: view2, x: e.clientX, y: e.clientY, left: view2.scrollLeft, top: view2.scrollTop, id: e.pointerId };
+      try {
+        view2.setPointerCapture(e.pointerId);
+      } catch (err2) {
+      }
+      view2.classList.add("p1c-diagram-panning");
+      e.preventDefault();
+    });
+    editorHost.addEventListener("pointermove", (e) => {
+      if (!pan || e.pointerId !== pan.id) return;
+      pan.view.scrollLeft = pan.left - (e.clientX - pan.x);
+      pan.view.scrollTop = pan.top - (e.clientY - pan.y);
+    });
+    const endPan = () => {
+      if (!pan) return;
+      pan.view.classList.remove("p1c-diagram-panning");
+      pan = null;
+    };
+    editorHost.addEventListener("pointerup", endPan);
+    editorHost.addEventListener("pointercancel", endPan);
+  }
+  function bootstrapP1C() {
+    bindCodeEvents();
+    bindDiagramEvents();
+    bindFileSearchMulti();
+    decorateP1C();
+    const observer = new MutationObserver((records) => {
+      let relevant = false;
+      for (const record of records) {
+        for (const node2 of record.addedNodes || []) {
+          if (node2.nodeType !== 1) continue;
+          if (node2.matches && (node2.matches(".codeblock,.mermaid-block") || node2.querySelector(".codeblock,.mermaid-block"))) {
+            relevant = true;
+            break;
+          }
+        }
+        if (relevant) break;
+      }
+      if (relevant) scheduleDecorate();
+    });
+    observer.observe(editorHost, { childList: true, subtree: true });
+  }
+
   // src/modules/public-api.js
   var ME_API = [
     "$",
@@ -24054,6 +24585,21 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "closeTableEnhance",
     "tableEnhance",
     "bootstrapP1B",
+    "bootstrapP1C",
+    "decorateP1C",
+    "formatCodeBlock",
+    "formatCode",
+    "clampDiagramZoom",
+    "fileSearchCaseSensitive",
+    "syncFileSearchTools",
+    "setFileSearchMode",
+    "toggleFileSearchCase",
+    "bindFileSearchMulti",
+    "parseSearchTerms",
+    "matchAllTerms",
+    "findFirstTermIndex",
+    "highlightSearchTerms",
+    "previewSearchText",
     "normalizeTable",
     "filterRows",
     "sortRows",
@@ -24188,6 +24734,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "openTableEnhance",
     "closeTableEnhance",
     "tableEnhance",
+    "formatCodeBlock",
     "fileNew",
     "fileOpen",
     "fileOpenFile",
@@ -24275,6 +24822,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   bootstrapP0();
   bootstrapP1();
   bootstrapP1B();
+  bootstrapP1C();
   bootstrap_io();
   bootstrapTabs();
   bootstrap_fold();
@@ -24310,7 +24858,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     recovery_exports,
     p0_exports,
     p1_exports,
-    p1b_exports
+    p1b_exports,
+    p1c_exports,
+    search_query_exports
   ];
   var API = new Set(ME_API);
   var PUBLIC = new Set(ME_PUBLIC);

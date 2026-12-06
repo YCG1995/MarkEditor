@@ -3,6 +3,7 @@ import { editor, State, $, $$, toast, escapeHtml, debounce } from '../core.js';
 import { Cmds, hotLabel } from './registry.js';
 import { openMdFile, refreshWorkspaceIndex } from '../io.js';
 import { emit } from '../events.js';
+import { parseSearchTerms, matchAllTerms, previewSearchText, highlightSearchTerms } from '../search-query.js';
 
 export function paletteReset(){palIdx=0;}
 export function paletteMove(delta){palIdx=Math.max(0,Math.min(palList.length-1,palIdx+delta));}
@@ -39,20 +40,68 @@ export function execPalette(){
   c.run();if(c.id!=='undo'&&c.id!=='redo')emit('history:commit','struct');
 }
 
-export let fileSearchMode='quick',fileSearchResults=[],fileSearchIdx=0,fileSearchGeneration=0;
+export let fileSearchMode='quick',fileSearchResults=[],fileSearchIdx=0,fileSearchGeneration=0,fileSearchCase=false;
 export function fuzzyMatch(text,q){let i=0;for(const ch of text.toLowerCase())if(ch===q[i])i++;return i===q.length;}
-export async function openWorkspaceSearch(mode='quick'){
-  if(!State.workspaceRoot){toast('请先打开工作区');return;}fileSearchMode=mode;fileSearchIdx=0;const box=$('#file-search');box.classList.add('show');
-  const input=$('#file-search-input');input.value='';input.placeholder=mode==='quick'?'输入文件名快速打开…':'搜索工作区文件内容…';if(!State.workspaceFiles.length)await refreshWorkspaceIndex();renderWorkspaceSearch();setTimeout(()=>input.focus(),20);
+export function fileSearchCaseSensitive(){return fileSearchCase;}
+export function syncFileSearchTools(){
+  const input=$('#file-search-input');if(!input)return;
+  const quick=$('#file-search-scope-quick'),global=$('#file-search-scope-global'),cs=$('#file-search-case');
+  quick?.classList.toggle('on',fileSearchMode==='quick');
+  global?.classList.toggle('on',fileSearchMode==='global');
+  cs?.classList.toggle('on',fileSearchCase);
+  if(quick)quick.setAttribute('aria-pressed',String(fileSearchMode==='quick'));
+  if(global)global.setAttribute('aria-pressed',String(fileSearchMode==='global'));
+  if(cs)cs.setAttribute('aria-pressed',String(fileSearchCase));
+  input.placeholder=fileSearchMode==='quick'?'输入文件名，空格分隔多个关键词…':'搜索内容，空格分隔多个关键词…';
 }
-export function paintWorkspaceSearch(){const list=$('#file-search-list');fileSearchIdx=Math.min(fileSearchIdx,Math.max(0,fileSearchResults.length-1));list.innerHTML=fileSearchResults.length?fileSearchResults.map((r,i)=>'<div class="fs-result '+(i===fileSearchIdx?'active':'')+'" data-i="'+i+'"><div class="fs-path">'+escapeHtml(r.file.path)+'</div>'+(r.preview?'<div class="fs-preview">'+escapeHtml(r.preview)+'</div>':'')+'</div>').join(''):'<div class="cmdk-empty">没有匹配结果</div>';$$('.fs-result',list).forEach(el=>el.onclick=()=>openWorkspaceResult(+el.dataset.i));}
+export function setFileSearchMode(mode,rerender=true){
+  if(mode!=='quick'&&mode!=='global')return;
+  const changed=fileSearchMode!==mode;fileSearchMode=mode;if(changed)fileSearchIdx=0;
+  syncFileSearchTools();
+  if(changed&&rerender)renderWorkspaceSearch();
+}
+export function toggleFileSearchCase(){
+  fileSearchCase=!fileSearchCase;fileSearchIdx=0;syncFileSearchTools();renderWorkspaceSearch();
+}
+export function bindFileSearchMulti(){
+  $('#file-search-scope-quick')?.addEventListener('click',()=>setFileSearchMode('quick'));
+  $('#file-search-scope-global')?.addEventListener('click',()=>setFileSearchMode('global'));
+  $('#file-search-case')?.addEventListener('click',toggleFileSearchCase);
+  syncFileSearchTools();
+}
+export async function openWorkspaceSearch(mode='quick'){
+  if(!State.workspaceRoot){toast('请先打开工作区');return;}fileSearchMode=mode;fileSearchIdx=0;syncFileSearchTools();
+  const box=$('#file-search');box.classList.add('show');
+  const input=$('#file-search-input');input.value='';if(!State.workspaceFiles.length)await refreshWorkspaceIndex();renderWorkspaceSearch();setTimeout(()=>input.focus(),20);
+}
+export function paintWorkspaceSearch(){
+  const list=$('#file-search-list');if(!list)return;
+  const q=$('#file-search-input')?.value.trim()||'',terms=parseSearchTerms(q);
+  const emptyText=!q&&fileSearchMode==='global'?'输入关键词开始搜索':'没有匹配结果';
+  fileSearchIdx=Math.min(fileSearchIdx,Math.max(0,fileSearchResults.length-1));
+  list.innerHTML=fileSearchResults.length?fileSearchResults.map((r,i)=>'<div class="fs-result '+(i===fileSearchIdx?'active':'')+'" data-i="'+i+'"><div class="fs-path">'+(r.pathHtml||escapeHtml(r.file.path))+'</div>'+(r.previewHtml||r.preview?'<div class="fs-preview">'+(r.previewHtml||escapeHtml(r.preview))+'</div>':'')+'</div>').join(''):'<div class="cmdk-empty">'+emptyText+'</div>';
+  $$('.fs-result',list).forEach(el=>el.onclick=()=>openWorkspaceResult(+el.dataset.i));
+  const meta=$('#file-search-meta');
+  if(meta)meta.innerHTML=q?(fileSearchResults.length+' 个文件 · '+terms.map(escapeHtml).join(' + ')):'输入关键词开始搜索；空格分隔多个关键词表示同时满足';
+}
 export async function renderWorkspaceSearch(){
   const generation=++fileSearchGeneration,q=$('#file-search-input').value.trim(),list=$('#file-search-list'),results=[];list.innerHTML='<div class="cmdk-empty">'+(q?'正在搜索…':'输入关键词开始搜索')+'</div>';
-  if(fileSearchMode==='quick')results.push(...State.workspaceFiles.filter(f=>!q||f.path.toLowerCase().includes(q.toLowerCase())||fuzzyMatch(f.path,q.toLowerCase())).slice(0,100).map(f=>({file:f,preview:''})));
-  else if(q)for(const file of State.workspaceFiles){try{
+  const terms=parseSearchTerms(q),cs=fileSearchCase;
+  if(fileSearchMode==='quick'){
+    const rows=State.workspaceFiles.filter(f=>{
+      if(!terms.length)return true;
+      const path=f.path||'';
+      if(matchAllTerms(path,terms,cs))return true;
+      return terms.length===1&&!cs&&fuzzyMatch(path,terms[0].toLowerCase());
+    });
+    results.push(...rows.slice(0,100).map(f=>({file:f,preview:'',pathHtml:q?highlightSearchTerms(f.path,terms,cs):escapeHtml(f.path)})));
+  }else if(terms.length)for(const file of State.workspaceFiles){try{
     const f=await file.handle.getFile();const maxSize=1024*1024;
     const text=f.size>maxSize?await f.slice(0,maxSize).text():await f.text();
-    const i=text.toLowerCase().indexOf(q.toLowerCase());if(i>=0)results.push({file,preview:text.slice(Math.max(0,i-45),i+q.length+90).replace(/\s+/g,' ')});
+    if(matchAllTerms(text,terms,cs)){
+      const preview=previewSearchText(text,terms,cs);
+      results.push({file,preview:preview.text,previewHtml:preview.html});
+    }
   }catch(e){}if(results.length>=100||generation!==fileSearchGeneration)break;}
   if(generation!==fileSearchGeneration)return;fileSearchResults=results;paintWorkspaceSearch();
 }

@@ -103,5 +103,11 @@
     "file": "tests/p1b-plugins.test.html",
     "selector": "#result",
     "timeoutMs": 120000
+  },
+  {
+    "name": "p1c-plugins",
+    "file": "tests/p1c-plugins.test.html",
+    "selector": "#result",
+    "timeoutMs": 120000
   }
 ]
