@@ -70,6 +70,16 @@ async function run(){
     eq(q('code',qa('#editor .codeblock')[0]).textContent,before,'撤销恢复到格式化前');
   });
 
+  test('只读模式禁止围栏整理写回',async()=>{
+    W.ME.State.filename='p1c-code-ro.md';
+    W.ME.loadMarkdown('```json\n{"a":1}\n```');await sleep(220);
+    W.ME.toggleReadOnly(true);await frame();
+    const before=W.ME.serialize();
+    q('[data-p1c-code="format"]',q('#editor .codeblock')).click();await sleep(120);
+    eq(W.ME.serialize(),before,'只读模式点击整理不修改文档');
+    W.ME.toggleReadOnly(false);W.ME.setDirty?.(false);
+  });
+
   test('Mermaid 工具栏支持缩放、全屏与 Escape 退出',async()=>{
     W.ME.State.filename='p1c-mermaid.md';
     W.ME.loadMarkdown(MERMAID);await sleep(500);

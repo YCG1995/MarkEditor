@@ -1,6 +1,6 @@
 /* P1-C：围栏增强、Mermaid 图表增强与多关键词搜索入口。
    围栏与图表都只改视图类/内联样式，不把工具条写进 Markdown。 */
-import { $, $$, editorHost, toast } from './core.js';
+import { $, $$, editorHost, toast, State } from './core.js';
 import { rerenderCode } from './caret.js';
 import { commitHistory } from './history.js';
 import { saveDraft } from './io/drafts.js';
@@ -66,6 +66,7 @@ function applyCodePrefs(block) {
 export function formatCodeBlock(block) {
   const code = codeOf(block);
   if (!code) return false;
+  if (State.view && State.view.readOnly) { toast('只读模式下不能整理代码'); return false; }
   const before = code.textContent;
   const result = formatCode(before, block.dataset.lang || '');
   if (result.text === before) {
