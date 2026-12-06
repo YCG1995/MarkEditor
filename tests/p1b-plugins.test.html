@@ -37,6 +37,7 @@ async function run(){
     record(q('#p1b-table-modal').classList.contains('show'),'面板显示');
     eq(previewRows().length,3,'默认每页显示 3 行');
     eq(q('#p1b-table-status').textContent.includes('共 3 行'),true,'状态栏统计 3 行');
+    record(q('#p1b-table-search').getBoundingClientRect().width>200,'搜索框占据可用宽度');
   });
 
   test('搜索过滤表格行',async()=>{

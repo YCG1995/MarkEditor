@@ -854,6 +854,8 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
 #p1b-table-modal .modal{width:820px}
 .p1b-table-bar{display:flex;gap:8px;align-items:center;margin:4px 0 10px}
 .p1b-table-search{flex:1;min-width:0;background:var(--ui-bg2);color:var(--ui-text);border:1px solid var(--ui-border);border-radius:7px;padding:8px 11px;outline:none;font-size:13.5px}
+#p1b-table-modal .p1b-table-bar .p1b-table-search{width:auto;flex:1 1 auto}
+#p1b-table-modal .p1b-table-bar .p1b-table-size{width:auto;flex:0 0 auto;max-width:150px}
 .p1b-table-search:focus{border-color:var(--accent)}
 .p1b-table-size{background:var(--ui-bg2);color:var(--ui-text);border:1px solid var(--ui-border);border-radius:7px;padding:8px 9px;font-size:13px}
 .p1b-table-view{max-height:48vh;overflow:auto;border:1px solid var(--ui-border);border-radius:9px;background:var(--ui-bg2)}
