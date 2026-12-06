@@ -19,9 +19,14 @@ const COVERAGE_HTML = path.join(ROOT, 'offline-markdown-editor.coverage.html');
 const SUITES_FILE = path.join(HERE, 'suites.json');
 
 const EDGE_CANDIDATES = [
+  process.env.ME_BROWSER,
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
   'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
-];
+  '/usr/local/bin/chromium',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/usr/bin/google-chrome',
+].filter(Boolean);
 
 const defaultSuites = [
   { name: 'mode-matrix', file: 'tests/mode-edit-matrix.test.html', selector: '#summary', timeoutMs: 300000 },
@@ -267,6 +272,7 @@ async function runSuite(suite, edge) {
     '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding',
     '--remote-allow-origins=*',
+    ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
     '--window-size=1440,1000',
     '--force-device-scale-factor=1',
     `--remote-debugging-port=${port}`,
@@ -394,7 +400,7 @@ async function main() {
   }
   const edge = findEdge();
   if (!edge) {
-    console.error('未找到 msedge.exe');
+    console.error('未找到可用浏览器（msedge/chromium）');
     process.exitCode = 2;
     return;
   }

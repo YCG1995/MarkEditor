@@ -85,5 +85,23 @@
     "file": "tests/p2.test.html",
     "selector": "#result",
     "timeoutMs": 120000
+  },
+  {
+    "name": "p0-plugins",
+    "file": "tests/p0-plugins.test.html",
+    "selector": "#result",
+    "timeoutMs": 120000
+  },
+  {
+    "name": "p1-plugins",
+    "file": "tests/p1-plugins.test.html",
+    "selector": "#result",
+    "timeoutMs": 120000
+  },
+  {
+    "name": "p1b-plugins",
+    "file": "tests/p1b-plugins.test.html",
+    "selector": "#result",
+    "timeoutMs": 120000
   }
 ]
