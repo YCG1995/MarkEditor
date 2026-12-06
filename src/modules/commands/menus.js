@@ -13,11 +13,11 @@ import { emit, on } from '../events.js';
 /* ---------- 菜单 ---------- */
 export const MENUS=[
  {label:'文件',items:['new','tabNew','templateNew','templateSave','tabClose','-','open','openFile',{sub:'最近工作区',recent:'workspace'},{sub:'最近文件',recent:'file'},'refreshWorkspace','-','save','saveAs','versionHistory','-','backupExport','backupImport','-','exportDocx','exportWord','exportHtml','exportEditable','copyMd','-','print']},
- {label:'编辑',items:['undo','redo','-','find','replace','spellcheck','globalSearch','quickOpen','-','copyRich','-','mdPadding','-','palette']},
+ {label:'编辑',items:['undo','redo','-','find','replace','spellcheck','globalSearch','quickOpen','-','copyRich','-','mdPadding','-','markdownLint','-','navBack','navForward','-','palette']},
  {label:'段落',items:['text','h1','h2','h3','h4','h5','h6','-','quote','ul','ol','task','-','codeblock','mathblock','table','hr','toc','-','indent','outdent']},
- {label:'格式',items:['bold','italic','underline','strike','mark','inlineCode','-','link','image','-','clearInline','removeBlankLines']},
+ {label:'格式',items:['bold','italic','underline','strike','mark','inlineCode','-','link','image','-','clearInline','removeBlankLines','-',{sub:'文本转换',items:[{cmd:'textUpper',label:'转为大写'},{cmd:'textLower',label:'转为小写'},{cmd:'textTitle',label:'单词首字母大写'},{cmd:'textFullWidth',label:'转为全角'},{cmd:'textHalfWidth',label:'转为半角'},{cmd:'textSortLines',label:'按行排序'},{cmd:'textUniqueLines',label:'按行去重'},{cmd:'textTrimEnds',label:'去除行尾空格'}]}]},
  {label:'插入',items:['codeblock','mathblock','mermaidblock','table','hr','toc','-','link','image','dateTime']},
- {label:'视图',items:['sidebar','showFiles','showOutline','source','-','focus','typewriter','fullscreen','appWindow','installGuide','-','rightOutline','readOnly','noImage','blurMode','actionDock','hotkeys','-','collapseAll','expandAll','-','zoomOut','zoomReset','zoomIn','-','pageNarrow','pageStandard','pageWide','pageFull','-','headingNumber',{sub:'编号起始级别',items:[{cmd:'headingStart1',label:'从 H1 开始'},{cmd:'headingStart2',label:'从 H2 开始'},{cmd:'headingStart3',label:'从 H3 开始'},{cmd:'headingStart4',label:'从 H4 开始'}]},{sub:'主题',items:THEMES.map(t=>({theme:t[0],label:t[1]}))}]},
+ {label:'视图',items:['sidebar','showFiles','showOutline','source','-','focus','typewriter','fullscreen','appWindow','installGuide','-','rightOutline','bookmarkToggle','bookmarkList','bookmarkPrev','bookmarkNext','-','readOnly','noImage','blurMode','actionDock','hotkeys','-','collapseAll','expandAll','collapseAllLists','expandAllLists','-','zoomOut','zoomReset','zoomIn','-','pageNarrow','pageStandard','pageWide','pageFull','-','headingNumber',{sub:'编号起始级别',items:[{cmd:'headingStart1',label:'从 H1 开始'},{cmd:'headingStart2',label:'从 H2 开始'},{cmd:'headingStart3',label:'从 H3 开始'},{cmd:'headingStart4',label:'从 H4 开始'}]},{sub:'主题',items:THEMES.map(t=>({theme:t[0],label:t[1]}))}]},
  {label:'帮助',items:['palette','-','settings','about','welcome']},
 ];
 export function buildMenus(){

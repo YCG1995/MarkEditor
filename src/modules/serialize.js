@@ -98,7 +98,7 @@ export function nodeToMd(node,depth=0){
     }
     return unescapeHtml(node.dataset.md||'');
   }
-  if(cls.contains('code-actions')||cls.contains('table-tools')||cls.contains('math-hint')||cls.contains('col-resizer')||cls.contains('heading-fold'))return '';
+  if(cls.contains('code-actions')||cls.contains('table-tools')||cls.contains('math-hint')||cls.contains('col-resizer')||cls.contains('heading-fold')||cls.contains('p1-ui'))return '';
   let out='';
   for(const c of node.childNodes)out+=nodeToMd(c,depth+1);
   return out;

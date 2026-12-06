@@ -798,3 +798,54 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
 .p0-hk-input.saved{border-color:#2a7;color:#2a7}
 .p0-hk-reset{width:24px;height:24px;border-radius:5px;color:var(--ui-muted);font-size:14px}
 .p0-hk-reset:hover{background:var(--ui-hover);color:var(--accent)}
+
+/* ===== P1-A：列表折叠、书签、文本转换与 Markdown 检查 ===== */
+.p1-list-hidden{display:none!important}
+.list-fold{position:absolute;left:calc(24px * var(--indent,0) - 14px);top:.08em;width:14px;height:1.5em;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:11px;line-height:1;cursor:pointer;user-select:none;opacity:.32;transition:opacity .12s,color .12s}
+.list-item:hover>.list-fold,.list-fold:focus{opacity:1}
+.list-fold:hover{color:var(--accent)}
+.p1-bookmarked{box-shadow:inset 3px 0 0 var(--accent)}
+.p1-bookmark-mark{position:absolute;right:-13px;top:-3px;font-size:10px;line-height:1;opacity:.42;cursor:pointer;user-select:none;z-index:2}
+.p1-bookmark-mark:hover{opacity:.9}
+.p1-bookmark-modal{width:560px!important;max-width:calc(100vw - 28px)}
+.p1-bookmark-list{max-height:58vh;overflow:auto}
+.p1-bookmark-row{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--ui-border)}
+.p1-bookmark-row:last-child{border-bottom:0}
+.p1-bookmark-jump{display:flex;align-items:center;gap:8px;flex:1;min-width:0;padding:9px 4px;text-align:left;color:var(--ui-text);font-size:13px}
+.p1-bookmark-jump:hover{color:var(--accent)}
+.p1-bookmark-idx{flex:0 0 22px;color:var(--ui-muted);font:10.5px/1.5 var(--mono);text-align:right}
+.p1-bookmark-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p1-bookmark-type{flex:0 0 auto;color:var(--ui-muted);font-size:11px;padding:1px 5px;border:1px solid var(--ui-border);border-radius:4px}
+.p1-bookmark-del{width:26px;height:26px;border-radius:5px;color:var(--ui-muted);font-size:15px}
+.p1-bookmark-del:hover{background:var(--ui-hover);color:#e5534b}
+.p1-empty{padding:24px 12px;color:var(--ui-muted);font-size:12.5px;line-height:1.65;text-align:center}
+.p1-lint-modal{width:760px!important;max-width:calc(100vw - 28px)}
+.p1-lint-summary{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:2px 2px 10px}
+.p1-lint-badge{padding:2px 7px;border-radius:5px;font-size:11.5px;font-weight:600}
+.p1-lint-badge.error{background:rgba(229,83,75,.13);color:#d73a49}
+.p1-lint-badge.warning{background:rgba(210,153,34,.16);color:#9a6700}
+.p1-lint-badge.info{background:var(--accent-soft);color:var(--accent)}
+.p1-lint-total{margin-left:auto;color:var(--ui-muted);font-size:12px}
+.p1-lint-clean{color:#2a7;font-size:13px;font-weight:600}
+.p1-lint-list{max-height:56vh;overflow:auto;border-top:1px solid var(--ui-border)}
+.p1-lint-row{display:flex;align-items:flex-start;gap:8px;width:100%;padding:8px 4px;text-align:left;border-bottom:1px solid var(--ui-border);color:var(--ui-text)}
+.p1-lint-row:hover{background:var(--ui-hover)}
+.p1-lint-row.sev-error{box-shadow:inset 3px 0 0 #d73a49}
+.p1-lint-row.sev-warning{box-shadow:inset 3px 0 0 #d29922}
+.p1-lint-row.sev-info{box-shadow:inset 3px 0 0 var(--accent)}
+.p1-lint-ico{flex:0 0 18px;font-size:13px;line-height:1.5}
+.p1-lint-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.p1-lint-msg{font-size:12.8px;line-height:1.45}
+.p1-lint-hint{font-size:11.5px;line-height:1.45;color:var(--ui-muted)}
+.p1-lint-line{flex:0 0 auto;color:var(--ui-muted);font:10.5px/1.6 var(--mono)}
+@media (max-width:820px){
+  .list-fold{left:calc(22px * var(--indent,0) - 13px);width:24px;height:28px;font-size:13px;top:-2px;opacity:.8}
+  .p1-bookmark-mark{right:2px;top:-2px;font-size:11px}
+  .p1-bookmark-type{display:none}
+  .p1-lint-modal,.p1-bookmark-modal{max-height:82vh}
+  .p1-lint-list{max-height:50vh}
+}
+@media print{
+  .list-fold,.p1-bookmark-mark{display:none!important}
+  .p1-list-hidden{display:none!important}
+}

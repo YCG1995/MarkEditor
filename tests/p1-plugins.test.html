@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P1-A plugins regression</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1100px;height:700px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✖ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function eq(a,b,name){record(a===b,name,a===b?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');let W,D;
+const q=sel=>D.querySelector(sel);
+const qa=sel=>Array.from(D.querySelectorAll(sel));
+const md=()=>W.ME.serialize();
+const T=[];const test=(name,fn)=>T.push({name,fn});
+function frame(){return new Promise(r=>W.requestAnimationFrame(()=>r()));}
+function closeModals(){qa('.modal-mask.show').forEach(m=>m.classList.remove('show'));}
+function topBlocks(){return qa('#editor > .md-block');}
+
+async function run(){
+  W=F.contentWindow;D=W.document;
+  if(!W.ME)throw new Error('window.ME 未就绪');
+  W.localStorage.removeItem('me-p1-bookmarks');
+  W.localStorage.removeItem('me-p1-collapsed-lists');
+
+  test('列表折叠按钮与子列表隐藏',async()=>{
+    W.ME.State.filename='p1-list.md';
+    W.ME.loadMarkdown('- A\n  - A1\n  - A2\n- B');await sleep(160);
+    const items=qa('#editor .list-item');
+    const parent=items.find(b=>b.textContent.includes('A')&&!b.textContent.includes('A1'));
+    const child=items.find(b=>b.textContent.includes('A1'));
+    record(!!parent,'找到父列表项');
+    record(!!child,'找到子列表项');
+    const btn=parent&&parent.querySelector('.list-fold');
+    record(!!btn,'父列表生成折叠按钮');
+    const before=md();
+    btn.click();await frame();
+    record(child.classList.contains('p1-list-hidden'),'折叠后子列表隐藏');
+    eq(md(),before,'列表折叠不改变序列化');
+    btn.click();await frame();
+    record(!child.classList.contains('p1-list-hidden'),'再次点击展开子列表');
+  });
+
+  test('列表折叠状态重载后恢复',async()=>{
+    const src='- A\n  - A1\n  - A2\n- B';
+    W.ME.State.filename='p1-list-persist.md';
+    W.ME.loadMarkdown(src);await sleep(160);
+    const items=qa('#editor .list-item');
+    const parent=items.find(b=>b.textContent.includes('A')&&!b.textContent.includes('A1'));
+    parent.querySelector('.list-fold').click();await frame();
+    W.ME.loadMarkdown(src);await sleep(260);
+    const child=qa('#editor .list-item').find(b=>b.textContent.includes('A1'));
+    record(child&&child.classList.contains('p1-list-hidden'),'重载后仍保持折叠');
+  });
+
+  test('书签添加、列表与删除',async()=>{
+    W.localStorage.removeItem('me-p1-bookmarks');
+    W.ME.State.filename='p1-bookmarks.md';
+    W.ME.loadMarkdown('# 标题\n\n正文段落\n\n## 小节');await sleep(160);
+    const blocks=topBlocks();
+    W.ME.focusBlock(blocks[0],0);await sleep(80);
+    record(W.ME.toggleBookmark()===true,'添加第一个书签');
+    record(qa('#editor .p1-bookmark-mark').length===1,'正文出现书签标记');
+    W.ME.focusBlock(blocks[1],0);await sleep(80);
+    W.ME.toggleBookmark();
+    W.ME.openBookmarkList();await frame();
+    record(q('#p1-bookmark-modal').classList.contains('show'),'书签列表弹窗打开');
+    eq(qa('#p1-bookmark-list .p1-bookmark-row').length,2,'书签列表有 2 项');
+    q('#p1-bookmark-list .p1-bookmark-row .p1-bookmark-del').click();await frame();
+    eq(qa('#p1-bookmark-list .p1-bookmark-row').length,1,'删除一个书签');
+    closeModals();
+  });
+
+  test('书签跳转不破坏文档',async()=>{
+    W.ME.State.filename='p1-bookmarks-jump.md';
+    W.ME.loadMarkdown('# 标题\n\n正文段落\n\n## 小节');await sleep(160);
+    const blocks=topBlocks();
+    W.ME.focusBlock(blocks[0],0);W.ME.toggleBookmark();
+    W.ME.focusBlock(blocks[2],0);await sleep(80);
+    record(W.ME.nextBookmark(-1)===true,'可以跳到上一个书签');
+    record(W.ME.serialize().includes('# 标题'),'跳转后文档仍完整');
+  });
+
+  test('书签再次点击可移除',async()=>{
+    W.localStorage.removeItem('me-p1-bookmarks');
+    W.ME.State.filename='p1-bookmarks-toggle.md';
+    W.ME.loadMarkdown('# 标题\n\n正文');await sleep(120);
+    W.ME.focusBlock(topBlocks()[0],0);await sleep(60);
+    W.ME.toggleBookmark();
+    W.ME.toggleBookmark();
+    eq(qa('#editor .p1-bookmark-mark').length,0,'再次点击移除书签标记');
+    W.ME.openBookmarkList();await frame();
+    record(!!q('#p1-bookmark-list .p1-empty'),'列表显示空状态');
+    closeModals();
+  });
+
+  test('全部折叠与全部展开列表',async()=>{
+    W.ME.State.filename='p1-list-all.md';
+    W.ME.loadMarkdown('- A\n  - A1\n- B\n  - B1');await sleep(160);
+    record(W.ME.collapseAllLists(true)>=1,'全部折叠返回变更数');
+    record(qa('#editor .p1-list-hidden').length>=2,'子列表全部隐藏');
+    W.ME.collapseAllLists(false);await frame();
+    eq(qa('#editor .p1-list-hidden').length,0,'全部展开后无隐藏列表');
+  });
+
+  test('光标历史后退与前进',async()=>{
+    W.ME.State.filename='p1-cursor.md';
+    W.ME.loadMarkdown('# A\n\nB\n\nC');await sleep(160);
+    const blocks=topBlocks();
+    W.ME.focusBlock(blocks[0],0);await sleep(420);
+    W.ME.focusBlock(blocks[2],0);await sleep(420);
+    record(W.ME.navBack()===true,'光标后退返回上一个位置');
+    await sleep(200);
+    record(W.ME.State.activeBlock===blocks[0]||blocks[0].contains(D.getSelection().anchorNode),'后退到第一个块');
+    record(W.ME.navForward()===true,'光标前进返回最新位置');
+    await sleep(200);
+    record(W.ME.State.activeBlock===blocks[2]||blocks[2].contains(D.getSelection().anchorNode),'前进到第三个块');
+  });
+
+  test('文本转换：渲染模式转大写',async()=>{
+    W.ME.State.filename='p1-text.md';
+    W.ME.loadMarkdown('hello world');await sleep(120);
+    const b=topBlocks()[0];
+    W.ME.setCaret(b,0,5);await frame();
+    record(W.ME.transformTextSelection('upper')===true,'执行转大写');
+    eq(md(),'HELLO world\n','只转换选中范围');
+  });
+
+  test('文本转换：全角并保护链接',async()=>{
+    W.ME.State.filename='p1-text-full.md';
+    W.ME.loadMarkdown('中文, hello [链接](https://a.com/x)');await sleep(120);
+    const b=topBlocks()[0];
+    const src=W.ME.blockToMd(b).length;
+    W.ME.setCaret(b,0,src);await frame();
+    W.ME.transformTextSelection('fullWidth');
+    const out=md();
+    record(out.includes('中文，'),'中文逗号转全角');
+    record(out.includes('ｈｅｌｌｏ'),'英文转全角');
+    record(out.includes('https://a.com/x'),'链接目标保持不变');
+    record(out.includes('[链接]'),'链接文本结构保持不变');
+  });
+
+  test('文本转换：源码模式',async()=>{
+    W.ME.State.filename='p1-text-source.md';
+    W.ME.loadMarkdown('hello');await frame();
+    W.ME.toggleSource();await frame();
+    const ta=q('#source-area');ta.value='hello';ta.setSelectionRange(0,5);
+    record(W.ME.transformTextSelection('upper')===true,'源码模式执行转换');
+    eq(ta.value,'HELLO','源码模式选区被转换');
+    W.ME.toggleSource();await frame();
+  });
+
+  test('Markdown 检查规则',async()=>{
+    const issues=W.ME.lintMarkdown('# A\n\n### C\n\n[x]()\n\n```js\nconst a=1;');
+    const codes=issues.map(i=>i.code);
+    record(codes.includes('heading-jump'),'发现标题层级跳跃');
+    record(codes.includes('link-empty'),'发现空链接');
+    record(codes.includes('fence-unclosed'),'发现未闭合围栏');
+  });
+
+  test('Markdown 检查面板',async()=>{
+    W.ME.State.filename='p1-lint.md';
+    W.ME.loadMarkdown('# A\n\n### C\n\n[x]()');await sleep(120);
+    W.ME.openMarkdownLint();await frame();
+    record(q('#p1-lint-modal').classList.contains('show'),'检查面板打开');
+    record(qa('#p1-lint-list .p1-lint-row').length>=2,'检查结果列出问题');
+    closeModals();
+    W.ME.loadMarkdown('# 干净\n\n正文');await sleep(120);
+    W.ME.openMarkdownLint();await frame();
+    record(!!q('#p1-lint-modal .p1-lint-clean'),'干净文档显示通过');
+    closeModals();
+  });
+
+  for(const t of T){
+    try{await t.fn();}catch(e){record(false,t.name,'异常: '+(e&&e.stack||e));}
+  }
+  const fails=results.filter(r=>!r.ok);
+  const txt=(fails.length?'FAIL ':'PASS ')+(results.length-fails.length)+'/'+results.length;
+  document.getElementById('result').textContent=txt+(fails.length?' :: '+fails.map(f=>f.name+' — '+f.detail).join(' | '):'');document.title=txt;
+  console.log('[p1-plugins.test] '+txt);fails.forEach(f=>console.log('[p1-plugins.test] FAIL '+f.name+' — '+f.detail));
+}
+F.addEventListener('load',()=>{setTimeout(()=>run().catch(e=>{document.getElementById('result').textContent='FAIL (runner error) '+e;console.error(e);}),500);});
+</script>
+</body>
+</html>

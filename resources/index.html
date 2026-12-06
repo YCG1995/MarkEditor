@@ -806,6 +806,57 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
 .p0-hk-reset{width:24px;height:24px;border-radius:5px;color:var(--ui-muted);font-size:14px}
 .p0-hk-reset:hover{background:var(--ui-hover);color:var(--accent)}
 
+/* ===== P1-A：列表折叠、书签、文本转换与 Markdown 检查 ===== */
+.p1-list-hidden{display:none!important}
+.list-fold{position:absolute;left:calc(24px * var(--indent,0) - 14px);top:.08em;width:14px;height:1.5em;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:11px;line-height:1;cursor:pointer;user-select:none;opacity:.32;transition:opacity .12s,color .12s}
+.list-item:hover>.list-fold,.list-fold:focus{opacity:1}
+.list-fold:hover{color:var(--accent)}
+.p1-bookmarked{box-shadow:inset 3px 0 0 var(--accent)}
+.p1-bookmark-mark{position:absolute;right:-13px;top:-3px;font-size:10px;line-height:1;opacity:.42;cursor:pointer;user-select:none;z-index:2}
+.p1-bookmark-mark:hover{opacity:.9}
+.p1-bookmark-modal{width:560px!important;max-width:calc(100vw - 28px)}
+.p1-bookmark-list{max-height:58vh;overflow:auto}
+.p1-bookmark-row{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--ui-border)}
+.p1-bookmark-row:last-child{border-bottom:0}
+.p1-bookmark-jump{display:flex;align-items:center;gap:8px;flex:1;min-width:0;padding:9px 4px;text-align:left;color:var(--ui-text);font-size:13px}
+.p1-bookmark-jump:hover{color:var(--accent)}
+.p1-bookmark-idx{flex:0 0 22px;color:var(--ui-muted);font:10.5px/1.5 var(--mono);text-align:right}
+.p1-bookmark-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p1-bookmark-type{flex:0 0 auto;color:var(--ui-muted);font-size:11px;padding:1px 5px;border:1px solid var(--ui-border);border-radius:4px}
+.p1-bookmark-del{width:26px;height:26px;border-radius:5px;color:var(--ui-muted);font-size:15px}
+.p1-bookmark-del:hover{background:var(--ui-hover);color:#e5534b}
+.p1-empty{padding:24px 12px;color:var(--ui-muted);font-size:12.5px;line-height:1.65;text-align:center}
+.p1-lint-modal{width:760px!important;max-width:calc(100vw - 28px)}
+.p1-lint-summary{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:2px 2px 10px}
+.p1-lint-badge{padding:2px 7px;border-radius:5px;font-size:11.5px;font-weight:600}
+.p1-lint-badge.error{background:rgba(229,83,75,.13);color:#d73a49}
+.p1-lint-badge.warning{background:rgba(210,153,34,.16);color:#9a6700}
+.p1-lint-badge.info{background:var(--accent-soft);color:var(--accent)}
+.p1-lint-total{margin-left:auto;color:var(--ui-muted);font-size:12px}
+.p1-lint-clean{color:#2a7;font-size:13px;font-weight:600}
+.p1-lint-list{max-height:56vh;overflow:auto;border-top:1px solid var(--ui-border)}
+.p1-lint-row{display:flex;align-items:flex-start;gap:8px;width:100%;padding:8px 4px;text-align:left;border-bottom:1px solid var(--ui-border);color:var(--ui-text)}
+.p1-lint-row:hover{background:var(--ui-hover)}
+.p1-lint-row.sev-error{box-shadow:inset 3px 0 0 #d73a49}
+.p1-lint-row.sev-warning{box-shadow:inset 3px 0 0 #d29922}
+.p1-lint-row.sev-info{box-shadow:inset 3px 0 0 var(--accent)}
+.p1-lint-ico{flex:0 0 18px;font-size:13px;line-height:1.5}
+.p1-lint-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.p1-lint-msg{font-size:12.8px;line-height:1.45}
+.p1-lint-hint{font-size:11.5px;line-height:1.45;color:var(--ui-muted)}
+.p1-lint-line{flex:0 0 auto;color:var(--ui-muted);font:10.5px/1.6 var(--mono)}
+@media (max-width:820px){
+  .list-fold{left:calc(22px * var(--indent,0) - 13px);width:24px;height:28px;font-size:13px;top:-2px;opacity:.8}
+  .p1-bookmark-mark{right:2px;top:-2px;font-size:11px}
+  .p1-bookmark-type{display:none}
+  .p1-lint-modal,.p1-bookmark-modal{max-height:82vh}
+  .p1-lint-list{max-height:50vh}
+}
+@media print{
+  .list-fold,.p1-bookmark-mark{display:none!important}
+  .p1-list-hidden{display:none!important}
+}
+
 </style>
 </head>
 <body>
@@ -8480,7 +8531,7 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
       }
       return unescapeHtml(node2.dataset.md || "");
     }
-    if (cls.contains("code-actions") || cls.contains("table-tools") || cls.contains("math-hint") || cls.contains("col-resizer") || cls.contains("heading-fold")) return "";
+    if (cls.contains("code-actions") || cls.contains("table-tools") || cls.contains("math-hint") || cls.contains("col-resizer") || cls.contains("heading-fold") || cls.contains("p1-ui")) return "";
     let out = "";
     for (const c of node2.childNodes) out += nodeToMd(c, depth + 1);
     return out;
@@ -8961,7 +9012,7 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
     frag.appendChild(buildTextBlock(""));
   }
   function projectAstNode(n, frag) {
-    const add = (el) => {
+    const add2 = (el) => {
       if (el) {
         el.dataset.blank = "0";
         frag.appendChild(el);
@@ -8970,33 +9021,33 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
     };
     switch (n.type) {
       case "frontmatter":
-        return add(buildFrontMatter(n.literal || n.raw || ""));
+        return add2(buildFrontMatter(n.literal || n.raw || ""));
       case "heading": {
         const atx = /^( {0,3})(#{1,6})(?:[ \t]+|$)/.exec(n.raw || "");
         const prefix = atx ? atx[2] + " " : "";
-        return add(buildHeadingBlock(n.level || 1, n.inlineRaw || "", prefix, !atx, n.raw || ""));
+        return add2(buildHeadingBlock(n.level || 1, n.inlineRaw || "", prefix, !atx, n.raw || ""));
       }
       case "paragraph": {
         const raw = n.inlineRaw || "";
-        if (/^\s*\[TOC\]\s*$/i.test(raw)) return add(buildToc());
+        if (/^\s*\[TOC\]\s*$/i.test(raw)) return add2(buildToc());
         const fn = /^\[\^([^\]\s]+)\]:\s*([\s\S]*)$/.exec(raw);
-        if (fn) return add(buildFootnoteDefinition(fn[1], fn[2]));
-        return add(buildTextBlock(raw));
+        if (fn) return add2(buildFootnoteDefinition(fn[1], fn[2]));
+        return add2(buildTextBlock(raw));
       }
       case "code": {
         const code2 = String(n.literal || "").replace(/\n$/, "");
         if (n.fenced) {
           const lang = String(n.info || "").trim().split(/\s+/)[0];
-          return add(/^mermaid$/i.test(lang) ? buildMermaidBlock(code2) : buildCodeblock(lang, code2, n.markup || "```"));
+          return add2(/^mermaid$/i.test(lang) ? buildMermaidBlock(code2) : buildCodeblock(lang, code2, n.markup || "```"));
         }
-        return add(buildIndentedCodeblock(code2));
+        return add2(buildIndentedCodeblock(code2));
       }
       case "html":
-        return add(buildHtmlBlock(n.raw || n.literal || ""));
+        return add2(buildHtmlBlock(n.raw || n.literal || ""));
       case "thematic_break":
-        return add(buildHr((n.raw || n.literal || "---").trim()));
+        return add2(buildHr((n.raw || n.literal || "---").trim()));
       case "table":
-        return add(buildTable(String(n.raw || "").split("\n")));
+        return add2(buildTable(String(n.raw || "").split("\n")));
       case "blockquote":
       case "list": {
         const lines = String(n.raw || "").replace(/\n+$/, "").split("\n");
@@ -9006,10 +9057,10 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
             addEmpty(frag);
             continue;
           }
-          add(buildTextBlock(line));
+          add2(buildTextBlock(line));
           pushed = true;
         }
-        if (!pushed) add(buildTextBlock(""));
+        if (!pushed) add2(buildTextBlock(""));
         return;
       }
       case "item": {
@@ -9021,7 +9072,7 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
           for (const c of n.children) projectAstNode(c, frag);
           return;
         }
-        if (n.raw) return add(buildTextBlock(n.raw));
+        if (n.raw) return add2(buildTextBlock(n.raw));
         return;
       }
     }
@@ -9737,31 +9788,31 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
     tx.objectStore(VERSION_STORE).put(rec);
     await txDone(tx);
   }
-  async function latestRecord(docKey) {
+  async function latestRecord(docKey2) {
     const db = await openVersionDb();
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(VERSION_STORE, "readonly");
       const idx = tx.objectStore(VERSION_STORE).index("docKeyTs");
-      const range = IDBKeyRange.bound([docKey, 0], [docKey, Number.MAX_SAFE_INTEGER]);
+      const range = IDBKeyRange.bound([docKey2, 0], [docKey2, Number.MAX_SAFE_INTEGER]);
       const req = idx.openCursor(range, "prev");
       req.onsuccess = () => resolve(req.result ? req.result.value : null);
       req.onerror = () => reject(req.error);
     });
   }
-  async function latestVersion(docKey) {
+  async function latestVersion(docKey2) {
     try {
-      const rec = await latestRecord(docKey);
+      const rec = await latestRecord(docKey2);
       return rec ? metaOf(rec) : null;
     } catch (e) {
       return null;
     }
   }
-  async function listVersions(docKey) {
+  async function listVersions(docKey2) {
     try {
       const db = await openVersionDb();
       const recs = await new Promise((resolve, reject) => {
         const tx = db.transaction(VERSION_STORE, "readonly");
-        const req = tx.objectStore(VERSION_STORE).index("docKey").getAll(docKey);
+        const req = tx.objectStore(VERSION_STORE).index("docKey").getAll(docKey2);
         req.onsuccess = () => resolve(req.result || []);
         req.onerror = () => reject(req.error);
       });
@@ -9804,12 +9855,12 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
     if (!await recordExists(id)) return false;
     return await deleteIds([id]) > 0;
   }
-  async function clearVersions(docKey) {
-    const list2 = await listVersions(docKey);
+  async function clearVersions(docKey2) {
+    const list2 = await listVersions(docKey2);
     return deleteIds(list2.map((v) => v.id));
   }
-  async function pruneVersions(docKey, limits) {
-    const list2 = await listVersions(docKey);
+  async function pruneVersions(docKey2, limits) {
+    const list2 = await listVersions(docKey2);
     const plan = planRetention(list2, limits);
     await deleteIds(plan.deleteIds);
     return plan;
@@ -9877,15 +9928,15 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
   }
   async function putVersionNow(input, limits) {
     const md = String(input && input.md != null ? input.md : "");
-    const docKey = String(input && input.docKey || "untitled.md");
+    const docKey2 = String(input && input.docKey || "untitled.md");
     const hash = contentHash(md);
-    const latest = await latestRecord(docKey);
+    const latest = await latestRecord(docKey2);
     if (latest && latest.hash === hash) return { ok: true, skipped: true, record: metaOf(latest) };
     const body = await encodeBody(md);
     const ts = input && input.ts || Date.now();
     const rec = {
       id: "v_" + ts + "_" + Math.random().toString(36).slice(2, 8),
-      docKey,
+      docKey: docKey2,
       docName: String(input && input.docName || ""),
       ts,
       label: String(input && input.label || "快照"),
@@ -9900,11 +9951,11 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
       await addRecord(rec);
     } catch (e) {
       if (!/quota|storage|full/i.test(String(e && e.name || "") + String(e && e.message || ""))) throw e;
-      const all = await listVersions(docKey);
+      const all = await listVersions(docKey2);
       await deleteIds(all.slice(3).map((v) => v.id));
       await addRecord(rec);
     }
-    await pruneVersions(docKey, limits);
+    await pruneVersions(docKey2, limits);
     return { ok: true, skipped: false, record: metaOf(rec) };
   }
 
@@ -13382,8 +13433,8 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
       if (e.key === "Escape") hideTabContextMenu(true);
     });
     window.addEventListener("resize", () => hideTabContextMenu());
-    const add = $("#tab-new");
-    if (add) add.addEventListener("click", () => tabNew());
+    const add2 = $("#tab-new");
+    if (add2) add2.addEventListener("click", () => tabNew());
     document.addEventListener("me:doc-status", () => {
       const d = activeDoc();
       if (d) {
@@ -18439,11 +18490,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   // src/modules/commands/menus.js
   var MENUS = [
     { label: "文件", items: ["new", "tabNew", "templateNew", "templateSave", "tabClose", "-", "open", "openFile", { sub: "最近工作区", recent: "workspace" }, { sub: "最近文件", recent: "file" }, "refreshWorkspace", "-", "save", "saveAs", "versionHistory", "-", "backupExport", "backupImport", "-", "exportDocx", "exportWord", "exportHtml", "exportEditable", "copyMd", "-", "print"] },
-    { label: "编辑", items: ["undo", "redo", "-", "find", "replace", "spellcheck", "globalSearch", "quickOpen", "-", "copyRich", "-", "mdPadding", "-", "palette"] },
+    { label: "编辑", items: ["undo", "redo", "-", "find", "replace", "spellcheck", "globalSearch", "quickOpen", "-", "copyRich", "-", "mdPadding", "-", "markdownLint", "-", "navBack", "navForward", "-", "palette"] },
     { label: "段落", items: ["text", "h1", "h2", "h3", "h4", "h5", "h6", "-", "quote", "ul", "ol", "task", "-", "codeblock", "mathblock", "table", "hr", "toc", "-", "indent", "outdent"] },
-    { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "link", "image", "-", "clearInline", "removeBlankLines"] },
+    { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "link", "image", "-", "clearInline", "removeBlankLines", "-", { sub: "文本转换", items: [{ cmd: "textUpper", label: "转为大写" }, { cmd: "textLower", label: "转为小写" }, { cmd: "textTitle", label: "单词首字母大写" }, { cmd: "textFullWidth", label: "转为全角" }, { cmd: "textHalfWidth", label: "转为半角" }, { cmd: "textSortLines", label: "按行排序" }, { cmd: "textUniqueLines", label: "按行去重" }, { cmd: "textTrimEnds", label: "去除行尾空格" }] }] },
     { label: "插入", items: ["codeblock", "mathblock", "mermaidblock", "table", "hr", "toc", "-", "link", "image", "dateTime"] },
-    { label: "视图", items: ["sidebar", "showFiles", "showOutline", "source", "-", "focus", "typewriter", "fullscreen", "appWindow", "installGuide", "-", "rightOutline", "readOnly", "noImage", "blurMode", "actionDock", "hotkeys", "-", "collapseAll", "expandAll", "-", "zoomOut", "zoomReset", "zoomIn", "-", "pageNarrow", "pageStandard", "pageWide", "pageFull", "-", "headingNumber", { sub: "编号起始级别", items: [{ cmd: "headingStart1", label: "从 H1 开始" }, { cmd: "headingStart2", label: "从 H2 开始" }, { cmd: "headingStart3", label: "从 H3 开始" }, { cmd: "headingStart4", label: "从 H4 开始" }] }, { sub: "主题", items: THEMES.map((t) => ({ theme: t[0], label: t[1] })) }] },
+    { label: "视图", items: ["sidebar", "showFiles", "showOutline", "source", "-", "focus", "typewriter", "fullscreen", "appWindow", "installGuide", "-", "rightOutline", "bookmarkToggle", "bookmarkList", "bookmarkPrev", "bookmarkNext", "-", "readOnly", "noImage", "blurMode", "actionDock", "hotkeys", "-", "collapseAll", "expandAll", "collapseAllLists", "expandAllLists", "-", "zoomOut", "zoomReset", "zoomIn", "-", "pageNarrow", "pageStandard", "pageWide", "pageFull", "-", "headingNumber", { sub: "编号起始级别", items: [{ cmd: "headingStart1", label: "从 H1 开始" }, { cmd: "headingStart2", label: "从 H2 开始" }, { cmd: "headingStart3", label: "从 H3 开始" }, { cmd: "headingStart4", label: "从 H4 开始" }] }, { sub: "主题", items: THEMES.map((t) => ({ theme: t[0], label: t[1] })) }] },
     { label: "帮助", items: ["palette", "-", "settings", "about", "welcome"] }
   ];
   function buildMenus() {
@@ -19035,7 +19086,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function ensureMeta() {
     const head = document.head;
     if (!head) return;
-    const add = (rel, href, extra) => {
+    const add2 = (rel, href, extra) => {
       if (!href || head.querySelector(`link[rel="${rel}"]`)) return;
       const link2 = document.createElement("link");
       link2.rel = rel;
@@ -19043,8 +19094,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       if (extra) Object.assign(link2, extra);
       head.appendChild(link2);
     };
-    add("manifest", "./manifest.webmanifest");
-    add("apple-touch-icon", "./icons/apple-touch-icon.png");
+    add2("manifest", "./manifest.webmanifest");
+    add2("apple-touch-icon", "./icons/apple-touch-icon.png");
     if (!head.querySelector('meta[name="theme-color"]')) {
       const meta = document.createElement("meta");
       meta.name = "theme-color";
@@ -21802,7 +21853,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const source = $("#st-source");
     status.insertBefore(width, source || null);
     $("#p0-width-range").addEventListener("input", (e) => setPageWidthPx(e.target.value));
-    const add = (id, label, title, fn) => {
+    const add2 = (id, label, title, fn) => {
       const b = document.createElement("button");
       b.className = "st-btn p0-st-btn";
       b.id = id;
@@ -21811,10 +21862,10 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       b.onclick = fn;
       status.insertBefore(b, source || null);
     };
-    add("st-readonly", "只读", "只读模式", () => toggleReadOnly());
-    add("st-noimage", "隐图", "隐藏图片", () => toggleNoImage());
-    add("st-blur", "模糊", "非当前块模糊", () => toggleBlur());
-    add("st-rightoutline", "右纲", "右侧大纲", () => toggleRightOutline());
+    add2("st-readonly", "只读", "只读模式", () => toggleReadOnly());
+    add2("st-noimage", "隐图", "隐藏图片", () => toggleNoImage());
+    add2("st-blur", "模糊", "非当前块模糊", () => toggleBlur());
+    add2("st-rightoutline", "右纲", "右侧大纲", () => toggleRightOutline());
     syncWidthSlider();
   }
   function registerCommands() {
@@ -21921,6 +21972,1114 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       refreshRightOutline();
       syncWidthSlider();
     }, 160));
+  }
+
+  // src/modules/p1.js
+  var p1_exports = {};
+  __export(p1_exports, {
+    TEXT_TRANSFORMS: () => TEXT_TRANSFORMS,
+    applyBookmarkMarks: () => applyBookmarkMarks,
+    bootstrapP1: () => bootstrapP1,
+    clearBookmarks: () => clearBookmarks,
+    collapseAllLists: () => collapseAllLists,
+    ensureListCollapseControls: () => ensureListCollapseControls,
+    lintMarkdown: () => lintMarkdown,
+    lintSummary: () => lintSummary,
+    navBack: () => navBack,
+    navForward: () => navForward,
+    nextBookmark: () => nextBookmark,
+    openBookmarkList: () => openBookmarkList,
+    openMarkdownLint: () => openMarkdownLint,
+    refreshMarkdownLint: () => refreshMarkdownLint,
+    renderBookmarkList: () => renderBookmarkList,
+    resetCursorHistory: () => resetCursorHistory,
+    sortLines: () => sortLines,
+    toFullWidthText: () => toFullWidthText,
+    toHalfWidthText: () => toHalfWidthText,
+    toLowerText: () => toLowerText,
+    toTitleText: () => toTitleText,
+    toUpperText: () => toUpperText,
+    toggleBookmark: () => toggleBookmark,
+    toggleListCollapse: () => toggleListCollapse,
+    transformText: () => transformText,
+    transformTextSelection: () => transformTextSelection,
+    trimLineEnds: () => trimLineEnds,
+    uniqueLines: () => uniqueLines
+  });
+
+  // src/modules/text-transform.js
+  var PROTECT_OPEN = "";
+  var PROTECT_CLOSE = "";
+  var PROTECT_BASE = 57856;
+  var PROTECT_LIMIT = 4096;
+  var SYNTAX_CHARS = new Set("*_~=#|[]\\`".split(""));
+  function protectStore() {
+    const items = [];
+    return {
+      add(value) {
+        if (items.length >= PROTECT_LIMIT) return value;
+        const index = items.length;
+        items.push(value);
+        return PROTECT_OPEN + String.fromCharCode(PROTECT_BASE + index) + PROTECT_CLOSE;
+      },
+      restore(text2) {
+        return String(text2).replace(/\uE100([\uE200-\uF0FF])\uE101/g, (m, ch) => {
+          const index = ch.charCodeAt(0) - PROTECT_BASE;
+          return items[index] === void 0 ? m : items[index];
+        });
+      }
+    };
+  }
+  function isFenceStart(line) {
+    return /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+  }
+  function protectLine(line, store, whole) {
+    if (!line) return line;
+    if (whole) return store.add(line);
+    if (/^\s*(`{3,}|~{3,})\s*$/.test(line)) return store.add(line);
+    if (/^\s*(---|\.\.\.)\s*$/.test(line)) return store.add(line);
+    if (/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line)) return store.add(line);
+    let prefix = "";
+    const pre = /^(\s*(?:#{1,6}\s|>\s?|[-*+]\s(?:\[[ xX]\]\s)?|\d+[.)]\s))/.exec(line);
+    if (pre) {
+      prefix = store.add(pre[1]);
+      line = line.slice(pre[1].length);
+    }
+    let out = "";
+    for (let i2 = 0; i2 < line.length; ) {
+      const ch = line[i2];
+      if (ch === "`") {
+        let run2 = 1;
+        while (line[i2 + run2] === "`") run2++;
+        const marker = "`".repeat(run2);
+        const end = line.indexOf(marker, i2 + run2);
+        if (end >= 0) {
+          out += store.add(line.slice(i2, end + run2));
+          i2 = end + run2;
+          continue;
+        }
+        out += store.add(marker);
+        i2 += run2;
+        continue;
+      }
+      if (ch === "<") {
+        const end = line.indexOf(">", i2 + 1);
+        if (end >= 0) {
+          const value = line.slice(i2, end + 1);
+          if (/^<\/?[A-Za-z!\/]/.test(value) || /^<https?:\/\//i.test(value)) {
+            out += store.add(value);
+            i2 = end + 1;
+            continue;
+          }
+        }
+      }
+      if (ch === "]" && line[i2 + 1] === "(") {
+        let depth = 0;
+        let j = i2 + 1;
+        for (; j < line.length; j++) {
+          const c = line[j];
+          if (c === "\\") {
+            j++;
+            continue;
+          }
+          if (c === "(") depth++;
+          else if (c === ")") {
+            depth--;
+            if (depth === 0) {
+              j++;
+              break;
+            }
+          }
+        }
+        out += store.add(line.slice(i2, j));
+        i2 = j;
+        continue;
+      }
+      if (ch === "&") {
+        const m = /^&(?:[A-Za-z][A-Za-z0-9]{1,31}|#\d{1,7}|#x[0-9A-Fa-f]{1,6});/.exec(line.slice(i2));
+        if (m) {
+          out += store.add(m[0]);
+          i2 += m[0].length;
+          continue;
+        }
+      }
+      if (/^https?:\/\//i.test(line.slice(i2)) || /^www\./i.test(line.slice(i2))) {
+        let j = i2;
+        while (j < line.length && !/[\s<>"'）】]/.test(line[j])) j++;
+        out += store.add(line.slice(i2, j));
+        i2 = j;
+        continue;
+      }
+      if (ch === "!" && line[i2 + 1] === "[") {
+        out += store.add("!");
+        i2++;
+        continue;
+      }
+      if (ch === "\\" && i2 + 1 < line.length) {
+        out += store.add(line.slice(i2, i2 + 2));
+        i2 += 2;
+        continue;
+      }
+      if (SYNTAX_CHARS.has(ch)) {
+        out += store.add(ch);
+        i2++;
+        continue;
+      }
+      out += ch;
+      i2++;
+    }
+    return prefix + out;
+  }
+  function mapVisible(text2, fn) {
+    const source = String(text2 == null ? "" : text2);
+    if (!source) return source;
+    const store = protectStore();
+    const lines = source.replace(/\r\n?/g, "\n").split("\n");
+    let inFence = false;
+    let fenceChar = "";
+    let fenceLen = 0;
+    const mapped = lines.map((line) => {
+      const fence2 = isFenceStart(line);
+      if (fence2) {
+        const marker = fence2[1];
+        const closing = inFence && marker[0] === fenceChar && marker.length >= fenceLen && !fence2[2].trim();
+        if (!inFence) {
+          inFence = true;
+          fenceChar = marker[0];
+          fenceLen = marker.length;
+        } else if (closing) {
+          inFence = false;
+          fenceChar = "";
+          fenceLen = 0;
+        }
+        return protectLine(line, store, true);
+      }
+      if (inFence) return protectLine(line, store, true);
+      return protectLine(line, store, false);
+    });
+    return store.restore(fn(mapped.join("\n")));
+  }
+  function toUpperText(text2) {
+    return mapVisible(text2, (value) => value.toUpperCase());
+  }
+  function toLowerText(text2) {
+    return mapVisible(text2, (value) => value.toLowerCase());
+  }
+  function toTitleText(text2) {
+    return mapVisible(text2, (value) => value.replace(/(^|[\s\-_/])(\p{L})/gu, (m, lead, ch) => lead + ch.toUpperCase()));
+  }
+  function fullWidthChar(ch) {
+    const code2 = ch.charCodeAt(0);
+    if (code2 === 32) return "　";
+    if (code2 === 46) return "。";
+    return String.fromCharCode(code2 + 65248);
+  }
+  function toFullWidthText(text2) {
+    return mapVisible(text2, (value) => value.replace(/[!-~ ]/g, fullWidthChar).replace(/,/g, "，").replace(/\./g, "。").replace(/:/g, "：").replace(/;/g, "；").replace(/\?/g, "？"));
+  }
+  function halfWidthChar(ch) {
+    const code2 = ch.charCodeAt(0);
+    if (code2 === 12288) return " ";
+    if (code2 >= 65281 && code2 <= 65374) return String.fromCharCode(code2 - 65248);
+    const punctuation = { "，": ",", "。": ".", "：": ":", "；": ";", "？": "?", "！": "!", "（": "(", "）": ")", "【": "[", "】": "]", "“": '"', "”": '"', "‘": "'", "’": "'", "、": ",", "《": "<", "》": ">" };
+    return punctuation[ch] || ch;
+  }
+  function toHalfWidthText(text2) {
+    return mapVisible(text2, (value) => value.replace(/[\u3000\uFF01-\uFF5E，。：；？！（）【】“”‘’、》]/g, halfWidthChar));
+  }
+  function sortLines(text2) {
+    const source = String(text2 == null ? "" : text2).replace(/\r\n?/g, "\n");
+    const trailing = source.endsWith("\n");
+    const lines = source.split("\n");
+    if (trailing) lines.pop();
+    lines.sort((a, b) => a.localeCompare(b, "zh-Hans-CN", { numeric: true, sensitivity: "base" }));
+    return lines.join("\n") + (trailing ? "\n" : "");
+  }
+  function uniqueLines(text2) {
+    const source = String(text2 == null ? "" : text2).replace(/\r\n?/g, "\n");
+    const seen = /* @__PURE__ */ new Set();
+    const out = [];
+    for (const line of source.split("\n")) {
+      if (!line.trim()) {
+        out.push(line);
+        continue;
+      }
+      if (seen.has(line)) continue;
+      seen.add(line);
+      out.push(line);
+    }
+    return out.join("\n");
+  }
+  function trimLineEnds(text2) {
+    return String(text2 == null ? "" : text2).replace(/[ \t]+(?=\n|$)/g, "");
+  }
+  var TEXT_TRANSFORMS = {
+    upper: { label: "转为大写", run: toUpperText },
+    lower: { label: "转为小写", run: toLowerText },
+    title: { label: "单词首字母大写", run: toTitleText },
+    fullWidth: { label: "转为全角", run: toFullWidthText },
+    halfWidth: { label: "转为半角", run: toHalfWidthText },
+    sortLines: { label: "按行排序", run: sortLines },
+    uniqueLines: { label: "按行去重", run: uniqueLines },
+    trimLineEnds: { label: "去除行尾空格", run: trimLineEnds }
+  };
+  function transformText(text2, mode) {
+    const item = TEXT_TRANSFORMS[mode];
+    if (!item) return String(text2 == null ? "" : text2);
+    return item.run(text2);
+  }
+
+  // src/modules/markdown-lint.js
+  var SEVERITY_ORDER = { error: 0, warning: 1, info: 2 };
+  function normalize2(text2) {
+    return String(text2 == null ? "" : text2).replace(/\r\n?/g, "\n");
+  }
+  function splitTableRow2(line) {
+    const cells = [];
+    let current = "";
+    let escaped = false;
+    for (const ch of line) {
+      if (escaped) {
+        current += ch;
+        escaped = false;
+        continue;
+      }
+      if (ch === "\\") {
+        escaped = true;
+        current += ch;
+        continue;
+      }
+      if (ch === "|") {
+        cells.push(current.trim());
+        current = "";
+        continue;
+      }
+      current += ch;
+    }
+    cells.push(current.trim());
+    if (cells.length && cells[0] === "") cells.shift();
+    if (cells.length && cells[cells.length - 1] === "") cells.pop();
+    return cells;
+  }
+  function stripHeading(text2) {
+    return String(text2 || "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_~`=]/g, "").replace(/<[^>]+>/g, "").trim();
+  }
+  function add(issues, line, column, code2, severity, message, hint = "") {
+    issues.push({ line, column, code: code2, severity, message, hint });
+  }
+  function scanFenceState(lines) {
+    const inFence = new Array(lines.length).fill(false);
+    let open = null;
+    for (let i2 = 0; i2 < lines.length; i2++) {
+      const line = lines[i2];
+      const m = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+      if (open) {
+        inFence[i2] = true;
+        if (m && m[1][0] === open.char && m[1].length >= open.len && !m[2].trim()) open = null;
+      } else if (m) {
+        open = { char: m[1][0], len: m[1].length, line: i2 };
+        inFence[i2] = true;
+      }
+    }
+    return { inFence, open };
+  }
+  function lintMarkdown(text2) {
+    const source = normalize2(text2);
+    const lines = source.split("\n");
+    const issues = [];
+    let start = 0;
+    if (lines[0] && lines[0].trim() === "---") {
+      let closed = -1;
+      for (let i2 = 1; i2 < lines.length; i2++) {
+        if (lines[i2].trim() === "---" || lines[i2].trim() === "...") {
+          closed = i2;
+          break;
+        }
+      }
+      if (closed < 0) add(issues, 1, 1, "frontmatter-unclosed", "error", "Front Matter 没有闭合", "在文件开头补充一行 --- 结束 Front Matter");
+      else start = closed + 1;
+    }
+    const { inFence, open } = scanFenceState(lines);
+    if (open) add(issues, open.line + 1, 1, "fence-unclosed", "error", "代码围栏没有闭合", "补上与开头同类型、同长度的围栏（``` 或 ~~~）");
+    const headingStack = [];
+    const seenHeadings = /* @__PURE__ */ new Map();
+    let previousHeading = null;
+    for (let i2 = start; i2 < lines.length; i2++) {
+      const line = lines[i2];
+      const lineNo = i2 + 1;
+      if (inFence[i2]) continue;
+      const heading2 = /^(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
+      if (heading2) {
+        const level = heading2[1].length;
+        const title = stripHeading((heading2[2] || "").replace(/[ \t]+#+[ \t]*$/, ""));
+        if (!title) add(issues, lineNo, 1, "heading-empty", "warning", "标题内容为空", "补充标题文字，或删除这行");
+        if (previousHeading != null && level > previousHeading + 1) {
+          add(issues, lineNo, 1, "heading-jump", "warning", `标题从 H${previousHeading} 跳到 H${level}`, `建议改为 H${previousHeading + 1}，保持层级连续`);
+        }
+        if (title) {
+          const key = level + ":" + title.toLowerCase();
+          if (seenHeadings.has(key)) {
+            add(issues, lineNo, 1, "heading-duplicate", "warning", `重复的 H${level} 标题：${title}`, `与第 ${seenHeadings.get(key)} 行标题重复，建议改名或合并`);
+          } else {
+            seenHeadings.set(key, lineNo);
+          }
+        }
+        headingStack.length = level - 1;
+        headingStack.push({ level, title, line: lineNo });
+        previousHeading = level;
+        continue;
+      }
+      if (line.trim()) {
+        if (/\[[^\]]*\]\(\s*\)/.test(line)) {
+          add(issues, lineNo, Math.max(1, line.indexOf("](") + 1), "link-empty", "warning", "链接地址为空", "补充 URL，或删除这对方括号");
+        }
+        if (/!\[\]\([^)]+\)/.test(line)) {
+          add(issues, lineNo, Math.max(1, line.indexOf("![](") + 1), "image-alt-empty", "info", "图片缺少替代文本", "在 ![]() 的方括号中补充图片描述");
+        }
+        if (/(^|[^\\])\[[^\]]*\]\s+\((?:[^)]*)\)/.test(line)) {
+          add(issues, lineNo, 1, "link-space", "warning", "链接文本与括号之间多了空格", "写成 [文本](url)，不要在中括号和圆括号之间留空格");
+        }
+        if (/(^|[^\\])(?:^|[^:])\/\/[^\s)]+/.test(line) && !/\]\([^)]*\)/.test(line)) {
+          add(issues, lineNo, 1, "link-bare", "info", "存在裸链接", "可改为 [描述](URL)，导出时更稳定");
+        }
+        if (/[ \t]$/.test(line) && !/[ \t]{2,}$/.test(line)) {
+          add(issues, lineNo, line.length, "trailing-space", "info", "行尾有 1 个多余空格", "删除行尾空格；需要换行时使用两个空格或空行");
+        }
+        if (/\t/.test(line) && !/^[\t ]*(?:[-*+]|\d+[.)])\s/.test(line)) {
+          add(issues, lineNo, line.indexOf("	") + 1, "tab-indent", "info", "正文中包含制表符", "建议统一使用空格缩进");
+        }
+      }
+    }
+    for (let i2 = 0; i2 < lines.length - 1; i2++) {
+      if (inFence[i2]) continue;
+      const sep = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(lines[i2 + 1]) && lines[i2 + 1].includes("|");
+      if (!sep || !/\|/.test(lines[i2])) continue;
+      const header = splitTableRow2(lines[i2]);
+      const divider = splitTableRow2(lines[i2 + 1]);
+      if (header.length !== divider.length) {
+        add(issues, i2 + 2, 1, "table-divider", "error", `表头有 ${header.length} 列，分隔行有 ${divider.length} 列`, "让表头、分隔行和每行数据的列数一致");
+      }
+      for (let j = i2 + 2; j < lines.length; j++) {
+        if (inFence[j] || !lines[j].trim() || !/\|/.test(lines[j])) break;
+        const row = splitTableRow2(lines[j]);
+        if (row.length !== header.length) {
+          add(issues, j + 1, 1, "table-row", "warning", `表格第 ${j - i2} 行有 ${row.length} 列，表头有 ${header.length} 列`, "补齐或删除多余的单元格");
+        }
+      }
+      i2 += 1;
+    }
+    issues.sort((a, b) => a.line - b.line || SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.column - b.column);
+    return issues;
+  }
+  function lintSummary(issues) {
+    const list2 = Array.isArray(issues) ? issues : [];
+    return {
+      total: list2.length,
+      error: list2.filter((i2) => i2.severity === "error").length,
+      warning: list2.filter((i2) => i2.severity === "warning").length,
+      info: list2.filter((i2) => i2.severity === "info").length
+    };
+  }
+
+  // src/modules/p1.js
+  var LIST_KEY = "me-p1-collapsed-lists";
+  var BOOKMARK_KEY = "me-p1-bookmarks";
+  var MAX_BOOKMARK_DOCS = 60;
+  var MAX_BOOKMARKS = 100;
+  var MAX_CURSOR_STEPS = 80;
+  function docKey() {
+    return State.currentPath || State.filename || "untitled";
+  }
+  function activeTopBlock() {
+    let b = activeBlock();
+    if (!b) return null;
+    while (b && b.parentElement !== editor) b = b.parentElement;
+    return b && b.parentElement === editor ? b : null;
+  }
+  function blockText(b) {
+    try {
+      return nodeToMd(b).replace(/\n+/g, " ").trim();
+    } catch (e) {
+      return "";
+    }
+  }
+  function blockLabel(b) {
+    if (!b) return "块";
+    if (b.dataset.type === "heading") {
+      const c = $(".block-content", b);
+      return (c ? c.textContent : blockText(b)).replace(/^#+\s*/, "").trim() || "未命名标题";
+    }
+    const text2 = blockText(b).replace(/^[#>\-*+\d.)\s\[\]xX]+/, "").trim();
+    return text2.slice(0, 42) || (b.dataset.type || "块");
+  }
+  function flash2(el) {
+    if (!el) return;
+    el.classList.remove("p0-flash");
+    void el.offsetWidth;
+    el.classList.add("p0-flash");
+    setTimeout(() => el.classList.remove("p0-flash"), 1200);
+  }
+  function loadJson(key, fallback) {
+    try {
+      const value = JSON.parse(lsGet(key) || "null");
+      return value && typeof value === "object" ? value : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+  function saveJson(key, value) {
+    try {
+      lsSet(key, JSON.stringify(value));
+    } catch (e) {
+    }
+  }
+  function listState() {
+    const raw = loadJson(LIST_KEY, {});
+    return raw && !Array.isArray(raw) ? raw : {};
+  }
+  function listKey(item) {
+    return docKey() + "|" + (+item.dataset.indent || 0) + "|" + blockText(item).slice(0, 80);
+  }
+  function listChildren(item, all, index) {
+    const base2 = +item.dataset.indent || 0;
+    const out = [];
+    for (let i2 = index + 1; i2 < all.length; i2++) {
+      const b = all[i2];
+      if (b.dataset.type !== "list") break;
+      if ((+b.dataset.indent || 0) <= base2) break;
+      out.push(b);
+    }
+    return out;
+  }
+  function recomputeListVisibility() {
+    const all = topBlocks();
+    const stack = [];
+    all.forEach((b) => {
+      if (b.dataset.type !== "list") {
+        stack.length = 0;
+        b.classList.remove("p1-list-hidden");
+        return;
+      }
+      const indent = +b.dataset.indent || 0;
+      while (stack.length && stack[stack.length - 1].indent >= indent) stack.pop();
+      const hidden = stack.some((x2) => x2.collapsed);
+      b.classList.toggle("p1-list-hidden", hidden);
+      if (b.dataset.p1ListCollapsed === "1") stack.push({ indent, collapsed: true });
+    });
+  }
+  function listButtons() {
+    const all = topBlocks();
+    const indexOf = new Map(all.map((b, i2) => [b, i2]));
+    const saved = listState()[docKey()] || {};
+    all.forEach((b) => {
+      if (b.dataset.type !== "list") return;
+      const children = listChildren(b, all, indexOf.get(b));
+      const old = $(".list-fold", b);
+      if (!children.length) {
+        if (old) old.remove();
+        b.dataset.p1HasChildren = "0";
+        return;
+      }
+      b.dataset.p1HasChildren = "1";
+      let btn = old;
+      if (!btn) {
+        btn = document.createElement("span");
+        btn.className = "list-fold p1-ui";
+        btn.contentEditable = "false";
+        btn.setAttribute("role", "button");
+        btn.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          toggleListCollapse(b);
+        });
+        b.insertBefore(btn, b.firstChild);
+      }
+      const key = listKey(b);
+      if (saved[key] === true) b.dataset.p1ListCollapsed = "1";
+      else if (saved[key] === false) delete b.dataset.p1ListCollapsed;
+      const collapsed = b.dataset.p1ListCollapsed === "1";
+      btn.textContent = collapsed ? "▸" : "▾";
+      btn.title = collapsed ? "展开子列表" : "折叠子列表";
+      btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    });
+    recomputeListVisibility();
+  }
+  function ensureListCollapseControls() {
+    listButtons();
+  }
+  function persistListState(item, collapsed) {
+    const all = listState();
+    const key = listKey(item);
+    const doc = all[docKey()] || (all[docKey()] = {});
+    if (collapsed) doc[key] = true;
+    else doc[key] = false;
+    const keys = Object.keys(doc);
+    if (keys.length > 500) keys.slice(0, keys.length - 500).forEach((k) => delete doc[k]);
+    saveJson(LIST_KEY, all);
+  }
+  function toggleListCollapse(item) {
+    if (!item) return false;
+    const collapsed = item.dataset.p1ListCollapsed !== "1";
+    if (collapsed) item.dataset.p1ListCollapsed = "1";
+    else delete item.dataset.p1ListCollapsed;
+    const btn = $(".list-fold", item);
+    if (btn) {
+      btn.textContent = collapsed ? "▸" : "▾";
+      btn.title = collapsed ? "展开子列表" : "折叠子列表";
+      btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    }
+    persistListState(item, collapsed);
+    recomputeListVisibility();
+    return true;
+  }
+  function collapseAllLists(collapsed) {
+    const all = topBlocks();
+    const indexOf = new Map(all.map((b, i2) => [b, i2]));
+    let changed = 0;
+    all.forEach((b) => {
+      if (b.dataset.type !== "list") return;
+      if (!listChildren(b, all, indexOf.get(b)).length) return;
+      const on2 = b.dataset.p1ListCollapsed === "1";
+      if (on2 === !!collapsed) return;
+      if (collapsed) b.dataset.p1ListCollapsed = "1";
+      else delete b.dataset.p1ListCollapsed;
+      persistListState(b, !!collapsed);
+      const btn = $(".list-fold", b);
+      if (btn) {
+        btn.textContent = collapsed ? "▸" : "▾";
+        btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      }
+      changed++;
+    });
+    recomputeListVisibility();
+    toast((collapsed ? "已折叠 " : "已展开 ") + changed + " 个列表");
+    return changed;
+  }
+  function bookmarkData() {
+    const raw = loadJson(BOOKMARK_KEY, {});
+    return raw && !Array.isArray(raw) ? raw : {};
+  }
+  function bookmarksForDoc() {
+    const data = bookmarkData();
+    const list2 = data[docKey()];
+    return Array.isArray(list2) ? list2 : [];
+  }
+  function savedBookmarks(list2) {
+    const data = bookmarkData();
+    data[docKey()] = (list2 || []).slice(0, MAX_BOOKMARKS);
+    const keys = Object.keys(data);
+    if (keys.length > MAX_BOOKMARK_DOCS) keys.slice(0, keys.length - MAX_BOOKMARK_DOCS).forEach((k) => delete data[k]);
+    saveJson(BOOKMARK_KEY, data);
+  }
+  function sameBookmark(a, b) {
+    return a === b || !!a && !!b && a.ts === b.ts && a.index === b.index && a.text === b.text;
+  }
+  function removeBookmark(list2, target) {
+    const at = list2.findIndex((bm) => sameBookmark(bm, target));
+    if (at >= 0) list2.splice(at, 1);
+    return at >= 0;
+  }
+  function resolveBookmark(bookmark, blocks) {
+    const all = blocks || topBlocks();
+    if (!all.length) return -1;
+    const text2 = String(bookmark.text || "").slice(0, 120);
+    const type = bookmark.type || "";
+    const index = Number(bookmark.index);
+    if (Number.isInteger(index) && all[index] && (!type || all[index].dataset.type === type)) {
+      const now = blockText(all[index]).slice(0, 120);
+      if (!text2 || now === text2) return index;
+    }
+    const exact = all.findIndex((b) => (!type || b.dataset.type === type) && text2 && blockText(b).slice(0, 120) === text2);
+    if (exact >= 0) return exact;
+    if (!text2) return -1;
+    return all.findIndex((b) => (!type || b.dataset.type === type) && blockText(b).startsWith(text2.slice(0, 32)));
+  }
+  function resolvedBookmarks() {
+    const blocks = topBlocks();
+    return bookmarksForDoc().map((bm) => ({ bookmark: bm, index: resolveBookmark(bm, blocks), block: null })).filter((item) => item.index >= 0).map((item) => ({ ...item, block: blocks[item.index] })).sort((a, b) => a.index - b.index);
+  }
+  function applyBookmarkMarks() {
+    if (!editor) return;
+    $$(".p1-bookmark-mark", editor).forEach((el) => el.remove());
+    $$(".p1-bookmarked", editor).forEach((el) => el.classList.remove("p1-bookmarked"));
+    resolvedBookmarks().forEach(({ block: block2, bookmark }) => {
+      block2.classList.add("p1-bookmarked");
+      const mark = document.createElement("span");
+      mark.className = "p1-bookmark-mark p1-ui";
+      mark.contentEditable = "false";
+      mark.textContent = "🔖";
+      mark.title = "书签：" + (bookmark.label || "未命名");
+      mark.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        openBookmarkList();
+      });
+      block2.appendChild(mark);
+    });
+  }
+  function toggleBookmark() {
+    const block2 = activeTopBlock();
+    if (!block2) {
+      toast("请先把光标放到一个正文块中");
+      return false;
+    }
+    const list2 = bookmarksForDoc();
+    const resolved = resolvedBookmarks();
+    const existing = resolved.find((item) => item.block === block2);
+    if (existing) {
+      removeBookmark(list2, existing.bookmark);
+      savedBookmarks(list2);
+      applyBookmarkMarks();
+      toast("已移除书签");
+      return true;
+    }
+    const blocks = topBlocks();
+    list2.push({ index: blocks.indexOf(block2), text: blockText(block2).slice(0, 120), type: block2.dataset.type || "", label: blockLabel(block2), ts: Date.now() });
+    list2.sort((a, b) => a.index - b.index);
+    savedBookmarks(list2);
+    applyBookmarkMarks();
+    toast("已添加书签：" + blockLabel(block2));
+    return true;
+  }
+  function ensureBookmarkModal() {
+    if ($("#p1-bookmark-modal")) return;
+    const mask = document.createElement("div");
+    mask.className = "modal-mask";
+    mask.id = "p1-bookmark-modal";
+    mask.innerHTML = '<div class="modal p1-bookmark-modal"><div class="modal-head">书签</div><div class="modal-body"><div id="p1-bookmark-list" class="p1-bookmark-list"></div></div><div class="modal-foot"><button class="btn" data-p1-bm-add>添加当前块</button><button class="btn" data-p1-bm-close>关闭</button></div></div>';
+    document.body.appendChild(mask);
+    mask.addEventListener("click", (e) => {
+      if (e.target === mask || e.target.closest("[data-p1-bm-close]")) {
+        mask.classList.remove("show");
+        return;
+      }
+      if (e.target.closest("[data-p1-bm-add]")) {
+        toggleBookmark();
+        renderBookmarkList();
+      }
+    });
+  }
+  function renderBookmarkList() {
+    const list2 = $("#p1-bookmark-list");
+    if (!list2) return;
+    const items = resolvedBookmarks();
+    if (!items.length) {
+      list2.innerHTML = '<div class="p1-empty">当前文档还没有书签。把光标放到标题或段落中，点击“添加当前块”。</div>';
+      return;
+    }
+    list2.innerHTML = "";
+    items.forEach(({ bookmark, index, block: block2 }) => {
+      const row = document.createElement("div");
+      row.className = "p1-bookmark-row";
+      row.innerHTML = '<button type="button" class="p1-bookmark-jump"><span class="p1-bookmark-idx">' + (index + 1) + '</span><span class="p1-bookmark-name">' + escapeHtml(bookmark.label || "未命名") + '</span><span class="p1-bookmark-type">' + escapeHtml(bookmark.type || "块") + '</span></button><button type="button" class="p1-bookmark-del" title="删除书签">×</button>';
+      row.querySelector(".p1-bookmark-jump").addEventListener("click", () => {
+        $("#p1-bookmark-modal")?.classList.remove("show");
+        block2.scrollIntoView({ behavior: "smooth", block: "center" });
+        flash2(block2);
+        focusBlock(block2, 0);
+      });
+      row.querySelector(".p1-bookmark-del").addEventListener("click", () => {
+        const data = bookmarksForDoc();
+        removeBookmark(data, bookmark);
+        savedBookmarks(data);
+        applyBookmarkMarks();
+        renderBookmarkList();
+      });
+      list2.appendChild(row);
+    });
+  }
+  function openBookmarkList() {
+    ensureBookmarkModal();
+    renderBookmarkList();
+    $("#p1-bookmark-modal").classList.add("show");
+  }
+  function nextBookmark(dir) {
+    const items = resolvedBookmarks();
+    if (!items.length) {
+      toast("当前文档没有书签");
+      return false;
+    }
+    const current = activeTopBlock();
+    const blocks = topBlocks();
+    const currentIndex = current ? blocks.indexOf(current) : -1;
+    const ordered = items.map((item) => item.index);
+    let target;
+    if (dir < 0) {
+      for (let i2 = ordered.length - 1; i2 >= 0; i2--) if (ordered[i2] < currentIndex) {
+        target = items[i2];
+        break;
+      }
+      if (!target) target = items[items.length - 1];
+    } else {
+      target = items.find((item) => item.index > currentIndex) || items[0];
+    }
+    target.block.scrollIntoView({ behavior: "smooth", block: "center" });
+    flash2(target.block);
+    focusBlock(target.block, 0);
+    toast("书签：" + (target.bookmark.label || "未命名"));
+    return true;
+  }
+  function clearBookmarks() {
+    if (!bookmarksForDoc().length) {
+      toast("当前文档没有书签");
+      return false;
+    }
+    if (!window.confirm("清空当前文档的全部书签？")) return false;
+    savedBookmarks([]);
+    applyBookmarkMarks();
+    if ($("#p1-bookmark-modal")?.classList.contains("show")) renderBookmarkList();
+    toast("已清空当前文档书签");
+    return true;
+  }
+  var cursorHistories = /* @__PURE__ */ new Map();
+  var cursorRecordTimer = 0;
+  var lastCursorRecordAt = 0;
+  var suppressCursorRecordUntil = 0;
+  function cursorHistory() {
+    const key = docKey();
+    let h = cursorHistories.get(key);
+    if (!h) {
+      h = { stack: [], idx: -1 };
+      cursorHistories.set(key, h);
+    }
+    return h;
+  }
+  function currentCursorPos() {
+    const block2 = activeTopBlock();
+    if (!block2) return null;
+    const blocks = topBlocks();
+    const index = blocks.indexOf(block2);
+    if (index < 0) return null;
+    const root = editableRoot(block2);
+    const caret = getCaret(root);
+    if (!caret) return null;
+    return { index, offset: caret.s, ts: Date.now() };
+  }
+  function noteCursor(force) {
+    if (State.sourceMode) return;
+    const now = Date.now();
+    if (now < suppressCursorRecordUntil) return;
+    const pos = currentCursorPos();
+    if (!pos) return;
+    const h = cursorHistory();
+    const last = h.stack[h.idx];
+    if (!force && last && last.index === pos.index && Math.abs(last.offset - pos.offset) < 8 && now - lastCursorRecordAt < 1500) return;
+    if (last && last.index === pos.index && last.offset === pos.offset) return;
+    if (h.idx < h.stack.length - 1) h.stack = h.stack.slice(0, h.idx + 1);
+    h.stack.push(pos);
+    if (h.stack.length > MAX_CURSOR_STEPS) h.stack.shift();
+    h.idx = h.stack.length - 1;
+    lastCursorRecordAt = now;
+  }
+  function scheduleNoteCursor() {
+    clearTimeout(cursorRecordTimer);
+    cursorRecordTimer = setTimeout(() => noteCursor(false), 260);
+  }
+  function jumpCursor(pos) {
+    if (!pos) return false;
+    const blocks = topBlocks();
+    const block2 = blocks[pos.index];
+    if (!block2) return false;
+    suppressCursorRecordUntil = Date.now() + 700;
+    block2.scrollIntoView({ behavior: "smooth", block: "center" });
+    focusBlock(block2, pos.offset);
+    flash2(block2);
+    return true;
+  }
+  function navBack() {
+    const h = cursorHistory();
+    noteCursor(true);
+    if (h.idx <= 0) {
+      toast("已经回到最早的光标位置");
+      return false;
+    }
+    h.idx--;
+    const ok = jumpCursor(h.stack[h.idx]);
+    if (ok) toast("光标后退");
+    return ok;
+  }
+  function navForward() {
+    const h = cursorHistory();
+    if (h.idx < 0 || h.idx >= h.stack.length - 1) {
+      toast("已经到最新的光标位置");
+      return false;
+    }
+    h.idx++;
+    const ok = jumpCursor(h.stack[h.idx]);
+    if (ok) toast("光标前进");
+    return ok;
+  }
+  function resetCursorHistory() {
+    cursorHistories.delete(docKey());
+    lastCursorRecordAt = 0;
+  }
+  function selectedRange() {
+    const sel = getSelection();
+    if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
+    const range = sel.getRangeAt(0);
+    if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return null;
+    return range;
+  }
+  function blockAtNode(node2) {
+    const el = node2 && node2.nodeType === 3 ? node2.parentElement : node2;
+    return el && el.closest ? el.closest(".md-block") : null;
+  }
+  function transformCellSelection(cell, fn) {
+    const caret = getCaret(cell);
+    if (!caret || caret.s === caret.e) return false;
+    const src = nodeToMd(cell);
+    const selected = src.slice(caret.s, caret.e);
+    const out = fn(selected);
+    if (out === selected) return false;
+    const next = src.slice(0, caret.s) + out + src.slice(caret.e);
+    cell.innerHTML = cellRender2(next);
+    invalidateTextNodes(cell);
+    ensureColResizer(cell);
+    setCaret(cell, caret.s, caret.s + out.length);
+    scheduleMutate();
+    return true;
+  }
+  function transformCodeSelection(block2, fn) {
+    const code2 = $("code", block2);
+    if (!code2) return false;
+    const caret = getCaret(code2);
+    if (!caret || caret.s === caret.e) return false;
+    const src = code2.textContent;
+    const selected = src.slice(caret.s, caret.e);
+    const out = fn(selected);
+    if (out === selected) return false;
+    rerenderCode(block2, src.slice(0, caret.s) + out + src.slice(caret.e), caret.s + out.length);
+    return true;
+  }
+  function transformBlockSelection(block2, fn) {
+    const caret = getCaret(block2);
+    if (!caret || caret.s === caret.e) return false;
+    const src = nodeToMd(block2);
+    const selected = src.slice(caret.s, caret.e);
+    const out = fn(selected);
+    if (out === selected) return false;
+    rerenderBlock(block2, src.slice(0, caret.s) + out + src.slice(caret.e), caret.s, caret.s + out.length);
+    return true;
+  }
+  function transformMultiSelection(range, fn) {
+    const sb = blockAtNode(range.startContainer);
+    const eb = blockAtNode(range.endContainer);
+    if (!sb || !eb || sb === eb) return false;
+    const blocks = [];
+    let cur = sb;
+    while (cur && cur !== eb) {
+      blocks.push(cur);
+      cur = cur.nextElementSibling;
+    }
+    blocks.push(eb);
+    const startOffset = sb.contains(range.startContainer) ? offsetFromCaret(sb, range.startContainer, range.startOffset) : 0;
+    const endOffset = eb.contains(range.endContainer) ? offsetFromCaret(eb, range.endContainer, range.endOffset) : nodeToMd(eb).length;
+    let changed = false;
+    blocks.forEach((b) => {
+      if (!isTextBlock(b)) return;
+      const src = nodeToMd(b);
+      let s = 0, e = src.length;
+      if (b === sb) s = startOffset;
+      if (b === eb) e = endOffset;
+      if (e <= s) return;
+      const selected = src.slice(s, e);
+      const out = fn(selected);
+      if (out === selected) return;
+      rerenderBlock(b, src.slice(0, s) + out + src.slice(e), s, s + out.length);
+      changed = true;
+    });
+    return changed;
+  }
+  function transformTextSelection(mode) {
+    const item = TEXT_TRANSFORMS[mode];
+    if (!item) return false;
+    const fn = item.run;
+    if (State.sourceMode) {
+      const start = sourceArea.selectionStart, end = sourceArea.selectionEnd;
+      if (start === end) {
+        toast("请先选中文本");
+        return false;
+      }
+      const selected = sourceArea.value.slice(start, end);
+      const out = fn(selected);
+      if (out === selected) {
+        toast("选中文本没有需要转换的内容");
+        return false;
+      }
+      sourceArea.setRangeText(out, start, end, "select");
+      markDirty();
+      saveDraft();
+      commitHistory("struct");
+      toast("已" + item.label);
+      return true;
+    }
+    const range = selectedRange();
+    if (!range) {
+      toast("请先选中文本");
+      return false;
+    }
+    const cell = activeCell();
+    let changed = false;
+    if (cell && cell.contains(range.startContainer) && cell.contains(range.endContainer)) {
+      changed = transformCellSelection(cell, fn);
+    } else {
+      const sb = blockAtNode(range.startContainer);
+      const eb = blockAtNode(range.endContainer);
+      if (sb && eb && sb === eb) {
+        if (sb.dataset.type === "codeblock") changed = transformCodeSelection(sb, fn);
+        else if (isTextBlock(sb)) changed = transformBlockSelection(sb, fn);
+      } else if (sb && eb) {
+        changed = transformMultiSelection(range, fn);
+      }
+    }
+    if (!changed) {
+      toast("选中文本没有需要转换的内容");
+      return false;
+    }
+    markDirty();
+    saveDraft();
+    commitHistory("struct");
+    toast("已" + item.label);
+    return true;
+  }
+  function ensureLintModal() {
+    if ($("#p1-lint-modal")) return;
+    const mask = document.createElement("div");
+    mask.className = "modal-mask";
+    mask.id = "p1-lint-modal";
+    mask.innerHTML = '<div class="modal p1-lint-modal"><div class="modal-head">Markdown 检查</div><div class="modal-body"><div id="p1-lint-summary" class="p1-lint-summary"></div><div id="p1-lint-list" class="p1-lint-list"></div></div><div class="modal-foot"><button class="btn" data-p1-lint-refresh>重新检查</button><button class="btn" data-p1-lint-copy>复制报告</button><button class="btn" data-p1-lint-close>关闭</button></div></div>';
+    document.body.appendChild(mask);
+    mask.addEventListener("click", (e) => {
+      if (e.target === mask || e.target.closest("[data-p1-lint-close]")) {
+        mask.classList.remove("show");
+        return;
+      }
+      if (e.target.closest("[data-p1-lint-refresh]")) {
+        renderLint();
+        return;
+      }
+      if (e.target.closest("[data-p1-lint-copy]")) {
+        copyLintReport();
+        return;
+      }
+      const row = e.target.closest(".p1-lint-row");
+      if (row) jumpToLintLine(+row.dataset.line);
+    });
+  }
+  var lastLintIssues = [];
+  function renderLint() {
+    ensureLintModal();
+    const issues = lintMarkdown(State.sourceMode ? sourceArea.value : serialize());
+    lastLintIssues = issues;
+    const sum = lintSummary(issues);
+    const summary = $("#p1-lint-summary");
+    if (summary) {
+      summary.innerHTML = issues.length ? '<span class="p1-lint-badge error">错误 ' + sum.error + '</span><span class="p1-lint-badge warning">警告 ' + sum.warning + '</span><span class="p1-lint-badge info">提示 ' + sum.info + '</span><span class="p1-lint-total">共 ' + sum.total + " 项</span>" : '<span class="p1-lint-clean">✓ 没有发现问题</span>';
+    }
+    const list2 = $("#p1-lint-list");
+    if (!list2) return;
+    if (!issues.length) {
+      list2.innerHTML = '<div class="p1-empty">可以放心导出或发布。</div>';
+      return;
+    }
+    list2.innerHTML = "";
+    const icon = { error: "⛔", warning: "⚠️", info: "ℹ️" };
+    issues.forEach((issue, i2) => {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "p1-lint-row sev-" + issue.severity;
+      row.dataset.line = String(issue.line);
+      row.innerHTML = '<span class="p1-lint-ico">' + icon[issue.severity] + '</span><span class="p1-lint-main"><span class="p1-lint-msg">' + escapeHtml(issue.message) + '</span><span class="p1-lint-hint">' + escapeHtml(issue.hint || "") + '</span></span><span class="p1-lint-line">第 ' + issue.line + " 行</span>";
+      list2.appendChild(row);
+    });
+  }
+  function openMarkdownLint() {
+    ensureLintModal();
+    renderLint();
+    $("#p1-lint-modal").classList.add("show");
+  }
+  function refreshMarkdownLint() {
+    renderLint();
+  }
+  function copyLintReport() {
+    const lines = ["Markdown 检查报告", "文件：" + (State.filename || "untitled"), "问题：" + lastLintIssues.length];
+    lastLintIssues.forEach((issue, i2) => lines.push(i2 + 1 + ". 第 " + issue.line + " 行 [" + issue.severity + "] " + issue.message + (issue.hint ? " —— " + issue.hint : "")));
+    copyText(lines.join("\n")).then(() => toast("检查报告已复制")).catch(() => toast("复制检查报告失败", 3e3));
+  }
+  function jumpToLintLine(line) {
+    $("#p1-lint-modal")?.classList.remove("show");
+    const go = () => {
+      const lines = sourceArea.value.split("\n");
+      const target = Math.max(1, Math.min(line, lines.length));
+      let pos = 0;
+      for (let i2 = 0; i2 < target - 1; i2++) pos += lines[i2].length + 1;
+      sourceArea.focus();
+      sourceArea.setSelectionRange(pos, pos + (lines[target - 1] || "").length);
+      const lh = parseFloat(getComputedStyle(sourceArea).lineHeight) || 22;
+      sourceArea.scrollTop = Math.max(0, (target - 4) * lh);
+    };
+    if (!State.sourceMode && CmdMap.source) {
+      CmdMap.source.run();
+      setTimeout(go, 80);
+    } else setTimeout(go, 0);
+  }
+  function registerCommands2() {
+    cmd("collapseAllLists", "折叠全部列表", "", () => collapseAllLists(true));
+    cmd("expandAllLists", "展开全部列表", "", () => collapseAllLists(false));
+    cmd("bookmarkToggle", "添加/移除书签", "Ctrl+Alt+B", toggleBookmark);
+    cmd("bookmarkList", "书签列表…", "", openBookmarkList);
+    cmd("bookmarkNext", "下一个书签", "", () => nextBookmark(1));
+    cmd("bookmarkPrev", "上一个书签", "", () => nextBookmark(-1));
+    cmd("clearBookmarks", "清空当前文档书签", "", clearBookmarks);
+    cmd("navBack", "光标后退", "Alt+Left", navBack);
+    cmd("navForward", "光标前进", "Alt+Right", navForward);
+    cmd("textUpper", "文本转换：转为大写", "Ctrl+Alt+U", () => transformTextSelection("upper"));
+    cmd("textLower", "文本转换：转为小写", "Ctrl+Alt+L", () => transformTextSelection("lower"));
+    cmd("textTitle", "文本转换：单词首字母大写", "", () => transformTextSelection("title"));
+    cmd("textFullWidth", "文本转换：转为全角", "", () => transformTextSelection("fullWidth"));
+    cmd("textHalfWidth", "文本转换：转为半角", "", () => transformTextSelection("halfWidth"));
+    cmd("textSortLines", "文本转换：按行排序", "", () => transformTextSelection("sortLines"));
+    cmd("textUniqueLines", "文本转换：按行去重", "", () => transformTextSelection("uniqueLines"));
+    cmd("textTrimEnds", "文本转换：去除行尾空格", "", () => transformTextSelection("trimLineEnds"));
+    cmd("markdownLint", "Markdown 检查…", "Ctrl+Alt+M", openMarkdownLint);
+    for (const c of Cmds) if (c._hot == null) c._hot = parseHot(c.hot);
+    setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
+  }
+  function bootstrapP1() {
+    registerCommands2();
+    ensureBookmarkModal();
+    ensureLintModal();
+    ensureListCollapseControls();
+    applyBookmarkMarks();
+    editorHost.addEventListener("click", (e) => {
+      const btn = e.target.closest(".list-fold");
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggleListCollapse(btn.closest(".list-item"));
+    }, true);
+    document.addEventListener("selectionchange", scheduleNoteCursor);
+    on("view:refresh", () => {
+      ensureListCollapseControls();
+      applyBookmarkMarks();
+    });
+    on("load:after-structure", () => setTimeout(() => {
+      ensureListCollapseControls();
+      applyBookmarkMarks();
+    }, 0));
+    on("load:after", (d) => {
+      if (d && d.silent) return;
+      resetCursorHistory();
+      setTimeout(() => {
+        ensureListCollapseControls();
+        applyBookmarkMarks();
+        noteCursor(true);
+      }, 40);
+    });
+    document.addEventListener("me:doc-status", () => {
+      ensureListCollapseControls();
+      applyBookmarkMarks();
+    });
   }
 
   // src/modules/public-api.js
@@ -22471,6 +23630,34 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "draftKeyFor",
     "saveDraftNow",
     "saveDraftForDoc",
+    "bootstrapP1",
+    "ensureListCollapseControls",
+    "toggleListCollapse",
+    "collapseAllLists",
+    "toggleBookmark",
+    "applyBookmarkMarks",
+    "renderBookmarkList",
+    "openBookmarkList",
+    "nextBookmark",
+    "clearBookmarks",
+    "navBack",
+    "navForward",
+    "resetCursorHistory",
+    "transformTextSelection",
+    "openMarkdownLint",
+    "refreshMarkdownLint",
+    "toUpperText",
+    "toLowerText",
+    "toTitleText",
+    "toFullWidthText",
+    "toHalfWidthText",
+    "sortLines",
+    "uniqueLines",
+    "trimLineEnds",
+    "TEXT_TRANSFORMS",
+    "transformText",
+    "lintMarkdown",
+    "lintSummary",
     "init"
   ];
   var ME_PUBLIC = [
@@ -22583,6 +23770,19 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "buildMenus",
     "fillAboutModal",
     "updateStatus",
+    "ensureListCollapseControls",
+    "toggleListCollapse",
+    "collapseAllLists",
+    "toggleBookmark",
+    "applyBookmarkMarks",
+    "openBookmarkList",
+    "nextBookmark",
+    "clearBookmarks",
+    "navBack",
+    "navForward",
+    "transformTextSelection",
+    "openMarkdownLint",
+    "lintMarkdown",
     "fileNew",
     "fileOpen",
     "fileOpenFile",
@@ -22668,6 +23868,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   bootstrap_input();
   bootstrap_commands();
   bootstrapP0();
+  bootstrapP1();
   bootstrap_io();
   bootstrapTabs();
   bootstrap_fold();
@@ -22701,7 +23902,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     trash_exports,
     trash_ui_exports,
     recovery_exports,
-    p0_exports
+    p0_exports,
+    p1_exports
   ];
   var API = new Set(ME_API);
   var PUBLIC = new Set(ME_PUBLIC);
