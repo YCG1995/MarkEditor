@@ -450,8 +450,28 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .version-actions{display:flex;gap:4px;flex:0 0 auto}
 .btn-sm{padding:3px 8px;font-size:12px;border-radius:6px}
 .version-preview{display:flex;flex-direction:column;min-width:0;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-bg2);overflow:hidden}
-.version-preview-meta{padding:8px 12px;border-bottom:1px solid var(--ui-border);font-size:12px;color:var(--ui-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#version-preview{flex:1;margin:0;padding:12px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:var(--mono);font-size:12.5px;line-height:1.65;color:var(--ui-text)}
+.version-preview-meta{padding:8px 12px;border-bottom:1px solid var(--ui-border);font-size:12px;color:var(--ui-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#version-preview{flex:1;margin:0;padding:12px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:var(--mono);font-size:12.5px;line-height:1.65;color:var(--ui-text)}
+
+/* insert table grid */
+.btn.danger{color:#c0392b;border-color:rgba(192,57,43,.45)}
+.btn.danger:hover{background:rgba(192,57,43,.08)}
+.trash-list,.restore-list,.recovery-list{max-height:52vh;overflow:auto;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-bg2);padding:4px}
+.trash-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:7px}
+.trash-item:hover{background:var(--ui-hover)}
+.trash-main{flex:1;min-width:0}
+.trash-name{font-size:13.5px;color:var(--ui-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trash-meta{font-size:11.5px;color:var(--ui-muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trash-actions{display:flex;gap:5px;flex:0 0 auto}
+.trash-empty,.restore-empty,.recovery-empty{padding:24px 16px;text-align:center;color:var(--ui-muted);font-size:12.5px;line-height:1.8}
+.restore-summary{margin:0 0 10px;color:var(--ui-muted);font-size:12.5px;line-height:1.7}
+.restore-row,.recovery-row{display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:6px;font-size:12.5px}
+.restore-row:hover,.recovery-row:hover{background:var(--ui-hover)}
+.restore-status{flex:0 0 42px;text-align:center;border-radius:4px;padding:2px 0;font-size:11px;background:var(--ui-hover);color:var(--ui-muted)}
+.restore-status.conflict{color:#b26a00;background:rgba(255,152,0,.12)}
+.restore-status.new{color:#1a7f37;background:rgba(46,160,67,.12)}
+.restore-path,.recovery-meta{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ui-text)}
+.recovery-name{font-weight:600;color:var(--ui-text);max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recovery-meta{color:var(--ui-muted);font-size:11.5px}
 
 /* insert table grid */
 #table-grid{display:grid;grid-template-columns:repeat(8,22px);gap:3px;padding:8px 0}

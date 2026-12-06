@@ -79,5 +79,11 @@
     "file": "tests/backup.test.html",
     "selector": "#result",
     "timeoutMs": 90000
+  },
+  {
+    "name": "p2",
+    "file": "tests/p2.test.html",
+    "selector": "#result",
+    "timeoutMs": 120000
   }
 ]

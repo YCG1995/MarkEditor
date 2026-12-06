@@ -457,8 +457,28 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .version-actions{display:flex;gap:4px;flex:0 0 auto}
 .btn-sm{padding:3px 8px;font-size:12px;border-radius:6px}
 .version-preview{display:flex;flex-direction:column;min-width:0;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-bg2);overflow:hidden}
-.version-preview-meta{padding:8px 12px;border-bottom:1px solid var(--ui-border);font-size:12px;color:var(--ui-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#version-preview{flex:1;margin:0;padding:12px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:var(--mono);font-size:12.5px;line-height:1.65;color:var(--ui-text)}
+.version-preview-meta{padding:8px 12px;border-bottom:1px solid var(--ui-border);font-size:12px;color:var(--ui-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#version-preview{flex:1;margin:0;padding:12px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:var(--mono);font-size:12.5px;line-height:1.65;color:var(--ui-text)}
+
+/* insert table grid */
+.btn.danger{color:#c0392b;border-color:rgba(192,57,43,.45)}
+.btn.danger:hover{background:rgba(192,57,43,.08)}
+.trash-list,.restore-list,.recovery-list{max-height:52vh;overflow:auto;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-bg2);padding:4px}
+.trash-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:7px}
+.trash-item:hover{background:var(--ui-hover)}
+.trash-main{flex:1;min-width:0}
+.trash-name{font-size:13.5px;color:var(--ui-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trash-meta{font-size:11.5px;color:var(--ui-muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trash-actions{display:flex;gap:5px;flex:0 0 auto}
+.trash-empty,.restore-empty,.recovery-empty{padding:24px 16px;text-align:center;color:var(--ui-muted);font-size:12.5px;line-height:1.8}
+.restore-summary{margin:0 0 10px;color:var(--ui-muted);font-size:12.5px;line-height:1.7}
+.restore-row,.recovery-row{display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:6px;font-size:12.5px}
+.restore-row:hover,.recovery-row:hover{background:var(--ui-hover)}
+.restore-status{flex:0 0 42px;text-align:center;border-radius:4px;padding:2px 0;font-size:11px;background:var(--ui-hover);color:var(--ui-muted)}
+.restore-status.conflict{color:#b26a00;background:rgba(255,152,0,.12)}
+.restore-status.new{color:#1a7f37;background:rgba(46,160,67,.12)}
+.restore-path,.recovery-meta{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ui-text)}
+.recovery-name{font-weight:600;color:var(--ui-text);max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recovery-meta{color:var(--ui-muted);font-size:11.5px}
 
 /* insert table grid */
 #table-grid{display:grid;grid-template-columns:repeat(8,22px);gap:3px;padding:8px 0}
@@ -681,7 +701,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
         <nav id="outline"></nav>
       </div>
       <div class="sb-pane" id="files-pane">
-        <div class="file-head"><span class="workspace-name" id="workspace-name">未打开工作区</span><button class="file-action" id="workspace-open" title="打开工作区">＋</button><button class="file-action" id="workspace-refresh" title="刷新文件树">↻</button></div>
+        <div class="file-head"><span class="workspace-name" id="workspace-name">未打开工作区</span><button class="file-action" id="workspace-open" title="打开工作区">＋</button><button class="file-action" id="workspace-refresh" title="刷新文件树">↻</button><button class="file-action" id="trash-open" title="回收站">🗑</button></div>
         <nav id="file-tree"><div class="file-empty">打开文件夹后可在这里浏览 Markdown 文件。</div></nav>
       </div>
     </aside>
@@ -875,6 +895,49 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   </div>
 </div>
 
+<!-- 工作区回收站 -->
+<div class="modal-mask" id="trash-modal" role="dialog" aria-modal="true" aria-label="回收站">
+  <div class="modal" style="width:720px">
+    <div class="modal-head">回收站</div>
+    <div class="modal-body"><div id="trash-list" class="trash-list"></div></div>
+    <div class="modal-foot">
+      <button class="btn" id="trash-clear">清空回收站</button>
+      <button class="btn" id="trash-close">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 工作区恢复预览 -->
+<div class="modal-mask" id="workspace-restore-modal" role="dialog" aria-modal="true" aria-label="恢复工作区文件">
+  <div class="modal" style="width:760px">
+    <div class="modal-head">恢复工作区文件</div>
+    <div class="modal-body">
+      <p id="workspace-restore-summary" class="restore-summary"></p>
+      <div id="workspace-restore-list" class="restore-list"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" data-restore-cancel>取消</button>
+      <button class="btn" data-restore-mode="skip">跳过冲突</button>
+      <button class="btn btn-primary" data-restore-mode="overwrite">覆盖冲突</button>
+    </div>
+  </div>
+</div>
+
+<!-- 异常退出恢复入口 -->
+<div class="modal-mask" id="recovery-modal" role="dialog" aria-modal="true" aria-label="恢复上次编辑">
+  <div class="modal" style="width:620px">
+    <div class="modal-head">检测到上次编辑未正常结束</div>
+    <div class="modal-body">
+      <p class="restore-summary">以下未保存内容已从草稿中恢复。请先确认内容，再决定是否保存；也可以查看版本历史找回更早的版本。</p>
+      <div id="recovery-summary" class="recovery-list"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="recovery-history">查看版本历史</button>
+      <button class="btn btn-primary" id="recovery-keep" data-recovery-close>保留当前内容</button>
+    </div>
+  </div>
+</div>
+
 <!-- 工作区搜索 -->
 <div id="file-search">
   <div class="file-search-box"><input id="file-search-input" placeholder="输入文件名…"><div id="file-search-list"></div></div>
@@ -988,7 +1051,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.2.0";
+  var APP_VERSION = "2.3.0";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -12445,6 +12508,82 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     tabNext: () => tabNext
   });
 
+  // src/modules/recovery.js
+  var recovery_exports = {};
+  __export(recovery_exports, {
+    RUNNING_KEY: () => RUNNING_KEY,
+    beginSession: () => beginSession,
+    bindRecoveryLifecycle: () => bindRecoveryLifecycle,
+    crashRecoverySuspected: () => crashRecoverySuspected,
+    endSession: () => endSession,
+    offerCrashRecovery: () => offerCrashRecovery,
+    recoveryCandidates: () => recoveryCandidates,
+    renderRecoverySummary: () => renderRecoverySummary
+  });
+  var RUNNING_KEY = "me-running";
+  var crashSuspected = false;
+  var shown = false;
+  function beginSession() {
+    const previous = lsGet(RUNNING_KEY);
+    crashSuspected = previous === "1";
+    lsSet(RUNNING_KEY, "1");
+    return crashSuspected;
+  }
+  function endSession() {
+    lsRemove(RUNNING_KEY);
+  }
+  function crashRecoverySuspected() {
+    return crashSuspected;
+  }
+  function bindRecoveryLifecycle() {
+    window.addEventListener("pagehide", endSession);
+  }
+  function recoveryCandidates() {
+    const docs = (DocStore.docs || []).filter((d) => d && d.dirty && String(d.md || "").trim());
+    if (!docs.length) {
+      const d = activeDoc();
+      if (d && State.dirty && String(d.md || "").trim()) docs.push(d);
+    }
+    return docs.map((d) => ({ id: d.id, filename: d.filename || State.filename || "untitled.md", path: d.currentPath || "", chars: String(d.md || "").length }));
+  }
+  function renderRecoverySummary(docs) {
+    const host2 = $("#recovery-summary");
+    if (!host2) return;
+    host2.innerHTML = docs.length ? docs.slice(0, 8).map((d) => {
+      return '<div class="recovery-row"><span class="recovery-name">' + escapeHtml(d.filename) + '</span><span class="recovery-meta">' + escapeHtml(d.path || "未保存到磁盘") + " · " + d.chars + " 字符</span></div>";
+    }).join("") : '<div class="recovery-empty">没有检测到未保存的正文。</div>';
+  }
+  function offerCrashRecovery() {
+    if (!crashSuspected || shown) return false;
+    const docs = recoveryCandidates();
+    if (!docs.length) {
+      endSession();
+      return false;
+    }
+    const modal = $("#recovery-modal");
+    if (!modal) {
+      endSession();
+      return false;
+    }
+    shown = true;
+    renderRecoverySummary(docs);
+    const keep = $("#recovery-keep");
+    if (keep) keep.onclick = () => {
+      modal.classList.remove("show");
+      toast("已保留当前标签内容，请尽快保存到磁盘", 4e3);
+    };
+    const history = $("#recovery-history");
+    if (history) history.onclick = () => {
+      modal.classList.remove("show");
+      window.dispatchEvent(new CustomEvent("me:recovery-history"));
+    };
+    modal.onclick = (e) => {
+      if (e.target === modal || e.target.closest("[data-recovery-close]")) modal.classList.remove("show");
+    };
+    modal.classList.add("show");
+    return true;
+  }
+
   // src/modules/editor-root-cache.js
   var MAX_EDITOR_ROOTS = 20;
   function selectEvictedRoots(docs, activeId, maxRoots = MAX_EDITOR_ROOTS) {
@@ -13125,6 +13264,394 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
       }
     });
     renderTabbar();
+    offerCrashRecovery();
+  }
+
+  // src/modules/io/trash.js
+  var trash_exports = {};
+  __export(trash_exports, {
+    TRASH_DB_NAME: () => TRASH_DB_NAME,
+    TRASH_DB_VERSION: () => TRASH_DB_VERSION,
+    TRASH_MAX_BYTES: () => TRASH_MAX_BYTES,
+    TRASH_MAX_ITEMS: () => TRASH_MAX_ITEMS,
+    TRASH_STORE: () => TRASH_STORE,
+    buildTrashRecord: () => buildTrashRecord,
+    clearTrashRecords: () => clearTrashRecords,
+    deleteTrashRecord: () => deleteTrashRecord,
+    getTrashRecord: () => getTrashRecord,
+    listTrashRecords: () => listTrashRecords,
+    moveToTrash: () => moveToTrash,
+    openTrashDb: () => openTrashDb,
+    pruneTrashRecords: () => pruneTrashRecords,
+    putTrashRecord: () => putTrashRecord,
+    resetTrashDb: () => resetTrashDb,
+    restoreTrashRecord: () => restoreTrashRecord
+  });
+
+  // src/modules/workspace-snapshot.js
+  var workspace_snapshot_exports = {};
+  __export(workspace_snapshot_exports, {
+    SNAPSHOT_MAX_BYTES: () => SNAPSHOT_MAX_BYTES,
+    SNAPSHOT_MAX_FILES: () => SNAPSHOT_MAX_FILES,
+    SNAPSHOT_SKIP_DIRS: () => SNAPSHOT_SKIP_DIRS,
+    base64ToBytes: () => base64ToBytes,
+    bytesToBase64: () => bytesToBase64,
+    createDirectoryPath: () => createDirectoryPath,
+    isBinaryName: () => isBinaryName,
+    normalizeSnapshotPath: () => normalizeSnapshotPath,
+    planWorkspaceRestore: () => planWorkspaceRestore,
+    previewWorkspaceRestore: () => previewWorkspaceRestore,
+    restoreWorkspaceSnapshot: () => restoreWorkspaceSnapshot,
+    snapshotHandle: () => snapshotHandle,
+    snapshotWorkspace: () => snapshotWorkspace,
+    writeWorkspaceEntry: () => writeWorkspaceEntry
+  });
+  var SNAPSHOT_MAX_FILES = 2e3;
+  var SNAPSHOT_MAX_BYTES = 32 * 1024 * 1024;
+  var SNAPSHOT_SKIP_DIRS = /* @__PURE__ */ new Set([".git", "node_modules", ".markeditor-trash"]);
+  var BINARY_EXT = /* @__PURE__ */ new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "svg", "avif", "tif", "tiff", "pdf", "zip", "docx", "xlsx", "pptx", "mp3", "mp4", "wav"]);
+  function normalizeSnapshotPath(path) {
+    return String(path || "").replace(/\\/g, "/").split("/").filter((p) => p && p !== "." && p !== "..").join("/");
+  }
+  function isBinaryName(name) {
+    const m = String(name || "").match(/\.([^.]+)$/);
+    return !!(m && BINARY_EXT.has(m[1].toLowerCase()));
+  }
+  function bytesToBase64(bytes) {
+    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+    let out = "";
+    const chunk = 32768;
+    for (let i2 = 0; i2 < arr.length; i2 += chunk) out += String.fromCharCode.apply(null, arr.subarray(i2, i2 + chunk));
+    return btoa(out);
+  }
+  function base64ToBytes(text2) {
+    const raw = atob(String(text2 || ""));
+    const out = new Uint8Array(raw.length);
+    for (let i2 = 0; i2 < raw.length; i2++) out[i2] = raw.charCodeAt(i2);
+    return out;
+  }
+  function planWorkspaceRestore(files, existingPaths = [], samePaths = []) {
+    const existing = new Set((existingPaths || []).map(normalizeSnapshotPath));
+    const same = new Set((samePaths || []).map(normalizeSnapshotPath));
+    return (Array.isArray(files) ? files : []).map((f) => {
+      const path = normalizeSnapshotPath(f && f.path);
+      return { path, status: same.has(path) ? "same" : existing.has(path) ? "conflict" : "new" };
+    });
+  }
+  function entryMeta(entry) {
+    return {
+      path: normalizeSnapshotPath(entry.path),
+      kind: entry.kind === "binary" ? "binary" : "text",
+      size: Number(entry.size) || 0,
+      mtime: Number(entry.mtime) || 0,
+      ...entry.kind === "binary" ? { b64: String(entry.b64 || "") } : { text: String(entry.text || "") }
+    };
+  }
+  async function snapshotHandle(handle, opts = {}) {
+    const out = { files: [], truncated: false, bytes: 0 };
+    const maxFiles = opts.maxFiles || SNAPSHOT_MAX_FILES;
+    const maxBytes = opts.maxBytes || SNAPSHOT_MAX_BYTES;
+    const skipDirs = opts.skipDirs instanceof Set ? opts.skipDirs : SNAPSHOT_SKIP_DIRS;
+    if (!handle) return out;
+    if (handle.kind === "file") {
+      await addFile(handle, handle.name, out, maxFiles, maxBytes);
+      return out;
+    }
+    async function walk(dir, base2) {
+      let entries = [];
+      try {
+        for await (const e of dir.values()) entries.push(e);
+      } catch (e) {
+        return;
+      }
+      entries.sort((a, b) => a.kind === b.kind ? a.name.localeCompare(b.name, "zh-CN") : a.kind === "directory" ? -1 : 1);
+      for (const entry of entries) {
+        const path = base2 ? base2 + "/" + entry.name : entry.name;
+        if (entry.kind === "directory") {
+          if (skipDirs.has(entry.name)) continue;
+          await walk(entry, path);
+        } else {
+          await addFile(entry, path, out, maxFiles, maxBytes);
+        }
+      }
+    }
+    await walk(handle, "");
+    return out;
+  }
+  async function snapshotWorkspace(root, opts = {}) {
+    return snapshotHandle(root, opts);
+  }
+  async function addFile(entry, path, out, maxFiles, maxBytes) {
+    if (out.files.length >= maxFiles) {
+      out.truncated = true;
+      return;
+    }
+    let file = null;
+    try {
+      file = await entry.getFile();
+    } catch (e) {
+      return;
+    }
+    const size = Number(file && file.size) || 0;
+    if (out.bytes + size > maxBytes) {
+      out.truncated = true;
+      return;
+    }
+    try {
+      const binary = isBinaryName(entry.name);
+      const rec = {
+        path: normalizeSnapshotPath(path),
+        kind: binary ? "binary" : "text",
+        size,
+        mtime: Number(file.lastModified) || 0
+      };
+      if (binary) rec.b64 = bytesToBase64(new Uint8Array(await file.arrayBuffer()));
+      else rec.text = await file.text();
+      out.files.push(rec);
+      out.bytes += size;
+    } catch (e) {
+      out.truncated = true;
+    }
+  }
+  async function dirAt(root, parts, create = false) {
+    let dir = root;
+    for (const p of parts) {
+      dir = await dir.getDirectoryHandle(p, { create });
+    }
+    return dir;
+  }
+  async function fileAt(root, path) {
+    const parts = normalizeSnapshotPath(path).split("/").filter(Boolean);
+    if (!parts.length) return null;
+    const name = parts.pop();
+    try {
+      const dir = await dirAt(root, parts, false);
+      return await dir.getFileHandle(name);
+    } catch (e) {
+      return null;
+    }
+  }
+  async function writeAt(root, path, entry) {
+    const parts = normalizeSnapshotPath(path).split("/").filter(Boolean);
+    if (!parts.length) throw new Error("路径为空");
+    const name = parts.pop();
+    const dir = await dirAt(root, parts, true);
+    const fh = await dir.getFileHandle(name, { create: true });
+    const w = await fh.createWritable();
+    const data = entry.kind === "binary" ? base64ToBytes(entry.b64) : String(entry.text || "");
+    await w.write(data);
+    await w.close();
+  }
+  async function createDirectoryPath(root, path) {
+    const parts = normalizeSnapshotPath(path).split("/").filter(Boolean);
+    if (!parts.length) return root;
+    return dirAt(root, parts, true);
+  }
+  async function writeWorkspaceEntry(root, path, entry) {
+    await writeAt(root, path, entryMeta(entry));
+  }
+  async function sameFile(fh, entry) {
+    try {
+      const f = await fh.getFile();
+      if (Number(f.size) !== Number(entry.size)) return false;
+      if (entry.kind === "binary") return bytesToBase64(new Uint8Array(await f.arrayBuffer())) === String(entry.b64 || "");
+      return await f.text() === String(entry.text || "");
+    } catch (e) {
+      return false;
+    }
+  }
+  async function previewWorkspaceRestore(root, files, opts = {}) {
+    const base2 = normalizeSnapshotPath(opts.basePath || "");
+    const list2 = Array.isArray(files) ? files : [];
+    const existing = [], same = [];
+    for (const entry of list2) {
+      const rel = normalizeSnapshotPath(entry.path);
+      const path = normalizeSnapshotPath(base2 ? base2 + "/" + rel : rel);
+      const fh = await fileAt(root, path);
+      if (fh) {
+        existing.push(rel);
+        if (await sameFile(fh, entry)) same.push(rel);
+      }
+    }
+    const plan = planWorkspaceRestore(list2, existing, same).map((p, i2) => ({
+      ...p,
+      path: normalizeSnapshotPath(base2 ? base2 + "/" + list2[i2].path : list2[i2].path)
+    }));
+    const counts = { new: 0, conflict: 0, same: 0 };
+    for (const p of plan) counts[p.status]++;
+    return { plan, counts, total: plan.length };
+  }
+  async function restoreWorkspaceSnapshot(root, files, opts = {}) {
+    const preview = await previewWorkspaceRestore(root, files, opts);
+    const mode = opts.mode === "overwrite" ? "overwrite" : "skip";
+    const base2 = normalizeSnapshotPath(opts.basePath || "");
+    const result = { written: 0, skipped: 0, conflict: 0, failed: 0 };
+    for (let i2 = 0; i2 < preview.plan.length; i2++) {
+      const status = preview.plan[i2].status;
+      if (status === "conflict") result.conflict++;
+      if (status === "conflict" && mode !== "overwrite") {
+        result.skipped++;
+        continue;
+      }
+      try {
+        await writeAt(root, preview.plan[i2].path, entryMeta(files[i2]));
+        result.written++;
+      } catch (e) {
+        result.failed++;
+      }
+    }
+    return { ...result, preview };
+  }
+
+  // src/modules/io/trash.js
+  var TRASH_DB_NAME = "markeditor-trash";
+  var TRASH_DB_VERSION = 1;
+  var TRASH_STORE = "items";
+  var TRASH_MAX_ITEMS = 50;
+  var TRASH_MAX_BYTES = 128 * 1024 * 1024;
+  var _dbPromise2 = null;
+  function resetTrashDb() {
+    _dbPromise2 = null;
+  }
+  function openTrashDb() {
+    if (!globalThis.indexedDB) return Promise.reject(new Error("IndexedDB unavailable"));
+    if (_dbPromise2) return _dbPromise2;
+    _dbPromise2 = new Promise((resolve, reject) => {
+      const req = indexedDB.open(TRASH_DB_NAME, TRASH_DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(TRASH_STORE)) {
+          const store = db.createObjectStore(TRASH_STORE, { keyPath: "id" });
+          store.createIndex("ts", "ts", { unique: false });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => {
+        _dbPromise2 = null;
+        reject(req.error);
+      };
+      req.onblocked = () => {
+        _dbPromise2 = null;
+        reject(new Error("回收站数据库被其他窗口占用"));
+      };
+    });
+    return _dbPromise2;
+  }
+  function txDone2(tx) {
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error("transaction aborted"));
+    });
+  }
+  function buildTrashRecord({ name = "", path = "", kind = "file", files = [], bytes = 0, now = Date.now(), workspace = "" } = {}) {
+    return {
+      id: "trash-" + now.toString(36) + "-" + Math.random().toString(36).slice(2, 7),
+      name: String(name || "未命名"),
+      path: String(path || name || ""),
+      kind: kind === "directory" ? "directory" : "file",
+      ts: now,
+      files: Array.isArray(files) ? files : [],
+      fileCount: Array.isArray(files) ? files.length : 0,
+      bytes: Number(bytes) || 0,
+      workspace: String(workspace || "")
+    };
+  }
+  async function putTrashRecord(rec) {
+    const db = await openTrashDb();
+    const tx = db.transaction(TRASH_STORE, "readwrite");
+    tx.objectStore(TRASH_STORE).put(rec);
+    await txDone2(tx);
+    return rec;
+  }
+  async function listTrashRecords() {
+    try {
+      const db = await openTrashDb();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(TRASH_STORE, "readonly");
+        const req = tx.objectStore(TRASH_STORE).index("ts").openCursor(null, "prev");
+        const out = [];
+        req.onsuccess = () => {
+          const cur = req.result;
+          if (cur) {
+            out.push(cur.value);
+            cur.continue();
+          } else resolve(out);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    } catch (e) {
+      return [];
+    }
+  }
+  async function getTrashRecord(id) {
+    try {
+      const db = await openTrashDb();
+      return await new Promise((resolve, reject) => {
+        const req = db.transaction(TRASH_STORE, "readonly").objectStore(TRASH_STORE).get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    } catch (e) {
+      return null;
+    }
+  }
+  async function deleteTrashRecord(id) {
+    const db = await openTrashDb();
+    const tx = db.transaction(TRASH_STORE, "readwrite");
+    tx.objectStore(TRASH_STORE).delete(id);
+    await txDone2(tx);
+  }
+  async function clearTrashRecords() {
+    const db = await openTrashDb();
+    const tx = db.transaction(TRASH_STORE, "readwrite");
+    tx.objectStore(TRASH_STORE).clear();
+    await txDone2(tx);
+  }
+  async function pruneTrashRecords(records) {
+    let total = 0;
+    for (const r of records) total += Number(r.bytes) || 0;
+    const remove = [];
+    for (let i2 = 0; i2 < records.length; i2++) {
+      const overCount = i2 >= TRASH_MAX_ITEMS;
+      const overBytes = total > TRASH_MAX_BYTES && i2 >= 1;
+      if (overCount || overBytes) {
+        remove.push(records[i2]);
+        total -= Number(records[i2].bytes) || 0;
+      }
+    }
+    for (const r of remove) await deleteTrashRecord(r.id);
+    return remove.map((r) => r.id);
+  }
+  async function moveToTrash(handle, path, kind = "file") {
+    if (!handle) throw new Error("没有可删除的文件");
+    const rel = String(path || "").trim();
+    if (!rel) throw new Error("删除路径为空，已取消删除");
+    const snap = await snapshotHandle(handle, { skipDirs: /* @__PURE__ */ new Set() });
+    if (snap.truncated) throw new Error("文件或目录超过回收站容量，已取消删除");
+    const rec = buildTrashRecord({
+      name: handle.name || rel.split("/").pop(),
+      path: rel,
+      kind,
+      files: snap.files,
+      bytes: snap.bytes,
+      workspace: State && State.workspaceRoot ? State.workspaceRoot.name : ""
+    });
+    await putTrashRecord(rec);
+    await pruneTrashRecords(await listTrashRecords());
+    return rec;
+  }
+  async function restoreTrashRecord(root, rec, mode = "overwrite") {
+    if (!root) throw new Error("请先打开工作区");
+    if (!rec || !Array.isArray(rec.files)) throw new Error("回收站记录损坏");
+    if (rec.kind === "directory") {
+      await createDirectoryPath(root, rec.path);
+      if (!rec.files.length) return { written: 0, skipped: 0, conflict: 0, failed: 0 };
+      return await restoreWorkspaceSnapshot(root, rec.files, { basePath: rec.path, mode });
+    }
+    if (!rec.files.length) throw new Error("回收站记录没有文件内容");
+    await writeWorkspaceEntry(root, rec.path, rec.files[0]);
+    return { written: 1, skipped: 0, conflict: 0, failed: 0 };
   }
 
   // src/modules/io/workspace.js
@@ -13296,28 +13823,40 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
     hideFileContextMenu();
   }
   async function ctxDelete({ entry, path, kind }) {
-    if (!confirm('确定删除 "' + entry.name + '" 吗？此操作不可撤销。')) {
+    const label = kind === "file" ? "文件" : "文件夹及其中的文件";
+    if (!confirm("将" + label + ' "' + entry.name + '" 移入回收站？\n可在“文件 → 回收站”中恢复。')) {
       hideFileContextMenu();
       return;
     }
-    if (kind === "file") {
-      await entry.remove();
-      if (State.currentPath === path) {
-        State.currentPath = "";
-        State.filename = "untitled.md";
-        State.fileHandle = null;
-        loadMarkdown("");
-        markSaved("");
-      }
-    } else {
-      try {
-        await entry.remove({ recursive: true });
-      } catch (e) {
-        toast("删除文件夹失败：" + (e.message || e));
-        return;
-      }
+    try {
+      await moveToTrash(entry, path, kind);
+    } catch (e) {
+      toast("移入回收站失败：" + (e.message || e));
+      hideFileContextMenu();
+      return;
     }
-    toast("已删除 " + entry.name);
+    try {
+      if (kind === "file") await entry.remove();
+      else await entry.remove({ recursive: true });
+    } catch (e) {
+      toast("删除失败（回收站已保留副本）：" + (e.message || e));
+      hideFileContextMenu();
+      return;
+    }
+    if (kind === "file" && State.currentPath === path) {
+      State.currentPath = "";
+      State.filename = "untitled.md";
+      State.fileHandle = null;
+      loadMarkdown("");
+      markSaved("");
+    } else if (kind === "directory" && String(State.currentPath || "").startsWith(path + "/")) {
+      State.currentPath = "";
+      State.filename = "untitled.md";
+      State.fileHandle = null;
+      loadMarkdown("");
+      markSaved("");
+    }
+    toast("已移入回收站：" + entry.name);
     await refreshFileTree();
     hideFileContextMenu();
   }
@@ -17319,17 +17858,23 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   var backup_exports = {};
   __export(backup_exports, {
     applyBackupData: () => applyBackupData,
+    collectWorkspaceBackup: () => collectWorkspaceBackup,
     exportBackup: () => exportBackup,
     importBackupText: () => importBackupText,
-    pickBackupFile: () => pickBackupFile
+    offerWorkspaceRestore: () => offerWorkspaceRestore,
+    pickBackupFile: () => pickBackupFile,
+    renderWorkspaceRestorePreview: () => renderWorkspaceRestorePreview,
+    restoreWorkspaceBackup: () => restoreWorkspaceBackup
   });
 
   // src/modules/backup-format.js
   var BACKUP_SCHEMA = "markeditor-backup";
-  var BACKUP_SCHEMA_VERSION = 1;
+  var BACKUP_SCHEMA_VERSION = 2;
+  var SUPPORTED_BACKUP_SCHEMA_VERSIONS = [1, 2];
   var MAX_BACKUP_TABS = 20;
   var MAX_BACKUP_DRAFTS = 50;
   var MAX_BACKUP_VERSIONS = 2e3;
+  var MAX_BACKUP_FILES = 2e3;
   var MAX_BACKUP_CHARS = 64 * 1024 * 1024;
   function str(v, fallback = "") {
     return typeof v === "string" ? v : v == null ? fallback : String(v);
@@ -17375,7 +17920,28 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       md: str(v.md)
     };
   }
-  function buildBackupPayload({ appVersion = "", exportedAt, now = Date.now(), session = null, drafts = [], versions = [] } = {}) {
+  function sanitizeWorkspaceFile(entry) {
+    const f = entry && typeof entry === "object" ? entry : {};
+    const kind = f.kind === "binary" ? "binary" : "text";
+    const out = {
+      path: str(f.path).replace(/\\/g, "/").replace(/^\/+/, ""),
+      kind,
+      size: Number.isFinite(Number(f.size)) ? Number(f.size) : 0,
+      mtime: Number.isFinite(Number(f.mtime)) ? Number(f.mtime) : 0
+    };
+    if (kind === "binary") out.b64 = str(f.b64);
+    else out.text = str(f.text);
+    return out;
+  }
+  function sanitizeWorkspace(snapshot) {
+    if (!snapshot || typeof snapshot !== "object" || !Array.isArray(snapshot.files)) return null;
+    return {
+      files: snapshot.files.slice(0, MAX_BACKUP_FILES).map(sanitizeWorkspaceFile).filter((f) => f.path),
+      truncated: !!snapshot.truncated,
+      bytes: Number.isFinite(Number(snapshot.bytes)) ? Number(snapshot.bytes) : 0
+    };
+  }
+  function buildBackupPayload({ appVersion = "", exportedAt, now = Date.now(), session = null, drafts = [], versions = [], workspace = null } = {}) {
     return {
       schema: BACKUP_SCHEMA,
       schemaVersion: BACKUP_SCHEMA_VERSION,
@@ -17383,7 +17949,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       exportedAt: exportedAt || new Date(now).toISOString(),
       session: sanitizeSession(session),
       drafts: (Array.isArray(drafts) ? drafts : []).slice(0, MAX_BACKUP_DRAFTS).map(sanitizeDraftEntry),
-      versions: (Array.isArray(versions) ? versions : []).slice(0, MAX_BACKUP_VERSIONS).map(sanitizeVersionEntry)
+      versions: (Array.isArray(versions) ? versions : []).slice(0, MAX_BACKUP_VERSIONS).map(sanitizeVersionEntry),
+      workspace: sanitizeWorkspace(workspace)
     };
   }
   function collectDrafts(storage = globalThis.localStorage) {
@@ -17412,7 +17979,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const errors2 = [];
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) errors2.push("备份根节点必须是对象");
     if (payload && payload.schema !== BACKUP_SCHEMA) errors2.push("不是 MarkEditor 备份文件（schema 不匹配）");
-    if (payload && payload.schemaVersion !== BACKUP_SCHEMA_VERSION) errors2.push("备份格式版本不支持");
+    if (payload && !SUPPORTED_BACKUP_SCHEMA_VERSIONS.includes(payload.schemaVersion)) errors2.push("备份格式版本不支持");
     const session = payload && payload.session;
     if (session != null) {
       if (typeof session !== "object" || !Array.isArray(session.tabs)) errors2.push("会话数据损坏");
@@ -17447,10 +18014,32 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         }
       }
     }
+    const workspace = payload && payload.workspace;
+    if (workspace != null) {
+      if (typeof workspace !== "object" || !Array.isArray(workspace.files)) errors2.push("工作区文件列表损坏");
+      else {
+        if (workspace.files.length > MAX_BACKUP_FILES) errors2.push(`工作区文件超过 ${MAX_BACKUP_FILES}`);
+        for (const f of workspace.files) {
+          if (!f || typeof f.path !== "string" || !f.path || typeof f.kind !== "string" || f.kind !== "text" && f.kind !== "binary") {
+            errors2.push("工作区文件记录损坏");
+            break;
+          }
+          if (f.kind === "text" && typeof f.text !== "string") {
+            errors2.push("工作区文本文件损坏");
+            break;
+          }
+          if (f.kind === "binary" && typeof f.b64 !== "string") {
+            errors2.push("工作区二进制文件损坏");
+            break;
+          }
+        }
+      }
+    }
     const stats = {
       tabs: session && Array.isArray(session.tabs) ? session.tabs.length : 0,
       drafts: Array.isArray(drafts) ? drafts.length : 0,
       versions: Array.isArray(versions) ? versions.length : 0,
+      files: workspace && Array.isArray(workspace.files) ? workspace.files.length : 0,
       chars: 0
     };
     try {
@@ -17479,25 +18068,95 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
 
   // src/modules/backup.js
+  async function collectWorkspaceBackup() {
+    if (!State.workspaceRoot) return null;
+    try {
+      const snapshot = await snapshotWorkspace(State.workspaceRoot);
+      if (snapshot.truncated) toast("工作区文件较多，备份包已截断；请检查文件数量/体积", 7e3);
+      return snapshot;
+    } catch (e) {
+      warnLog("读取工作区备份失败:", e);
+      toast("读取工作区文件失败，备份将不包含工作区", 6e3);
+      return null;
+    }
+  }
   async function exportBackup() {
     try {
       const session = saveSession();
+      const workspace = await collectWorkspaceBackup();
       const payload = buildBackupPayload({
         appVersion: APP_VERSION,
         session,
         drafts: collectDrafts(),
-        versions: await exportAllVersions()
+        versions: await exportAllVersions(),
+        workspace
       });
       const text2 = JSON.stringify(payload, null, 2);
       download(backupFilename(), "application/json;charset=utf-8", text2);
       const tabs = payload.session ? payload.session.tabs.length : 0;
-      toast(`已导出备份：${tabs} 个标签、${payload.drafts.length} 份草稿、${payload.versions.length} 个版本`, 6e3);
+      const files = payload.workspace ? payload.workspace.files.length : 0;
+      toast(`已导出备份：${tabs} 个标签、${payload.drafts.length} 份草稿、${payload.versions.length} 个版本、${files} 个工作区文件`, 7e3);
       return payload;
     } catch (e) {
       warnLog("导出备份失败:", e);
       toast("导出备份失败，请查看控制台", 5e3);
       return null;
     }
+  }
+  function restoreLabel(status) {
+    return status === "new" ? "新增" : status === "conflict" ? "冲突" : "相同";
+  }
+  function renderWorkspaceRestorePreview(preview) {
+    const host2 = $("#workspace-restore-list");
+    const summary = $("#workspace-restore-summary");
+    if (summary) {
+      const c = preview && preview.counts || {};
+      summary.textContent = `新增 ${c.new || 0} 个，冲突 ${c.conflict || 0} 个，内容相同 ${c.same || 0} 个（共 ${preview ? preview.total : 0} 个文件）。冲突文件选择“跳过”时保留磁盘现有版本。`;
+    }
+    if (!host2) return;
+    const list2 = (preview && preview.plan || []).filter((p) => p.status !== "same").slice(0, 100);
+    host2.innerHTML = list2.length ? list2.map((p) => {
+      return '<div class="restore-row"><span class="restore-status ' + p.status + '">' + restoreLabel(p.status) + '</span><span class="restore-path" title="' + escapeHtml(p.path) + '">' + escapeHtml(p.path) + "</span></div>";
+    }).join("") : '<div class="restore-empty">没有需要写入的文件。</div>';
+  }
+  function askRestoreMode(preview) {
+    const modal = $("#workspace-restore-modal");
+    if (!modal) return Promise.resolve(null);
+    renderWorkspaceRestorePreview(preview);
+    return new Promise((resolve) => {
+      const finish = (mode) => {
+        modal.classList.remove("show");
+        modal.onclick = null;
+        modal.querySelectorAll("[data-restore-mode]").forEach((b) => b.onclick = null);
+        resolve(mode);
+      };
+      modal.querySelectorAll("[data-restore-mode]").forEach((b) => {
+        b.onclick = () => finish(b.getAttribute("data-restore-mode"));
+      });
+      modal.onclick = (e) => {
+        if (e.target === modal || e.target.closest("[data-restore-cancel]")) finish(null);
+      };
+      modal.classList.add("show");
+    });
+  }
+  async function restoreWorkspaceBackup(workspace, mode = "skip") {
+    if (!State.workspaceRoot) throw new Error("请先打开工作区");
+    const snap = sanitizeWorkspace(workspace);
+    if (!snap || !snap.files.length) return { written: 0, skipped: 0, conflict: 0, failed: 0, total: 0 };
+    const res = await restoreWorkspaceSnapshot(State.workspaceRoot, snap.files, { mode });
+    await refreshFileTree();
+    return res;
+  }
+  async function offerWorkspaceRestore(workspace) {
+    if (!State.workspaceRoot) return { skipped: true, reason: "no-workspace" };
+    const snap = sanitizeWorkspace(workspace);
+    if (!snap || !snap.files.length) return { skipped: true, reason: "empty" };
+    const preview = await previewWorkspaceRestore(State.workspaceRoot, snap.files);
+    const mode = await askRestoreMode(preview);
+    if (!mode) return { cancelled: true, preview };
+    const res = await restoreWorkspaceBackup(snap, mode);
+    toast(`工作区恢复完成：写入 ${res.written} 个，跳过 ${res.skipped} 个${res.failed ? "，失败 " + res.failed + " 个" : ""}`, 7e3);
+    return { ...res, preview };
   }
   function draftMapOf(data) {
     const map2 = /* @__PURE__ */ new Map();
@@ -17520,7 +18179,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     return "";
   }
   async function applyBackupData(data, opts = {}) {
-    const result = { tabs: 0, skippedTabs: 0, versions: 0, versionSkipped: 0, versionFailed: 0 };
+    const result = { tabs: 0, skippedTabs: 0, versions: 0, versionSkipped: 0, versionFailed: 0, workspaceFiles: 0 };
     const map2 = draftMapOf(data);
     const taken = new Set(listTabs().map((t) => t.path).filter(Boolean));
     const session = sanitizeSession(data && data.session);
@@ -17570,13 +18229,29 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       return { ok: false, errors: parsed.errors, stats: parsed.stats };
     }
     const stats = parsed.stats;
-    const message = `将导入 ${stats.tabs} 个标签、${stats.drafts} 份草稿、${stats.versions} 个版本。
+    const message = `将导入 ${stats.tabs} 个标签、${stats.drafts} 份草稿、${stats.versions} 个版本${stats.files ? `、${stats.files} 个工作区文件` : ""}。
 
 当前标签不会被删除；同名路径会作为新标签打开，偏好设置不会被覆盖。继续吗？`;
     if (!opts.skipConfirm && typeof confirm === "function" && !confirm(message)) return { ok: false, cancelled: true, stats };
     const result = await applyBackupData(parsed.data, opts);
+    let workspaceResult = null;
+    const workspace = sanitizeWorkspace(parsed.data && parsed.data.workspace);
+    if (workspace && workspace.files.length) {
+      if (workspace.truncated) toast("备份中的工作区文件列表曾被截断，仅能恢复已包含的文件", 7e3);
+      if (opts.skipWorkspaceRestore) workspaceResult = { skipped: true, reason: "option" };
+      else if (!State.workspaceRoot) toast(`备份包含 ${workspace.files.length} 个工作区文件；打开工作区后可再次导入恢复`, 7e3);
+      else {
+        try {
+          workspaceResult = await offerWorkspaceRestore(workspace);
+        } catch (e) {
+          warnLog("恢复工作区失败:", e);
+          toast("工作区文件恢复失败：" + (e.message || e), 7e3);
+        }
+      }
+      result.workspaceFiles = workspaceResult && workspaceResult.written || 0;
+    }
     toast(`备份导入完成：新增 ${result.tabs} 个标签，合并 ${result.versions} 个版本${result.versionFailed ? "（" + result.versionFailed + " 个版本失败）" : ""}`, 6500);
-    return { ok: true, stats, result };
+    return { ok: true, stats, result, workspace: workspaceResult };
   }
   function pickBackupFile() {
     const input = document.createElement("input");
@@ -17598,123 +18273,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     input.click();
   }
 
-  // src/modules/pwa.js
-  var pwa_exports = {};
-  __export(pwa_exports, {
-    bootstrapPwa: () => bootstrapPwa,
-    canInstall: () => canInstall,
-    isStandalone: () => isStandalone,
-    promptInstall: () => promptInstall,
-    refreshInstallUi: () => refreshInstallUi
+  // src/modules/commands/trash-ui.js
+  var trash_ui_exports = {};
+  __export(trash_ui_exports, {
+    bindTrashUi: () => bindTrashUi,
+    clearTrashWithConfirm: () => clearTrashWithConfirm,
+    openTrash: () => openTrash,
+    refreshTrashUi: () => refreshTrashUi,
+    renderTrashList: () => renderTrashList
   });
-  var WEB = /^https?:$/.test(location.protocol);
-  var deferredPrompt = null;
-  var initialized = false;
-  function isStandalone() {
-    try {
-      return window.matchMedia && window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-    } catch (e) {
-      return false;
-    }
-  }
-  function canInstall() {
-    return !!deferredPrompt;
-  }
-  function ensureMeta() {
-    const head = document.head;
-    if (!head) return;
-    const add = (rel, href, extra) => {
-      if (!href || head.querySelector(`link[rel="${rel}"]`)) return;
-      const link2 = document.createElement("link");
-      link2.rel = rel;
-      link2.href = href;
-      if (extra) Object.assign(link2, extra);
-      head.appendChild(link2);
-    };
-    add("manifest", "./manifest.webmanifest");
-    add("apple-touch-icon", "./icons/apple-touch-icon.png");
-    if (!head.querySelector('meta[name="theme-color"]')) {
-      const meta = document.createElement("meta");
-      meta.name = "theme-color";
-      meta.content = "#1f6feb";
-      head.appendChild(meta);
-    }
-    if (!head.querySelector('meta[name="apple-mobile-web-app-capable"]')) {
-      const meta = document.createElement("meta");
-      meta.name = "apple-mobile-web-app-capable";
-      meta.content = "yes";
-      head.appendChild(meta);
-      const title = document.createElement("meta");
-      title.name = "apple-mobile-web-app-title";
-      title.content = "MarkEditor";
-      head.appendChild(title);
-    }
-  }
-  function refreshInstallUi() {
-    const btn = $("#install-native");
-    if (btn) {
-      btn.hidden = !deferredPrompt;
-      btn.textContent = deferredPrompt ? "立即安装" : "当前浏览器不支持自动安装";
-    }
-    const tip = $("#install-status");
-    if (tip) {
-      if (isStandalone()) tip.textContent = "MarkEditor 已作为独立应用运行。";
-      else if (deferredPrompt) tip.textContent = "当前浏览器支持一键安装；也可以按下面的手动方式添加。";
-      else tip.textContent = "当前浏览器未提供自动安装入口，请按下面针对设备的方式手动添加。";
-    }
-  }
-  async function promptInstall() {
-    if (!deferredPrompt) {
-      toast("当前浏览器未提供自动安装入口，请按弹窗中的手动方式添加", 5e3);
-      return false;
-    }
-    const prompt2 = deferredPrompt;
-    deferredPrompt = null;
-    try {
-      prompt2.prompt();
-      const choice = await prompt2.userChoice;
-      refreshInstallUi();
-      if (choice && choice.outcome === "accepted") {
-        toast("正在安装 MarkEditor…", 4e3);
-        return true;
-      }
-      toast("已取消安装", 3e3);
-      return false;
-    } catch (e) {
-      warnLog("安装提示失败:", e);
-      toast("安装未完成，请使用浏览器菜单中的“安装应用”", 5e3);
-      return false;
-    }
-  }
-  function bootstrapPwa() {
-    if (!WEB || initialized) return;
-    initialized = true;
-    ensureMeta();
-    window.addEventListener("beforeinstallprompt", (event) => {
-      event.preventDefault();
-      deferredPrompt = event;
-      refreshInstallUi();
-    });
-    window.addEventListener("appinstalled", () => {
-      deferredPrompt = null;
-      refreshInstallUi();
-      toast("MarkEditor 已安装", 4e3);
-    });
-    const btn = $("#install-native");
-    if (btn) btn.addEventListener("click", () => {
-      void promptInstall();
-    });
-    if ("serviceWorker" in navigator) {
-      const start = () => navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((reg) => {
-        if (reg && reg.waiting) reg.waiting.postMessage("SKIP_WAITING");
-      }).catch((e) => warnLog("Service Worker 注册失败（离线能力不可用）:", e));
-      if (document.readyState === "complete") void start();
-      else window.addEventListener("load", () => {
-        void start();
-      }, { once: true });
-    }
-    refreshInstallUi();
-  }
 
   // src/modules/commands/registry.js
   var Cmds = [];
@@ -17730,129 +18297,6 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function setCmdMap(v) {
     CmdMap = v;
   }
-
-  // src/modules/commands/search.js
-  function paletteReset() {
-    palIdx = 0;
-  }
-  function paletteMove(delta) {
-    palIdx = Math.max(0, Math.min(palList.length - 1, palIdx + delta));
-  }
-  function fileSearchReset() {
-    fileSearchIdx = 0;
-  }
-  function fileSearchMove(delta) {
-    fileSearchIdx = Math.max(0, Math.min(fileSearchResults.length - 1, fileSearchIdx + delta));
-  }
-  function currentFileSearchMode() {
-    return fileSearchMode;
-  }
-  function openWorkspaceSelected() {
-    openWorkspaceResult(fileSearchIdx);
-  }
-  var palIdx = 0;
-  var palList = [];
-  var paletteRange = null;
-  function openPalette() {
-    const sel = getSelection();
-    paletteRange = sel && sel.rangeCount && editor.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
-    const box = $("#cmdk");
-    box.classList.add("show");
-    const inp = $("#cmdk-input");
-    inp.value = "";
-    palList = Cmds.slice();
-    palIdx = 0;
-    renderPalette();
-    setTimeout(() => inp.focus(), 30);
-  }
-  function renderPalette() {
-    const q = $("#cmdk-input").value.trim().toLowerCase();
-    palList = Cmds.filter((c) => !q || c.title.toLowerCase().includes(q) || (c.hot || "").toLowerCase().includes(q));
-    palIdx = Math.min(palIdx, Math.max(0, palList.length - 1));
-    const list2 = $("#cmdk-list");
-    if (!palList.length) {
-      list2.innerHTML = '<div class="cmdk-empty">没有匹配的命令</div>';
-      return;
-    }
-    list2.innerHTML = palList.map((c, i2) => '<div class="cmdk-item ' + (i2 === palIdx ? "active" : "") + '" role="option" aria-selected="' + (i2 === palIdx ? "true" : "false") + '" data-i="' + i2 + '"><span>' + escapeHtml(c.title) + "</span>" + (c.hot ? '<span class="ck">' + escapeHtml(hotLabel(c.hot)) + "</span>" : "") + "</div>").join("");
-    list2.querySelectorAll(".cmdk-item").forEach((el) => el.addEventListener("click", () => {
-      palIdx = +el.dataset.i;
-      execPalette();
-    }));
-  }
-  function execPalette() {
-    const c = palList[palIdx];
-    if (!c) return;
-    $("#cmdk").classList.remove("show");
-    const r = paletteRange;
-    paletteRange = null;
-    if (r && editor.contains(r.startContainer)) {
-      const sel = getSelection();
-      sel.removeAllRanges();
-      sel.addRange(r);
-      editor.focus();
-    }
-    c.run();
-    if (c.id !== "undo" && c.id !== "redo") emit("history:commit", "struct");
-  }
-  var fileSearchMode = "quick";
-  var fileSearchResults = [];
-  var fileSearchIdx = 0;
-  var fileSearchGeneration = 0;
-  function fuzzyMatch(text2, q) {
-    let i2 = 0;
-    for (const ch of text2.toLowerCase()) if (ch === q[i2]) i2++;
-    return i2 === q.length;
-  }
-  async function openWorkspaceSearch(mode = "quick") {
-    if (!State.workspaceRoot) {
-      toast("请先打开工作区");
-      return;
-    }
-    fileSearchMode = mode;
-    fileSearchIdx = 0;
-    const box = $("#file-search");
-    box.classList.add("show");
-    const input = $("#file-search-input");
-    input.value = "";
-    input.placeholder = mode === "quick" ? "输入文件名快速打开…" : "搜索工作区文件内容…";
-    if (!State.workspaceFiles.length) await refreshWorkspaceIndex();
-    renderWorkspaceSearch();
-    setTimeout(() => input.focus(), 20);
-  }
-  function paintWorkspaceSearch() {
-    const list2 = $("#file-search-list");
-    fileSearchIdx = Math.min(fileSearchIdx, Math.max(0, fileSearchResults.length - 1));
-    list2.innerHTML = fileSearchResults.length ? fileSearchResults.map((r, i2) => '<div class="fs-result ' + (i2 === fileSearchIdx ? "active" : "") + '" data-i="' + i2 + '"><div class="fs-path">' + escapeHtml(r.file.path) + "</div>" + (r.preview ? '<div class="fs-preview">' + escapeHtml(r.preview) + "</div>" : "") + "</div>").join("") : '<div class="cmdk-empty">没有匹配结果</div>';
-    $$(".fs-result", list2).forEach((el) => el.onclick = () => openWorkspaceResult(+el.dataset.i));
-  }
-  async function renderWorkspaceSearch() {
-    const generation = ++fileSearchGeneration, q = $("#file-search-input").value.trim(), list2 = $("#file-search-list"), results = [];
-    list2.innerHTML = '<div class="cmdk-empty">' + (q ? "正在搜索…" : "输入关键词开始搜索") + "</div>";
-    if (fileSearchMode === "quick") results.push(...State.workspaceFiles.filter((f) => !q || f.path.toLowerCase().includes(q.toLowerCase()) || fuzzyMatch(f.path, q.toLowerCase())).slice(0, 100).map((f) => ({ file: f, preview: "" })));
-    else if (q) for (const file of State.workspaceFiles) {
-      try {
-        const f = await file.handle.getFile();
-        const maxSize = 1024 * 1024;
-        const text2 = f.size > maxSize ? await f.slice(0, maxSize).text() : await f.text();
-        const i2 = text2.toLowerCase().indexOf(q.toLowerCase());
-        if (i2 >= 0) results.push({ file, preview: text2.slice(Math.max(0, i2 - 45), i2 + q.length + 90).replace(/\s+/g, " ") });
-      } catch (e) {
-      }
-      if (results.length >= 100 || generation !== fileSearchGeneration) break;
-    }
-    if (generation !== fileSearchGeneration) return;
-    fileSearchResults = results;
-    paintWorkspaceSearch();
-  }
-  async function openWorkspaceResult(i2) {
-    const r = fileSearchResults[i2];
-    if (!r) return;
-    $("#file-search").classList.remove("show");
-    await openMdFile(r.file.handle, r.file.path);
-  }
-  var quickSearchInput = debounce(() => renderWorkspaceSearch(), 60);
-  var globalSearchInput = debounce(() => renderWorkspaceSearch(), 280);
 
   // src/modules/commands/menus.js
   var MENUS = [
@@ -18309,6 +18753,353 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
   var CTX = ["bold", "italic", "underline", "strike", "inlineCode", "-", "link", "image", "-", "ul", "ol", "task", "quote", "-", "codeblock", "table", "hr"];
   on("view:refresh", () => refreshMenuChecks());
+
+  // src/modules/commands/trash-ui.js
+  var bound = false;
+  function fmtBytes(n) {
+    const v = Number(n) || 0;
+    if (v < 1024) return v + " B";
+    if (v < 1024 * 1024) return (v / 1024).toFixed(1) + " KB";
+    return (v / 1024 / 1024).toFixed(1) + " MB";
+  }
+  function fmtTime(ts) {
+    try {
+      return new Date(Number(ts) || Date.now()).toLocaleString("zh-CN", { hour12: false });
+    } catch (e) {
+      return "";
+    }
+  }
+  function iconOf(item) {
+    return item.kind === "directory" ? "📁" : "📄";
+  }
+  function renderTrashList(items) {
+    const host2 = $("#trash-list");
+    if (!host2) return;
+    if (!items || !items.length) {
+      host2.innerHTML = '<div class="trash-empty">回收站是空的。删除的文件会先放在这里。</div>';
+      return;
+    }
+    host2.innerHTML = items.map((item) => {
+      const meta = [item.path || item.name, fmtTime(item.ts), (item.fileCount || 0) + " 个文件", fmtBytes(item.bytes)].filter(Boolean).join(" · ");
+      return '<div class="trash-item" data-id="' + escapeHtml(item.id) + '"><div class="trash-main"><div class="trash-name">' + iconOf(item) + " " + escapeHtml(item.name) + '</div><div class="trash-meta" title="' + escapeHtml(item.path || "") + '">' + escapeHtml(meta) + '</div></div><div class="trash-actions"><button class="btn" data-trash-act="restore">恢复</button><button class="btn danger" data-trash-act="delete">彻底删除</button></div></div>';
+    }).join("");
+  }
+  async function refreshTrashUi() {
+    renderTrashList(await listTrashRecords());
+  }
+  async function openTrash() {
+    await refreshTrashUi();
+    showModal("#trash-modal");
+  }
+  async function restoreOne(id) {
+    if (!State.workspaceRoot) {
+      toast("请先打开工作区，再恢复文件");
+      return;
+    }
+    const item = await getTrashRecord(id);
+    if (!item) {
+      toast("回收站记录不存在");
+      await refreshTrashUi();
+      return;
+    }
+    if (!confirm('恢复 "' + item.name + '"？\n若原位置已有同名文件，将被覆盖。')) return;
+    try {
+      const res = await restoreTrashRecord(State.workspaceRoot, item, "overwrite");
+      await deleteTrashRecord(id);
+      toast("已恢复 " + item.name + (res.failed ? "（部分文件失败）" : ""));
+      await refreshFileTree();
+      await refreshTrashUi();
+    } catch (e) {
+      toast("恢复失败：" + (e.message || e));
+    }
+  }
+  async function deleteOne(id) {
+    const item = await getTrashRecord(id);
+    if (!item) return;
+    if (!confirm('彻底删除 "' + item.name + '"？此操作不可撤销。')) return;
+    try {
+      await deleteTrashRecord(id);
+      toast("已彻底删除");
+      await refreshTrashUi();
+    } catch (e) {
+      toast("删除失败：" + (e.message || e));
+    }
+  }
+  async function clearTrashWithConfirm() {
+    if (!confirm("清空回收站？所有文件将无法恢复。")) return;
+    try {
+      await clearTrashRecords();
+      toast("回收站已清空");
+      await refreshTrashUi();
+    } catch (e) {
+      toast("清空失败：" + (e.message || e));
+    }
+  }
+  function bindTrashUi() {
+    if (bound) return;
+    bound = true;
+    const open = $("#trash-open");
+    if (open) open.addEventListener("click", () => openTrash());
+    const close = $("#trash-close");
+    if (close) close.addEventListener("click", () => closeModal("#trash-modal"));
+    const clear = $("#trash-clear");
+    if (clear) clear.addEventListener("click", () => clearTrashWithConfirm());
+    const list2 = $("#trash-list");
+    if (list2) list2.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-trash-act]");
+      if (!btn) return;
+      const row = btn.closest("[data-id]");
+      if (!row) return;
+      const id = row.getAttribute("data-id");
+      if (btn.getAttribute("data-trash-act") === "restore") await restoreOne(id);
+      else await deleteOne(id);
+    });
+    const mask = $("#trash-modal");
+    if (mask) mask.addEventListener("click", (e) => {
+      if (e.target === mask) closeModal("#trash-modal");
+    });
+  }
+
+  // src/modules/pwa.js
+  var pwa_exports = {};
+  __export(pwa_exports, {
+    bootstrapPwa: () => bootstrapPwa,
+    canInstall: () => canInstall,
+    isStandalone: () => isStandalone,
+    promptInstall: () => promptInstall,
+    refreshInstallUi: () => refreshInstallUi
+  });
+  var WEB = /^https?:$/.test(location.protocol);
+  var deferredPrompt = null;
+  var initialized = false;
+  function isStandalone() {
+    try {
+      return window.matchMedia && window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    } catch (e) {
+      return false;
+    }
+  }
+  function canInstall() {
+    return !!deferredPrompt;
+  }
+  function ensureMeta() {
+    const head = document.head;
+    if (!head) return;
+    const add = (rel, href, extra) => {
+      if (!href || head.querySelector(`link[rel="${rel}"]`)) return;
+      const link2 = document.createElement("link");
+      link2.rel = rel;
+      link2.href = href;
+      if (extra) Object.assign(link2, extra);
+      head.appendChild(link2);
+    };
+    add("manifest", "./manifest.webmanifest");
+    add("apple-touch-icon", "./icons/apple-touch-icon.png");
+    if (!head.querySelector('meta[name="theme-color"]')) {
+      const meta = document.createElement("meta");
+      meta.name = "theme-color";
+      meta.content = "#1f6feb";
+      head.appendChild(meta);
+    }
+    if (!head.querySelector('meta[name="apple-mobile-web-app-capable"]')) {
+      const meta = document.createElement("meta");
+      meta.name = "apple-mobile-web-app-capable";
+      meta.content = "yes";
+      head.appendChild(meta);
+      const title = document.createElement("meta");
+      title.name = "apple-mobile-web-app-title";
+      title.content = "MarkEditor";
+      head.appendChild(title);
+    }
+  }
+  function refreshInstallUi() {
+    const btn = $("#install-native");
+    if (btn) {
+      btn.hidden = !deferredPrompt;
+      btn.textContent = deferredPrompt ? "立即安装" : "当前浏览器不支持自动安装";
+    }
+    const tip = $("#install-status");
+    if (tip) {
+      if (isStandalone()) tip.textContent = "MarkEditor 已作为独立应用运行。";
+      else if (deferredPrompt) tip.textContent = "当前浏览器支持一键安装；也可以按下面的手动方式添加。";
+      else tip.textContent = "当前浏览器未提供自动安装入口，请按下面针对设备的方式手动添加。";
+    }
+  }
+  async function promptInstall() {
+    if (!deferredPrompt) {
+      toast("当前浏览器未提供自动安装入口，请按弹窗中的手动方式添加", 5e3);
+      return false;
+    }
+    const prompt2 = deferredPrompt;
+    deferredPrompt = null;
+    try {
+      prompt2.prompt();
+      const choice = await prompt2.userChoice;
+      refreshInstallUi();
+      if (choice && choice.outcome === "accepted") {
+        toast("正在安装 MarkEditor…", 4e3);
+        return true;
+      }
+      toast("已取消安装", 3e3);
+      return false;
+    } catch (e) {
+      warnLog("安装提示失败:", e);
+      toast("安装未完成，请使用浏览器菜单中的“安装应用”", 5e3);
+      return false;
+    }
+  }
+  function bootstrapPwa() {
+    if (!WEB || initialized) return;
+    initialized = true;
+    ensureMeta();
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      deferredPrompt = event;
+      refreshInstallUi();
+    });
+    window.addEventListener("appinstalled", () => {
+      deferredPrompt = null;
+      refreshInstallUi();
+      toast("MarkEditor 已安装", 4e3);
+    });
+    const btn = $("#install-native");
+    if (btn) btn.addEventListener("click", () => {
+      void promptInstall();
+    });
+    if ("serviceWorker" in navigator) {
+      const start = () => navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((reg) => {
+        if (reg && reg.waiting) reg.waiting.postMessage("SKIP_WAITING");
+      }).catch((e) => warnLog("Service Worker 注册失败（离线能力不可用）:", e));
+      if (document.readyState === "complete") void start();
+      else window.addEventListener("load", () => {
+        void start();
+      }, { once: true });
+    }
+    refreshInstallUi();
+  }
+
+  // src/modules/commands/search.js
+  function paletteReset() {
+    palIdx = 0;
+  }
+  function paletteMove(delta) {
+    palIdx = Math.max(0, Math.min(palList.length - 1, palIdx + delta));
+  }
+  function fileSearchReset() {
+    fileSearchIdx = 0;
+  }
+  function fileSearchMove(delta) {
+    fileSearchIdx = Math.max(0, Math.min(fileSearchResults.length - 1, fileSearchIdx + delta));
+  }
+  function currentFileSearchMode() {
+    return fileSearchMode;
+  }
+  function openWorkspaceSelected() {
+    openWorkspaceResult(fileSearchIdx);
+  }
+  var palIdx = 0;
+  var palList = [];
+  var paletteRange = null;
+  function openPalette() {
+    const sel = getSelection();
+    paletteRange = sel && sel.rangeCount && editor.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
+    const box = $("#cmdk");
+    box.classList.add("show");
+    const inp = $("#cmdk-input");
+    inp.value = "";
+    palList = Cmds.slice();
+    palIdx = 0;
+    renderPalette();
+    setTimeout(() => inp.focus(), 30);
+  }
+  function renderPalette() {
+    const q = $("#cmdk-input").value.trim().toLowerCase();
+    palList = Cmds.filter((c) => !q || c.title.toLowerCase().includes(q) || (c.hot || "").toLowerCase().includes(q));
+    palIdx = Math.min(palIdx, Math.max(0, palList.length - 1));
+    const list2 = $("#cmdk-list");
+    if (!palList.length) {
+      list2.innerHTML = '<div class="cmdk-empty">没有匹配的命令</div>';
+      return;
+    }
+    list2.innerHTML = palList.map((c, i2) => '<div class="cmdk-item ' + (i2 === palIdx ? "active" : "") + '" role="option" aria-selected="' + (i2 === palIdx ? "true" : "false") + '" data-i="' + i2 + '"><span>' + escapeHtml(c.title) + "</span>" + (c.hot ? '<span class="ck">' + escapeHtml(hotLabel(c.hot)) + "</span>" : "") + "</div>").join("");
+    list2.querySelectorAll(".cmdk-item").forEach((el) => el.addEventListener("click", () => {
+      palIdx = +el.dataset.i;
+      execPalette();
+    }));
+  }
+  function execPalette() {
+    const c = palList[palIdx];
+    if (!c) return;
+    $("#cmdk").classList.remove("show");
+    const r = paletteRange;
+    paletteRange = null;
+    if (r && editor.contains(r.startContainer)) {
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      editor.focus();
+    }
+    c.run();
+    if (c.id !== "undo" && c.id !== "redo") emit("history:commit", "struct");
+  }
+  var fileSearchMode = "quick";
+  var fileSearchResults = [];
+  var fileSearchIdx = 0;
+  var fileSearchGeneration = 0;
+  function fuzzyMatch(text2, q) {
+    let i2 = 0;
+    for (const ch of text2.toLowerCase()) if (ch === q[i2]) i2++;
+    return i2 === q.length;
+  }
+  async function openWorkspaceSearch(mode = "quick") {
+    if (!State.workspaceRoot) {
+      toast("请先打开工作区");
+      return;
+    }
+    fileSearchMode = mode;
+    fileSearchIdx = 0;
+    const box = $("#file-search");
+    box.classList.add("show");
+    const input = $("#file-search-input");
+    input.value = "";
+    input.placeholder = mode === "quick" ? "输入文件名快速打开…" : "搜索工作区文件内容…";
+    if (!State.workspaceFiles.length) await refreshWorkspaceIndex();
+    renderWorkspaceSearch();
+    setTimeout(() => input.focus(), 20);
+  }
+  function paintWorkspaceSearch() {
+    const list2 = $("#file-search-list");
+    fileSearchIdx = Math.min(fileSearchIdx, Math.max(0, fileSearchResults.length - 1));
+    list2.innerHTML = fileSearchResults.length ? fileSearchResults.map((r, i2) => '<div class="fs-result ' + (i2 === fileSearchIdx ? "active" : "") + '" data-i="' + i2 + '"><div class="fs-path">' + escapeHtml(r.file.path) + "</div>" + (r.preview ? '<div class="fs-preview">' + escapeHtml(r.preview) + "</div>" : "") + "</div>").join("") : '<div class="cmdk-empty">没有匹配结果</div>';
+    $$(".fs-result", list2).forEach((el) => el.onclick = () => openWorkspaceResult(+el.dataset.i));
+  }
+  async function renderWorkspaceSearch() {
+    const generation = ++fileSearchGeneration, q = $("#file-search-input").value.trim(), list2 = $("#file-search-list"), results = [];
+    list2.innerHTML = '<div class="cmdk-empty">' + (q ? "正在搜索…" : "输入关键词开始搜索") + "</div>";
+    if (fileSearchMode === "quick") results.push(...State.workspaceFiles.filter((f) => !q || f.path.toLowerCase().includes(q.toLowerCase()) || fuzzyMatch(f.path, q.toLowerCase())).slice(0, 100).map((f) => ({ file: f, preview: "" })));
+    else if (q) for (const file of State.workspaceFiles) {
+      try {
+        const f = await file.handle.getFile();
+        const maxSize = 1024 * 1024;
+        const text2 = f.size > maxSize ? await f.slice(0, maxSize).text() : await f.text();
+        const i2 = text2.toLowerCase().indexOf(q.toLowerCase());
+        if (i2 >= 0) results.push({ file, preview: text2.slice(Math.max(0, i2 - 45), i2 + q.length + 90).replace(/\s+/g, " ") });
+      } catch (e) {
+      }
+      if (results.length >= 100 || generation !== fileSearchGeneration) break;
+    }
+    if (generation !== fileSearchGeneration) return;
+    fileSearchResults = results;
+    paintWorkspaceSearch();
+  }
+  async function openWorkspaceResult(i2) {
+    const r = fileSearchResults[i2];
+    if (!r) return;
+    $("#file-search").classList.remove("show");
+    await openMdFile(r.file.handle, r.file.path);
+  }
+  var quickSearchInput = debounce(() => renderWorkspaceSearch(), 60);
+  var globalSearchInput = debounce(() => renderWorkspaceSearch(), 280);
 
   // src/modules/commands/version-ui.js
   var currentItems = [];
@@ -18971,6 +19762,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     commitHistory("struct");
   }
   function bootstrap_commands() {
+    window.addEventListener("me:recovery-history", () => openVersionHistory());
     cmd("new", "新建", "Ctrl+N", tabNew);
     cmd("tabNew", "新建标签", "Ctrl+T", tabNew);
     cmd("tabClose", "关闭当前标签", "Ctrl+W", tabCloseActive);
@@ -18979,6 +19771,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     cmd("open", "打开工作区", "Ctrl+O", fileOpen);
     cmd("openFile", "打开文件…", "", fileOpenFile);
     cmd("refreshWorkspace", "刷新文件树", "", refreshFileTree);
+    cmd("trashOpen", "回收站…", "", openTrash);
     cmd("showFiles", "显示文件树", "", () => switchSidebarPane("files-pane"));
     cmd("showOutline", "显示大纲", "", () => switchSidebarPane("outline-pane"));
     cmd("save", "保存", "Ctrl+S", () => fileSave(false));
@@ -19852,6 +20645,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
   }
   function init() {
+    beginSession();
     cleanupMermaidArtifacts();
     buildMenus();
     buildSelToolbar();
@@ -19963,6 +20757,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function bootstrap_io() {
     $$(".sb-tab").forEach((b) => b.addEventListener("click", () => switchSidebarPane(b.dataset.pane)));
     bootstrapFileInputs();
+    bindTrashUi();
+    bindRecoveryLifecycle();
     $("#file-ctx-menu").addEventListener("click", (e) => {
       const item = e.target.closest(".ctx-item");
       if (!item) return;
@@ -20359,6 +21155,53 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "importBackupText",
     "pickBackupFile",
     "applyBackupData",
+    "collectWorkspaceBackup",
+    "offerWorkspaceRestore",
+    "restoreWorkspaceBackup",
+    "renderWorkspaceRestorePreview",
+    "openTrash",
+    "refreshTrashUi",
+    "renderTrashList",
+    "clearTrashWithConfirm",
+    "bindTrashUi",
+    "moveToTrash",
+    "listTrashRecords",
+    "getTrashRecord",
+    "deleteTrashRecord",
+    "clearTrashRecords",
+    "restoreTrashRecord",
+    "buildTrashRecord",
+    "putTrashRecord",
+    "pruneTrashRecords",
+    "openTrashDb",
+    "resetTrashDb",
+    "TRASH_DB_NAME",
+    "TRASH_DB_VERSION",
+    "TRASH_STORE",
+    "TRASH_MAX_ITEMS",
+    "TRASH_MAX_BYTES",
+    "snapshotHandle",
+    "snapshotWorkspace",
+    "previewWorkspaceRestore",
+    "restoreWorkspaceSnapshot",
+    "planWorkspaceRestore",
+    "normalizeSnapshotPath",
+    "isBinaryName",
+    "bytesToBase64",
+    "base64ToBytes",
+    "createDirectoryPath",
+    "writeWorkspaceEntry",
+    "SNAPSHOT_MAX_FILES",
+    "SNAPSHOT_MAX_BYTES",
+    "SNAPSHOT_SKIP_DIRS",
+    "beginSession",
+    "endSession",
+    "crashRecoverySuspected",
+    "bindRecoveryLifecycle",
+    "offerCrashRecovery",
+    "recoveryCandidates",
+    "renderRecoverySummary",
+    "RUNNING_KEY",
     "isStandalone",
     "canInstall",
     "promptInstall",
@@ -20688,7 +21531,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     app_init_exports,
     tabs_exports,
     backup_exports,
-    pwa_exports
+    pwa_exports,
+    workspace_snapshot_exports,
+    trash_exports,
+    trash_ui_exports,
+    recovery_exports
   ];
   var API = new Set(ME_API);
   var PUBLIC = new Set(ME_PUBLIC);

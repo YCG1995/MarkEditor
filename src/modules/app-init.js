@@ -8,6 +8,8 @@ import { cleanupMermaidArtifacts } from './blocks.js';
 import { WELCOME, WELCOME_REV, isWelcomeMarkdown } from './welcome.js';
 import { fileOpen, refreshFileTree, switchSidebarPane, fileCtxAction, bootstrapFileInputs, setWelcomeDoc, saveDraft, restoreExportImages, restoreLastWorkspace, releaseImageUrls } from './io.js';
 import { buildMenus, buildSelToolbar, syncModeButtons, setZoom, setPageWidth, updateHeadingNumbering, updateStatus } from './commands.js';
+import { beginSession, bindRecoveryLifecycle } from './recovery.js';
+import { bindTrashUi } from './commands/trash-ui.js';
 function readExportPayload(){
   const el=document.getElementById('me-export-doc');
   if(!el)return null;
@@ -17,6 +19,7 @@ function readExportPayload(){
   }catch(e){warnLog('导出正文解析失败:',e);return null;}
 }
 export function init(){
+  beginSession();
   cleanupMermaidArtifacts();buildMenus();buildSelToolbar();syncModeButtons();
   setTimeout(()=>ensureMathEngine().catch(()=>{}),300);
   // 恢复主题/缩放
@@ -89,7 +92,7 @@ export function init(){
 /* 顶层副作用集中在此，由 main.js 在所有模块就绪后调用，规避循环依赖初始化时序问题 */
 export function bootstrap_io() {
 $$('.sb-tab').forEach(b=>b.addEventListener('click',()=>switchSidebarPane(b.dataset.pane)));
-bootstrapFileInputs();
+bootstrapFileInputs();bindTrashUi();bindRecoveryLifecycle();
 $('#file-ctx-menu').addEventListener('click',e=>{
   const item=e.target.closest('.ctx-item');if(!item)return;
   fileCtxAction(item.dataset.act);

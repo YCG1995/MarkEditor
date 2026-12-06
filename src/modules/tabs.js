@@ -8,6 +8,7 @@ import {
 } from './doc-model.js';
 import { loadMarkdown } from './parser.js';
 import { renderPendingMermaidBlocks, isCompactMd, setCompactMode } from './block-build.js';
+import { offerCrashRecovery } from './recovery.js';
 import { _blockMutations, bindBlockMutations } from './serialize.js';
 import { emit } from './events.js';
 import {
@@ -564,6 +565,7 @@ export function bootstrapTabs(){
   });
   window.addEventListener('beforeunload',()=>{try{saveSession();}catch(e){}});
   renderTabbar();
+  offerCrashRecovery();
 }
 
 export { DocStore };

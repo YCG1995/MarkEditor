@@ -1,10 +1,12 @@
 /* 备份文件格式：纯函数，不依赖 DOM，便于 Node 单测。
    备份只含会话元数据、草稿与版本历史正文；不包含文件句柄、工作区权限或偏好设置。 */
 export const BACKUP_SCHEMA='markeditor-backup';
-export const BACKUP_SCHEMA_VERSION=1;
+export const BACKUP_SCHEMA_VERSION=2;
+export const SUPPORTED_BACKUP_SCHEMA_VERSIONS=[1,2];
 export const MAX_BACKUP_TABS=20;
 export const MAX_BACKUP_DRAFTS=50;
 export const MAX_BACKUP_VERSIONS=2000;
+export const MAX_BACKUP_FILES=2000;
 export const MAX_BACKUP_CHARS=64*1024*1024;
 
 function str(v,fallback=''){return typeof v==='string'?v:(v==null?fallback:String(v));}
@@ -54,7 +56,29 @@ export function sanitizeVersionEntry(entry){
   };
 }
 
-export function buildBackupPayload({appVersion='',exportedAt,now=Date.now(),session=null,drafts=[],versions=[]}={}){
+export function sanitizeWorkspaceFile(entry){
+  const f=entry&&typeof entry==='object'?entry:{};
+  const kind=f.kind==='binary'?'binary':'text';
+  const out={
+    path:str(f.path).replace(/\\/g,'/').replace(/^\/+/,''),
+    kind,
+    size:Number.isFinite(Number(f.size))?Number(f.size):0,
+    mtime:Number.isFinite(Number(f.mtime))?Number(f.mtime):0,
+  };
+  if(kind==='binary')out.b64=str(f.b64);else out.text=str(f.text);
+  return out;
+}
+
+export function sanitizeWorkspace(snapshot){
+  if(!snapshot||typeof snapshot!=='object'||!Array.isArray(snapshot.files))return null;
+  return {
+    files:snapshot.files.slice(0,MAX_BACKUP_FILES).map(sanitizeWorkspaceFile).filter(f=>f.path),
+    truncated:!!snapshot.truncated,
+    bytes:Number.isFinite(Number(snapshot.bytes))?Number(snapshot.bytes):0,
+  };
+}
+
+export function buildBackupPayload({appVersion='',exportedAt,now=Date.now(),session=null,drafts=[],versions=[],workspace=null}={}){
   return {
     schema:BACKUP_SCHEMA,
     schemaVersion:BACKUP_SCHEMA_VERSION,
@@ -63,6 +87,7 @@ export function buildBackupPayload({appVersion='',exportedAt,now=Date.now(),sess
     session:sanitizeSession(session),
     drafts:(Array.isArray(drafts)?drafts:[]).slice(0,MAX_BACKUP_DRAFTS).map(sanitizeDraftEntry),
     versions:(Array.isArray(versions)?versions:[]).slice(0,MAX_BACKUP_VERSIONS).map(sanitizeVersionEntry),
+    workspace:sanitizeWorkspace(workspace),
   };
 }
 
@@ -89,7 +114,7 @@ export function validateBackup(payload){
   const errors=[];
   if(!payload||typeof payload!=='object'||Array.isArray(payload))errors.push('备份根节点必须是对象');
   if(payload&&payload.schema!==BACKUP_SCHEMA)errors.push('不是 MarkEditor 备份文件（schema 不匹配）');
-  if(payload&&payload.schemaVersion!==BACKUP_SCHEMA_VERSION)errors.push('备份格式版本不支持');
+  if(payload&&!SUPPORTED_BACKUP_SCHEMA_VERSIONS.includes(payload.schemaVersion))errors.push('备份格式版本不支持');
   const session=payload&&payload.session;
   if(session!=null){
     if(typeof session!=='object'||!Array.isArray(session.tabs))errors.push('会话数据损坏');
@@ -118,10 +143,25 @@ export function validateBackup(payload){
       }
     }
   }
+  const workspace=payload&&payload.workspace;
+  if(workspace!=null){
+    if(typeof workspace!=='object'||!Array.isArray(workspace.files))errors.push('工作区文件列表损坏');
+    else{
+      if(workspace.files.length>MAX_BACKUP_FILES)errors.push(`工作区文件超过 ${MAX_BACKUP_FILES}`);
+      for(const f of workspace.files){
+        if(!f||typeof f.path!=='string'||!f.path||typeof f.kind!=='string'||(f.kind!=='text'&&f.kind!=='binary')){
+          errors.push('工作区文件记录损坏');break;
+        }
+        if(f.kind==='text'&&typeof f.text!=='string'){errors.push('工作区文本文件损坏');break;}
+        if(f.kind==='binary'&&typeof f.b64!=='string'){errors.push('工作区二进制文件损坏');break;}
+      }
+    }
+  }
   const stats={
     tabs:session&&Array.isArray(session.tabs)?session.tabs.length:0,
     drafts:Array.isArray(drafts)?drafts.length:0,
     versions:Array.isArray(versions)?versions.length:0,
+    files:workspace&&Array.isArray(workspace.files)?workspace.files.length:0,
     chars:0,
   };
   try{stats.chars=JSON.stringify(payload).length;}catch(e){errors.push('备份无法序列化');}

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor P2 data safety</title>
+<style>
+  html,body{margin:0;padding:0;font:12px/1.5 Consolas,monospace}
+  #app{width:1200px;height:760px;border:0;display:block}
+  #result{white-space:pre-wrap;padding:12px;background:#111;color:#0f0}
+</style>
+</head>
+<body>
+<iframe id="app" src="../offline-markdown-editor.html"></iframe>
+<div id="result">PENDING</div>
+<script>
+const app=document.getElementById('app'),out=document.getElementById('result');
+const logs=[];let fails=0;
+function ok(name,cond,extra){logs.push((cond?'ok   ':'FAIL ')+name+(extra?'  | '+extra:''));if(!cond)fails++;}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+class FakeFile{
+  constructor(name,data){this.name=name;this.bytes=typeof data==='string'?new TextEncoder().encode(data):new Uint8Array(data);this.size=this.bytes.length;this.lastModified=1700000000000;}
+  text(){return Promise.resolve(new TextDecoder().decode(this.bytes));}
+  arrayBuffer(){return Promise.resolve(this.bytes.slice().buffer);}
+}
+class FakeFileHandle{
+  constructor(name,data){this.kind='file';this.name=name;this.file=new FakeFile(name,data);}
+  getFile(){return Promise.resolve(this.file);}
+  createWritable(){const self=this;return Promise.resolve({write(data){self.file=new FakeFile(self.name,data);},close(){return Promise.resolve();}});}
+}
+class FakeDir{
+  constructor(name='root'){this.kind='directory';this.name=name;this.children=new Map();}
+  async *values(){for(const v of this.children.values())yield v;}
+  async getDirectoryHandle(name,opts={}){let d=this.children.get(name);if(!d&&opts.create){d=new FakeDir(name);this.children.set(name,d);}if(!d||d.kind!=='directory')throw new Error('NotFound');return d;}
+  async getFileHandle(name,opts={}){let f=this.children.get(name);if(!f&&opts.create){f=new FakeFileHandle(name,'');this.children.set(name,f);}if(!f||f.kind!=='file')throw new Error('NotFound');return f;}
+  addFile(name,data){this.children.set(name,new FakeFileHandle(name,data));return this;}
+  addDir(name){const d=new FakeDir(name);this.children.set(name,d);return d;}
+}
+async function boot(){
+  for(let i=0;i<160;i++){
+    if(app.contentWindow&&app.contentWindow.ME&&app.contentDocument){w=app.contentWindow;d=app.contentDocument;await sleep(250);return;}
+    await sleep(50);
+  }
+  throw new Error('ME 未启动');
+}
+let w=null,d=null;
+async function run(){
+  await boot();
+  await w.ME_TEST.clearTrashRecords();
+  const source=new FakeDir('workspace');
+  source.addFile('a.md','# hello');
+  const img=source.addDir('assets').addFile('pic.png',new Uint8Array([1,2,3,255]));
+  const snap=await w.ME_TEST.snapshotWorkspace(source);
+  ok('快照包含 Markdown 与图片',snap.files.length===2&&snap.files.some(f=>f.path==='a.md'&&f.kind==='text')&&snap.files.some(f=>f.path==='assets/pic.png'&&f.kind==='binary'),JSON.stringify(snap.files.map(f=>[f.path,f.kind,f.size])));
+
+  const target=new FakeDir('target');
+  const preview=await w.ME_TEST.previewWorkspaceRestore(target,snap.files);
+  ok('空工作区预览全部为新增',preview.counts.new===2&&preview.counts.conflict===0,JSON.stringify(preview.counts));
+  const restored=await w.ME_TEST.restoreWorkspaceSnapshot(target,snap.files,{mode:'overwrite'});
+  ok('恢复写入全部文件',restored.written===2&&restored.failed===0,JSON.stringify(restored));
+  const copy=await w.ME_TEST.snapshotWorkspace(target);
+  const a=copy.files.find(f=>f.path==='a.md'),p=copy.files.find(f=>f.path==='assets/pic.png');
+  ok('恢复后文本一致',a&&a.text==='# hello',a&&a.text);
+  ok('恢复后图片字节一致',p&&p.b64==='AQID/w==',p&&p.b64);
+  const same=await w.ME_TEST.previewWorkspaceRestore(target,snap.files);
+  ok('恢复后预览全部相同',same.counts.same===2&&same.counts.conflict===0,JSON.stringify(same.counts));
+
+  target.children.get('a.md').file=new FakeFile('a.md','local');
+  const skip=await w.ME_TEST.restoreWorkspaceSnapshot(target,snap.files,{mode:'skip'});
+  ok('skip 模式保留冲突文件',skip.skipped===1&&await target.children.get('a.md').getFile().then(f=>f.text())==='local',JSON.stringify(skip));
+  const over=await w.ME_TEST.restoreWorkspaceSnapshot(target,snap.files,{mode:'overwrite'});
+  ok('overwrite 模式覆盖冲突文件',over.written===2&&await target.children.get('a.md').getFile().then(f=>f.text())==='# hello',JSON.stringify(over));
+
+  const rec=await w.ME_TEST.moveToTrash(target.children.get('a.md'),'a.md','file');
+  target.children.delete('a.md');
+  const list=await w.ME_TEST.listTrashRecords();
+  ok('删除先进入回收站',list.some(x=>x.id===rec.id&&x.name==='a.md'),JSON.stringify(list.map(x=>x.name)));
+  await w.ME_TEST.openTrash();
+  const trashModal=d.querySelector('#trash-modal');
+  ok('回收站弹窗渲染记录',trashModal&&trashModal.classList.contains('show')&&d.querySelector('#trash-list').textContent.includes('a.md'),trashModal&&trashModal.className);
+  w.ME_TEST.closeModal('#trash-modal');
+  const rr=await w.ME_TEST.restoreTrashRecord(target,rec,'overwrite');
+  ok('从回收站恢复文件',rr.written===1&&await target.children.get('a.md').getFile().then(f=>f.text())==='# hello',JSON.stringify(rr));
+  await w.ME_TEST.deleteTrashRecord(rec.id);
+
+  const drec=await w.ME_TEST.moveToTrash(target.children.get('assets'),'assets','directory');
+  target.children.delete('assets');
+  target.addDir('assets').addFile('pic.png','local');
+  const skipDir=await w.ME_TEST.restoreTrashRecord(target,drec,'skip');
+  ok('目录恢复 skip 模式不覆盖同名文件',skipDir.skipped===1&&skipDir.written===0&&await target.children.get('assets').children.get('pic.png').getFile().then(f=>f.text())==='local',JSON.stringify(skipDir));
+  const dr=await w.ME_TEST.restoreTrashRecord(target,drec,'overwrite');
+  ok('从回收站恢复目录及图片',dr.written===1&&target.children.get('assets').children.get('pic.png'),JSON.stringify(dr));
+  await w.ME_TEST.deleteTrashRecord(drec.id);
+
+  w.ME.State.workspaceRoot=target;
+  const exported=await w.ME.exportBackup();
+  ok('导出备份包含工作区文件',!!exported&&exported.workspace&&exported.workspace.files.length===2,exported&&exported.workspace?String(exported.workspace.files.length):'null');
+
+  const restorePromise=w.ME_TEST.offerWorkspaceRestore({files:[{path:'restored.md',kind:'text',size:2,text:'ok'}]});
+  await sleep(80);
+  const modal=d.querySelector('#workspace-restore-modal');
+  ok('恢复前弹出冲突预览',modal&&modal.classList.contains('show'),modal&&modal.className);
+  const btn=modal&&modal.querySelector('[data-restore-mode="skip"]');
+  if(btn)btn.click();
+  const ur=await restorePromise;
+  ok('确认后写入预览文件',ur&&ur.written===1&&await target.children.get('restored.md').getFile().then(f=>f.text())==='ok',JSON.stringify(ur));
+
+  w.localStorage.setItem('me-running','1');
+  const suspected=w.ME_TEST.beginSession();
+  w.ME.markDirty();
+  const docs=w.ME_TEST.recoveryCandidates();
+  ok('异常退出标记可识别',suspected===true,JSON.stringify(docs));
+  const offered=w.ME_TEST.offerCrashRecovery();
+  const rmodal=d.querySelector('#recovery-modal');
+  ok('异常退出提供恢复入口',offered===true&&rmodal&&rmodal.classList.contains('show'),offered+' '+(rmodal&&rmodal.className));
+  w.ME_TEST.endSession();
+}
+run().catch(e=>{logs.push('FAIL 异常: '+(e.stack||e.message));fails++;}).finally(()=>{
+  out.textContent=(fails?'FAIL\n':'PASS\n')+logs.join('\n');
+});
+</script>
+</body>
+</html>

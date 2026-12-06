@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BACKUP_SCHEMA, BACKUP_SCHEMA_VERSION, MAX_BACKUP_TABS, MAX_BACKUP_DRAFTS, MAX_BACKUP_VERSIONS, MAX_BACKUP_CHARS,
+  BACKUP_SCHEMA, BACKUP_SCHEMA_VERSION, MAX_BACKUP_TABS, MAX_BACKUP_DRAFTS, MAX_BACKUP_VERSIONS, MAX_BACKUP_CHARS, MAX_BACKUP_FILES,
   backupFilename, buildBackupPayload, collectDrafts, parseBackupText, sanitizeDraftEntry,
-  sanitizeSession, sanitizeVersionEntry, validateBackup
+  sanitizeSession, sanitizeVersionEntry, sanitizeWorkspace, validateBackup
 } from '../../src/modules/backup-format.js';
 
 function memoryStorage(entries){
@@ -165,4 +165,34 @@ test('备份格式：超大文件在解析前被拒绝', () => {
 
 test('备份格式：文件名使用本地日期', () => {
   assert.equal(backupFilename(new Date(2026,11,6,9,5)),'MarkEditor-备份-20261206-0905.json');
+});
+
+test('备份格式 v2：工作区文件清洗、v1 兼容与损坏校验', () => {
+  const workspace={
+    files:[
+      {path:'/notes/a.md',kind:'text',text:'# a',size:3,evil:'drop'},
+      {path:'assets\\p.png',kind:'binary',b64:'QUJD',size:3},
+      {path:'',kind:'text',text:'skip'},
+    ],
+    truncated:true,bytes:6,
+  };
+  const clean=sanitizeWorkspace(workspace);
+  assert.equal(clean.files.length,2);
+  assert.equal(clean.files[0].path,'notes/a.md');
+  assert.equal(clean.files[0].evil,undefined);
+  assert.equal(clean.files[1].path,'assets/p.png');
+  assert.equal(clean.truncated,true);
+  const payload=buildBackupPayload({session:null,drafts:[],versions:[],workspace});
+  assert.equal(payload.schemaVersion,2);
+  assert.equal(payload.workspace.files.length,2);
+  assert.equal(validateBackup(payload).ok,true);
+  assert.equal(validateBackup(payload).stats.files,2);
+  const v1={schema:BACKUP_SCHEMA,schemaVersion:1,session:null,drafts:[],versions:[]};
+  assert.equal(validateBackup(v1).ok,true);
+  const bad={...payload,workspace:{files:[{path:'a.md',kind:'text',text:1}]}};
+  assert.equal(validateBackup(bad).ok,false);
+  const tooMany={...payload,workspace:{files:new Array(MAX_BACKUP_FILES+1).fill({path:'a.md',kind:'text',text:''})}};
+  assert.equal(validateBackup(tooMany).ok,false);
+  assert.equal(sanitizeWorkspace(null),null);
+  assert.equal(buildBackupPayload().workspace,null);
 });

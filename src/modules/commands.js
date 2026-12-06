@@ -17,6 +17,7 @@ import { computeHasChild, refreshOutline, syncOutlineVisibility, ensureOutlineDe
 import { canonicalBlockRanges, visibleCanonicalBookmark, selectionViewportY, textareaCaretY } from './geometry.js';
 import { tabNew, tabCloseActive, tabNext } from './tabs.js';
 import { exportBackup, pickBackupFile } from './backup.js';
+import { openTrash } from './commands/trash-ui.js';
 import { refreshInstallUi, promptInstall } from './pwa.js';
 
 export { canonicalBlockRanges, visibleCanonicalBookmark, selectionViewportY, textareaCaretY } from './geometry.js';
@@ -328,6 +329,7 @@ export function setBlockTypeSource(kind,arg){
 
 /* 顶层副作用集中在此，由 main.js 在所有模块就绪后调用，规避循环依赖初始化时序问题 */
 export function bootstrap_commands() {
+window.addEventListener('me:recovery-history',()=>openVersionHistory());
 cmd('new','新建','Ctrl+N',tabNew);
 cmd('tabNew','新建标签','Ctrl+T',tabNew);
 cmd('tabClose','关闭当前标签','Ctrl+W',tabCloseActive);
@@ -336,6 +338,7 @@ cmd('tabPrev','上一个标签','Ctrl+Shift+Tab',()=>tabNext(-1));
 cmd('open','打开工作区','Ctrl+O',fileOpen);
 cmd('openFile','打开文件…','',fileOpenFile);
 cmd('refreshWorkspace','刷新文件树','',refreshFileTree);
+cmd('trashOpen','回收站…','',openTrash);
 cmd('showFiles','显示文件树','',()=>switchSidebarPane('files-pane'));
 cmd('showOutline','显示大纲','',()=>switchSidebarPane('outline-pane'));
 cmd('save','保存','Ctrl+S',()=>fileSave(false));

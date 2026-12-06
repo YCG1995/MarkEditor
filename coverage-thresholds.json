@@ -32,6 +32,8 @@
     "src/modules/io/version-snapshots.js": 85,
     "src/modules/io/workspace.js": 45,
     "src/modules/version-history.js": 85,
+    "src/modules/backup-format.js": 90,
+    "src/modules/workspace-snapshot.js": 95,
     "src/modules/docx.js": 75,
     "src/modules/export/html.js": 55,
     "src/modules/export/word.js": 75

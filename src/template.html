@@ -34,7 +34,7 @@
         <nav id="outline"></nav>
       </div>
       <div class="sb-pane" id="files-pane">
-        <div class="file-head"><span class="workspace-name" id="workspace-name">未打开工作区</span><button class="file-action" id="workspace-open" title="打开工作区">＋</button><button class="file-action" id="workspace-refresh" title="刷新文件树">↻</button></div>
+        <div class="file-head"><span class="workspace-name" id="workspace-name">未打开工作区</span><button class="file-action" id="workspace-open" title="打开工作区">＋</button><button class="file-action" id="workspace-refresh" title="刷新文件树">↻</button><button class="file-action" id="trash-open" title="回收站">🗑</button></div>
         <nav id="file-tree"><div class="file-empty">打开文件夹后可在这里浏览 Markdown 文件。</div></nav>
       </div>
     </aside>
@@ -224,6 +224,49 @@
       <button class="btn" data-close>关闭</button>
       <button class="btn" id="install-app-window">打开无边框窗口</button>
       <button class="btn btn-primary" id="install-native" hidden>立即安装</button>
+    </div>
+  </div>
+</div>
+
+<!-- 工作区回收站 -->
+<div class="modal-mask" id="trash-modal" role="dialog" aria-modal="true" aria-label="回收站">
+  <div class="modal" style="width:720px">
+    <div class="modal-head">回收站</div>
+    <div class="modal-body"><div id="trash-list" class="trash-list"></div></div>
+    <div class="modal-foot">
+      <button class="btn" id="trash-clear">清空回收站</button>
+      <button class="btn" id="trash-close">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 工作区恢复预览 -->
+<div class="modal-mask" id="workspace-restore-modal" role="dialog" aria-modal="true" aria-label="恢复工作区文件">
+  <div class="modal" style="width:760px">
+    <div class="modal-head">恢复工作区文件</div>
+    <div class="modal-body">
+      <p id="workspace-restore-summary" class="restore-summary"></p>
+      <div id="workspace-restore-list" class="restore-list"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" data-restore-cancel>取消</button>
+      <button class="btn" data-restore-mode="skip">跳过冲突</button>
+      <button class="btn btn-primary" data-restore-mode="overwrite">覆盖冲突</button>
+    </div>
+  </div>
+</div>
+
+<!-- 异常退出恢复入口 -->
+<div class="modal-mask" id="recovery-modal" role="dialog" aria-modal="true" aria-label="恢复上次编辑">
+  <div class="modal" style="width:620px">
+    <div class="modal-head">检测到上次编辑未正常结束</div>
+    <div class="modal-body">
+      <p class="restore-summary">以下未保存内容已从草稿中恢复。请先确认内容，再决定是否保存；也可以查看版本历史找回更早的版本。</p>
+      <div id="recovery-summary" class="recovery-list"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="recovery-history">查看版本历史</button>
+      <button class="btn btn-primary" id="recovery-keep" data-recovery-close>保留当前内容</button>
     </div>
   </div>
 </div>

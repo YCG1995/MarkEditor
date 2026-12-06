@@ -6,6 +6,7 @@ import { readTextFile } from './encoding.js';
 import { resolveRelativeImages } from './images.js';
 import { snapshotBeforeLeave } from './version-snapshots.js';
 import { openInTab } from '../tabs.js';
+import { moveToTrash } from './trash.js';
 let pendingRestore=null;
 let pendingRestoreMode='full';
 let pendingRestoreCleanup=null;
@@ -109,10 +110,18 @@ async function ctxDuplicate({entry,path}){
   toast('已创建副本：'+name);await refreshFileTree();hideFileContextMenu();
 }
 async function ctxDelete({entry,path,kind}){
-  if(!confirm('确定删除 "'+entry.name+'" 吗？此操作不可撤销。')){hideFileContextMenu();return;}
-  if(kind==='file'){await entry.remove();if(State.currentPath===path){State.currentPath='';State.filename='untitled.md';State.fileHandle=null;loadMarkdown('');markSaved('');}}
-  else{try{await entry.remove({recursive:true});}catch(e){toast('删除文件夹失败：'+(e.message||e));return;}}
-  toast('已删除 '+entry.name);await refreshFileTree();hideFileContextMenu();
+  const label=kind==='file'?'文件':'文件夹及其中的文件';
+  if(!confirm('将'+label+' "'+entry.name+'" 移入回收站？\n可在“文件 → 回收站”中恢复。')){hideFileContextMenu();return;}
+  try{
+    await moveToTrash(entry,path,kind);
+  }catch(e){toast('移入回收站失败：'+(e.message||e));hideFileContextMenu();return;}
+  try{
+    if(kind==='file')await entry.remove();
+    else await entry.remove({recursive:true});
+  }catch(e){toast('删除失败（回收站已保留副本）：'+(e.message||e));hideFileContextMenu();return;}
+  if(kind==='file'&&State.currentPath===path){State.currentPath='';State.filename='untitled.md';State.fileHandle=null;loadMarkdown('');markSaved('');}
+  else if(kind==='directory'&&String(State.currentPath||'').startsWith(path+'/')){State.currentPath='';State.filename='untitled.md';State.fileHandle=null;loadMarkdown('');markSaved('');}
+  toast('已移入回收站：'+entry.name);await refreshFileTree();hideFileContextMenu();
 }
 async function ctxCreateEntry({entry,path},isFolder){
   const label=isFolder?'文件夹名':'文件名（含扩展名）';

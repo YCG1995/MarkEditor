@@ -4,7 +4,7 @@
 
 一个 HTML 文件就是全部：无需安装、无需联网、无需注册，双击即用。支持数学公式、Mermaid 图表、多主题、导出 Word/HTML/PDF、本地工作区直读直写。
 
-[![version](https://img.shields.io/badge/version-2.2.0-blue)](https://github.com/YCG1995/MarkEditor/releases)
+[![version](https://img.shields.io/badge/version-2.3.0-blue)](https://github.com/YCG1995/MarkEditor/releases)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![platform](https://img.shields.io/badge/platform-cross--platform-orange)](#下载)
 [![online](https://img.shields.io/badge/在线体验-MarkEditor-brightgreen)](#在线体验)
@@ -27,16 +27,16 @@
 
 | 平台 | 下载 |
 | --- | --- |
-| 单文件 HTML（免安装） | [MarkEditor-2.2.0.html](https://github.com/YCG1995/MarkEditor/releases/download/v2.2.0/MarkEditor-2.2.0.html) |
-| Windows 10/11 x64 | [MarkEditor-2.2.0-windows-x64.zip](https://github.com/YCG1995/MarkEditor/releases/download/v2.2.0/MarkEditor-2.2.0-windows-x64.zip) |
-| macOS Intel (x64) | [MarkEditor-2.2.0-macos-x64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.2.0/MarkEditor-2.2.0-macos-x64.tar.gz) |
-| macOS Apple Silicon (M1+) | [MarkEditor-2.2.0-macos-arm64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.2.0/MarkEditor-2.2.0-macos-arm64.tar.gz) |
-| macOS 通用 (Universal) | [MarkEditor-2.2.0-macos-universal.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.2.0/MarkEditor-2.2.0-macos-universal.tar.gz) |
-| Linux x64 | [MarkEditor-2.2.0-linux-x64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.2.0/MarkEditor-2.2.0-linux-x64.tar.gz) |
-| Linux arm64 | [MarkEditor-2.2.0-linux-arm64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.2.0/MarkEditor-2.2.0-linux-arm64.tar.gz) |
-| Linux armhf | [MarkEditor-2.2.0-linux-armhf.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.2.0/MarkEditor-2.2.0-linux-armhf.tar.gz) |
+| 单文件 HTML（免安装） | [MarkEditor-2.3.0.html](https://github.com/YCG1995/MarkEditor/releases/download/v2.3.0/MarkEditor-2.3.0.html) |
+| Windows 10/11 x64 | [MarkEditor-2.3.0-windows-x64.zip](https://github.com/YCG1995/MarkEditor/releases/download/v2.3.0/MarkEditor-2.3.0-windows-x64.zip) |
+| macOS Intel (x64) | [MarkEditor-2.3.0-macos-x64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.3.0/MarkEditor-2.3.0-macos-x64.tar.gz) |
+| macOS Apple Silicon (M1+) | [MarkEditor-2.3.0-macos-arm64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.3.0/MarkEditor-2.3.0-macos-arm64.tar.gz) |
+| macOS 通用 (Universal) | [MarkEditor-2.3.0-macos-universal.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.3.0/MarkEditor-2.3.0-macos-universal.tar.gz) |
+| Linux x64 | [MarkEditor-2.3.0-linux-x64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.3.0/MarkEditor-2.3.0-linux-x64.tar.gz) |
+| Linux arm64 | [MarkEditor-2.3.0-linux-arm64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.3.0/MarkEditor-2.3.0-linux-arm64.tar.gz) |
+| Linux armhf | [MarkEditor-2.3.0-linux-armhf.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.3.0/MarkEditor-2.3.0-linux-armhf.tar.gz) |
 
-更多版本见 [Releases](https://github.com/YCG1995/MarkEditor/releases)。SHA256 校验和见 [SHA256SUMS.txt](https://github.com/YCG1995/MarkEditor/releases/download/v2.2.0/SHA256SUMS.txt)。
+更多版本见 [Releases](https://github.com/YCG1995/MarkEditor/releases)。SHA256 校验和见 [SHA256SUMS.txt](https://github.com/YCG1995/MarkEditor/releases/download/v2.3.0/SHA256SUMS.txt)。
 
 单文件 HTML 下载后直接用浏览器打开，无需安装；桌面版提供本地工作区与文件直读直写。
 
@@ -75,7 +75,9 @@
 - 最近文件 / 最近工作区快速恢复，`Ctrl+P` 快速打开，`Ctrl+Shift+F` 全局搜索
 - 导出 Word（.doc，带样式）、静态 HTML、可编辑 HTML、打印 / 另存 PDF
 - 本地版本历史：手动/自动快照、全文预览与一键恢复，单文档最多 50 个版本
-- 本地数据备份：文件菜单导出/导入 JSON，包含标签会话、草稿与版本历史；导入按标签追加，不删除当前文档，也不覆盖偏好设置
+- 本地数据备份：文件菜单导出/导入 JSON，包含标签会话、草稿、版本历史与工作区文件（Markdown、图片）；恢复前预览新增/冲突/相同文件，可选择跳过或覆盖冲突
+- 工作区回收站：删除文件/文件夹先进入回收站，可从文件树顶部入口恢复，避免右键误删
+- 异常退出恢复：启动时检测未正常结束的会话，在标签恢复后提供“保留内容 / 查看版本历史”入口
 
 ### 编辑体验
 - 5 套主题（GitHub Light / GitHub Dark / Night / Newsprint / Pixyll）
@@ -131,6 +133,7 @@
 npm test                     # 全量功能回归（单元 + 浏览器矩阵 + 导出/可访问性 + PWA/备份）
 npm run test:pwa             # 构建 PWA 暂存目录，验证 manifest、Service Worker、CacheStorage 与断网重载
 npm run test:backup          # 验证备份导出负载、导入追加、脏状态与损坏文件拒绝
+npm run test:p2              # 验证工作区快照/冲突预览、回收站、异常退出恢复入口
 npm run test:coverage        # 覆盖率全链路：构建插桩包 → Unit → Browser → 合并
 npm run test:coverage:check  # 只做合并与阈值门禁
 npm run test:coverage:changed -- --base origin/main  # 变更行覆盖率（PR 用）
@@ -141,12 +144,12 @@ npm run test:coverage:changed -- --base origin/main  # 变更行覆盖率（PR �
 覆盖率分三个口径，不混成一个“全仓百分比”：
 
 - **Unit**：c8 统计纯逻辑模块，`coverage/unit/`。
-- **Browser**：Istanbul 插桩 `offline-markdown-editor.coverage.html`，Edge headless + CDP 跑 13 个浏览器套件，采集 60 个源码模块。
+- **Browser**：Istanbul 插桩 `offline-markdown-editor.coverage.html`，Edge headless + CDP 跑 14 个浏览器套件，采集 64 个源码模块。
 - **Merged**：按源码行取 Unit/Browser 并集，`coverage/merged/coverage-summary.json` 与 `lcov.info`。
 
-当前基线（2026-12-06）：Unit 行 99.06% / 分支 96.50% / 函数 98.66%；Browser 行 73.33% / 函数 68.79% / 分支 54.79%；Merged 行 77.28% / 函数 70.76% / 分支 57.74%。`coverage-thresholds.json` 已启用阻塞门禁，并对 `io/workspace.js`、`paste.js`、`table.js`、`tabs.js`、`export/*`、`docx.js` 等高风险模块设置模块最低线。CI 的 `coverage` job 在功能测试通过后执行同一套命令；PR 额外计算变更行覆盖率（低于 60% 告警，低于 70% 阻塞）。
+当前基线（2026-12-06）：Unit 行 99.06% / 分支 96.33% / 函数 98.82%；Browser 行 73.82% / 函数 69.16% / 分支 54.55%；Merged 行 77.88% / 函数 70.92% / 分支 57.90%。`coverage-thresholds.json` 已启用阻塞门禁，并对 `io/workspace.js`、`paste.js`、`table.js`、`tabs.js`、`export/*`、`docx.js` 等高风险模块设置模块最低线。CI 的 `coverage` job 在功能测试通过后执行同一套命令；PR 额外计算变更行覆盖率（低于 60% 告警，低于 70% 阻塞）。
 
-> Browser 覆盖只代表这 13 个套件执行到的源码路径，不是全仓覆盖；新增高风险代码应同时补测试和必要的模块最低线。
+> Browser 覆盖只代表这 14 个套件执行到的源码路径，不是全仓覆盖；新增高风险代码应同时补测试和必要的模块最低线。
 
 ---
 
