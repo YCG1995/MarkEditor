@@ -8,14 +8,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
-const EDGE = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe']
-  .find((p) => fs.existsSync(p));
+const EDGE = [process.env.ME_BROWSER,
+  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+  '/usr/local/bin/chromium', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome']
+  .find((p) => p && fs.existsSync(p));
 const args = new Map();
 for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i], process.argv[i + 1]);
 const testFile = args.get('--file');
 const name = args.get('--name') || 'test';
 const timeoutMs = Number(args.get('--timeout') || 60000);
-if (!EDGE) { console.error('未找到 msedge.exe'); process.exit(2); }
+if (!EDGE) { console.error('未找到可用浏览器（msedge/chromium）'); process.exit(2); }
 if (!testFile) { console.error('用法: node tests/run-test-cdp.mjs --file xx.test.html --name xx'); process.exit(2); }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -91,7 +94,7 @@ async function main() {
   const port = await freePort();
   const profile = path.join(ROOT, '.devin', `cdp-${name}-profile`);
   fs.rmSync(profile, { recursive: true, force: true }); ensureDir(profile);
-  const proc = spawn(EDGE, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+  const proc = spawn(EDGE, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
     '--allow-file-access-from-files', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'],
   { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
   const stderr = []; proc.stderr.on('data', (b) => stderr.push(String(b)));

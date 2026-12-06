@@ -849,3 +849,31 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
   .list-fold,.p1-bookmark-mark{display:none!important}
   .p1-list-hidden{display:none!important}
 }
+
+/* ---------- P1-B：表格增强与图片缩放 ---------- */
+#p1b-table-modal .modal{width:820px}
+.p1b-table-bar{display:flex;gap:8px;align-items:center;margin:4px 0 10px}
+.p1b-table-search{flex:1;min-width:0;background:var(--ui-bg2);color:var(--ui-text);border:1px solid var(--ui-border);border-radius:7px;padding:8px 11px;outline:none;font-size:13.5px}
+.p1b-table-search:focus{border-color:var(--accent)}
+.p1b-table-size{background:var(--ui-bg2);color:var(--ui-text);border:1px solid var(--ui-border);border-radius:7px;padding:8px 9px;font-size:13px}
+.p1b-table-view{max-height:48vh;overflow:auto;border:1px solid var(--ui-border);border-radius:9px;background:var(--ui-bg2)}
+.p1b-data-table{width:100%;border-collapse:collapse;font-size:13px}
+.p1b-data-table th,.p1b-data-table td{border-bottom:1px solid var(--ui-border);padding:0;text-align:left;vertical-align:top}
+.p1b-data-table tr:last-child td{border-bottom:0}
+.p1b-data-table td{padding:8px 10px;color:var(--ui-text);white-space:pre-wrap;word-break:break-word}
+.p1b-data-table th{position:sticky;top:0;background:var(--ui-bg);z-index:1}
+.p1b-sort{width:100%;border:0;background:transparent;color:var(--ui-text);font:inherit;font-weight:600;text-align:left;padding:9px 10px;cursor:pointer}
+.p1b-sort:hover{background:var(--ui-hover)}
+.p1b-empty{padding:18px!important;text-align:center!important;color:var(--ui-muted)!important}
+.p1b-table-foot-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;font-size:12px;color:var(--ui-muted)}
+.p1b-table-pager{display:flex;gap:6px}
+.p1b-table-pager .btn{padding:5px 10px;font-size:12px}
+.p1b-table-pager .btn:disabled{opacity:.4;cursor:default}
+.p1b-zoom-badge{position:absolute;right:6px;bottom:6px;z-index:2;background:rgba(0,0,0,.68);color:#fff;border-radius:5px;padding:2px 6px;font:11px/1.4 var(--mono);pointer-events:none}
+@media (max-width:640px){
+  .p1b-table-bar{flex-wrap:wrap}
+  .p1b-table-search{flex-basis:100%}
+  .p1b-table-view{max-height:52vh}
+  .p1b-data-table{font-size:12px}
+  .p1b-table-foot-bar{flex-wrap:wrap}
+}

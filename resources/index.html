@@ -857,6 +857,34 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
   .p1-list-hidden{display:none!important}
 }
 
+/* ---------- P1-B：表格增强与图片缩放 ---------- */
+#p1b-table-modal .modal{width:820px}
+.p1b-table-bar{display:flex;gap:8px;align-items:center;margin:4px 0 10px}
+.p1b-table-search{flex:1;min-width:0;background:var(--ui-bg2);color:var(--ui-text);border:1px solid var(--ui-border);border-radius:7px;padding:8px 11px;outline:none;font-size:13.5px}
+.p1b-table-search:focus{border-color:var(--accent)}
+.p1b-table-size{background:var(--ui-bg2);color:var(--ui-text);border:1px solid var(--ui-border);border-radius:7px;padding:8px 9px;font-size:13px}
+.p1b-table-view{max-height:48vh;overflow:auto;border:1px solid var(--ui-border);border-radius:9px;background:var(--ui-bg2)}
+.p1b-data-table{width:100%;border-collapse:collapse;font-size:13px}
+.p1b-data-table th,.p1b-data-table td{border-bottom:1px solid var(--ui-border);padding:0;text-align:left;vertical-align:top}
+.p1b-data-table tr:last-child td{border-bottom:0}
+.p1b-data-table td{padding:8px 10px;color:var(--ui-text);white-space:pre-wrap;word-break:break-word}
+.p1b-data-table th{position:sticky;top:0;background:var(--ui-bg);z-index:1}
+.p1b-sort{width:100%;border:0;background:transparent;color:var(--ui-text);font:inherit;font-weight:600;text-align:left;padding:9px 10px;cursor:pointer}
+.p1b-sort:hover{background:var(--ui-hover)}
+.p1b-empty{padding:18px!important;text-align:center!important;color:var(--ui-muted)!important}
+.p1b-table-foot-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;font-size:12px;color:var(--ui-muted)}
+.p1b-table-pager{display:flex;gap:6px}
+.p1b-table-pager .btn{padding:5px 10px;font-size:12px}
+.p1b-table-pager .btn:disabled{opacity:.4;cursor:default}
+.p1b-zoom-badge{position:absolute;right:6px;bottom:6px;z-index:2;background:rgba(0,0,0,.68);color:#fff;border-radius:5px;padding:2px 6px;font:11px/1.4 var(--mono);pointer-events:none}
+@media (max-width:640px){
+  .p1b-table-bar{flex-wrap:wrap}
+  .p1b-table-search{flex-basis:100%}
+  .p1b-table-view{max-height:52vh}
+  .p1b-data-table{font-size:12px}
+  .p1b-table-foot-bar{flex-wrap:wrap}
+}
+
 </style>
 </head>
 <body>
@@ -15117,11 +15145,12 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
     }
     return 1;
   }
-  function setImgZoom(wrap, z) {
+  function setImgZoom(wrap, z, opts = {}) {
     const im = $("img", wrap);
     if (!im) return;
     if (z >= 0.99 && z <= 1.01) im.style.zoom = "";
     else im.style.zoom = Math.round(z * 100) + "%";
+    if (opts.silent) return;
     markDirty();
     scheduleMutate();
     commitHistory("struct");
@@ -18493,7 +18522,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     { label: "编辑", items: ["undo", "redo", "-", "find", "replace", "spellcheck", "globalSearch", "quickOpen", "-", "copyRich", "-", "mdPadding", "-", "markdownLint", "-", "navBack", "navForward", "-", "palette"] },
     { label: "段落", items: ["text", "h1", "h2", "h3", "h4", "h5", "h6", "-", "quote", "ul", "ol", "task", "-", "codeblock", "mathblock", "table", "hr", "toc", "-", "indent", "outdent"] },
     { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "link", "image", "-", "clearInline", "removeBlankLines", "-", { sub: "文本转换", items: [{ cmd: "textUpper", label: "转为大写" }, { cmd: "textLower", label: "转为小写" }, { cmd: "textTitle", label: "单词首字母大写" }, { cmd: "textFullWidth", label: "转为全角" }, { cmd: "textHalfWidth", label: "转为半角" }, { cmd: "textSortLines", label: "按行排序" }, { cmd: "textUniqueLines", label: "按行去重" }, { cmd: "textTrimEnds", label: "去除行尾空格" }] }] },
-    { label: "插入", items: ["codeblock", "mathblock", "mermaidblock", "table", "hr", "toc", "-", "link", "image", "dateTime"] },
+    { label: "插入", items: ["codeblock", "mathblock", "mermaidblock", "table", "tableEnhance", "hr", "toc", "-", "link", "image", "dateTime"] },
     { label: "视图", items: ["sidebar", "showFiles", "showOutline", "source", "-", "focus", "typewriter", "fullscreen", "appWindow", "installGuide", "-", "rightOutline", "bookmarkToggle", "bookmarkList", "bookmarkPrev", "bookmarkNext", "-", "readOnly", "noImage", "blurMode", "actionDock", "hotkeys", "-", "collapseAll", "expandAll", "collapseAllLists", "expandAllLists", "-", "zoomOut", "zoomReset", "zoomIn", "-", "pageNarrow", "pageStandard", "pageWide", "pageFull", "-", "headingNumber", { sub: "编号起始级别", items: [{ cmd: "headingStart1", label: "从 H1 开始" }, { cmd: "headingStart2", label: "从 H2 开始" }, { cmd: "headingStart3", label: "从 H3 开始" }, { cmd: "headingStart4", label: "从 H4 开始" }] }, { sub: "主题", items: THEMES.map((t) => ({ theme: t[0], label: t[1] })) }] },
     { label: "帮助", items: ["palette", "-", "settings", "about", "welcome"] }
   ];
@@ -23082,6 +23111,367 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     });
   }
 
+  // src/modules/p1b.js
+  var p1b_exports = {};
+  __export(p1b_exports, {
+    bootstrapP1B: () => bootstrapP1B,
+    closeTableEnhance: () => closeTableEnhance,
+    compareCells: () => compareCells,
+    filterRows: () => filterRows,
+    normalizeTable: () => normalizeTable,
+    openTableEnhance: () => openTableEnhance,
+    paginateRows: () => paginateRows,
+    rowsToCsv: () => rowsToCsv,
+    sortRows: () => sortRows,
+    tableEnhance: () => tableEnhance
+  });
+
+  // src/modules/table-data.js
+  function cellText2(value) {
+    return String(value == null ? "" : value);
+  }
+  function normalizeTable(headers = [], rows = []) {
+    const width = Math.max(1, headers.length, ...rows.map((row) => row.length));
+    const pad2 = (row) => Array.from({ length: width }, (_, i2) => cellText2(row[i2]));
+    return {
+      headers: pad2(headers).map((value, i2) => value || `列 ${i2 + 1}`),
+      rows: rows.map(pad2)
+    };
+  }
+  function filterRows(rows, query) {
+    const keyword = String(query == null ? "" : query).trim().toLowerCase();
+    if (!keyword) return rows.slice();
+    return rows.filter((row) => row.some((value) => cellText2(value).toLowerCase().includes(keyword)));
+  }
+  function numericValue(value) {
+    const text2 = cellText2(value).trim().replace(/,/g, "").replace(/%$/, "");
+    if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text2)) return null;
+    const number = Number(text2);
+    return Number.isFinite(number) ? number : null;
+  }
+  function compareCells(a, b) {
+    const na = numericValue(a), nb = numericValue(b);
+    if (na != null && nb != null) return na - nb;
+    return cellText2(a).localeCompare(cellText2(b), "zh-Hans-CN", { numeric: true, sensitivity: "base" });
+  }
+  function sortRows(rows, column, direction = "asc") {
+    const col = Math.max(0, Number(column) | 0);
+    const factor = direction === "desc" ? -1 : 1;
+    return rows.slice().sort((a, b) => factor * compareCells(a[col], b[col]));
+  }
+  function paginateRows(rows, page = 1, pageSize = 10) {
+    const size = Math.max(1, Number(pageSize) | 0);
+    const total = rows.length;
+    const totalPages = Math.max(1, Math.ceil(total / size));
+    const current = Math.max(1, Math.min(totalPages, Number(page) | 0 || 1));
+    return {
+      rows: rows.slice((current - 1) * size, current * size),
+      page: current,
+      totalPages,
+      total,
+      pageSize: size
+    };
+  }
+  function csvCell(value) {
+    const text2 = cellText2(value);
+    return /[",\n\r]/.test(text2) ? '"' + text2.replace(/"/g, '""') + '"' : text2;
+  }
+  function rowsToCsv(headers, rows) {
+    return [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+  }
+
+  // src/modules/p1b.js
+  var MODAL_ID = "p1b-table-modal";
+  var CTX_ID = "p1b-table-ctx";
+  var tableState = { block: null, headers: [], rows: [], query: "", sortCol: -1, sortDir: "asc", page: 1, pageSize: 10 };
+  var ctxBlock = null;
+  var zoomTimers = /* @__PURE__ */ new WeakMap();
+  function isReadOnly() {
+    return !!(State.view && State.view.readOnly);
+  }
+  function tableFromBlock(block2) {
+    const heads = $$("thead th", block2).map((th) => cellText(th));
+    const rows = $$("tbody tr", block2).map((tr) => $$("td", tr).map((td2) => cellText(td2)));
+    return normalizeTable(heads, rows);
+  }
+  function activeTableBlock() {
+    const block2 = activeBlock();
+    if (block2 && block2.dataset.type === "table") return block2;
+    const sel = window.getSelection && window.getSelection();
+    let node2 = sel && sel.anchorNode;
+    if (node2 && node2.nodeType === 3) node2 = node2.parentElement;
+    return node2 && node2.closest ? node2.closest(".table-block") : null;
+  }
+  function ensureTableModal() {
+    let mask = $("#" + MODAL_ID);
+    if (mask) return mask;
+    mask = document.createElement("div");
+    mask.className = "modal-mask p1b-ui";
+    mask.id = MODAL_ID;
+    mask.innerHTML = '<div class="modal p1b-table-modal" role="dialog" aria-modal="true" aria-label="表格增强"><div class="modal-head">表格增强</div><div class="modal-body"><div class="p1b-table-bar"><input id="p1b-table-search" class="p1b-table-search" type="search" placeholder="过滤表格内容…" autocomplete="off"><select id="p1b-table-size" class="p1b-table-size" aria-label="每页行数"><option value="5">每页 5 行</option><option value="10" selected>每页 10 行</option><option value="20">每页 20 行</option><option value="50">每页 50 行</option></select></div><div id="p1b-table-view" class="p1b-table-view"></div><div class="p1b-table-foot-bar"><span id="p1b-table-status" class="p1b-table-status"></span><span class="p1b-table-pager"><button type="button" class="btn" id="p1b-table-prev">上一页</button><button type="button" class="btn" id="p1b-table-next">下一页</button></span></div></div><div class="modal-foot"><button class="btn" id="p1b-table-apply" type="button">按当前排序写回</button><button class="btn" data-p1b-table-close type="button">关闭</button></div></div>';
+    document.body.appendChild(mask);
+    mask.addEventListener("click", (e) => {
+      if (e.target === mask || e.target.closest("[data-p1b-table-close]")) closeTableEnhance();
+    });
+    $("#p1b-table-search", mask).addEventListener("input", (e) => {
+      tableState.query = e.target.value;
+      tableState.page = 1;
+      renderTableEnhance();
+    });
+    $("#p1b-table-size", mask).addEventListener("change", (e) => {
+      tableState.pageSize = Number(e.target.value) || 10;
+      tableState.page = 1;
+      renderTableEnhance();
+    });
+    $("#p1b-table-prev", mask).addEventListener("click", () => {
+      tableState.page = Math.max(1, tableState.page - 1);
+      renderTableEnhance();
+    });
+    $("#p1b-table-next", mask).addEventListener("click", () => {
+      tableState.page += 1;
+      renderTableEnhance();
+    });
+    $("#p1b-table-apply", mask).addEventListener("click", applyTableSort);
+    return mask;
+  }
+  function visibleRows() {
+    const filtered = filterRows(tableState.rows, tableState.query);
+    if (tableState.sortCol < 0) return filtered;
+    return sortRows(filtered, tableState.sortCol, tableState.sortDir);
+  }
+  function renderTableEnhance() {
+    const mask = $("#" + MODAL_ID);
+    if (!mask) return;
+    const view2 = $("#p1b-table-view", mask);
+    const filtered = visibleRows();
+    const page = paginateRows(filtered, tableState.page, tableState.pageSize);
+    tableState.page = page.page;
+    const arrow = (i2) => tableState.sortCol === i2 ? tableState.sortDir === "asc" ? " ▲" : " ▼" : "";
+    let html = '<table class="p1b-data-table"><thead><tr>';
+    tableState.headers.forEach((head, i2) => {
+      html += '<th><button type="button" class="p1b-sort" data-col="' + i2 + '" title="按此列排序">' + escapeHtml(head) + arrow(i2) + "</button></th>";
+    });
+    html += "</tr></thead><tbody>";
+    if (!page.rows.length) html += '<tr><td class="p1b-empty" colspan="' + tableState.headers.length + '">没有匹配的行</td></tr>';
+    page.rows.forEach((row) => {
+      html += "<tr>";
+      tableState.headers.forEach((_, i2) => {
+        html += "<td>" + escapeHtml(row[i2] || "") + "</td>";
+      });
+      html += "</tr>";
+    });
+    html += "</tbody></table>";
+    view2.innerHTML = html;
+    $$(".p1b-sort", view2).forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const col = Number(btn.dataset.col);
+        if (tableState.sortCol === col) tableState.sortDir = tableState.sortDir === "asc" ? "desc" : "asc";
+        else {
+          tableState.sortCol = col;
+          tableState.sortDir = "asc";
+        }
+        tableState.page = 1;
+        renderTableEnhance();
+      });
+    });
+    $("#p1b-table-status", mask).textContent = "共 " + page.total + " 行 · 第 " + page.page + "/" + page.totalPages + " 页" + (tableState.query ? "（已过滤）" : "");
+    $("#p1b-table-prev", mask).disabled = page.page <= 1;
+    $("#p1b-table-next", mask).disabled = page.page >= page.totalPages;
+  }
+  function openTableEnhance(block2) {
+    const target = block2 && block2.dataset && block2.dataset.type === "table" ? block2 : activeTableBlock();
+    if (!target) {
+      toast("请先把光标放到表格中");
+      return false;
+    }
+    const data = tableFromBlock(target);
+    tableState.block = target;
+    tableState.headers = data.headers;
+    tableState.rows = data.rows;
+    tableState.query = "";
+    tableState.sortCol = -1;
+    tableState.sortDir = "asc";
+    tableState.page = 1;
+    tableState.pageSize = 10;
+    const mask = ensureTableModal();
+    $("#p1b-table-search", mask).value = "";
+    $("#p1b-table-size", mask).value = "10";
+    renderTableEnhance();
+    const apply = $("#p1b-table-apply", mask);
+    apply.disabled = isReadOnly();
+    apply.title = isReadOnly() ? "只读模式下不能写回" : "";
+    mask.classList.add("show");
+    return true;
+  }
+  function closeTableEnhance() {
+    $("#" + MODAL_ID)?.classList.remove("show");
+  }
+  function tableEnhance() {
+    return openTableEnhance(activeTableBlock());
+  }
+  function applyTableSort() {
+    if (isReadOnly()) {
+      toast("只读模式下不能修改文档");
+      return false;
+    }
+    const block2 = tableState.block;
+    if (!block2 || !block2.isConnected) {
+      toast("表格已不存在");
+      closeTableEnhance();
+      return false;
+    }
+    if (tableState.sortCol < 0) {
+      toast("请先点击表头选择排序列");
+      return false;
+    }
+    const col = tableState.sortCol;
+    const factor = tableState.sortDir === "desc" ? -1 : 1;
+    const tbody = $("tbody", block2);
+    if (!tbody) return false;
+    const trs = $$("tr", tbody);
+    trs.sort((a, b) => {
+      const ac = $$("td", a)[col], bc = $$("td", b)[col];
+      return factor * compareCells(ac ? cellText(ac) : "", bc ? cellText(bc) : "");
+    });
+    trs.forEach((tr) => tbody.appendChild(tr));
+    markDirty();
+    scheduleMutate();
+    commitHistory("struct");
+    saveDraft();
+    toast("已按第 " + (col + 1) + " 列" + (tableState.sortDir === "asc" ? "升序" : "降序") + "写回表格");
+    const data = tableFromBlock(block2);
+    tableState.headers = data.headers;
+    tableState.rows = data.rows;
+    tableState.sortCol = -1;
+    tableState.page = 1;
+    renderTableEnhance();
+    return true;
+  }
+  function ensureTableCtx() {
+    let menu = $("#" + CTX_ID);
+    if (menu) return menu;
+    menu = document.createElement("div");
+    menu.id = CTX_ID;
+    menu.className = "ctx-menu p1b-ui";
+    menu.setAttribute("role", "menu");
+    menu.innerHTML = '<button type="button" class="ctx-item" data-p1b-act="enhance"><span class="ctx-ico">▦</span>表格增强…</button><button type="button" class="ctx-item" data-p1b-act="copy"><span class="ctx-ico">⧉</span>复制为 CSV</button><button type="button" class="ctx-item" data-p1b-act="export"><span class="ctx-ico">↓</span>导出 CSV</button><div class="ctx-sep"></div><button type="button" class="ctx-item danger" data-p1b-act="delete"><span class="ctx-ico">×</span>删除表格</button>';
+    document.body.appendChild(menu);
+    menu.addEventListener("mousedown", (e) => e.preventDefault());
+    menu.addEventListener("click", (e) => {
+      const item = e.target.closest("[data-p1b-act]");
+      if (!item || !ctxBlock) return;
+      const act = item.dataset.p1bAct;
+      const block2 = ctxBlock;
+      hideTableCtx();
+      if (act === "enhance") openTableEnhance(block2);
+      else if (act === "copy") {
+        const data = tableFromBlock(block2);
+        copyText(rowsToCsv(data.headers, data.rows)).then(() => toast("已复制 CSV")).catch(() => toast("复制 CSV 失败"));
+      } else if (act === "export") exportTableCsv(block2);
+      else if (act === "delete") {
+        if (!confirm("删除整个表格？")) return;
+        block2.remove();
+        ensureTrailingParagraph();
+        markDirty();
+        scheduleMutate();
+        commitHistory("struct");
+        saveDraft();
+        toast("已删除表格");
+      }
+    });
+    return menu;
+  }
+  function exportTableCsv(block2) {
+    const data = tableFromBlock(block2);
+    const csv = rowsToCsv(data.headers, data.rows);
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const base2 = (State.filename || "table").replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]/g, "_") || "table";
+    a.href = url;
+    a.download = base2 + "-table.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1e3);
+    toast("已导出 CSV");
+  }
+  function showTableCtx(block2, x2, y) {
+    const menu = ensureTableCtx();
+    ctxBlock = block2;
+    const del = menu.querySelector('[data-p1b-act="delete"]');
+    if (del) del.classList.toggle("disabled", isReadOnly());
+    menu.classList.add("show");
+    const left = Math.min(x2, window.innerWidth - 220);
+    const top = Math.min(y, window.innerHeight - 190);
+    menu.style.left = Math.max(8, left) + "px";
+    menu.style.top = Math.max(8, top) + "px";
+  }
+  function hideTableCtx() {
+    $("#" + CTX_ID)?.classList.remove("show");
+    ctxBlock = null;
+  }
+  function bindTableContextMenu() {
+    document.addEventListener("contextmenu", (e) => {
+      const block2 = e.target.closest && e.target.closest(".table-block");
+      if (!block2 || !editor.contains(block2)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      showTableCtx(block2, e.clientX, e.clientY);
+    }, true);
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest || !e.target.closest("#" + CTX_ID)) hideTableCtx();
+    }, true);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") hideTableCtx();
+    });
+    window.addEventListener("resize", hideTableCtx);
+    window.addEventListener("scroll", hideTableCtx, true);
+  }
+  function bindImageResize() {
+    editorHost.addEventListener("wheel", (e) => {
+      if (isReadOnly()) return;
+      const img = e.target.closest && e.target.closest(".md-img img");
+      if (!img || !e.altKey) return;
+      e.preventDefault();
+      const wrap = img.closest(".md-img");
+      if (!wrap) return;
+      const current = getImgZoom(wrap);
+      const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+      const next = Math.max(0.25, Math.min(4, Math.round(current * factor * 20) / 20));
+      setImgZoom(wrap, next, { silent: true });
+      let badge = $(".p1b-zoom-badge", wrap);
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "p1b-zoom-badge p1b-ui";
+        badge.contentEditable = "false";
+        wrap.appendChild(badge);
+      }
+      badge.textContent = Math.round(next * 100) + "%";
+      clearTimeout(zoomTimers.get(wrap));
+      zoomTimers.set(wrap, setTimeout(() => {
+        zoomTimers.delete(wrap);
+        badge.remove();
+        if (!wrap.isConnected) return;
+        markDirty();
+        scheduleMutate();
+        commitHistory("struct");
+        saveDraft();
+        toast("图片大小：" + Math.round(getImgZoom(wrap) * 100) + "%");
+      }, 320));
+    }, { passive: false });
+  }
+  function registerCommands3() {
+    cmd("tableEnhance", "表格增强…", "Ctrl+Alt+T", tableEnhance);
+    for (const c of Cmds) if (c._hot == null) c._hot = parseHot(c.hot);
+    setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
+  }
+  function bootstrapP1B() {
+    registerCommands3();
+    bindTableContextMenu();
+    bindImageResize();
+  }
+
   // src/modules/public-api.js
   var ME_API = [
     "$",
@@ -23658,6 +24048,16 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "transformText",
     "lintMarkdown",
     "lintSummary",
+    "openTableEnhance",
+    "closeTableEnhance",
+    "tableEnhance",
+    "bootstrapP1B",
+    "normalizeTable",
+    "filterRows",
+    "sortRows",
+    "paginateRows",
+    "rowsToCsv",
+    "compareCells",
     "init"
   ];
   var ME_PUBLIC = [
@@ -23783,6 +24183,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "transformTextSelection",
     "openMarkdownLint",
     "lintMarkdown",
+    "openTableEnhance",
+    "closeTableEnhance",
+    "tableEnhance",
     "fileNew",
     "fileOpen",
     "fileOpenFile",
@@ -23869,6 +24272,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   bootstrap_commands();
   bootstrapP0();
   bootstrapP1();
+  bootstrapP1B();
   bootstrap_io();
   bootstrapTabs();
   bootstrap_fold();
@@ -23903,7 +24307,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     trash_ui_exports,
     recovery_exports,
     p0_exports,
-    p1_exports
+    p1_exports,
+    p1b_exports
   ];
   var API = new Set(ME_API);
   var PUBLIC = new Set(ME_PUBLIC);

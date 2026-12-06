@@ -30,10 +30,11 @@ export function getImgZoom(wrap){
   if(im.style.zoom){const raw=im.style.zoom,z=parseFloat(raw)/(raw.includes('%')?100:1);return isNaN(z)?1:z;}
   return 1;
 }
-export function setImgZoom(wrap,z){
+export function setImgZoom(wrap,z,opts={}){
   const im=$('img',wrap);if(!im)return;
   if(z>=0.99&&z<=1.01)im.style.zoom='';
   else im.style.zoom=Math.round(z*100)+'%';
+  if(opts.silent)return;
   markDirty();scheduleMutate();commitHistory('struct');
   toast('图片缩放：'+Math.round(z*100)+'%');
 }

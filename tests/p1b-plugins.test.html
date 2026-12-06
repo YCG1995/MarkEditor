@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P1-B plugins regression</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1100px;height:700px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✖ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function eq(a,b,name){record(a===b,name,a===b?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');let W,D;
+const q=sel=>D.querySelector(sel);
+const qa=sel=>Array.from(D.querySelectorAll(sel));
+const T=[];const test=(name,fn)=>T.push({name,fn});
+function frame(){return new Promise(r=>W.requestAnimationFrame(()=>r()));}
+function topBlocks(){return qa('#editor > .md-block');}
+function closeModals(){qa('.modal-mask.show').forEach(m=>m.classList.remove('show'));}
+function setSearch(value){const el=q('#p1b-table-search');el.value=value;el.dispatchEvent(new W.Event('input',{bubbles:true}));}
+function previewRows(){return qa('#p1b-table-view tbody tr').filter(tr=>!tr.querySelector('.p1b-empty'));}
+function firstCells(){return previewRows().map(tr=>tr.querySelector('td')?.textContent.trim()||'');}
+const TABLE='| 名称 | 数量 |\n| --- | --- |\n| 苹果 | 10 |\n| 香蕉 | 2 |\n| 橙子 | 30 |';
+
+async function run(){
+  W=F.contentWindow;D=W.document;
+  if(!W.ME)throw new Error('window.ME 未就绪');
+
+  test('表格增强弹窗打开并展示数据',async()=>{
+    W.ME.State.filename='p1b-table.md';
+    W.ME.loadMarkdown(TABLE);await sleep(160);
+    record(W.ME.openTableEnhance(topBlocks().find(b=>b.dataset.type==='table'))===true,'打开表格增强面板');
+    record(q('#p1b-table-modal').classList.contains('show'),'面板显示');
+    eq(previewRows().length,3,'默认每页显示 3 行');
+    eq(q('#p1b-table-status').textContent.includes('共 3 行'),true,'状态栏统计 3 行');
+  });
+
+  test('搜索过滤表格行',async()=>{
+    setSearch('香蕉');await frame();
+    eq(previewRows().length,1,'过滤后只剩 1 行');
+    eq(firstCells()[0],'香蕉','过滤结果正确');
+    eq(q('#p1b-table-status').textContent.includes('已过滤'),true,'状态栏标记已过滤');
+    setSearch('');await frame();
+    eq(previewRows().length,3,'清空过滤恢复全部行');
+  });
+
+  test('点击表头升序与降序排序',async()=>{
+    qa('#p1b-table-view .p1b-sort')[1].click();await frame();
+    eq(firstCells()[0],'香蕉','升序第一行是数量 2');
+    qa('#p1b-table-view .p1b-sort')[1].click();await frame();
+    eq(firstCells()[0],'橙子','降序第一行是数量 30');
+  });
+
+  test('按当前排序写回 Markdown 表格',async()=>{
+    q('#p1b-table-apply').click();await sleep(160);
+    const md=W.ME.serialize();
+    const a=md.indexOf('橙子'),b=md.indexOf('苹果'),c=md.indexOf('香蕉');
+    record(a>=0&&b>=0&&c>=0&&a<b&&b<c,'序列化后的表格行已按降序写回');
+    closeModals();
+  });
+
+  test('分页与每页行数',async()=>{
+    const rows=Array.from({length:12},(_,i)=>'| 行 '+i+' | '+i+' |').join('\n');
+    W.ME.State.filename='p1b-page.md';
+    W.ME.loadMarkdown('| 名称 | 值 |\n| --- | --- |\n'+rows);await sleep(160);
+    W.ME.openTableEnhance(topBlocks().find(b=>b.dataset.type==='table'));await frame();
+    const sel=q('#p1b-table-size');sel.value='5';sel.dispatchEvent(new W.Event('change',{bubbles:true}));await frame();
+    eq(previewRows().length,5,'每页 5 行');
+    record(q('#p1b-table-next').disabled===false,'下一页可用');
+    q('#p1b-table-next').click();await frame();
+    eq(q('#p1b-table-status').textContent.includes('第 2/3 页'),true,'翻到第 2 页');
+    closeModals();
+  });
+
+  test('表格右键菜单可打开增强面板',async()=>{
+    W.ME.State.filename='p1b-ctx.md';
+    W.ME.loadMarkdown(TABLE);await sleep(160);
+    const cell=q('#editor .table-block td');
+    cell.dispatchEvent(new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:200,clientY:200}));await frame();
+    record(q('#p1b-table-ctx').classList.contains('show'),'右键菜单显示');
+    q('#p1b-table-ctx [data-p1b-act="enhance"]').click();await frame();
+    record(q('#p1b-table-modal').classList.contains('show'),'菜单打开表格增强');
+    closeModals();
+  });
+
+  test('Alt+滚轮调整图片大小并持久化',async()=>{
+    W.ME.State.filename='p1b-image.md';
+    W.ME.loadMarkdown('![像素](data:image/png;base64,iVBORw0KGgo=)');await sleep(160);
+    const img=q('#editor .md-img img');
+    record(!!img,'图片已渲染');
+    const wrap=img.closest('.md-img');
+    record(img.dispatchEvent(new W.WheelEvent('wheel',{bubbles:true,cancelable:true,altKey:true,deltaY:-100}))===false,'Alt+滚轮被接管');
+    await sleep(450);
+    eq(img.style.zoom,'110%','图片缩放到 110%');
+    eq(!!q('#editor .p1b-zoom-badge'),false,'缩放提示自动消失');
+    const md=W.ME.serialize();
+    record(md.includes('zoom:110%')&&md.includes('<img'),'缩放写入 HTML img style');
+  });
+
+  test('连续缩放两张图片不互相取消',async()=>{
+    W.ME.State.filename='p1b-image2.md';
+    W.ME.loadMarkdown('![A](data:image/png;base64,iVBORw0KGgo=)\n\n![B](data:image/png;base64,iVBORw0KGgo=)');await sleep(160);
+    const imgs=qa('#editor .md-img img');
+    eq(imgs.length,2,'两张图片已渲染');
+    imgs[0].dispatchEvent(new W.WheelEvent('wheel',{bubbles:true,cancelable:true,altKey:true,deltaY:-100}));
+    imgs[1].dispatchEvent(new W.WheelEvent('wheel',{bubbles:true,cancelable:true,altKey:true,deltaY:100}));
+    await sleep(450);
+    eq(imgs[0].style.zoom,'110%','第一张图片保持放大');
+    eq(imgs[1].style.zoom,'90%','第二张图片保持缩小');
+    eq(qa('#editor .p1b-zoom-badge').length,0,'两张图片的缩放提示都已清理');
+  });
+
+  test('只读模式禁止表格写回与删除',async()=>{
+    W.ME.State.filename='p1b-readonly.md';
+    W.ME.loadMarkdown(TABLE);await sleep(160);
+    W.ME.toggleReadOnly(true);await frame();
+    const before=W.ME.serialize();
+    W.ME.openTableEnhance(topBlocks().find(b=>b.dataset.type==='table'));await frame();
+    eq(q('#p1b-table-apply').disabled,true,'只读模式写回按钮禁用');
+    q('#p1b-table-apply').click();await sleep(80);
+    eq(W.ME.serialize(),before,'只读模式点击写回不修改文档');
+    closeModals();
+    const cell=q('#editor .table-block td');
+    cell.dispatchEvent(new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:200,clientY:200}));await frame();
+    eq(q('#p1b-table-ctx [data-p1b-act="delete"]').classList.contains('disabled'),true,'只读模式删除菜单禁用');
+    W.ME.toggleReadOnly(false);W.ME.setDirty?.(false);
+  });
+
+  for(const t of T){
+    try{await t.fn();}catch(e){record(false,t.name,'异常: '+(e&&e.stack||e));}
+  }
+  const fails=results.filter(r=>!r.ok);
+  const txt=(fails.length?'FAIL ':'PASS ')+(results.length-fails.length)+'/'+results.length;
+  document.getElementById('result').textContent=txt+(fails.length?' :: '+fails.map(f=>f.name+' — '+f.detail).join(' | '):'');document.title=txt;
+  console.log('[p1b-plugins.test] '+txt);fails.forEach(f=>console.log('[p1b-plugins.test] FAIL '+f.name+' — '+f.detail));
+}
+F.addEventListener('load',()=>{setTimeout(()=>run().catch(e=>{document.getElementById('result').textContent='FAIL (runner error) '+e;console.error(e);}),500);});
+</script>
+</body>
+</html>
