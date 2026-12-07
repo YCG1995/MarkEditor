@@ -1366,7 +1366,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.4.0";
+  var APP_VERSION = "2.5.0";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -1454,7 +1454,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   };
   var DEFAULT_SETTINGS = {
     image: { mode: "copy", directory: "assets", path: "relative" },
-    markdown: { emoji: true, autoDraft: true, autoSave: true, staticMarkers: false },
+    markdown: { emoji: true, autoDraft: true, autoSave: true, staticMarkers: false, eol: "lf" },
     sidebar: { allFiles: false, order: {} },
     appearance: { fontSize: 16, lineHeight: 1.7, fontFamily: "", pageWidth: null },
     export: { paper: "A4", orientation: "portrait", fontSize: 10.5, imageWidth: 100, margin: 64, frontMatter: false, header: "", footer: "" }
@@ -9654,6 +9654,296 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     updateCurrentHistoryView: () => updateCurrentHistoryView
   });
 
+  // src/modules/easy-modify.js
+  function splitSource(md) {
+    const src = String(md == null ? "" : md);
+    const eol = src.includes("\r\n") ? "\r\n" : "\n";
+    const trailing = src.endsWith("\n");
+    const lines = src.split(/\r?\n/);
+    if (trailing) lines.pop();
+    return { lines, eol, trailing };
+  }
+  function joinSource(parts) {
+    return parts.lines.join(parts.eol) + (parts.trailing && parts.lines.length ? parts.eol : "");
+  }
+  function fenceInfo(line, state) {
+    const m = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!state) {
+      if (!m) return null;
+      return { char: m[2][0], len: m[2].length, info: m[3].trim(), rest: m[3].trim() };
+    }
+    if (!m) return null;
+    if (m[2][0] !== state.char || m[2].length < state.len) return null;
+    if (m[3].trim() !== "") return null;
+    return { close: true };
+  }
+  function validLang(lang) {
+    return !lang || /^[A-Za-z0-9_+.#-]+$/.test(lang);
+  }
+  function firstToken(info) {
+    return String(info || "").trim().split(/\s+/)[0] || "";
+  }
+  function lineIndexAt(md, offset) {
+    const src = String(md || "");
+    const pos = Math.max(0, Math.min(src.length, Number(offset) || 0));
+    let line = 0;
+    for (let i2 = 0; i2 < pos; i2++) if (src.charCodeAt(i2) === 10) line++;
+    return line;
+  }
+  function changeHeadingLevels(md, delta, range) {
+    if (!delta) return String(md || "");
+    const parts = splitSource(md);
+    let fence2 = null;
+    let changed = false;
+    const [from, to] = Array.isArray(range) ? range : [0, parts.lines.length - 1];
+    parts.lines = parts.lines.map((line, index) => {
+      const f = fenceInfo(line, fence2);
+      if (f && !fence2) {
+        fence2 = f;
+        return line;
+      }
+      if (f && f.close) {
+        fence2 = null;
+        return line;
+      }
+      if (fence2 || index < from || index > to) return line;
+      const m = /^(#{1,6})([ \t]+)(.*)$/.exec(line);
+      if (!m) return line;
+      const level = m[1].length;
+      const next = Math.max(1, Math.min(6, level + delta));
+      let out;
+      if (delta > 0 && level === 6) out = m[3];
+      else out = "#".repeat(next) + " " + m[3];
+      if (out !== line) changed = true;
+      return out;
+    });
+    return changed ? joinSource(parts) : String(md || "");
+  }
+  function addFenceLanguage(md, target) {
+    if (!target || !validLang(target)) return String(md || "");
+    const parts = splitSource(md);
+    let fence2 = null;
+    let changed = false;
+    parts.lines = parts.lines.map((line) => {
+      if (fence2) {
+        const f = fenceInfo(line, fence2);
+        if (f && f.close) fence2 = null;
+        return line;
+      }
+      const m = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line);
+      if (!m) return line;
+      const info = m[3].trim();
+      fence2 = { char: m[2][0], len: m[2].length, info };
+      if (info) return line;
+      changed = true;
+      return m[1] + m[2] + " " + target;
+    });
+    return changed ? joinSource(parts) : String(md || "");
+  }
+  function replaceFenceLanguage(md, source, target) {
+    if (!target || !validLang(target)) return String(md || "");
+    const srcLang = String(source || "").trim();
+    if (!srcLang) return addFenceLanguage(md, target);
+    const parts = splitSource(md);
+    let fence2 = null;
+    let changed = false;
+    parts.lines = parts.lines.map((line) => {
+      if (fence2) {
+        const f = fenceInfo(line, fence2);
+        if (f && f.close) fence2 = null;
+        return line;
+      }
+      const m = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line);
+      if (!m) return line;
+      const raw = m[3];
+      const info = raw.trim();
+      fence2 = { char: m[2][0], len: m[2].length, info };
+      if (firstToken(info) !== srcLang) return line;
+      const lead = /^\s*/.exec(raw)[0];
+      const rest = info.slice(firstToken(info).length);
+      changed = true;
+      return m[1] + m[2] + lead + target + rest;
+    });
+    return changed ? joinSource(parts) : String(md || "");
+  }
+  function unwrapBlockMarkdown(src) {
+    const parts = splitSource(src);
+    const nonEmpty = parts.lines.filter((line2) => line2.trim());
+    if (!nonEmpty.length) return String(src || "");
+    if (nonEmpty.every((line2) => /^\s*>/.test(line2))) {
+      parts.lines = parts.lines.map((line2) => line2.replace(/^(\s*)>\s?/, "$1"));
+      return joinSource(parts);
+    }
+    const first = parts.lines.findIndex((line2) => line2.trim());
+    const line = parts.lines[first];
+    const heading2 = /^(#{1,6})[ \t]+(.*)$/.exec(line);
+    if (heading2) {
+      parts.lines[first] = heading2[2];
+      return joinSource(parts);
+    }
+    const list2 = /^(\s*)(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?(.*)$/.exec(line);
+    if (list2) {
+      parts.lines[first] = list2[2];
+      for (let i2 = first + 1; i2 < parts.lines.length; i2++) {
+        if (!parts.lines[i2].trim()) continue;
+        parts.lines[i2] = parts.lines[i2].replace(/^\s{2}/, "");
+      }
+      return joinSource(parts);
+    }
+    return String(src || "");
+  }
+  function cleanHeading(text2) {
+    return String(text2 || "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_`~]/g, "").trim();
+  }
+  function headingPathAt(md, offset, filename = "untitled.md") {
+    const parts = splitSource(md);
+    const current = lineIndexAt(md, offset);
+    const stack = [];
+    let fence2 = null;
+    for (let i2 = 0; i2 <= current && i2 < parts.lines.length; i2++) {
+      const line = parts.lines[i2];
+      const f = fenceInfo(line, fence2);
+      if (f && !fence2) {
+        fence2 = f;
+        continue;
+      }
+      if (f && f.close) {
+        fence2 = null;
+        continue;
+      }
+      if (fence2) continue;
+      const m = /^(#{1,6})[ \t]+(.*)$/.exec(line);
+      if (!m) continue;
+      const level = m[1].length;
+      stack.length = Math.min(stack.length, level - 1);
+      stack[level - 1] = cleanHeading(m[2]);
+    }
+    const base2 = String(filename || "untitled.md").split("/").pop();
+    const headings = stack.filter(Boolean);
+    return [base2].concat(headings).join(" > ");
+  }
+  function headingCount(md) {
+    const parts = splitSource(md);
+    let fence2 = null;
+    let count = 0;
+    parts.lines.forEach((line) => {
+      const f = fenceInfo(line, fence2);
+      if (f && !fence2) {
+        fence2 = f;
+        return;
+      }
+      if (f && f.close) {
+        fence2 = null;
+        return;
+      }
+      if (!fence2 && /^(#{1,6})[ \t]+/.test(line)) count++;
+    });
+    return count;
+  }
+  function convertLineEndings(md, mode = "lf") {
+    const src = String(md == null ? "" : md);
+    const target = String(mode).toLowerCase() === "crlf" ? "\r\n" : "\n";
+    return src.replace(/\r\n|\r|\n/g, target);
+  }
+  function lineEndingName(md) {
+    const src = String(md || "");
+    if (src.includes("\r\n")) return "CRLF";
+    if (src.includes("\n")) return "LF";
+    return "NONE";
+  }
+  function eachFootnoteRef(line, cb) {
+    let i2 = 0;
+    while (i2 < line.length) {
+      if (line[i2] === "`") {
+        let n = 0;
+        while (line[i2 + n] === "`") n++;
+        const marker = "`".repeat(n);
+        const end = line.indexOf(marker, i2 + n);
+        if (end < 0) return;
+        i2 = end + n;
+        continue;
+      }
+      if (line[i2] === "[" && line[i2 + 1] === "^" && line[i2 - 1] !== "\\") {
+        const close = line.indexOf("]", i2 + 2);
+        const id = close > i2 + 2 ? line.slice(i2 + 2, close) : "";
+        if (id && !/\s/.test(id)) {
+          cb(id, i2, close + 1);
+          i2 = close + 1;
+          continue;
+        }
+      }
+      i2++;
+    }
+  }
+  function replaceFootnoteRefs(line, mapping) {
+    let out = "";
+    let last = 0;
+    eachFootnoteRef(line, (id, start, end) => {
+      const next = mapping.get(id);
+      if (!next) return;
+      out += line.slice(last, start) + "[^" + next + "]";
+      last = end;
+    });
+    return out + line.slice(last);
+  }
+  function renumberFootnotes(md) {
+    const src = String(md == null ? "" : md);
+    const parts = splitSource(src);
+    let fence2 = null;
+    const defs = [];
+    const refs = [];
+    parts.lines.forEach((line, index) => {
+      const f = fenceInfo(line, fence2);
+      if (f && !fence2) {
+        fence2 = f;
+        return;
+      }
+      if (f && f.close) {
+        fence2 = null;
+        return;
+      }
+      if (fence2) return;
+      const def = /^(\s*)\[\^([^\]\s]+)\]:[ \t]?(.*)$/.exec(line);
+      if (def) {
+        defs.push({ index, indent: def[1], id: def[2], body: def[3] });
+        return;
+      }
+      eachFootnoteRef(line, (id) => refs.push(id));
+    });
+    if (!defs.length && !refs.length) return src;
+    const mapping = /* @__PURE__ */ new Map();
+    refs.forEach((id) => {
+      if (!mapping.has(id)) mapping.set(id, String(mapping.size + 1));
+    });
+    defs.forEach((def) => {
+      if (!mapping.has(def.id)) mapping.set(def.id, String(mapping.size + 1));
+    });
+    let changed = false;
+    let replaceFence = null;
+    parts.lines = parts.lines.map((line, index) => {
+      const def = defs.find((d) => d.index === index);
+      if (def) {
+        const next2 = mapping.get(def.id) || def.id;
+        if (next2 !== def.id) changed = true;
+        return def.indent + "[^" + next2 + "]: " + def.body;
+      }
+      const f = fenceInfo(line, replaceFence);
+      if (f && !replaceFence) {
+        replaceFence = f;
+        return line;
+      }
+      if (f && f.close) {
+        replaceFence = null;
+        return line;
+      }
+      if (replaceFence) return line;
+      const next = replaceFootnoteRefs(line, mapping);
+      if (next !== line) changed = true;
+      return next;
+    });
+    return changed ? joinSource(parts) : src;
+  }
+
   // src/modules/doc-model.js
   var DOC_FIELDS = [
     "filename",
@@ -11613,7 +11903,9 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     }
   };
   function currentMd() {
-    return State.sourceMode ? decodeImages(sourceArea.value) : serialize();
+    const md = State.sourceMode ? decodeImages(sourceArea.value) : serialize();
+    const eol = State.settings && State.settings.markdown && State.settings.markdown.eol;
+    return eol === "crlf" || eol === "lf" ? convertLineEndings(md, eol) : md;
   }
   function captureAnchor() {
     if (State.sourceMode) return null;
@@ -14267,7 +14559,8 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   // src/modules/menu-registry.js
   var VALID_CONTEXTS = /* @__PURE__ */ new Set(["editor", "file", "asset", "directory", "table"]);
   var items = /* @__PURE__ */ new Map();
-  function normalize2(def) {
+  var plugins = /* @__PURE__ */ new Map();
+  function normalize2(def, pluginId = "") {
     if (!def || typeof def !== "object") throw new Error("菜单项必须是对象");
     const id = String(def.id || "").trim();
     const label = String(def.label || "").trim();
@@ -14283,8 +14576,26 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
       run: typeof def.run === "function" ? def.run : null,
       order: Number.isFinite(def.order) ? def.order : 100,
       danger: !!def.danger,
-      icon: def.icon ? String(def.icon) : "•"
+      icon: def.icon ? String(def.icon) : "•",
+      plugin: pluginId
     };
+  }
+  function normalizePlugin(def) {
+    if (!def || typeof def !== "object") throw new Error("插件 manifest 必须是对象");
+    const id = String(def.id || "").trim();
+    const name = String(def.name || "").trim();
+    const version = String(def.version || "").trim() || "1.0.0";
+    if (!id || !name) throw new Error("插件需要 id 和 name");
+    if (!Array.isArray(def.menus) || !def.menus.length) throw new Error("插件需要至少一个菜单项");
+    if (plugins.has(id)) throw new Error("插件已注册：" + id);
+    const menus = def.menus.map((item) => normalize2(item, id));
+    const local = /* @__PURE__ */ new Set();
+    for (const item of menus) {
+      if (local.has(item.id)) throw new Error("插件内菜单项重复：" + item.id);
+      if (items.has(item.id)) throw new Error("菜单项已存在：" + item.id);
+      local.add(item.id);
+    }
+    return { id, name, version, menus };
   }
   function registerContextMenuItem(def) {
     const item = normalize2(def);
@@ -14303,6 +14614,33 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   }
   function contextMenuItems(context, base2 = []) {
     return base2.concat(listContextMenuItems(context));
+  }
+  function registerMenuPlugin(def) {
+    const plugin = normalizePlugin(def);
+    for (const item of plugin.menus) items.set(item.id, item);
+    plugins.set(plugin.id, {
+      id: plugin.id,
+      name: plugin.name,
+      version: plugin.version,
+      itemIds: plugin.menus.map((item) => item.id)
+    });
+    return plugin.id;
+  }
+  function unregisterMenuPlugin(id) {
+    const key = String(id || "");
+    const plugin = plugins.get(key);
+    if (!plugin) return false;
+    plugin.itemIds.forEach((itemId) => items.delete(itemId));
+    plugins.delete(key);
+    return true;
+  }
+  function listMenuPlugins() {
+    return Array.from(plugins.values()).map((plugin) => ({
+      id: plugin.id,
+      name: plugin.name,
+      version: plugin.version,
+      itemIds: plugin.itemIds.slice()
+    }));
   }
 
   // src/modules/io/workspace.js
@@ -19147,7 +19485,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     { label: "文件", items: ["new", "tabNew", "templateNew", "templateSave", "tabClose", "-", "open", "openFile", { sub: "最近工作区", recent: "workspace" }, { sub: "最近文件", recent: "file" }, "refreshWorkspace", "resourceManager", "-", "save", "saveAs", "versionHistory", "-", "backupExport", "backupImport", "-", "exportDocx", "exportWord", "exportHtml", "exportEditable", "copyMd", "-", "print"] },
     { label: "编辑", items: ["undo", "redo", "-", "find", "replace", "spellcheck", "globalSearch", "quickOpen", "-", "copyRich", "-", "mdPadding", "-", "markdownLint", "easyModify", "-", "navBack", "navForward", "-", "palette"] },
     { label: "段落", items: ["text", "h1", "h2", "h3", "h4", "h5", "h6", "-", "quote", "ul", "ol", "task", "-", "codeblock", "mathblock", "table", "hr", "toc", "-", "indent", "outdent", "easyUnwrapBlock"] },
-    { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "link", "image", "-", "clearInline", "removeBlankLines", "-", { sub: "文本转换", items: [{ cmd: "textUpper", label: "转为大写" }, { cmd: "textLower", label: "转为小写" }, { cmd: "textTitle", label: "单词首字母大写" }, { cmd: "textFullWidth", label: "转为全角" }, { cmd: "textHalfWidth", label: "转为半角" }, { cmd: "textSortLines", label: "按行排序" }, { cmd: "textUniqueLines", label: "按行去重" }, { cmd: "textTrimEnds", label: "去除行尾空格" }] }, { sub: "文字样式", items: [{ cmd: "styleSuper", label: "上标" }, { cmd: "styleSub", label: "下标" }, { cmd: "styleFontUp", label: "增大字号" }, { cmd: "styleFontDown", label: "减小字号" }, { cmd: "styleSpacingUp", label: "增大字距" }, { cmd: "styleSpacingDown", label: "减小字距" }, { cmd: "styleClear", label: "清除文字样式" }] }] },
+    { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "link", "image", "-", "clearInline", "removeBlankLines", "formatEnhance", "-", { sub: "文本转换", items: [{ cmd: "textUpper", label: "转为大写" }, { cmd: "textLower", label: "转为小写" }, { cmd: "textTitle", label: "单词首字母大写" }, { cmd: "textFullWidth", label: "转为全角" }, { cmd: "textHalfWidth", label: "转为半角" }, { cmd: "textSortLines", label: "按行排序" }, { cmd: "textUniqueLines", label: "按行去重" }, { cmd: "textTrimEnds", label: "去除行尾空格" }] }, { sub: "文字样式", items: [{ cmd: "styleSuper", label: "上标" }, { cmd: "styleSub", label: "下标" }, { cmd: "styleFontUp", label: "增大字号" }, { cmd: "styleFontDown", label: "减小字号" }, { cmd: "styleSpacingUp", label: "增大字距" }, { cmd: "styleSpacingDown", label: "减小字距" }, { cmd: "styleClear", label: "清除文字样式" }] }] },
     { label: "插入", items: ["codeblock", "mathblock", "mermaidblock", "table", "tableEnhance", "hr", "toc", "-", "link", "image", "dateTime"] },
     { label: "视图", items: ["sidebar", "showFiles", "sidebarAllFiles", "showOutline", "source", "-", "focus", "typewriter", "fullscreen", "appWindow", "installGuide", "-", "rightOutline", "bookmarkToggle", "bookmarkList", "bookmarkPrev", "bookmarkNext", "-", "readOnly", "noImage", "staticMarkers", "blurMode", "actionDock", "hotkeys", "-", "collapseAll", "expandAll", "collapseAllLists", "expandAllLists", "-", "zoomOut", "zoomReset", "zoomIn", "-", "pageNarrow", "pageStandard", "pageWide", "pageFull", "-", "headingNumber", { sub: "编号起始级别", items: [{ cmd: "headingStart1", label: "从 H1 开始" }, { cmd: "headingStart2", label: "从 H2 开始" }, { cmd: "headingStart3", label: "从 H3 开始" }, { cmd: "headingStart4", label: "从 H4 开始" }] }, { sub: "主题", items: THEMES.map((t) => ({ theme: t[0], label: t[1] })) }] },
     { label: "帮助", items: ["palette", "-", "settings", "about", "welcome"] }
@@ -24393,7 +24731,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         const plugin = getContextMenuItem(pluginBtn.dataset.p1bPlugin);
         const block3 = ctxBlock;
         hideTableCtx();
-        if (plugin && plugin.run) Promise.resolve(plugin.run({ block: block3, context: "table" })).catch((err2) => toast("插件操作失败：" + (err2.message || err2)));
+        const action = plugin && (plugin.run ? plugin.run({ block: block3, context: "table" }) : plugin.command && CmdMap[plugin.command] ? CmdMap[plugin.command].run() : null);
+        if (action) Promise.resolve(action).catch((err2) => toast("插件操作失败：" + (err2.message || err2)));
         return;
       }
       const item = e.target.closest("[data-p1b-act]");
@@ -25079,209 +25418,36 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     headingCount: () => headingCount,
     headingPathAt: () => headingPathAt,
     listContextMenuItems: () => listContextMenuItems,
+    listMenuPlugins: () => listMenuPlugins,
     openEasyModify: () => openEasyModify,
     registerContextMenuItem: () => registerContextMenuItem,
+    registerMenuPlugin: () => registerMenuPlugin,
     replaceFenceLanguage: () => replaceFenceLanguage,
     stylizeInlineMarkdown: () => stylizeInlineMarkdown,
     stylizeSelection: () => stylizeSelection,
     textStyleLabel: () => textStyleLabel,
     unregisterContextMenuItem: () => unregisterContextMenuItem,
+    unregisterMenuPlugin: () => unregisterMenuPlugin,
     unwrapBlockMarkdown: () => unwrapBlockMarkdown
   });
 
-  // src/modules/easy-modify.js
-  function splitSource(md) {
-    const src = String(md == null ? "" : md);
-    const eol = src.includes("\r\n") ? "\r\n" : "\n";
-    const trailing = src.endsWith("\n");
-    const lines = src.split(/\r?\n/);
-    if (trailing) lines.pop();
-    return { lines, eol, trailing };
-  }
-  function joinSource(parts) {
-    return parts.lines.join(parts.eol) + (parts.trailing && parts.lines.length ? parts.eol : "");
-  }
-  function fenceInfo(line, state) {
-    const m = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line);
-    if (!state) {
-      if (!m) return null;
-      return { char: m[2][0], len: m[2].length, info: m[3].trim(), rest: m[3].trim() };
-    }
-    if (!m) return null;
-    if (m[2][0] !== state.char || m[2].length < state.len) return null;
-    if (m[3].trim() !== "") return null;
-    return { close: true };
-  }
-  function validLang(lang) {
-    return !lang || /^[A-Za-z0-9_+.#-]+$/.test(lang);
-  }
-  function firstToken(info) {
-    return String(info || "").trim().split(/\s+/)[0] || "";
-  }
-  function lineIndexAt(md, offset) {
-    const src = String(md || "");
-    const pos = Math.max(0, Math.min(src.length, Number(offset) || 0));
-    let line = 0;
-    for (let i2 = 0; i2 < pos; i2++) if (src.charCodeAt(i2) === 10) line++;
-    return line;
-  }
-  function changeHeadingLevels(md, delta, range) {
-    if (!delta) return String(md || "");
-    const parts = splitSource(md);
-    let fence2 = null;
-    let changed = false;
-    const [from, to] = Array.isArray(range) ? range : [0, parts.lines.length - 1];
-    parts.lines = parts.lines.map((line, index) => {
-      const f = fenceInfo(line, fence2);
-      if (f && !fence2) {
-        fence2 = f;
-        return line;
-      }
-      if (f && f.close) {
-        fence2 = null;
-        return line;
-      }
-      if (fence2 || index < from || index > to) return line;
-      const m = /^(#{1,6})([ \t]+)(.*)$/.exec(line);
-      if (!m) return line;
-      const level = m[1].length;
-      const next = Math.max(1, Math.min(6, level + delta));
-      let out;
-      if (delta > 0 && level === 6) out = m[3];
-      else out = "#".repeat(next) + " " + m[3];
-      if (out !== line) changed = true;
-      return out;
-    });
-    return changed ? joinSource(parts) : String(md || "");
-  }
-  function addFenceLanguage(md, target) {
-    if (!target || !validLang(target)) return String(md || "");
-    const parts = splitSource(md);
-    let fence2 = null;
-    let changed = false;
-    parts.lines = parts.lines.map((line) => {
-      if (fence2) {
-        const f = fenceInfo(line, fence2);
-        if (f && f.close) fence2 = null;
-        return line;
-      }
-      const m = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line);
-      if (!m) return line;
-      const info = m[3].trim();
-      fence2 = { char: m[2][0], len: m[2].length, info };
-      if (info) return line;
-      changed = true;
-      return m[1] + m[2] + " " + target;
-    });
-    return changed ? joinSource(parts) : String(md || "");
-  }
-  function replaceFenceLanguage(md, source, target) {
-    if (!target || !validLang(target)) return String(md || "");
-    const srcLang = String(source || "").trim();
-    if (!srcLang) return addFenceLanguage(md, target);
-    const parts = splitSource(md);
-    let fence2 = null;
-    let changed = false;
-    parts.lines = parts.lines.map((line) => {
-      if (fence2) {
-        const f = fenceInfo(line, fence2);
-        if (f && f.close) fence2 = null;
-        return line;
-      }
-      const m = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line);
-      if (!m) return line;
-      const raw = m[3];
-      const info = raw.trim();
-      fence2 = { char: m[2][0], len: m[2].length, info };
-      if (firstToken(info) !== srcLang) return line;
-      const lead = /^\s*/.exec(raw)[0];
-      const rest = info.slice(firstToken(info).length);
-      changed = true;
-      return m[1] + m[2] + lead + target + rest;
-    });
-    return changed ? joinSource(parts) : String(md || "");
-  }
-  function unwrapBlockMarkdown(src) {
-    const parts = splitSource(src);
-    const nonEmpty = parts.lines.filter((line2) => line2.trim());
-    if (!nonEmpty.length) return String(src || "");
-    if (nonEmpty.every((line2) => /^\s*>/.test(line2))) {
-      parts.lines = parts.lines.map((line2) => line2.replace(/^(\s*)>\s?/, "$1"));
-      return joinSource(parts);
-    }
-    const first = parts.lines.findIndex((line2) => line2.trim());
-    const line = parts.lines[first];
-    const heading2 = /^(#{1,6})[ \t]+(.*)$/.exec(line);
-    if (heading2) {
-      parts.lines[first] = heading2[2];
-      return joinSource(parts);
-    }
-    const list2 = /^(\s*)(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?(.*)$/.exec(line);
-    if (list2) {
-      parts.lines[first] = list2[2];
-      for (let i2 = first + 1; i2 < parts.lines.length; i2++) {
-        if (!parts.lines[i2].trim()) continue;
-        parts.lines[i2] = parts.lines[i2].replace(/^\s{2}/, "");
-      }
-      return joinSource(parts);
-    }
-    return String(src || "");
-  }
-  function cleanHeading(text2) {
-    return String(text2 || "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_`~]/g, "").trim();
-  }
-  function headingPathAt(md, offset, filename = "untitled.md") {
-    const parts = splitSource(md);
-    const current = lineIndexAt(md, offset);
-    const stack = [];
-    let fence2 = null;
-    for (let i2 = 0; i2 <= current && i2 < parts.lines.length; i2++) {
-      const line = parts.lines[i2];
-      const f = fenceInfo(line, fence2);
-      if (f && !fence2) {
-        fence2 = f;
-        continue;
-      }
-      if (f && f.close) {
-        fence2 = null;
-        continue;
-      }
-      if (fence2) continue;
-      const m = /^(#{1,6})[ \t]+(.*)$/.exec(line);
-      if (!m) continue;
-      const level = m[1].length;
-      stack.length = Math.min(stack.length, level - 1);
-      stack[level - 1] = cleanHeading(m[2]);
-    }
-    const base2 = String(filename || "untitled.md").split("/").pop();
-    const headings = stack.filter(Boolean);
-    return [base2].concat(headings).join(" > ");
-  }
-  function headingCount(md) {
-    const parts = splitSource(md);
-    let fence2 = null;
-    let count = 0;
-    parts.lines.forEach((line) => {
-      const f = fenceInfo(line, fence2);
-      if (f && !fence2) {
-        fence2 = f;
-        return;
-      }
-      if (f && f.close) {
-        fence2 = null;
-        return;
-      }
-      if (!fence2 && /^(#{1,6})[ \t]+/.test(line)) count++;
-    });
-    return count;
-  }
-
   // src/modules/text-stylize.js
-  var STYLE_ORDER = ["vertical-align", "font-size", "letter-spacing"];
+  var STYLE_ORDER = ["vertical-align", "font-size", "letter-spacing", "color", "background-color", "font-family"];
+  var COLOR_RE = /^(#[0-9a-f]{3,8}|(?:rgb|rgba|hsl|hsla)\([0-9.,%\s/+-]+\)|[a-z]{3,20})$/i;
+  var FONT_FAMILY_RE = /^[A-Za-z0-9\u4e00-\u9fff _.,'"-]+$/;
+  function decodeStyleEntities(value) {
+    return String(value || "").replace(/&quot;/gi, '"').replace(/&#39;/g, "'").replace(/&amp;/gi, "&");
+  }
+  function escapeStyleAttr(value) {
+    return String(value || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  }
   var VALIDATORS = {
     "vertical-align": (v) => /^(super|sub|baseline)$/i.test(v),
     "font-size": (v) => /^\d+(?:\.\d+)?(?:px|pt|em|rem|%)$/i.test(v),
-    "letter-spacing": (v) => /^-?\d+(?:\.\d+)?(?:px|pt|em|rem|%)$/i.test(v)
+    "letter-spacing": (v) => /^-?\d+(?:\.\d+)?(?:px|pt|em|rem|%)$/i.test(v),
+    color: (v) => COLOR_RE.test(v),
+    "background-color": (v) => COLOR_RE.test(v),
+    "font-family": (v) => FONT_FAMILY_RE.test(v) && !/url\s*\(/i.test(v)
   };
   var TEXT_STYLE_OPS = Object.freeze({
     superscript: "superscript",
@@ -25290,14 +25456,18 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "font-down": "font-down",
     "spacing-up": "spacing-up",
     "spacing-down": "spacing-down",
+    color: "color",
+    background: "background",
+    "font-family": "font-family",
     clear: "clear"
   });
   function parseTextStyle(style) {
     const out = {};
-    String(style || "").split(";").forEach((part) => {
+    decodeStyleEntities(style).split(";").forEach((part) => {
       const i2 = part.indexOf(":");
       if (i2 < 0) return;
-      const name = part.slice(0, i2).trim().toLowerCase();
+      let name = part.slice(0, i2).trim().toLowerCase();
+      if (name === "background") name = "background-color";
       const value = part.slice(i2 + 1).trim();
       if (!name || !value || !VALIDATORS[name] || !VALIDATORS[name](value)) return;
       out[name] = value;
@@ -25307,6 +25477,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function formatTextStyle(style) {
     const parsed = typeof style === "string" ? parseTextStyle(style) : style || {};
     return STYLE_ORDER.filter((name) => parsed[name]).map((name) => name + ":" + parsed[name]).join(";");
+  }
+  function normalizeStyleValue(property, value) {
+    const prop = String(property || "").toLowerCase();
+    const raw = String(value == null ? "" : value).trim();
+    if (!raw || !VALIDATORS[prop] || !VALIDATORS[prop](raw)) return "";
+    return raw;
   }
   function fontDefaults(unit) {
     if (unit === "%") return { base: 100, step: 10, min: 50, max: 400, neutral: 100, digits: 0 };
@@ -25333,13 +25509,13 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (value === 0) return "";
     return value + unit;
   }
-  function applyTextStyle(style, op) {
+  function applyTextStyle(style, op, value) {
     const parsed = parseTextStyle(style);
     if (!op || op === "clear") return "";
     if (op === "superscript" || op === "subscript") {
-      const value = op === "superscript" ? "super" : "sub";
-      if (String(parsed["vertical-align"]).toLowerCase() === value) delete parsed["vertical-align"];
-      else parsed["vertical-align"] = value;
+      const next = op === "superscript" ? "super" : "sub";
+      if (String(parsed["vertical-align"]).toLowerCase() === next) delete parsed["vertical-align"];
+      else parsed["vertical-align"] = next;
       return formatTextStyle(parsed);
     }
     if (op === "font-up" || op === "font-down") {
@@ -25354,12 +25530,20 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       else delete parsed["letter-spacing"];
       return formatTextStyle(parsed);
     }
+    if (op === "color" || op === "background" || op === "font-family") {
+      const prop = op === "background" ? "background-color" : op;
+      const next = normalizeStyleValue(prop, value);
+      if (!next) return formatTextStyle(parsed);
+      if (String(parsed[prop] || "").toLowerCase() === next.toLowerCase()) delete parsed[prop];
+      else parsed[prop] = next;
+      return formatTextStyle(parsed);
+    }
     return formatTextStyle(parsed);
   }
   function clearStyledMarkdown(text2) {
     return String(text2 || "").replace(/<span\s+style="[^"]*"\s*>([\s\S]*?)<\/span>/gi, "$1");
   }
-  function stylizeInlineMarkdown(markdown, start, end, op) {
+  function stylizeInlineMarkdown(markdown, start, end, op, value) {
     const src = String(markdown || "");
     const s = Math.max(0, Math.min(src.length, Number(start) || 0));
     const e = Math.max(s, Math.min(src.length, Number(end) || 0));
@@ -25372,15 +25556,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
     const span = /^<span\s+style="([^"]*)"\s*>([\s\S]*)<\/span>$/i.exec(selected);
     if (span) {
-      const style2 = applyTextStyle(span[1], op);
+      const style2 = applyTextStyle(span[1], op, value);
       const inner = span[2];
-      const next2 = style2 ? '<span style="' + style2 + '">' + inner + "</span>" : inner;
+      const next2 = style2 ? '<span style="' + escapeStyleAttr(style2) + '">' + inner + "</span>" : inner;
       if (next2 === selected) return { text: src, start: s, end: e, changed: false };
       return { text: src.slice(0, s) + next2 + src.slice(e), start: s, end: s + next2.length, changed: true };
     }
-    const style = applyTextStyle("", op);
+    const style = applyTextStyle("", op, value);
     if (!style) return { text: src, start: s, end: e, changed: false };
-    const prefix = '<span style="' + style + '">';
+    const prefix = '<span style="' + escapeStyleAttr(style) + '">';
     const suffix = "</span>";
     const next = prefix + selected + suffix;
     return { text: src.slice(0, s) + next + src.slice(e), start: s, end: s + next.length, changed: true };
@@ -25393,6 +25577,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       "font-down": "减小字号",
       "spacing-up": "增大字距",
       "spacing-down": "减小字距",
+      color: "文字颜色",
+      background: "背景色",
+      "font-family": "字体族",
       clear: "清除文字样式"
     }[op] || "文字样式";
   }
@@ -25560,12 +25747,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     parent.removeChild(el);
     return first;
   }
-  function stylizeDomRange(range, root, op) {
+  function stylizeDomRange(range, root, op, value) {
     const startSpan = styledSpanFor(range.startContainer, root);
     const endSpan = styledSpanFor(range.endContainer, root);
     const span = startSpan && startSpan === endSpan ? startSpan : null;
     if (span) {
-      const next = applyTextStyle(span.getAttribute("style") || "", op);
+      const next = applyTextStyle(span.getAttribute("style") || "", op, value);
       if (next) {
         span.setAttribute("style", next);
         range.selectNodeContents(span);
@@ -25593,7 +25780,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       spans.forEach(unwrapElement);
       return true;
     }
-    const style = applyTextStyle("", op);
+    const style = applyTextStyle("", op, value);
     if (!style) return false;
     const el = document.createElement("span");
     el.setAttribute("style", style);
@@ -25607,7 +25794,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     range.selectNodeContents(el);
     return true;
   }
-  function stylizeSelection(op) {
+  function stylizeSelection(op, value) {
     if (!TEXT_STYLE_OPS[op]) return false;
     const label = textStyleLabel(op);
     if (State.sourceMode) {
@@ -25616,7 +25803,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         toast("请先选中文本");
         return false;
       }
-      const result = stylizeInlineMarkdown(sourceArea.value, s, e, op);
+      const result = stylizeInlineMarkdown(sourceArea.value, s, e, op, value);
       if (!result.changed) {
         toast("选中文本没有可处理的样式");
         return false;
@@ -25643,15 +25830,13 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       return false;
     }
     const root = inCell ? cell : sb;
-    const changed = stylizeDomRange(range, root, op);
+    const changed = stylizeDomRange(range, root, op, value);
     if (!changed) {
       toast("选中文本没有可处理的样式");
       return false;
     }
-    if (inCell) {
-      invalidateTextNodes(cell);
-      ensureColResizer(cell);
-    }
+    invalidateTextNodes(root);
+    if (inCell) ensureColResizer(cell);
     scheduleMutate();
     markDirty();
     saveDraft();
@@ -25704,6 +25889,212 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
     setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
     ensureEasyModal();
+    buildMenus();
+  }
+
+  // src/modules/p1h.js
+  var p1h_exports = {};
+  __export(p1h_exports, {
+    applyFormatStyle: () => applyFormatStyle,
+    bootstrapP1H: () => bootstrapP1H,
+    easyConvertEol: () => easyConvertEol,
+    easyRenumberFootnotes: () => easyRenumberFootnotes,
+    moveTableColumn: () => moveTableColumn,
+    moveTableRow: () => moveTableRow,
+    openFormatEnhance: () => openFormatEnhance
+  });
+  var registered2 = false;
+  var modalBound = false;
+  function currentMarkdown2() {
+    return currentMd();
+  }
+  function commitMarkdown2(next, label) {
+    const before = currentMarkdown2();
+    if (!next || next === before) {
+      toast("没有需要修改的内容");
+      return false;
+    }
+    if (State.sourceMode) {
+      const pos = sourceArea.selectionStart;
+      sourceArea.value = next;
+      const end = Math.min(next.length, pos);
+      sourceArea.setSelectionRange(end, end);
+    } else {
+      loadMarkdown(next, true);
+    }
+    markDirty();
+    saveDraft();
+    commitHistory("struct");
+    if (label) toast("已" + label);
+    return true;
+  }
+  function easyConvertEol(mode) {
+    const target = String(mode).toLowerCase() === "crlf" ? "crlf" : "lf";
+    if (!State.settings.markdown) State.settings.markdown = {};
+    if (State.settings.markdown.eol === target) {
+      toast("已经是 " + (target === "crlf" ? "CRLF" : "LF") + " 换行");
+      return false;
+    }
+    State.settings.markdown.eol = target;
+    saveSettings();
+    if (State.sourceMode) {
+      const pos = sourceArea.selectionStart;
+      sourceArea.value = convertLineEndings(sourceArea.value, target);
+      const end = Math.min(sourceArea.value.length, pos);
+      sourceArea.setSelectionRange(end, end);
+    }
+    markDirty();
+    saveDraft();
+    commitHistory("struct");
+    toast("已转为 " + (target === "crlf" ? "CRLF" : "LF") + " 换行");
+    return true;
+  }
+  function easyRenumberFootnotes() {
+    const next = renumberFootnotes(currentMarkdown2());
+    return commitMarkdown2(next, "重编号脚注");
+  }
+  function afterTableMove(block2, label) {
+    invalidateBlockMd(block2);
+    markDirty();
+    saveDraft();
+    commitHistory("struct");
+    toast("已" + label);
+    return true;
+  }
+  function moveTableRow(delta) {
+    const cell = activeCell();
+    if (!cell) {
+      toast("请先把光标放到表格单元格");
+      return false;
+    }
+    const tr = cell.parentElement;
+    const tbody = tr && tr.parentElement;
+    if (!tbody || tbody.tagName !== "TBODY") {
+      toast("表头行不能移动");
+      return false;
+    }
+    const rows = Array.from(tbody.rows || []);
+    const index = rows.indexOf(tr);
+    const target = rows[index + (delta < 0 ? -1 : 1)];
+    if (index < 0 || !target) {
+      toast(delta < 0 ? "已经是第一行" : "已经是最后一行");
+      return false;
+    }
+    if (delta < 0) tbody.insertBefore(tr, target);
+    else tbody.insertBefore(tr, target.nextSibling);
+    const block2 = cell.closest(".table-block");
+    return afterTableMove(block2, delta < 0 ? "上移当前行" : "下移当前行");
+  }
+  function moveTableColumn(delta) {
+    const cell = activeCell();
+    if (!cell) {
+      toast("请先把光标放到表格单元格");
+      return false;
+    }
+    const table2 = cell.closest("table");
+    const col = cell.cellIndex;
+    if (!table2 || col < 0) {
+      toast("没有找到表格列");
+      return false;
+    }
+    const rows = Array.from(table2.rows || []);
+    const targetIndex = col + (delta < 0 ? -1 : 1);
+    if (targetIndex < 0 || rows.some((row) => !row.cells[targetIndex])) {
+      toast(delta < 0 ? "已经是第一列" : "已经是最后一列");
+      return false;
+    }
+    rows.forEach((row) => {
+      const moving = row.cells[col];
+      const target = row.cells[targetIndex];
+      if (!moving || !target) return;
+      if (delta < 0) row.insertBefore(moving, target);
+      else row.insertBefore(moving, target.nextSibling);
+    });
+    const block2 = cell.closest(".table-block");
+    return afterTableMove(block2, delta < 0 ? "左移当前列" : "右移当前列");
+  }
+  function styleValue(id, fallback) {
+    const el = $("#" + id);
+    if (!el) return fallback;
+    const value = String(el.value || "").trim();
+    return value || fallback;
+  }
+  function applyFormatStyle(op, value) {
+    return stylizeSelection(op, value);
+  }
+  function ensureModal2() {
+    if ($("#p1h-format-modal")) return;
+    const mask = document.createElement("div");
+    mask.className = "modal-mask";
+    mask.id = "p1h-format-modal";
+    mask.innerHTML = '<div class="modal easy-modify-modal"><div class="modal-head">格式增强</div><div class="modal-body"><div class="easy-section"><div class="easy-title">换行符 <span id="p1h-eol-current" class="easy-hint"></span></div><div class="easy-row"><button class="btn" data-p1h="eol-lf">转为 LF</button><button class="btn" data-p1h="eol-crlf">转为 CRLF</button></div></div><div class="easy-section"><div class="easy-title">脚注</div><div class="easy-row"><button class="btn" data-p1h="footnote">按首次引用重编号</button><span class="easy-hint">保留定义块位置，只改标签</span></div></div><div class="easy-section"><div class="easy-title">文字颜色</div><div class="easy-row"><input id="p1h-color-picker" class="inp" type="color" value="#d93025"><input id="p1h-color" class="inp" value="#d93025" placeholder="#d93025 或 rgb(...)"><button class="btn" data-p1h="color">应用颜色</button></div></div><div class="easy-section"><div class="easy-title">背景色</div><div class="easy-row"><input id="p1h-bg-picker" class="inp" type="color" value="#fff3bf"><input id="p1h-bg" class="inp" value="#fff3bf" placeholder="#fff3bf 或 rgba(...)"><button class="btn" data-p1h="background">应用背景</button></div></div><div class="easy-section"><div class="easy-title">字体族</div><div class="easy-row"><input id="p1h-font" class="inp" value="&quot;Microsoft YaHei&quot;, sans-serif" placeholder="字体族，如 serif"><button class="btn" data-p1h="font-family">应用字体</button></div></div></div><div class="modal-foot"><button class="btn" data-p1h="close">关闭</button></div></div>';
+    document.body.appendChild(mask);
+    if (modalBound) return;
+    modalBound = true;
+    mask.addEventListener("click", (e) => {
+      if (e.target === mask || e.target.closest('[data-p1h="close"]')) {
+        mask.classList.remove("show");
+        return;
+      }
+      const action = e.target.closest("[data-p1h]")?.dataset.p1h;
+      if (!action) return;
+      if (action === "eol-lf") easyConvertEol("lf");
+      else if (action === "eol-crlf") easyConvertEol("crlf");
+      else if (action === "footnote") easyRenumberFootnotes();
+      else if (action === "color") applyFormatStyle("color", styleValue("p1h-color", styleValue("p1h-color-picker", "#d93025")));
+      else if (action === "background") applyFormatStyle("background", styleValue("p1h-bg", styleValue("p1h-bg-picker", "#fff3bf")));
+      else if (action === "font-family") applyFormatStyle("font-family", styleValue("p1h-font", "serif"));
+      refreshEolLabel();
+    });
+    [["p1h-color-picker", "p1h-color"], ["p1h-bg-picker", "p1h-bg"]].forEach(([pickerId, textId]) => {
+      const picker = $("#" + pickerId), text2 = $("#" + textId);
+      if (picker && text2) picker.addEventListener("input", () => {
+        text2.value = picker.value;
+      });
+    });
+  }
+  function refreshEolLabel() {
+    const el = $("#p1h-eol-current");
+    if (el) el.textContent = "当前：" + lineEndingName(currentMarkdown2());
+  }
+  function openFormatEnhance() {
+    ensureModal2();
+    refreshEolLabel();
+    const mask = $("#p1h-format-modal");
+    if (mask) mask.classList.add("show");
+  }
+  function registerCommand2(id, title, run2) {
+    const item = cmd(id, title, "", run2);
+    item._hot = null;
+    return item;
+  }
+  function bootstrapCommands() {
+    if (registered2) return;
+    registered2 = true;
+    registerCommand2("formatEnhance", "格式增强…", openFormatEnhance);
+    registerCommand2("easyEolLf", "格式增强：转为 LF", () => easyConvertEol("lf"));
+    registerCommand2("easyEolCrlf", "格式增强：转为 CRLF", () => easyConvertEol("crlf"));
+    registerCommand2("easyFootnoteRenumber", "格式增强：脚注重编号", easyRenumberFootnotes);
+    registerCommand2("tableRowUp", "表格：上移当前行", () => moveTableRow(-1));
+    registerCommand2("tableRowDown", "表格：下移当前行", () => moveTableRow(1));
+    registerCommand2("tableColLeft", "表格：左移当前列", () => moveTableColumn(-1));
+    registerCommand2("tableColRight", "表格：右移当前列", () => moveTableColumn(1));
+    registerMenuPlugin({
+      id: "p1h-table-format",
+      name: "表格格式增强",
+      version: "1.0.0",
+      menus: [
+        { id: "p1h-table-row-up", label: "上移当前行", contexts: ["table"], order: 30, icon: "↑", run: () => moveTableRow(-1) },
+        { id: "p1h-table-row-down", label: "下移当前行", contexts: ["table"], order: 31, icon: "↓", run: () => moveTableRow(1) },
+        { id: "p1h-table-col-left", label: "左移当前列", contexts: ["table"], order: 32, icon: "←", run: () => moveTableColumn(-1) },
+        { id: "p1h-table-col-right", label: "右移当前列", contexts: ["table"], order: 33, icon: "→", run: () => moveTableColumn(1) }
+      ]
+    });
+  }
+  function bootstrapP1H() {
+    bootstrapCommands();
+    setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
+    ensureModal2();
     buildMenus();
   }
 
@@ -26359,7 +26750,17 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "registerContextMenuItem",
     "unregisterContextMenuItem",
     "listContextMenuItems",
-    "getContextMenuItem"
+    "getContextMenuItem",
+    "registerMenuPlugin",
+    "unregisterMenuPlugin",
+    "listMenuPlugins",
+    "bootstrapP1H",
+    "openFormatEnhance",
+    "easyConvertEol",
+    "easyRenumberFootnotes",
+    "moveTableRow",
+    "moveTableColumn",
+    "applyFormatStyle"
   ];
   var ME_PUBLIC = [
     "$",
@@ -26567,7 +26968,16 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "stylizeSelection",
     "registerContextMenuItem",
     "unregisterContextMenuItem",
-    "listContextMenuItems"
+    "listContextMenuItems",
+    "registerMenuPlugin",
+    "unregisterMenuPlugin",
+    "listMenuPlugins",
+    "openFormatEnhance",
+    "easyConvertEol",
+    "easyRenumberFootnotes",
+    "moveTableRow",
+    "moveTableColumn",
+    "applyFormatStyle"
   ];
   var DEBUG_RE = /^_|^(bind|bootstrap|decode|encode|parse|canonical|cell|topBlock|textNodes|editableRoot|hasUnresolved|mutateDebounce|invalidate|render|sanitize|split|countBlank|blockSig|blockSeparator|mdClass|originalImage|isEmpty|tableToMd|nodeToMd|ensureTrailing|flushBlock|restoreEditor|historyPush|typingBlock|visibleCanonical|selectionViewport|textareaCaret|selectionViewport)/;
   var ME_DEBUG = ME_API.filter((k) => !ME_PUBLIC.includes(k) && DEBUG_RE.test(k));
@@ -26575,7 +26985,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
 
   // src/modules/persisted.js
   function persistedMd2() {
-    return State.sourceMode ? decodeImages(sourceArea.value) : serialize();
+    const md = State.sourceMode ? decodeImages(sourceArea.value) : serialize();
+    const eol = State.settings && State.settings.markdown && State.settings.markdown.eol;
+    return eol === "crlf" || eol === "lf" ? convertLineEndings(md, eol) : md;
   }
   bindPersistedMd(persistedMd2);
 
@@ -26594,6 +27006,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   bootstrapP1D();
   bootstrapP1E();
   bootstrapP1G();
+  bootstrapP1H();
   bootstrap_io();
   bootstrapTabs();
   bootstrap_fold();
@@ -26636,6 +27049,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     p1e_exports,
     p1e_utils_exports,
     p1g_exports,
+    p1h_exports,
     search_query_exports
   ];
   var API = new Set(ME_API);

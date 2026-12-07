@@ -13,9 +13,9 @@ import { saveDraft } from './io/drafts.js';
 import { loadMarkdown } from './parser.js';
 import { changeHeadingLevels, addFenceLanguage, replaceFenceLanguage, unwrapBlockMarkdown, headingPathAt, headingCount } from './easy-modify.js';
 import { stylizeInlineMarkdown, applyTextStyle, textStyleLabel, TEXT_STYLE_OPS } from './text-stylize.js';
-import { registerContextMenuItem, unregisterContextMenuItem, listContextMenuItems, getContextMenuItem } from './menu-registry.js';
+import { registerContextMenuItem, unregisterContextMenuItem, listContextMenuItems, getContextMenuItem, registerMenuPlugin, unregisterMenuPlugin, listMenuPlugins } from './menu-registry.js';
 
-export { registerContextMenuItem, unregisterContextMenuItem, listContextMenuItems, getContextMenuItem } from './menu-registry.js';
+export { registerContextMenuItem, unregisterContextMenuItem, listContextMenuItems, getContextMenuItem, registerMenuPlugin, unregisterMenuPlugin, listMenuPlugins } from './menu-registry.js';
 export { changeHeadingLevels, addFenceLanguage, replaceFenceLanguage, unwrapBlockMarkdown, headingPathAt, headingCount } from './easy-modify.js';
 export { stylizeInlineMarkdown, textStyleLabel, TEXT_STYLE_OPS } from './text-stylize.js';
 
@@ -172,12 +172,12 @@ function unwrapElement(el) {
   parent.removeChild(el);
   return first;
 }
-function stylizeDomRange(range, root, op) {
+function stylizeDomRange(range, root, op, value) {
   const startSpan = styledSpanFor(range.startContainer, root);
   const endSpan = styledSpanFor(range.endContainer, root);
   const span = startSpan && startSpan === endSpan ? startSpan : null;
   if (span) {
-    const next = applyTextStyle(span.getAttribute('style') || '', op);
+    const next = applyTextStyle(span.getAttribute('style') || '', op, value);
     if (next) {
       span.setAttribute('style', next);
       range.selectNodeContents(span);
@@ -197,7 +197,7 @@ function stylizeDomRange(range, root, op) {
     spans.forEach(unwrapElement);
     return true;
   }
-  const style = applyTextStyle('', op);
+  const style = applyTextStyle('', op, value);
   if (!style) return false;
   const el = document.createElement('span');
   el.setAttribute('style', style);
@@ -212,13 +212,13 @@ function stylizeDomRange(range, root, op) {
 }
 
 /** 在编辑器选区/表格单元格/源码模式上应用文字样式。 */
-export function stylizeSelection(op) {
+export function stylizeSelection(op, value) {
   if (!TEXT_STYLE_OPS[op]) return false;
   const label = textStyleLabel(op);
   if (State.sourceMode) {
     const s = sourceArea.selectionStart, e = sourceArea.selectionEnd;
     if (s === e) { toast('请先选中文本'); return false; }
-    const result = stylizeInlineMarkdown(sourceArea.value, s, e, op);
+    const result = stylizeInlineMarkdown(sourceArea.value, s, e, op, value);
     if (!result.changed) { toast('选中文本没有可处理的样式'); return false; }
     sourceArea.value = result.text;
     sourceArea.setSelectionRange(result.start, result.end);
@@ -234,9 +234,12 @@ export function stylizeSelection(op) {
   const eb = blockAtNode(range.endContainer);
   if (!inCell && (!sb || sb !== eb || !isTextBlock(sb))) { toast('请在同一个段落或单元格内选择文本'); return false; }
   const root = inCell ? cell : sb;
-  const changed = stylizeDomRange(range, root, op);
+  const changed = stylizeDomRange(range, root, op, value);
   if (!changed) { toast('选中文本没有可处理的样式'); return false; }
-  if (inCell) { invalidateTextNodes(cell); ensureColResizer(cell); }
+  // DOM 结构变化后必须清掉 caret 的文本节点缓存，否则下一次 setCaret/选区
+  // 会引用已脱离文档的旧 textNode，表现为光标突然回到块首。
+  invalidateTextNodes(root);
+  if (inCell) ensureColResizer(cell);
   scheduleMutate();
   markDirty(); saveDraft(); commitHistory('struct');
   toast('已' + label);

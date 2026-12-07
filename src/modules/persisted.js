@@ -4,6 +4,11 @@
 import { State, sourceArea, bindPersistedMd } from './core.js';
 import { serialize } from './serialize.js';
 import { decodeImages } from './commands/image-codec.js';
+import { convertLineEndings } from './easy-modify.js';
 
-function persistedMd(){return State.sourceMode?decodeImages(sourceArea.value):serialize();}
+function persistedMd(){
+  const md=State.sourceMode?decodeImages(sourceArea.value):serialize();
+  const eol=State.settings&&State.settings.markdown&&State.settings.markdown.eol;
+  return eol==='crlf'||eol==='lf'?convertLineEndings(md,eol):md;
+}
 bindPersistedMd(persistedMd);

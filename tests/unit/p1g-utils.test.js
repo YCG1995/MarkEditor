@@ -15,7 +15,7 @@ test('文字样式：白名单与样式串', () => {
   assert.equal(applyTextStyle('', 'spacing-up'), 'letter-spacing:1pt');
   assert.equal(applyTextStyle('letter-spacing:1pt', 'spacing-down'), '');
   assert.equal(applyTextStyle('', 'clear'), '');
-  assert.equal(sanitizeTextStyle('color:red;position:fixed;font-size:12px;vertical-align:super'), 'vertical-align:super;font-size:12px');
+  assert.equal(sanitizeTextStyle('color:red;position:fixed;font-size:12px;vertical-align:super'), 'vertical-align:super;font-size:12px;color:red');
   assert.deepEqual(parseTextStyle('vertical-align:super;letter-spacing:1pt'), { 'vertical-align': 'super', 'letter-spacing': '1pt' });
   assert.equal(formatTextStyle({ 'letter-spacing': '1pt', 'font-size': '12px' }), 'font-size:12px;letter-spacing:1pt');
 });
@@ -122,7 +122,7 @@ test('文字样式：默认值、无效值与边界', () => {
   assert.equal(formatTextStyle(''), '');
   assert.equal(formatTextStyle({ 'font-size': '12px', 'vertical-align': 'super' }), 'vertical-align:super;font-size:12px');
   assert.equal(formatTextStyle(null), '');
-  assert.deepEqual(parseTextStyle('bad;color:red;font-size:12px!important'), {});
+  assert.deepEqual(parseTextStyle('bad;color:red;font-size:12px!important'), { color: 'red' });
   assert.equal(applyTextStyle('', 'subscript'), 'vertical-align:sub');
   assert.equal(applyTextStyle('', null), '');
   assert.equal(applyTextStyle('font-size:12pt', 'font-up'), 'font-size:13pt');

@@ -6,7 +6,7 @@ import { commitHistory } from './history.js';
 import { saveDraft } from './io/drafts.js';
 import { cellText, ensureTrailingParagraph } from './serialize.js';
 import { getImgZoom, setImgZoom } from './features.js';
-import { Cmds, setCmdMap } from './commands/registry.js';
+import { Cmds, CmdMap, setCmdMap } from './commands/registry.js';
 import { cmd, parseHot } from './commands.js';
 import { copyText } from './line-type.js';
 import { normalizeTable, filterRows, sortRows, paginateRows, rowsToCsv, compareCells } from './table-data.js';
@@ -217,7 +217,8 @@ function ensureTableCtx() {
       const plugin = getContextMenuItem(pluginBtn.dataset.p1bPlugin);
       const block = ctxBlock;
       hideTableCtx();
-      if (plugin && plugin.run) Promise.resolve(plugin.run({ block, context: 'table' })).catch(err => toast('插件操作失败：' + (err.message || err)));
+      const action = plugin && (plugin.run ? plugin.run({ block, context: 'table' }) : (plugin.command && CmdMap[plugin.command] ? CmdMap[plugin.command].run() : null));
+      if (action) Promise.resolve(action).catch(err => toast('插件操作失败：' + (err.message || err)));
       return;
     }
     const item = e.target.closest('[data-p1b-act]');

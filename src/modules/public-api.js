@@ -651,6 +651,16 @@ export const ME_API=[
   "unregisterContextMenuItem",
   "listContextMenuItems",
   "getContextMenuItem",
+  "registerMenuPlugin",
+  "unregisterMenuPlugin",
+  "listMenuPlugins",
+  "bootstrapP1H",
+  "openFormatEnhance",
+  "easyConvertEol",
+  "easyRenumberFootnotes",
+  "moveTableRow",
+  "moveTableColumn",
+  "applyFormatStyle",
 ];
 
 /* 分层：ME 只放稳定公共 API；测试/调试符号分别收进 ME_TEST / ME_DEBUG。 */
@@ -665,7 +675,7 @@ export const ME_PUBLIC=[
  "tabNew","tabClose","switchToDoc","listTabs",
  "exportBackup","pickBackupFile","isStandalone","canInstall","promptInstall", "activeCell","tableMove","tableOp","tableInsertRowBelow","copyCellRange","pasteCellRange","clearCellSelection","getSelectedCells",
  "expandAllFolds","toggleFold",
- "openEasyModify","easyHeadingUp","easyHeadingDown","easyFillFenceLanguage","easyReplaceFenceLanguage","easyUnwrapBlock","easyCopyPath","stylizeSelection","registerContextMenuItem","unregisterContextMenuItem","listContextMenuItems"
+ "openEasyModify","easyHeadingUp","easyHeadingDown","easyFillFenceLanguage","easyReplaceFenceLanguage","easyUnwrapBlock","easyCopyPath","stylizeSelection","registerContextMenuItem","unregisterContextMenuItem","listContextMenuItems","registerMenuPlugin","unregisterMenuPlugin","listMenuPlugins","openFormatEnhance","easyConvertEol","easyRenumberFootnotes","moveTableRow","moveTableColumn","applyFormatStyle"
 ];
 const DEBUG_RE=/^_|^(bind|bootstrap|decode|encode|parse|canonical|cell|topBlock|textNodes|editableRoot|hasUnresolved|mutateDebounce|invalidate|render|sanitize|split|countBlank|blockSig|blockSeparator|mdClass|originalImage|isEmpty|tableToMd|nodeToMd|ensureTrailing|flushBlock|restoreEditor|historyPush|typingBlock|visibleCanonical|selectionViewport|textareaCaret|selectionViewport)/;
 export const ME_DEBUG=ME_API.filter(k=>!ME_PUBLIC.includes(k)&&DEBUG_RE.test(k));

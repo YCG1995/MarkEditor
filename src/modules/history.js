@@ -1,4 +1,5 @@
 import { State, $$, editor, markDirty, persistedMd, updateFileStatus, hasUnresolvedImages, log, $, sourceArea, paperScroll } from './core.js';
+import { convertLineEndings } from './easy-modify.js';
 import { activeDoc } from './doc-model.js';
 import { visibleCanonicalBookmark, textareaCaretY, canonicalBlockRanges } from './geometry.js';
 import { decodeImages, decodeProjection, encodeImages, canonicalToDisplayOffset } from './commands/image-codec.js';
@@ -37,7 +38,11 @@ export const History={
   get undoKeyHandled(){return historyOfActiveDoc().undoKeyHandled;},
   set undoKeyHandled(v){historyOfActiveDoc().undoKeyHandled=v;},
 };
-export function currentMd(){return State.sourceMode?decodeImages(sourceArea.value):serialize();}
+export function currentMd(){
+  const md=State.sourceMode?decodeImages(sourceArea.value):serialize();
+  const eol=State.settings&&State.settings.markdown&&State.settings.markdown.eol;
+  return eol==='crlf'||eol==='lf'?convertLineEndings(md,eol):md;
+}
 // 渲染模式光标：顶层块号 + 块内文本偏移（表格额外记录行列）；源码模式返回 null
 export function captureAnchor(){
   if(State.sourceMode)return null;

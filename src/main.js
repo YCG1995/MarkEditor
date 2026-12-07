@@ -40,6 +40,7 @@ import * as p1dUtils from './modules/p1d-utils.js';
 import * as p1e from './modules/p1e.js';
 import * as p1eUtils from './modules/p1e-utils.js';
 import * as p1g from './modules/p1g.js';
+import * as p1h from './modules/p1h.js';
 import * as searchQuery from './modules/search-query.js';
 import { ME_API, ME_PUBLIC, ME_TEST, ME_DEBUG } from './modules/public-api.js';
 // 注入 persistedMd 的实现：core 不再直接依赖 serialize / image-codec。
@@ -59,6 +60,7 @@ import { bootstrapP1C } from './modules/p1c.js';
 import { bootstrapP1D } from './modules/p1d.js';
 import { bootstrapP1E } from './modules/p1e.js';
 import { bootstrapP1G } from './modules/p1g.js';
+import { bootstrapP1H } from './modules/p1h.js';
 import { bootstrap_io } from './modules/app-init.js';
 import { bootstrapTabs } from './modules/tabs.js';
 import { bootstrap_fold } from './modules/fold.js';
@@ -80,6 +82,7 @@ bootstrapP1C();
 bootstrapP1D();
 bootstrapP1E();
 bootstrapP1G();
+bootstrapP1H();
 bootstrap_io();
 bootstrapTabs();
 bootstrap_fold();
@@ -89,7 +92,7 @@ bootstrapPwa();
 // bootstrap 完成后再聚合命名空间：供浏览器控制台调试与 E2E 测试访问，避免向全局散落数百个符号。
 const NS = [core, lineType, inlineRender, tex, highlight, blocks, parser, history,
   serialize, caret, input, features, table, paste, commands, io, docx, fold, mobile, appInit, tabs, backup, pwa,
-  workspaceSnapshot, trash, trashUi, recovery, p0, p1, p1b, p1c, p1d, p1dUtils, p1e, p1eUtils, p1g, searchQuery];
+  workspaceSnapshot, trash, trashUi, recovery, p0, p1, p1b, p1c, p1d, p1dUtils, p1e, p1eUtils, p1g, p1h, searchQuery];
 const API = new Set(ME_API);
 const PUBLIC = new Set(ME_PUBLIC), TEST = new Set(ME_TEST), DEBUG = new Set(ME_DEBUG);
 const ME = {}, ME_TEST_NS = {}, ME_DEBUG_NS = {};

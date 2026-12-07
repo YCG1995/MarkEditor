@@ -186,3 +186,101 @@ export function headingCount(md) {
   });
   return count;
 }
+
+/** 统一换行符：mode 为 'lf' 或 'crlf'，保留末尾换行语义。 */
+export function convertLineEndings(md, mode = 'lf') {
+  const src = String(md == null ? '' : md);
+  const target = String(mode).toLowerCase() === 'crlf' ? '\r\n' : '\n';
+  return src.replace(/\r\n|\r|\n/g, target);
+}
+
+export function lineEndingName(md) {
+  const src = String(md || '');
+  if (src.includes('\r\n')) return 'CRLF';
+  if (src.includes('\n')) return 'LF';
+  return 'NONE';
+}
+
+/** 跳过行内代码与转义括号，逐个返回 [^id] 引用。 */
+function eachFootnoteRef(line, cb) {
+  let i = 0;
+  while (i < line.length) {
+    if (line[i] === '`') {
+      let n = 0;
+      while (line[i + n] === '`') n++;
+      const marker = '`'.repeat(n);
+      const end = line.indexOf(marker, i + n);
+      if (end < 0) return;
+      i = end + n;
+      continue;
+    }
+    if (line[i] === '[' && line[i + 1] === '^' && line[i - 1] !== '\\') {
+      const close = line.indexOf(']', i + 2);
+      const id = close > i + 2 ? line.slice(i + 2, close) : '';
+      if (id && !/\s/.test(id)) {
+        cb(id, i, close + 1);
+        i = close + 1;
+        continue;
+      }
+    }
+    i++;
+  }
+}
+
+function replaceFootnoteRefs(line, mapping) {
+  let out = '';
+  let last = 0;
+  eachFootnoteRef(line, (id, start, end) => {
+    const next = mapping.get(id);
+    if (!next) return;
+    out += line.slice(last, start) + '[^' + next + ']';
+    last = end;
+  });
+  return out + line.slice(last);
+}
+
+/**
+ * 按首次引用顺序给脚注重编号；未被引用的定义排在已引用定义之后。
+ * 只改脚注标签，不移动定义块，保留原有换行符与缩进。
+ */
+export function renumberFootnotes(md) {
+  const src = String(md == null ? '' : md);
+  const parts = splitSource(src);
+  let fence = null;
+  const defs = [];
+  const refs = [];
+  parts.lines.forEach((line, index) => {
+    const f = fenceInfo(line, fence);
+    if (f && !fence) { fence = f; return; }
+    if (f && f.close) { fence = null; return; }
+    if (fence) return;
+    const def = /^(\s*)\[\^([^\]\s]+)\]:[ \t]?(.*)$/.exec(line);
+    if (def) {
+      defs.push({ index, indent: def[1], id: def[2], body: def[3] });
+      return;
+    }
+    eachFootnoteRef(line, id => refs.push(id));
+  });
+  if (!defs.length && !refs.length) return src;
+  const mapping = new Map();
+  refs.forEach(id => { if (!mapping.has(id)) mapping.set(id, String(mapping.size + 1)); });
+  defs.forEach(def => { if (!mapping.has(def.id)) mapping.set(def.id, String(mapping.size + 1)); });
+  let changed = false;
+  let replaceFence = null;
+  parts.lines = parts.lines.map((line, index) => {
+    const def = defs.find(d => d.index === index);
+    if (def) {
+      const next = mapping.get(def.id) || def.id;
+      if (next !== def.id) changed = true;
+      return def.indent + '[^' + next + ']: ' + def.body;
+    }
+    const f = fenceInfo(line, replaceFence);
+    if (f && !replaceFence) { replaceFence = f; return line; }
+    if (f && f.close) { replaceFence = null; return line; }
+    if (replaceFence) return line;
+    const next = replaceFootnoteRefs(line, mapping);
+    if (next !== line) changed = true;
+    return next;
+  });
+  return changed ? joinSource(parts) : src;
+}

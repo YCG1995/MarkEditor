@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P1-H format regression</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1100px;height:700px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✖ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function eq(a,b,name){record(Object.is(a,b),name,Object.is(a,b)?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');let W,D;
+const q=(sel,root=D)=>root.querySelector(sel);
+const qa=(sel,root=D)=>Array.from(root.querySelectorAll(sel));
+const T=[];const test=(name,fn)=>T.push([name,fn]);
+function frame(){return new Promise(r=>W.requestAnimationFrame(()=>r()));}
+async function load(md){W.ME.State.filename='p1h.md';W.ME.loadMarkdown(md);await sleep(240);}
+function tableMd(){return W.ME.serialize().trim();}
+
+async function run(){
+  W=F.contentWindow;
+  for(let i=0;i<100&&!W.ME;i++)await sleep(100);
+  if(!W.ME)throw new Error('window.ME 未就绪');
+  for(let i=0;i<100;i++){D=W.document;if(D.querySelector('#editor')&&D.contains(W.ME.editor))break;await sleep(100);}
+  D=W.document;await sleep(400);
+
+  test('格式增强：弹窗打开并显示当前换行符',async()=>{
+    await load('a\nb');
+    W.ME.State.settings.markdown.eol='lf';
+    W.ME.openFormatEnhance();await sleep(120);
+    record(q('#p1h-format-modal')?.classList.contains('show'),'格式增强弹窗打开');
+    eq(q('#p1h-eol-current')?.textContent,'当前：LF','显示当前 LF');
+  });
+
+  test('格式增强：LF/CRLF 设置写入 currentMd',async()=>{
+    await load('a\nb');
+    W.ME.State.settings.markdown.eol='lf';
+    eq(W.ME.easyConvertEol('crlf'),true,'切换 CRLF 成功');
+    eq(W.ME.State.settings.markdown.eol,'crlf','设置保存为 CRLF');
+    record(W.ME.currentMd().includes('\r\n'),'currentMd 使用 CRLF',''+JSON.stringify(W.ME.currentMd()));
+    eq(W.ME.serialize(),'a\nb\n','渲染态源码仍保持规范 LF');
+    eq(W.ME.persistedMd().includes('\r\n'),true,'持久化/保存文本使用 CRLF');
+    eq(W.ME.easyConvertEol('lf'),true,'切回 LF 成功');
+    eq(W.ME.currentMd(),'a\nb\n','currentMd 恢复 LF');
+    eq(W.ME.persistedMd(),'a\nb\n','持久化文本恢复 LF');
+  });
+
+  test('格式增强：脚注按首次引用重编号',async()=>{
+    await load('A[^b] B[^a] C[^b].\n\n[^a]: Alpha\n[^b]: Beta');
+    eq(W.ME.easyRenumberFootnotes(),true,'脚注重编号命令成功');
+    await sleep(220);
+    eq(W.ME.serialize(),'A[^1] B[^2] C[^1].\n\n[^2]: Alpha\n[^1]: Beta\n','引用与定义标签同步');
+  });
+
+  test('格式增强：弹窗执行脚注重编号',async()=>{
+    await load('A[^x].\n\n[^x]: X');
+    W.ME.openFormatEnhance();await sleep(100);
+    const btn=q('#p1h-format-modal [data-p1h="footnote"]');
+    record(!!btn,'弹窗包含脚注按钮');
+    if(btn)btn.click();
+    await sleep(240);
+    eq(W.ME.serialize(),'A[^1].\n\n[^1]: X\n','弹窗按钮执行脚注重编号');
+  });
+
+  test('文字样式：颜色、背景和字体族写入 span',async()=>{
+    await load('style');
+    let block=W.ME.topBlocks()[0];
+    W.ME.focusBlock(block,0);W.ME.setCaret(block,0,5);await frame();
+    eq(W.ME.applyFormatStyle('color','#d93025'),true,'应用颜色成功');
+    await sleep(200);
+    eq(W.ME.serialize(),'<span style="color:#d93025">style</span>\n','颜色样式写入源码');
+    await sleep(220);let span=q('#editor span[style]');W.ME.setCaret(span,0,span.textContent.length);await frame();
+    eq(W.ME.applyFormatStyle('background','#fff3bf'),true,'应用背景成功');
+    await sleep(220);
+    record(W.ME.serialize().includes('color:#d93025')&&W.ME.serialize().includes('background-color:#fff3bf'),'背景色与颜色叠加',W.ME.serialize());
+    span=q('#editor span[style]');W.ME.setCaret(span,0,span.textContent.length);await frame();
+    eq(W.ME.applyFormatStyle('font-family','"Microsoft YaHei", sans-serif'),true,'应用字体族成功');
+    await sleep(220);
+    record(W.ME.serialize().includes('font-family:&quot;Microsoft YaHei&quot;, sans-serif'),'字体族写入 span',W.ME.serialize());
+    span=q('#editor span[style]');W.ME.setCaret(span,0,span.textContent.length);await frame();
+    eq(W.ME.applyFormatStyle('color','#d93025'),true,'再次应用同色可切换');
+    await sleep(220);
+    record(!W.ME.serialize().includes('color:#d93025')&&W.ME.serialize().includes('background-color:#fff3bf'),'同色再次应用后移除颜色',W.ME.serialize());
+  });
+
+  test('文字样式：弹窗颜色与字体输入',async()=>{
+    await load('modal');
+    const block=W.ME.topBlocks()[0];
+    W.ME.focusBlock(block,0);W.ME.setCaret(block,0,5);await frame();
+    W.ME.openFormatEnhance();await sleep(120);
+    const color=q('#p1h-color');if(color)color.value='#0f0';
+    q('#p1h-format-modal [data-p1h="color"]')?.click();await sleep(220);
+    record(W.ME.serialize().includes('color:#0f0'),'弹窗颜色应用到选区',W.ME.serialize());
+    const span2=q('#editor span[style]');W.ME.setCaret(span2,0,span2.textContent.length);await frame();
+    const font=q('#p1h-font');if(font)font.value='serif';
+    q('#p1h-format-modal [data-p1h="font-family"]')?.click();await sleep(220);
+    record(W.ME.serialize().includes('font-family:serif'),'弹窗字体应用到选区',W.ME.serialize());
+  });
+
+  test('表格：右键包含 P1-H 行列移动项',async()=>{
+    await load('| A | B |\n| --- | --- |\n| 1 | 2 |');
+    const cell=q('#editor td');W.ME.setCaret(cell,0,1);await frame();
+    q('#editor .table-block')?.dispatchEvent(new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:100}));
+    await sleep(180);
+    record(!!q('#p1b-table-ctx [data-p1b-plugin="p1h-table-row-down"]'),'表格右键包含下移行');
+    record(!!q('#p1b-table-ctx [data-p1b-plugin="p1h-table-col-right"]'),'表格右键包含右移列');
+  });
+
+  test('表格：下移当前行',async()=>{
+    await load('| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |');
+    const rows=qa('#editor tbody tr');const cell=q('td',rows[0]);W.ME.setCaret(cell,0,1);await frame();
+    q('#editor .table-block')?.dispatchEvent(new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:100}));
+    await sleep(160);
+    q('#p1b-table-ctx [data-p1b-plugin="p1h-table-row-down"]')?.click();await sleep(260);
+    eq(tableMd(),'| A | B |\n| --- | --- |\n| 3 | 4 |\n| 1 | 2 |','第一行移动到第二行');
+  });
+
+  test('表格：右移当前列',async()=>{
+    await load('| A | B |\n| --- | --- |\n| 1 | 2 |');
+    const cell=q('#editor th');W.ME.setCaret(cell,0,1);await frame();
+    q('#editor .table-block')?.dispatchEvent(new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:100}));
+    await sleep(160);
+    q('#p1b-table-ctx [data-p1b-plugin="p1h-table-col-right"]')?.click();await sleep(260);
+    eq(tableMd(),'| B | A |\n| --- | --- |\n| 2 | 1 |','第一列移动到第二列');
+  });
+
+  test('插件 manifest：P1-H 表格插件可列出并整组注销',async()=>{
+    record(W.ME.listMenuPlugins().some(p=>p.id==='p1h-table-format'),'P1-H 插件已注册');
+    const before=W.ME.listContextMenuItems('table').filter(i=>i.id.startsWith('p1h-')).length;
+    eq(before,4,'表格插件有 4 个菜单项');
+    W.ME.registerMenuPlugin({id:'p1h-temp',name:'临时',version:'1.0.0',menus:[{id:'p1h-temp-a',label:'临时项',contexts:['editor'],run:()=>{}}]});
+    record(!!W.ME.listMenuPlugins().find(p=>p.id==='p1h-temp'),'临时插件已注册');
+    eq(W.ME.unregisterMenuPlugin('p1h-temp'),true,'临时插件可注销');
+    eq(W.ME.listContextMenuItems('editor').some(i=>i.id==='p1h-temp-a'),false,'注销后菜单项移除');
+  });
+
+  for(const [name,fn] of T){D=W.document;try{await fn();}catch(e){record(false,name,e.message);}}
+}
+
+run().then(()=>{
+  const failed=results.filter(r=>!r.ok).length;
+  document.getElementById('result').textContent=(failed?'FAIL ':'PASS ')+results.length+'/'+results.length+(failed?' | '+results.filter(r=>!r.ok).map(r=>r.name+': '+r.detail).join(' || ').slice(0,1800):'');
+  document.title=(failed?'FAIL ':'PASS ')+results.length+'/'+results.length;
+}).catch(e=>{document.getElementById('result').textContent='ERROR '+e.message;document.title='ERROR';console.error(e);});
+</script>
+</body>
+</html>
