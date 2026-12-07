@@ -262,7 +262,7 @@ editorHost.addEventListener('click',e=>{
   if(zoomIn){e.preventDefault();adjustFenceZoom(zoomIn.closest('.fence-block'),0.25);return;}
   const zoomReset=e.target.closest('.fence-zoom-label');
   if(zoomReset){e.preventDefault();resetFenceView(zoomReset.closest('.fence-block'));return;}
-  const full=e.target.closest('.fence-full');
+  const full=e.target.closest('button.fence-full');
   if(full){e.preventDefault();toggleFenceFullscreen(full.closest('.fence-block'));return;}
   const svgExport=e.target.closest('.fence-export');
   if(svgExport){e.preventDefault();exportFenceSvg(svgExport.closest('.fence-block'));return;}

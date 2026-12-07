@@ -54,6 +54,13 @@ async function run(){
     eq(W.getComputedStyle(q('.fence-output',b)).overflow,'hidden','输出层不再原生滚动');
   });
 
+  test('画布：点击或拖动不会误退出全屏',async()=>{
+    const b=block();
+    q('.me-chart',b).dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));
+    ok(b.classList.contains('fence-full'),'点击画布保持全屏');
+    ok(D.body.classList.contains('fence-full-lock'),'滚动锁仍生效');
+  });
+
   test('按钮：放大到 125%，缩小回 100%',async()=>{
     let b=block();
     q('.fence-zoom-in',b).click();
