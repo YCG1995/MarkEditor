@@ -996,6 +996,10 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
 .fence-view{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60px;overflow-x:auto;max-width:100%}
 .fence-output{display:flex;justify-content:center;width:100%;max-width:100%;overflow:auto}
 .fence-output svg,.fence-output canvas,.fence-output img{max-width:100%;height:auto}
+/* 内置组件：markmap / wavedrom 宽度超出正文时在块内横向滚动，不撑破画布 */
+.fence-output .me-markmap,.fence-output .me-wavedrom{width:100%;max-width:100%;max-height:70vh;overflow:auto}
+.fence-output .me-markmap svg,.fence-output .me-wavedrom svg{max-width:none;height:auto;display:block}
+.fence-output .me-markmap-svg,.fence-output .me-wavedrom-svg{border-radius:6px}
 .fence-msg{font-size:12.5px;color:var(--muted);padding:6px 0}
 .fence-fallback{margin:0;width:100%;white-space:pre-wrap;font-family:var(--mono);font-size:13px;color:var(--code-text);background:var(--paper);border:1px dashed var(--border);border-radius:8px;padding:12px}
 .fence-edit{width:100%;min-height:160px;font-family:var(--mono);font-size:13.5px;line-height:1.6;background:var(--paper);color:var(--text);border:1px solid var(--accent);border-radius:8px;padding:10px;outline:none;resize:vertical;tab-size:2}
@@ -1391,7 +1395,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.6.0";
+  var APP_VERSION = "2.7.0";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -13495,10 +13499,12 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     insertCodeblock: () => insertCodeblock,
     insertDate: () => insertDate,
     insertHr: () => insertHr,
+    insertMarkmap: () => insertMarkmap,
     insertMath: () => insertMath,
     insertMermaid: () => insertMermaid,
     insertNewBlock: () => insertNewBlock,
     insertToc: () => insertToc,
+    insertWavedrom: () => insertWavedrom,
     installNativeApp: () => installNativeApp,
     invalidateHeadingOffsets: () => invalidateHeadingOffsets,
     linkCaret: () => linkCaret,
@@ -20301,7 +20307,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     { label: "编辑", items: ["undo", "redo", "-", "find", "replace", "spellcheck", "globalSearch", "quickOpen", "-", "copyRich", "-", "mdPadding", "-", "markdownLint", "easyModify", "-", "navBack", "navForward", "-", "palette"] },
     { label: "段落", items: ["text", "h1", "h2", "h3", "h4", "h5", "h6", "-", "quote", "ul", "ol", "task", "-", "codeblock", "mathblock", "table", "hr", "toc", "-", "indent", "outdent", "easyUnwrapBlock"] },
     { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "link", "image", "-", "clearInline", "removeBlankLines", "formatEnhance", "-", { sub: "文本转换", items: [{ cmd: "textUpper", label: "转为大写" }, { cmd: "textLower", label: "转为小写" }, { cmd: "textTitle", label: "单词首字母大写" }, { cmd: "textFullWidth", label: "转为全角" }, { cmd: "textHalfWidth", label: "转为半角" }, { cmd: "textSortLines", label: "按行排序" }, { cmd: "textUniqueLines", label: "按行去重" }, { cmd: "textTrimEnds", label: "去除行尾空格" }] }, { sub: "文字样式", items: [{ cmd: "styleSuper", label: "上标" }, { cmd: "styleSub", label: "下标" }, { cmd: "styleFontUp", label: "增大字号" }, { cmd: "styleFontDown", label: "减小字号" }, { cmd: "styleSpacingUp", label: "增大字距" }, { cmd: "styleSpacingDown", label: "减小字距" }, { cmd: "styleClear", label: "清除文字样式" }] }] },
-    { label: "插入", items: ["codeblock", "mathblock", "mermaidblock", "table", "tableEnhance", "hr", "toc", "-", "link", "image", "dateTime"] },
+    { label: "插入", items: ["codeblock", "mathblock", "mermaidblock", "markmapblock", "wavedromblock", "table", "tableEnhance", "hr", "toc", "-", "link", "image", "dateTime"] },
     { label: "视图", items: ["sidebar", "showFiles", "sidebarAllFiles", "showOutline", "source", "-", "focus", "typewriter", "fullscreen", "appWindow", "installGuide", "-", "rightOutline", "bookmarkToggle", "bookmarkList", "bookmarkPrev", "bookmarkNext", "-", "readOnly", "noImage", "staticMarkers", "blurMode", "actionDock", "hotkeys", "-", "collapseAll", "expandAll", "collapseAllLists", "expandAllLists", "-", "zoomOut", "zoomReset", "zoomIn", "-", "pageNarrow", "pageStandard", "pageWide", "pageFull", "-", "headingNumber", { sub: "编号起始级别", items: [{ cmd: "headingStart1", label: "从 H1 开始" }, { cmd: "headingStart2", label: "从 H2 开始" }, { cmd: "headingStart3", label: "从 H3 开始" }, { cmd: "headingStart4", label: "从 H4 开始" }] }, { sub: "主题", items: THEMES.map((t) => ({ theme: t[0], label: t[1] })) }] },
     { label: "帮助", items: ["palette", "-", "settings", "about", "welcome"] }
   ];
@@ -21566,6 +21572,18 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
     commitHistory("struct");
   }
+  function insertMarkmap() {
+    const tpl = "# 中心主题\n## 分支 A\n- 子项 1\n- 子项 2\n## 分支 B";
+    insertNewBlock(() => buildFenceBlock("markmap", tpl), () => {
+    });
+    commitHistory("struct");
+  }
+  function insertWavedrom() {
+    const tpl = '{\n  "signal": [\n    { "name": "clk", "wave": "p..." },\n    { "name": "data", "wave": "x=x=", "data": ["A0", "A1"] }\n  ]\n}';
+    insertNewBlock(() => buildFenceBlock("wavedrom", tpl), () => {
+    });
+    commitHistory("struct");
+  }
   function insertHr() {
     insertNewBlock(() => buildHr("---"));
   }
@@ -22013,6 +22031,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     cmd("codeblock", "代码块", "Ctrl+Shift+K", insertCodeblock);
     cmd("mathblock", "公式块", "Ctrl+Shift+M", insertMath);
     cmd("mermaidblock", "流程图 / 图表 (Mermaid)", "", insertMermaid);
+    cmd("markmapblock", "思维导图 (Markmap)", "", insertMarkmap);
+    cmd("wavedromblock", "数字时序图 (Wavedrom)", "", insertWavedrom);
     cmd("table", "表格…", "", openTableModal);
     cmd("csv-import", "导入 CSV 为表格", "", importCsv);
     cmd("hr", "分割线", "", insertHr);
@@ -26876,6 +26896,373 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     unregisterPlugin: () => unregisterPlugin
   });
 
+  // src/modules/components/markmap.js
+  var NODE_H = 28;
+  var GAP_Y = 12;
+  var GAP_X = 48;
+  var PAD = 16;
+  var MAX_NODE_W = 220;
+  var LIGHT_COLORS = [
+    ["#1f6feb", "#ffffff"],
+    ["#ddf4ff", "#0969da"],
+    ["#dafbe1", "#1a7f37"],
+    ["#fff8c5", "#9a6700"],
+    ["#ffebe9", "#cf222e"],
+    ["#f6f8fa", "#57606a"]
+  ];
+  var DARK_COLORS = [
+    ["#58a6ff", "#0d1117"],
+    ["#0c2d6b", "#79c0ff"],
+    ["#0f5323", "#7ee787"],
+    ["#4b3b00", "#f2cc60"],
+    ["#5a1e1e", "#ffa198"],
+    ["#21262d", "#c9d1d9"]
+  ];
+  function escapeXml(value) {
+    return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function cleanInline(value) {
+    return String(value || "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/`([^`]*)`/g, "$1").replace(/(\*\*|__)(.*?)\1/g, "$2").replace(/(\*|_)(.*?)\1/g, "$2").replace(/~~(.*?)~~/g, "$1").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+  }
+  function makeNode(text2) {
+    return { text: cleanInline(text2), children: [] };
+  }
+  function parseMarkmap(src) {
+    const lines = String(src == null ? "" : src).replace(/\r\n?/g, "\n").split("\n");
+    const virtual = makeNode("Markmap");
+    let hasContent = false;
+    let inFence = false;
+    let inFrontMatter = false;
+    let frontMatterStarted = false;
+    const headingStack = [];
+    const listStack = [];
+    let currentHeading = null;
+    for (let i2 = 0; i2 < lines.length; i2++) {
+      const raw = lines[i2];
+      const line = raw.replace(/\s+$/, "");
+      if (/^\s*```/.test(line)) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) continue;
+      if (!frontMatterStarted && i2 === 0 && /^---\s*$/.test(line)) {
+        inFrontMatter = true;
+        frontMatterStarted = true;
+        continue;
+      }
+      if (inFrontMatter) {
+        if (/^---\s*$/.test(line)) inFrontMatter = false;
+        continue;
+      }
+      if (!line.trim()) continue;
+      const heading2 = line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
+      if (heading2) {
+        const level = heading2[1].length;
+        const text2 = cleanInline(heading2[2]);
+        if (!text2) continue;
+        while (headingStack.length && headingStack[headingStack.length - 1].level >= level) headingStack.pop();
+        const parent = headingStack.length ? headingStack[headingStack.length - 1].node : virtual;
+        const node2 = makeNode(text2);
+        parent.children.push(node2);
+        headingStack.push({ level, node: node2 });
+        currentHeading = node2;
+        listStack.length = 0;
+        hasContent = true;
+        continue;
+      }
+      const list2 = line.match(/^(\s*)(?:[-*+]|\d+[.)])\s+(.+)$/);
+      if (list2) {
+        const indent = list2[1].replace(/\t/g, "  ").length;
+        const text2 = cleanInline(list2[2].replace(/^\[[ xX]\]\s*/, ""));
+        if (!text2) continue;
+        while (listStack.length && listStack[listStack.length - 1].indent >= indent) listStack.pop();
+        const parent = listStack.length ? listStack[listStack.length - 1].node : currentHeading || virtual;
+        const node2 = makeNode(text2);
+        parent.children.push(node2);
+        listStack.push({ indent, node: node2 });
+        hasContent = true;
+        continue;
+      }
+      const paragraph3 = cleanInline(line);
+      if (paragraph3 && currentHeading) {
+        currentHeading.children.push(makeNode(paragraph3));
+        hasContent = true;
+      }
+    }
+    if (!hasContent) return null;
+    if (virtual.children.length === 1) return virtual.children[0];
+    return virtual;
+  }
+  function textWidth(text2) {
+    let width = 0;
+    for (const ch of Array.from(String(text2 || ""))) {
+      width += /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff]/.test(ch) ? 13 : 7.2;
+    }
+    return width;
+  }
+  function nodeWidth(text2) {
+    return Math.max(52, Math.min(MAX_NODE_W, Math.ceil(textWidth(text2)) + 22));
+  }
+  function truncate(text2, width) {
+    const chars = Array.from(String(text2 || ""));
+    const limit = Math.max(10, width - 18);
+    let out = "";
+    let used = 0;
+    for (const ch of chars) {
+      const w = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff]/.test(ch) ? 13 : 7.2;
+      if (used + w > limit) return (out || chars[0]) + "…";
+      out += ch;
+      used += w;
+    }
+    return out;
+  }
+  function layoutMarkmap(root) {
+    if (!root || typeof root !== "object") throw new Error("markmap: 根节点为空");
+    const nodes = [];
+    const edges = [];
+    const columnWidths = [];
+    let leafCount = 0;
+    const assign = (node2, depth) => {
+      node2.depth = depth;
+      node2.w = nodeWidth(node2.text);
+      nodes.push(node2);
+      columnWidths[depth] = Math.max(columnWidths[depth] || 0, node2.w);
+      if (!node2.children || !node2.children.length) {
+        node2.y = PAD + NODE_H / 2 + leafCount * (NODE_H + GAP_Y);
+        leafCount += 1;
+        return;
+      }
+      node2.children.forEach((child) => assign(child, depth + 1));
+      node2.y = (node2.children[0].y + node2.children[node2.children.length - 1].y) / 2;
+    };
+    assign(root, 0);
+    const xByDepth = [];
+    let cursor = PAD;
+    for (let depth = 0; depth < columnWidths.length; depth++) {
+      xByDepth[depth] = cursor;
+      cursor += (columnWidths[depth] || 0) + GAP_X;
+    }
+    for (const node2 of nodes) node2.x = xByDepth[node2.depth];
+    for (const node2 of nodes) {
+      for (const child of node2.children || []) {
+        edges.push({
+          x1: node2.x + node2.w,
+          y1: node2.y,
+          x2: child.x,
+          y2: child.y,
+          depth: child.depth
+        });
+      }
+    }
+    const maxX = nodes.reduce((max, node2) => Math.max(max, node2.x + node2.w), PAD);
+    const maxLeaves = Math.max(1, leafCount);
+    const height = PAD * 2 + (maxLeaves - 1) * (NODE_H + GAP_Y) + NODE_H;
+    return {
+      nodes,
+      edges,
+      width: Math.ceil(maxX + PAD),
+      height: Math.ceil(height),
+      nodeHeight: NODE_H,
+      leafCount
+    };
+  }
+  function paletteFor(theme) {
+    return String(theme || "").includes("dark") ? DARK_COLORS : LIGHT_COLORS;
+  }
+  function edgeColor(theme) {
+    return String(theme || "").includes("dark") ? "#484f58" : "#afb8c1";
+  }
+  function markmapHtml(src, options = {}) {
+    const root = parseMarkmap(src);
+    if (!root) throw new Error("markmap：没有可渲染的标题或列表");
+    const layout = layoutMarkmap(root);
+    const colors = paletteFor(options.theme);
+    const edge = edgeColor(options.theme);
+    const bg = String(options.theme || "").includes("dark") ? "#0d1117" : "#ffffff";
+    const fg = String(options.theme || "").includes("dark") ? "#c9d1d9" : "#24292f";
+    const edgePaths = layout.edges.map((item) => {
+      const mid = Math.max(28, (item.x2 - item.x1) / 2);
+      return '<path d="M' + item.x1 + " " + item.y1 + " C" + (item.x1 + mid) + " " + item.y1 + ", " + (item.x2 - mid) + " " + item.y2 + ", " + item.x2 + " " + item.y2 + '" fill="none" stroke="' + edge + '" stroke-width="1.6" opacity=".8"/>';
+    }).join("");
+    const nodeMarkup = layout.nodes.map((node2) => {
+      const pair = colors[node2.depth % colors.length];
+      const x2 = node2.x;
+      const y = node2.y - NODE_H / 2;
+      const label = truncate(node2.text, node2.w);
+      return '<g class="mm-node" data-depth="' + node2.depth + '"><title>' + escapeXml(node2.text) + '</title><rect x="' + x2 + '" y="' + y + '" width="' + node2.w + '" height="' + NODE_H + '" rx="7" fill="' + pair[0] + '" stroke="' + edge + '" stroke-width="1"/><text x="' + (x2 + 10) + '" y="' + node2.y + '" fill="' + pair[1] + '" font-size="12.5" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" dominant-baseline="middle">' + escapeXml(label) + "</text></g>";
+    }).join("");
+    return '<div class="me-markmap" data-markmap-nodes="' + layout.nodes.length + '"><svg xmlns="http://www.w3.org/2000/svg" class="me-markmap-svg" width="' + layout.width + '" height="' + layout.height + '" viewBox="0 0 ' + layout.width + " " + layout.height + '" role="img" aria-label="Markmap 思维导图" style="background:' + bg + ";color:" + fg + '"><g class="mm-edges">' + edgePaths + '</g><g class="mm-nodes">' + nodeMarkup + "</g></svg></div>";
+  }
+  function renderMarkmap(code2, block2, ctx = {}) {
+    const html = markmapHtml(code2, { theme: ctx.theme || "" });
+    if (ctx.message) ctx.message("");
+    return html;
+  }
+
+  // src/modules/components/wavedrom.js
+  var CELL = 36;
+  var LANE_H = 36;
+  var TOP = 10;
+  var LEFT_MIN = 74;
+  var LIGHT = {
+    bg: "#ffffff",
+    fg: "#24292f",
+    line: "#0969da",
+    grid: "#d0d7de",
+    dataFill: "#ddf4ff",
+    dataStroke: "#0969da",
+    unknown: "#cf222e",
+    muted: "#57606a"
+  };
+  var DARK = {
+    bg: "#0d1117",
+    fg: "#c9d1d9",
+    line: "#58a6ff",
+    grid: "#30363d",
+    dataFill: "#0c2d6b",
+    dataStroke: "#58a6ff",
+    unknown: "#ff7b72",
+    muted: "#8b949e"
+  };
+  function escapeXml2(value) {
+    return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function textWidth2(text2) {
+    let width = 0;
+    for (const ch of Array.from(String(text2 || ""))) {
+      width += /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff]/.test(ch) ? 13 : 7.2;
+    }
+    return width;
+  }
+  function truncate2(text2, maxWidth, fontSize = 12) {
+    const chars = Array.from(String(text2 || ""));
+    const scale = fontSize / 12;
+    let out = "";
+    let used = 0;
+    for (const ch of chars) {
+      const w = (/[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff]/.test(ch) ? 13 : 7.2) * scale;
+      if (used + w > maxWidth) return (out || chars[0]) + "…";
+      out += ch;
+      used += w;
+    }
+    return out;
+  }
+  function parseWavedrom(src) {
+    let value;
+    try {
+      value = JSON.parse(String(src == null ? "" : src));
+    } catch (error2) {
+      throw new Error("wavedrom：JSON 解析失败：" + (error2 && error2.message || error2));
+    }
+    const signals = Array.isArray(value) ? value : value && value.signal;
+    if (!Array.isArray(signals) || !signals.length) throw new Error("wavedrom：signal 必须是非空数组");
+    const normalized = signals.map((signal, index) => {
+      if (!signal || typeof signal !== "object") throw new Error("wavedrom：signal[" + index + "] 必须是对象");
+      const wave = String(signal.wave == null ? "" : signal.wave).replace(/\s+/g, "");
+      if (!wave) throw new Error("wavedrom：signal[" + index + "] 缺少 wave");
+      return {
+        name: String(signal.name == null ? "signal " + (index + 1) : signal.name),
+        wave,
+        data: Array.isArray(signal.data) ? signal.data.map((item) => String(item)) : []
+      };
+    });
+    const head = value && !Array.isArray(value) && value.head && value.head.text != null ? String(value.head.text) : "";
+    const foot = value && !Array.isArray(value) && value.foot && value.foot.text != null ? String(value.foot.text) : "";
+    return { signals: normalized, head, foot };
+  }
+  function levelFor(char) {
+    if (char === "0" || char === "l" || char === "L") return "low";
+    if (char === "1" || char === "h" || char === "H" || char === "u" || char === "U") return "high";
+    return "mid";
+  }
+  function labelWidth(signals) {
+    const max = signals.reduce((width, signal) => Math.max(width, textWidth2(signal.name)), 0);
+    return Math.max(LEFT_MIN, Math.min(156, Math.ceil(max) + 18));
+  }
+  function wavedromHtml(src, options = {}) {
+    const { signals, head, foot } = parseWavedrom(src);
+    const dark = String(options.theme || "").includes("dark");
+    const color = dark ? DARK : LIGHT;
+    const maxCells = signals.reduce((max, signal) => Math.max(max, signal.wave.length), 0);
+    const labelW = labelWidth(signals);
+    const x0 = labelW + 8;
+    const top = TOP + (head ? 22 : 0);
+    const width = Math.ceil(x0 + maxCells * CELL + 18);
+    const lanes = signals.length;
+    const height = Math.ceil(top + lanes * LANE_H + (foot ? 22 : 8));
+    const lanesMarkup = signals.map((signal, index) => {
+      const y = top + index * LANE_H + LANE_H / 2;
+      const high = y - 10;
+      const low = y + 10;
+      const mid = y;
+      const name = escapeXml2(truncate2(signal.name, labelW - 16, 12));
+      let previous = null;
+      let dataIndex = 0;
+      const parts = [];
+      const overlays = [];
+      for (let i2 = 0; i2 < signal.wave.length; i2++) {
+        const ch = signal.wave[i2];
+        const x2 = x0 + i2 * CELL;
+        if (ch === "p" || ch === "P") {
+          if (previous === "low") parts.push("M" + x2 + " " + high);
+          parts.push("M" + x2 + " " + high + " L" + (x2 + CELL / 2) + " " + high + " L" + (x2 + CELL / 2) + " " + low + " L" + (x2 + CELL) + " " + low);
+          previous = "low";
+          continue;
+        }
+        if (ch === "n" || ch === "N") {
+          if (previous === "high") parts.push("M" + x2 + " " + low);
+          parts.push("M" + x2 + " " + low + " L" + (x2 + CELL / 2) + " " + low + " L" + (x2 + CELL / 2) + " " + high + " L" + (x2 + CELL) + " " + high);
+          previous = "high";
+          continue;
+        }
+        if (ch === "x" || ch === "X" || ch === "z" || ch === "Z" || ch === "=" || /[2-9]/.test(ch)) {
+          if (ch === "x" || ch === "X") {
+            overlays.push('<rect x="' + (x2 + 2) + '" y="' + (high + 1) + '" width="' + (CELL - 4) + '" height="' + (low - high - 2) + '" fill="none" stroke="' + color.unknown + '" stroke-width="1" stroke-dasharray="3 2"/><path d="M' + (x2 + 5) + " " + (high + 3) + " L" + (x2 + CELL - 5) + " " + (low - 3) + " M" + (x2 + CELL - 5) + " " + (high + 3) + " L" + (x2 + 5) + " " + (low - 3) + '" stroke="' + color.unknown + '" stroke-width="1"/>');
+          } else if (ch === "z" || ch === "Z") {
+            overlays.push('<path d="M' + x2 + " " + mid + " L" + (x2 + CELL) + " " + mid + '" stroke="' + color.muted + '" stroke-width="1.2" stroke-dasharray="4 3"/>');
+          } else {
+            const value = ch === "=" ? signal.data[dataIndex++] || "" : ch;
+            overlays.push('<rect x="' + (x2 + 2) + '" y="' + (high + 1) + '" width="' + (CELL - 4) + '" height="' + (low - high - 2) + '" rx="2" fill="' + color.dataFill + '" stroke="' + color.dataStroke + '" stroke-width="1"/><text x="' + (x2 + CELL / 2) + '" y="' + mid + '" fill="' + color.fg + '" font-size="10" text-anchor="middle" dominant-baseline="middle">' + escapeXml2(truncate2(value, CELL - 8, 10)) + "</text>");
+          }
+          previous = null;
+          continue;
+        }
+        const level = ch === "." ? previous || "low" : levelFor(ch);
+        const yy = level === "high" ? high : low;
+        if (previous && previous !== level) parts.push("M" + x2 + " " + (previous === "high" ? high : low) + " L" + x2 + " " + yy);
+        parts.push("M" + x2 + " " + yy + " L" + (x2 + CELL) + " " + yy);
+        previous = level;
+      }
+      return '<g class="wd-lane" data-index="' + index + '"><text x="8" y="' + (y + 1) + '" fill="' + color.fg + '" font-size="12" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" dominant-baseline="middle">' + name + '</text><path d="' + parts.join(" ") + '" fill="none" stroke="' + color.line + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>' + overlays.join("") + "</g>";
+    }).join("");
+    const headMarkup = head ? '<text x="' + (x0 + 2) + '" y="' + (TOP + 12) + '" fill="' + color.fg + '" font-size="13" font-weight="600">' + escapeXml2(truncate2(head, Math.max(80, width - x0 - 16), 13)) + "</text>" : "";
+    const footMarkup = foot ? '<text x="8" y="' + (height - 8) + '" fill="' + color.muted + '" font-size="11">' + escapeXml2(truncate2(foot, Math.max(80, width - 16), 11)) + "</text>" : "";
+    const grid = signals.map((_, index) => {
+      const y = top + index * LANE_H + LANE_H;
+      return '<path d="M0 ' + y + " L" + width + " " + y + '" stroke="' + color.grid + '" stroke-width=".6" opacity=".5"/>';
+    }).join("");
+    return '<div class="me-wavedrom" data-wavedrom-lanes="' + lanes + '"><svg xmlns="http://www.w3.org/2000/svg" class="me-wavedrom-svg" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + " " + height + '" role="img" aria-label="Wavedrom 数字时序图" style="background:' + color.bg + '">' + grid + headMarkup + '<g class="wd-lanes">' + lanesMarkup + "</g>" + footMarkup + "</svg></div>";
+  }
+  function renderWavedrom(code2, block2, ctx = {}) {
+    const html = wavedromHtml(code2, { theme: ctx.theme || "" });
+    if (ctx.message) ctx.message("");
+    return html;
+  }
+
+  // src/modules/components/index.js
+  var installed = false;
+  function installBuiltinComponents() {
+    if (installed && hasFenceRenderer("markmap") && hasFenceRenderer("wavedrom")) return false;
+    if (!hasFenceRenderer("markmap")) {
+      registerFenceRenderer("markmap", renderMarkmap, { title: "Markmap 思维导图", source: "builtin" });
+    }
+    if (!hasFenceRenderer("wavedrom")) {
+      registerFenceRenderer("wavedrom", renderWavedrom, { title: "Wavedrom 数字时序图", source: "builtin" });
+    }
+    installed = true;
+    return true;
+  }
+
   // src/modules/public-api.js
   var ME_API = [
     "$",
@@ -27175,6 +27562,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "insertHr",
     "insertMath",
     "insertMermaid",
+    "insertMarkmap",
+    "insertWavedrom",
     "insertNewBlock",
     "insertToc",
     "invalidateHeadingOffsets",
@@ -27635,6 +28024,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "insertCodeblock",
     "insertMath",
     "insertMermaid",
+    "insertMarkmap",
+    "insertWavedrom",
     "insertHr",
     "insertToc",
     "insertDate",
@@ -27807,6 +28198,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   bindPersistedMd(persistedMd2);
 
   // src/main.js
+  installBuiltinComponents();
   bootstrap_core();
   bootstrap_serialize();
   bootstrap_paste();

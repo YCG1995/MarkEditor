@@ -989,6 +989,10 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
 .fence-view{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60px;overflow-x:auto;max-width:100%}
 .fence-output{display:flex;justify-content:center;width:100%;max-width:100%;overflow:auto}
 .fence-output svg,.fence-output canvas,.fence-output img{max-width:100%;height:auto}
+/* 内置组件：markmap / wavedrom 宽度超出正文时在块内横向滚动，不撑破画布 */
+.fence-output .me-markmap,.fence-output .me-wavedrom{width:100%;max-width:100%;max-height:70vh;overflow:auto}
+.fence-output .me-markmap svg,.fence-output .me-wavedrom svg{max-width:none;height:auto;display:block}
+.fence-output .me-markmap-svg,.fence-output .me-wavedrom-svg{border-radius:6px}
 .fence-msg{font-size:12.5px;color:var(--muted);padding:6px 0}
 .fence-fallback{margin:0;width:100%;white-space:pre-wrap;font-family:var(--mono);font-size:13px;color:var(--code-text);background:var(--paper);border:1px dashed var(--border);border-radius:8px;padding:12px}
 .fence-edit{width:100%;min-height:160px;font-family:var(--mono);font-size:13.5px;line-height:1.6;background:var(--paper);color:var(--text);border:1px solid var(--accent);border-radius:8px;padding:10px;outline:none;resize:vertical;tab-size:2}

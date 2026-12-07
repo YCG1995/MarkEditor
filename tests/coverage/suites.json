@@ -145,5 +145,11 @@
     "file": "tests/p1i-plugins.test.html",
     "selector": "#result",
     "timeoutMs": 120000
+  },
+  {
+    "name": "p1j-components",
+    "file": "tests/p1j-components.test.html",
+    "selector": "#result",
+    "timeoutMs": 120000
   }
 ]

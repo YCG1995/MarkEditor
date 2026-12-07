@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P1-J built-in component regression</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1100px;height:720px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✖ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function eq(a,b,name){record(Object.is(a,b),name,Object.is(a,b)?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+function ok(cond,name,detail){record(!!cond,name,detail||'');}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');let W,D;
+const q=(sel,root=D)=>root.querySelector(sel);
+const qa=(sel,root=D)=>Array.from(root.querySelectorAll(sel));
+const T=[];const test=(name,fn)=>T.push([name,fn]);
+async function load(md){W.ME.State.filename='p1j.md';W.ME.loadMarkdown(md);await sleep(360);}
+
+async function run(){
+  W=F.contentWindow;
+  for(let i=0;i<100&&!W.ME;i++)await sleep(100);
+  if(!W.ME)throw new Error('window.ME 未就绪');
+  for(let i=0;i<100;i++){D=W.document;if(D.querySelector('#editor')&&D.contains(W.ME.editor))break;await sleep(100);}
+  D=W.document;await sleep(400);
+
+  test('内置组件：markmap 与 wavedrom 已注册',async()=>{
+    const langs=W.ME.listFenceRenderers().map(item=>item.lang);
+    ok(langs.includes('markmap'),'markmap 已注册',langs.join(','));
+    ok(langs.includes('wavedrom'),'wavedrom 已注册');
+    eq(W.ME.listFenceRenderers().find(item=>item.lang==='markmap')?.source,'builtin','markmap source=builtin');
+  });
+
+  test('命令入口：markmap / wavedrom 插入命令已注册',async()=>{
+    const ids=W.ME_TEST.Cmds.map(c=>c.id);
+    ok(ids.includes('markmapblock'),'markmapblock 命令');
+    ok(ids.includes('wavedromblock'),'wavedromblock 命令');
+    ok(typeof W.ME.insertMarkmap==='function'&&typeof W.ME.insertWavedrom==='function','公开插入 API');
+  });
+
+  test('markmap：标题/列表生成 SVG 节点与边',async()=>{
+    await load('```markmap\n# 项目\n## 目标\n- 做 A\n- 做 B\n### 细节\n```');
+    const block=q('#editor .fence-block[data-lang="markmap"]');
+    ok(block,'生成 markmap fence-block');
+    const view=q('.me-markmap',block);
+    ok(view,'生成 .me-markmap');
+    const svg=q('svg.me-markmap-svg',block);
+    ok(svg,'生成 SVG');
+    eq(block.classList.contains('fallback'),false,'不走 fallback');
+    eq(view?.dataset.markmapNodes,'5','节点数 5');
+    ok(qa('.mm-node',block).length===5,'5 个节点');
+    ok(qa('.mm-edges path',block).length===4,'4 条边');
+    ok(block.textContent.includes('项目')&&block.textContent.includes('做 B'),'节点文字可见');
+    eq(q('.fence-msg',block)?.textContent,'','无错误提示');
+  });
+
+  test('markmap：源码往返保持围栏内容',async()=>{
+    const md='```markmap\n# 根\n## 子\n```\n';
+    await load(md);
+    eq(W.ME.serialize(),md,'markmap 源码往返');
+  });
+
+  test('markmap：宽图在块内滚动，不撑破画布',async()=>{
+    const long='这是一个很长很长很长的分支标题用于测试横向溢出';
+    await load('```markmap\n# 根主题\n## '+long+'\n### '+long+'\n#### '+long+'\n##### '+long+'\n```');
+    const wrap=q('.me-markmap',q('#editor .fence-block[data-lang="markmap"]'));
+    const svg=q('svg',wrap);
+    ok(Number(svg.getAttribute('width'))>wrap.clientWidth,'SVG 宽度超过容器');
+    ok(wrap.scrollWidth>wrap.clientWidth,'容器内出现横向滚动');
+    ok(D.documentElement.scrollWidth<=D.documentElement.clientWidth+1,'页面未横向溢出');
+  });
+
+  test('移动端 390：宽 markmap 仍在块内滚动',async()=>{
+    F.style.width='390px';await sleep(320);
+    const long='移动端很长的分支标题用于测试横向滚动';
+    await load('```markmap\n# 根\n## '+long+'\n### '+long+'\n#### '+long+'\n```');
+    const wrap=q('.me-markmap',q('#editor .fence-block[data-lang="markmap"]'));
+    ok(wrap&&wrap.scrollWidth>wrap.clientWidth,'390 宽度下块内滚动');
+    ok(D.documentElement.scrollWidth<=D.documentElement.clientWidth+1,'390 宽度下页面不横向溢出');
+    F.style.width='1100px';await sleep(320);
+  });
+
+  test('wavedrom：JSON 车道、数据标签与头尾',async()=>{
+    await load('```wavedrom\n{"head":{"text":"总线"},"signal":[{"name":"clk","wave":"p..."},{"name":"data","wave":"x=x","data":["A"]}],"foot":{"text":"尾注"}}\n```');
+    const block=q('#editor .fence-block[data-lang="wavedrom"]');
+    ok(block,'生成 wavedrom fence-block');
+    const view=q('.me-wavedrom',block);
+    ok(view,'生成 .me-wavedrom');
+    eq(view?.dataset.wavedromLanes,'2','2 条车道');
+    eq(qa('.wd-lane',block).length,2,'2 个 lane');
+    ok(block.textContent.includes('clk')&&block.textContent.includes('data')&&block.textContent.includes('A'),'车道/数据标签可见');
+    ok(block.textContent.includes('总线')&&block.textContent.includes('尾注'),'头尾文字可见');
+    eq(q('.fence-msg',block)?.textContent,'','无错误提示');
+  });
+
+  test('wavedrom：坏 JSON 走 fallback 且保留源码',async()=>{
+    await load('```wavedrom\n{not json}\n```');
+    const block=q('#editor .fence-block[data-lang="wavedrom"]');
+    ok(block.classList.contains('fallback'),'进入 fallback');
+    ok(q('.fence-fallback',block)?.textContent.includes('{not json}'),'保留源码');
+    ok(q('.fence-msg',block)?.textContent.includes('渲染失败'),'显示渲染失败');
+  });
+
+  test('未注册语言不生成围栏块，仍走普通代码块',async()=>{
+    await load('```unknownlang\nplain\n```');
+    eq(qa('#editor .fence-block[data-lang="unknownlang"]').length,0,'不生成 fence-block');
+    const block=q('#editor .codeblock');
+    ok(block,'走普通代码块');
+    ok(block?.textContent.includes('plain'),'源码可见');
+  });
+
+  test('源码往返：markmap / wavedrom 切换后仍可渲染',async()=>{
+    const md='```markmap\n# 根\n## 子\n```\n\n```wavedrom\n{"signal":[{"name":"a","wave":"01"}]}\n```\n';
+    await load(md);
+    W.ME.toggleSource();await sleep(220);
+    W.ME.toggleSource();await sleep(420);
+    eq(W.ME.serialize(),md,'源码往返');
+    ok(q('#editor .fence-block[data-lang="markmap"] .me-markmap'),'markmap 重新渲染');
+    ok(q('#editor .fence-block[data-lang="wavedrom"] .me-wavedrom'),'wavedrom 重新渲染');
+  });
+
+  test('内置组件：暗色主题输出暗色背景',async()=>{
+    W.ME.State.theme='github-dark';
+    W.ME.applyTheme?.('github-dark');
+    await load('```markmap\n# 暗色\n## 子\n```');
+    const block=q('#editor .fence-block[data-lang="markmap"]');
+    const svg=q('svg',block);
+    ok((svg.getAttribute('style')||'').includes('#0d1117'),'markmap SVG 暗色背景');
+    W.ME.State.theme='github-light';
+    W.ME.applyTheme?.('github-light');
+  });
+
+  for(const [name,fn] of T){D=W.document;try{await fn();}catch(e){record(false,name,e.message);}}
+}
+run().then(()=>{
+  const failed=results.filter(r=>!r.ok).length;
+  document.getElementById('result').textContent=(failed?'FAIL ':'PASS ')+results.length+'/'+results.length+(failed?' | '+results.filter(r=>!r.ok).map(r=>r.name+': '+r.detail).join(' || ').slice(0,1800):'');
+  document.title=(failed?'FAIL ':'PASS ')+results.length+'/'+results.length;
+}).catch(e=>{document.getElementById('result').textContent='ERROR '+e.message;document.title='ERROR';console.error(e);});
+</script>
+</body>
+</html>

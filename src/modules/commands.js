@@ -2,7 +2,7 @@ import { activeBlock, isTextBlock, getCaret, rerenderBlock, reorderLists, focusB
 import { detectLine, copyText } from './line-type.js';
 import { nodeToMd, serialize, topBlockLayout, cellText, escapeCellSource, ensureTrailingParagraph, topBlocks } from './serialize.js';
 import { editor, editorHost, persistedMd, toast, APP_VERSION, $, APP_REPO, APP_RELEASE, $$, warnLog, log, confirmDiscard, ensureHandlePermission, recentPut, lsSet, recentAll, escapeHtml, isMac, saveSettings, lsRemove, DEFAULT_SETTINGS, countWords, updateFileStatus, markDirty, State, APP_SITE, recentDelete, debounce, paperScroll, paper, sourceArea, applyAppearance } from './core.js';
-import { buildTextBlock, buildCodeblock, buildMathBlock, buildMermaidBlock, toggleMermaidEdit, buildHr, buildToc, buildTable, renderMermaidBlock } from './blocks.js';
+import { buildTextBlock, buildCodeblock, buildMathBlock, buildMermaidBlock, toggleMermaidEdit, buildHr, buildToc, buildTable, renderMermaidBlock, buildFenceBlock } from './blocks.js';
 import { openMathEditor, closeLightbox } from './features.js';
 import { commitHistory, undo, redo, History, updateCurrentHistoryView } from './history.js';
 import { fileNew, fileOpen, fileOpenFile, refreshFileTree, switchSidebarPane, fileSave, exportHtml, exportWord, exportDocx, exportEditableHtml, pickImage, loadWelcome, hideFileContextMenu, openMdFile, refreshWorkspaceIndex, saveDraft } from './io.js';
@@ -73,6 +73,16 @@ export function insertMermaid(){
   const tpl='flowchart TD\n  A[开始] --> B[结束]';
   const b=insertNewBlock(()=>buildMermaidBlock(tpl),()=>{});
   if(b&&b.dataset.type==='mermaid'){setTimeout(()=>{if(b.isConnected)toggleMermaidEdit(b);},50);}
+  commitHistory('struct');
+}
+export function insertMarkmap(){
+  const tpl='# 中心主题\n## 分支 A\n- 子项 1\n- 子项 2\n## 分支 B';
+  insertNewBlock(()=>buildFenceBlock('markmap',tpl),()=>{});
+  commitHistory('struct');
+}
+export function insertWavedrom(){
+  const tpl='{\n  "signal": [\n    { "name": "clk", "wave": "p..." },\n    { "name": "data", "wave": "x=x=", "data": ["A0", "A1"] }\n  ]\n}';
+  insertNewBlock(()=>buildFenceBlock('wavedrom',tpl),()=>{});
   commitHistory('struct');
 }
 export function insertHr(){insertNewBlock(()=>buildHr('---'));}
@@ -385,6 +395,8 @@ cmd('task','任务列表','',()=>setBlockType('task'));
 cmd('codeblock','代码块','Ctrl+Shift+K',insertCodeblock);
 cmd('mathblock','公式块','Ctrl+Shift+M',insertMath);
 cmd('mermaidblock','流程图 / 图表 (Mermaid)','',insertMermaid);
+cmd('markmapblock','思维导图 (Markmap)','',insertMarkmap);
+cmd('wavedromblock','数字时序图 (Wavedrom)','',insertWavedrom);
 cmd('table','表格…','',openTableModal);
 cmd('csv-import','导入 CSV 为表格','',importCsv);
 cmd('hr','分割线','',insertHr);

@@ -42,6 +42,7 @@ import * as p1eUtils from './modules/p1e-utils.js';
 import * as p1g from './modules/p1g.js';
 import * as p1h from './modules/p1h.js';
 import * as plugins from './modules/plugins/index.js';
+import * as components from './modules/components/index.js';
 import * as searchQuery from './modules/search-query.js';
 import { ME_API, ME_PUBLIC, ME_TEST, ME_DEBUG } from './modules/public-api.js';
 // 注入 persistedMd 的实现：core 不再直接依赖 serialize / image-codec。
@@ -67,6 +68,9 @@ import { bootstrapTabs } from './modules/tabs.js';
 import { bootstrap_fold } from './modules/fold.js';
 import { bootstrap_mobile } from './modules/mobile.js';
 import { bootstrapPwa } from './modules/pwa.js';
+
+// 内置组件先注册围栏语言，parser 在首次解析时即可识别 markmap / wavedrom。
+components.installBuiltinComponents();
 
 // 启动：基础设置 → 观察器/事件绑定 → 命令注册 → 最后 init()（io 模块内含真正启动）
 bootstrap_core();

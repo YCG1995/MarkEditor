@@ -79,3 +79,42 @@ settings: [
 - `activate` 抛错或权限不足时，插件标记为 `error`，不会中断编辑器启动。
 - 命令和菜单回调异常由宿主捕获并提示，不会把异常抛到编辑器事件循环。
 - 宿主目前是进程内轻量隔离，不是 iframe/Worker 沙箱；第三方插件仍应只通过公开 API 操作编辑器。
+
+## 内置围栏组件
+
+v2.7.0 起，编辑器内置两个通用围栏渲染器，启动时注册到同一个 fence registry：
+
+### markmap
+
+````markdown
+```markmap
+# 中心主题
+## 分支 A
+- 子项 1
+- 子项 2
+## 分支 B
+```
+````
+
+- 标题 `#` 层级决定父子关系，列表缩进决定列表层级。
+- 输出 SVG 思维导图，宽度超出正文时在围栏块内横向滚动，不撑破画布。
+- 支持明暗主题；不加载 markmap 第三方运行时，属于常用语法子集。
+
+### wavedrom
+
+````markdown
+```wavedrom
+{
+  "signal": [
+    { "name": "clk", "wave": "p..." },
+    { "name": "data", "wave": "x=x=", "data": ["A0", "A1"] }
+  ]
+}
+```
+````
+
+- 支持 `signal[].name`、`wave`、`data`，以及 `head.text` / `foot.text`。
+- 波形字符支持 `0/1`、`p/n` 时钟、`.` 保持、`x` 未知、`z` 高阻、`=` 数据总线、`2`–`9` 数字状态。
+- 不支持 Wavedrom 完整 DSL 的 `period` / `phase` / 复杂 config；需要完整能力时可由第三方插件注册同名以外的语言，或在插件中自行实现。
+
+两个组件不依赖网络，也不占用插件 id；第三方插件仍可通过 `ME.registerFenceRenderer(lang, render)` 注册自己的语言。内置组件的实现位于 `src/modules/components/`。
