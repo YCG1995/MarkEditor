@@ -5,7 +5,7 @@ import { openMdFile } from './io/workspace.js';
 import { commitHistory, updateCurrentHistoryView } from './history.js';
 import { headingPlainText } from './heading-text.js';
 import { toggleMermaidEdit, buildMathInlineChildren, buildTextBlock, ensureCompactEditable, expandCompactBlock, isStrippedCompact } from './block-build.js';
-import { toggleFenceFullscreen, closeFenceFullscreen, exportFenceSvg } from './fence-actions.js';
+import { toggleFenceFullscreen, closeFenceFullscreen, exportFenceSvg, adjustFenceZoom, resetFenceView, initFenceViewport } from './fence-actions.js';
 import { copyText, filterStyle } from './line-type.js';
 import { rerenderCode, scheduleMutate, editSource, focusBlock } from './caret.js';
 import { readImageInsert } from './paste.js';
@@ -215,6 +215,7 @@ export function cancelMath(mb){
 
 /* 顶层副作用集中在此，由 main.js 在所有模块就绪后调用，规避循环依赖初始化时序问题 */
 export function bootstrap_features() {
+initFenceViewport();
 editorHost.addEventListener('focusin',e=>{
   const b=e.target.closest&&e.target.closest('.md-block');
   if(b){expandCompactBlock(b);ensureCompactEditable(b);}
@@ -255,6 +256,12 @@ editorHost.addEventListener('click',e=>{
   }
   const mt=e.target.closest('.mermaid-toggle');
   if(mt){e.preventDefault();toggleMermaidEdit(mt.closest('.mermaid-block'));return;}
+  const zoomOut=e.target.closest('.fence-zoom-out');
+  if(zoomOut){e.preventDefault();adjustFenceZoom(zoomOut.closest('.fence-block'),-0.25);return;}
+  const zoomIn=e.target.closest('.fence-zoom-in');
+  if(zoomIn){e.preventDefault();adjustFenceZoom(zoomIn.closest('.fence-block'),0.25);return;}
+  const zoomReset=e.target.closest('.fence-zoom-label');
+  if(zoomReset){e.preventDefault();resetFenceView(zoomReset.closest('.fence-block'));return;}
   const full=e.target.closest('.fence-full');
   if(full){e.preventDefault();toggleFenceFullscreen(full.closest('.fence-block'));return;}
   const svgExport=e.target.closest('.fence-export');
@@ -344,7 +351,13 @@ $('#lightbox-img').addEventListener('pointerdown',e=>{e.preventDefault();Lightbo
 $('#lightbox-img').addEventListener('pointermove',e=>{if(!Lightbox.drag)return;Lightbox.x+=e.clientX-Lightbox.px;Lightbox.y+=e.clientY-Lightbox.py;Lightbox.px=e.clientX;Lightbox.py=e.clientY;renderLightbox();});
 $('#lightbox-img').addEventListener('pointerup',e=>{Lightbox.drag=false;$('#lightbox').classList.remove('dragging');try{e.target.releasePointerCapture(e.pointerId);}catch(err){}});
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&$('.fence-block.fence-full')){e.preventDefault();closeFenceFullscreen();}
+  const block=$('.fence-block.fence-full');
+  if(!block)return;
+  if(e.key==='Escape'){e.preventDefault();closeFenceFullscreen();return;}
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==='+'||e.key==='='){e.preventDefault();adjustFenceZoom(block,0.25);}
+  else if(e.key==='-'||e.key==='_'){e.preventDefault();adjustFenceZoom(block,-0.25);}
+  else if(e.key==='0'){e.preventDefault();resetFenceView(block);}
 },true);
 }
 on('load:after-structure',()=>closeFenceFullscreen());

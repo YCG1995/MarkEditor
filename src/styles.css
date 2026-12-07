@@ -610,6 +610,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   body .fence-block.fence-full .fence-view,body .fence-block.fence-full .fence-output{max-height:none;align-items:flex-start}
   body .fence-block.fence-full .fence-output .me-markmap,body .fence-block.fence-full .fence-output .me-wavedrom,body .fence-block.fence-full .fence-output .me-chart,body .fence-block.fence-full .fence-output .me-function-plot{align-items:flex-start}
   body .fence-block.fence-full .fence-output svg{width:100%;height:auto;max-height:none;margin:0 auto}
+  .fence-block.fence-full .fence-zoom{bottom:10px;gap:4px;padding:4px}
+  .fence-block.fence-full .fence-zoom button{min-width:40px;height:36px;font-size:13px}
   /* 表格工具条单行横滑，触控目标抬到 40px，避免 11 个按钮挤成两行 */
   .table-tools .tt-btn{flex:0 0 auto;min-height:40px;padding:8px 12px;font-size:14px}
   /* selection floating toolbar */
@@ -991,9 +993,18 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
 .fence-toggle,.fence-full,.fence-export{font-size:11.5px;padding:2px 9px;border-radius:20px;background:var(--ui-bg);border:1px solid var(--border);color:var(--muted);transition:var(--transition)}
 .fence-toggle:hover,.fence-full:hover,.fence-export:hover{color:var(--accent);border-color:var(--accent)}
 .fence-full[aria-pressed="true"]{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+.fence-zoom{display:none}
+.fence-zoom button{min-width:34px;height:30px;padding:0 9px;border:1px solid var(--border);border-radius:18px;background:var(--ui-bg);color:var(--ui-text);font:600 12px/1 var(--ui-font);cursor:pointer}
+.fence-zoom button:hover:not(:disabled){color:var(--accent);border-color:var(--accent)}
+.fence-zoom button:disabled{opacity:.38;cursor:default}
+.fence-zoom-label{min-width:58px!important;font-variant-numeric:tabular-nums}
+.fence-block.fence-full .fence-zoom{display:flex;align-items:center;gap:6px;position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:5;padding:5px;background:var(--ui-bg);border:1px solid var(--border);border-radius:24px;box-shadow:0 8px 24px rgba(0,0,0,.16)}
+.fence-block.fence-full .fence-output{overflow:hidden;touch-action:none;cursor:grab}
+.fence-block.fence-full.fence-dragging .fence-output{cursor:grabbing}
+.fence-block.fence-full .fence-output>*{transition:none}
 .fence-block.fence-full{position:fixed;inset:0;z-index:300;margin:0;display:flex;flex-direction:column;justify-content:center;background:var(--ui-bg);box-shadow:0 18px 60px rgba(0,0,0,.28);padding:56px 24px 24px;border-radius:0}
 .fence-block.fence-full .fence-view{flex:1;min-height:0;width:100%;max-height:none;display:flex;align-items:center;justify-content:center;overflow:auto}
-.fence-block.fence-full .fence-output{width:100%;height:100%;max-height:none;display:flex;align-items:center;justify-content:center;overflow:auto}
+.fence-block.fence-full .fence-output{width:100%;height:100%;max-height:none;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .fence-block.fence-full .fence-output .me-markmap,.fence-block.fence-full .fence-output .me-wavedrom,.fence-block.fence-full .fence-output .me-chart,.fence-block.fence-full .fence-output .me-function-plot{display:flex;align-items:center;justify-content:center;width:100%;height:100%;max-height:none;overflow:auto}
 .fence-block.fence-full .fence-output svg{width:100%;height:100%;max-width:100%;max-height:100%;margin:auto}
 body.fence-full-lock{overflow:hidden}

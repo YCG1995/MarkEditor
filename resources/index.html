@@ -617,6 +617,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   body .fence-block.fence-full .fence-view,body .fence-block.fence-full .fence-output{max-height:none;align-items:flex-start}
   body .fence-block.fence-full .fence-output .me-markmap,body .fence-block.fence-full .fence-output .me-wavedrom,body .fence-block.fence-full .fence-output .me-chart,body .fence-block.fence-full .fence-output .me-function-plot{align-items:flex-start}
   body .fence-block.fence-full .fence-output svg{width:100%;height:auto;max-height:none;margin:0 auto}
+  .fence-block.fence-full .fence-zoom{bottom:10px;gap:4px;padding:4px}
+  .fence-block.fence-full .fence-zoom button{min-width:40px;height:36px;font-size:13px}
   /* 表格工具条单行横滑，触控目标抬到 40px，避免 11 个按钮挤成两行 */
   .table-tools .tt-btn{flex:0 0 auto;min-height:40px;padding:8px 12px;font-size:14px}
   /* selection floating toolbar */
@@ -998,9 +1000,18 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
 .fence-toggle,.fence-full,.fence-export{font-size:11.5px;padding:2px 9px;border-radius:20px;background:var(--ui-bg);border:1px solid var(--border);color:var(--muted);transition:var(--transition)}
 .fence-toggle:hover,.fence-full:hover,.fence-export:hover{color:var(--accent);border-color:var(--accent)}
 .fence-full[aria-pressed="true"]{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+.fence-zoom{display:none}
+.fence-zoom button{min-width:34px;height:30px;padding:0 9px;border:1px solid var(--border);border-radius:18px;background:var(--ui-bg);color:var(--ui-text);font:600 12px/1 var(--ui-font);cursor:pointer}
+.fence-zoom button:hover:not(:disabled){color:var(--accent);border-color:var(--accent)}
+.fence-zoom button:disabled{opacity:.38;cursor:default}
+.fence-zoom-label{min-width:58px!important;font-variant-numeric:tabular-nums}
+.fence-block.fence-full .fence-zoom{display:flex;align-items:center;gap:6px;position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:5;padding:5px;background:var(--ui-bg);border:1px solid var(--border);border-radius:24px;box-shadow:0 8px 24px rgba(0,0,0,.16)}
+.fence-block.fence-full .fence-output{overflow:hidden;touch-action:none;cursor:grab}
+.fence-block.fence-full.fence-dragging .fence-output{cursor:grabbing}
+.fence-block.fence-full .fence-output>*{transition:none}
 .fence-block.fence-full{position:fixed;inset:0;z-index:300;margin:0;display:flex;flex-direction:column;justify-content:center;background:var(--ui-bg);box-shadow:0 18px 60px rgba(0,0,0,.28);padding:56px 24px 24px;border-radius:0}
 .fence-block.fence-full .fence-view{flex:1;min-height:0;width:100%;max-height:none;display:flex;align-items:center;justify-content:center;overflow:auto}
-.fence-block.fence-full .fence-output{width:100%;height:100%;max-height:none;display:flex;align-items:center;justify-content:center;overflow:auto}
+.fence-block.fence-full .fence-output{width:100%;height:100%;max-height:none;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .fence-block.fence-full .fence-output .me-markmap,.fence-block.fence-full .fence-output .me-wavedrom,.fence-block.fence-full .fence-output .me-chart,.fence-block.fence-full .fence-output .me-function-plot{display:flex;align-items:center;justify-content:center;width:100%;height:100%;max-height:none;overflow:auto}
 .fence-block.fence-full .fence-output svg{width:100%;height:100%;max-width:100%;max-height:100%;margin:auto}
 body.fence-full-lock{overflow:hidden}
@@ -1407,7 +1418,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.0";
+  var APP_VERSION = "2.9.1";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -2698,7 +2709,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     el.dataset.fence = fence2;
     el.id = uid();
     el.setAttribute("contenteditable", "false");
-    el.innerHTML = '<div class="code-actions" contenteditable="false"><span class="code-lang">' + escapeHtml(cleanLang || "fence") + '</span><button class="fence-toggle" type="button">编辑</button><button class="fence-full" type="button" aria-pressed="false" title="全屏查看">全屏</button><button class="fence-export" type="button" title="导出 SVG">导出 SVG</button><button class="code-copy" type="button">复制</button></div><div class="fence-view" contenteditable="false"><div class="fence-output"></div><div class="fence-msg"></div></div><textarea class="fence-edit" hidden spellcheck="false"></textarea>';
+    el.innerHTML = '<div class="code-actions" contenteditable="false"><span class="code-lang">' + escapeHtml(cleanLang || "fence") + '</span><button class="fence-toggle" type="button">编辑</button><button class="fence-full" type="button" aria-pressed="false" title="全屏查看">全屏</button><button class="fence-export" type="button" title="导出 SVG">导出 SVG</button><button class="code-copy" type="button">复制</button></div><div class="fence-zoom" contenteditable="false" role="group" aria-label="组件缩放"><button class="fence-zoom-out" type="button" aria-label="缩小">−</button><button class="fence-zoom-label" type="button" title="复位到 100%">100%</button><button class="fence-zoom-in" type="button" aria-label="放大">+</button></div><div class="fence-view" contenteditable="false"><div class="fence-output"></div><div class="fence-msg"></div></div><textarea class="fence-edit" hidden spellcheck="false"></textarea>';
     $(".fence-edit", el).value = String(code2 || "");
     requestAnimationFrame(() => renderFenceBlock(el));
     return el;
@@ -15710,6 +15721,167 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   }
 
   // src/modules/fence-actions.js
+  var FENCE_ZOOM_MIN = 0.5;
+  var FENCE_ZOOM_MAX = 4;
+  var fenceViews = /* @__PURE__ */ new WeakMap();
+  var fenceViewportBound = false;
+  function clampFenceScale(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return 1;
+    return Math.min(FENCE_ZOOM_MAX, Math.max(FENCE_ZOOM_MIN, number));
+  }
+  function fenceZoomLabel(scale) {
+    return Math.round(clampFenceScale(scale) * 100) + "%";
+  }
+  function ensureFenceView(block2) {
+    let view2 = fenceViews.get(block2);
+    if (!view2) {
+      view2 = { scale: 1, x: 0, y: 0, drag: null, pinch: null, pointers: /* @__PURE__ */ new Map() };
+      fenceViews.set(block2, view2);
+    }
+    return view2;
+  }
+  function fenceViewTarget(block2) {
+    if (!block2 || !block2.querySelector) return null;
+    return block2.querySelector(".me-markmap,.me-wavedrom,.me-chart,.me-function-plot") || block2.querySelector(".fence-output");
+  }
+  function syncFenceZoomControls(block2, view2) {
+    const label = $(".fence-zoom-label", block2);
+    if (label) label.textContent = fenceZoomLabel(view2.scale);
+    const out = $(".fence-zoom-out", block2);
+    const plus = $(".fence-zoom-in", block2);
+    if (out) out.disabled = view2.scale <= FENCE_ZOOM_MIN + 1e-6;
+    if (plus) plus.disabled = view2.scale >= FENCE_ZOOM_MAX - 1e-6;
+  }
+  function applyFenceView(block2) {
+    const view2 = ensureFenceView(block2);
+    const target = fenceViewTarget(block2);
+    if (target) {
+      const win = block2.ownerDocument && block2.ownerDocument.defaultView;
+      const mobile = !!(win && win.matchMedia && win.matchMedia("(max-width:620px)").matches);
+      target.style.transformOrigin = mobile ? "0% 0%" : "50% 50%";
+      target.style.willChange = "transform";
+      target.style.transform = "translate(" + view2.x.toFixed(1) + "px," + view2.y.toFixed(1) + "px) scale(" + view2.scale + ")";
+    }
+    syncFenceZoomControls(block2, view2);
+  }
+  function resetFenceView(block2) {
+    const view2 = ensureFenceView(block2);
+    view2.scale = 1;
+    view2.x = 0;
+    view2.y = 0;
+    view2.drag = null;
+    view2.pinch = null;
+    view2.pointers.clear();
+    const target = fenceViewTarget(block2);
+    if (target) {
+      target.style.transform = "";
+      target.style.transformOrigin = "";
+      target.style.willChange = "";
+    }
+    syncFenceZoomControls(block2, view2);
+  }
+  function setFenceZoom(block2, value) {
+    if (!block2) return 1;
+    const view2 = ensureFenceView(block2);
+    const next = clampFenceScale(value);
+    if (next === view2.scale) return next;
+    view2.scale = next;
+    if (next <= 1) {
+      view2.x = 0;
+      view2.y = 0;
+    }
+    applyFenceView(block2);
+    return next;
+  }
+  function adjustFenceZoom(block2, delta) {
+    return setFenceZoom(block2, ensureFenceView(block2).scale + Number(delta || 0));
+  }
+  function wheelFenceZoom(block2, deltaY) {
+    const view2 = ensureFenceView(block2);
+    const factor = Math.exp(-Number(deltaY || 0) * 15e-4);
+    return setFenceZoom(block2, view2.scale * factor);
+  }
+  function beginFencePointer(block2, pointerId, x2, y) {
+    const view2 = ensureFenceView(block2);
+    view2.pointers.set(pointerId, { x: x2, y });
+    if (view2.pointers.size >= 2) {
+      const points = Array.from(view2.pointers.values()).slice(0, 2);
+      view2.pinch = {
+        distance: Math.max(1, Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y)),
+        scale: view2.scale
+      };
+      view2.drag = null;
+    } else {
+      view2.drag = { id: pointerId, x: x2, y, startX: view2.x, startY: view2.y };
+    }
+  }
+  function moveFencePointer(block2, pointerId, x2, y) {
+    const view2 = ensureFenceView(block2);
+    if (!view2.pointers.has(pointerId)) return false;
+    view2.pointers.set(pointerId, { x: x2, y });
+    if (view2.pointers.size >= 2 && view2.pinch) {
+      const points = Array.from(view2.pointers.values()).slice(0, 2);
+      const distance = Math.max(1, Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y));
+      view2.scale = clampFenceScale(view2.pinch.scale * distance / view2.pinch.distance);
+      applyFenceView(block2);
+      return true;
+    }
+    if (view2.drag && view2.drag.id === pointerId && view2.scale > 1) {
+      view2.x = view2.drag.startX + x2 - view2.drag.x;
+      view2.y = view2.drag.startY + y - view2.drag.y;
+      applyFenceView(block2);
+      return true;
+    }
+    return false;
+  }
+  function endFencePointer(block2, pointerId) {
+    const view2 = ensureFenceView(block2);
+    view2.pointers.delete(pointerId);
+    if (view2.pointers.size < 2) view2.pinch = null;
+    if (view2.drag && view2.drag.id === pointerId) view2.drag = null;
+    if (view2.pointers.size === 1) {
+      const entry = Array.from(view2.pointers.entries())[0];
+      view2.drag = { id: entry[0], x: entry[1].x, y: entry[1].y, startX: view2.x, startY: view2.y };
+    }
+  }
+  function initFenceViewport() {
+    if (fenceViewportBound) return;
+    fenceViewportBound = true;
+    document.addEventListener("pointerdown", (event) => {
+      const block2 = event.target.closest && event.target.closest(".fence-block.fence-full");
+      if (!block2 || !event.target.closest(".fence-output") || event.button && event.button !== 0) return;
+      event.preventDefault();
+      block2.classList.add("fence-dragging");
+      beginFencePointer(block2, event.pointerId, event.clientX, event.clientY);
+    }, { passive: false });
+    document.addEventListener("pointermove", (event) => {
+      const block2 = $(".fence-block.fence-full");
+      if (!block2) return;
+      if (moveFencePointer(block2, event.pointerId, event.clientX, event.clientY)) event.preventDefault();
+    }, { passive: false });
+    const end = (event) => {
+      const block2 = $(".fence-block.fence-full");
+      if (!block2) return;
+      endFencePointer(block2, event.pointerId);
+      const view2 = ensureFenceView(block2);
+      if (!view2.pointers.size) block2.classList.remove("fence-dragging");
+    };
+    document.addEventListener("pointerup", end);
+    document.addEventListener("pointercancel", end);
+    document.addEventListener("wheel", (event) => {
+      const block2 = event.target.closest && event.target.closest(".fence-block.fence-full");
+      if (!block2 || !event.target.closest(".fence-output")) return;
+      event.preventDefault();
+      wheelFenceZoom(block2, event.deltaY);
+    }, { passive: false });
+    document.addEventListener("dblclick", (event) => {
+      const block2 = event.target.closest && event.target.closest(".fence-block.fence-full");
+      if (!block2 || !event.target.closest(".fence-output")) return;
+      event.preventDefault();
+      resetFenceView(block2);
+    });
+  }
   function fenceExportName(lang, date = /* @__PURE__ */ new Date()) {
     const safe = String(lang || "diagram").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "diagram";
     const pad2 = (value) => String(value).padStart(2, "0");
@@ -15753,7 +15925,8 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   function closeFenceFullscreen() {
     let closed = false;
     $$(".fence-block.fence-full").forEach((block2) => {
-      block2.classList.remove("fence-full");
+      resetFenceView(block2);
+      block2.classList.remove("fence-full", "fence-dragging");
       syncFenceFullButton(block2, false);
       closed = true;
     });
@@ -15765,6 +15938,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     const open = !block2.classList.contains("fence-full");
     closeFenceFullscreen();
     if (open) {
+      resetFenceView(block2);
       block2.classList.add("fence-full");
       document.body.classList.add("fence-full-lock");
     }
@@ -16814,6 +16988,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     if (out) out.style.display = "";
   }
   function bootstrap_features() {
+    initFenceViewport();
     editorHost.addEventListener("focusin", (e) => {
       const b = e.target.closest && e.target.closest(".md-block");
       if (b) {
@@ -16874,6 +17049,24 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
       if (mt) {
         e.preventDefault();
         toggleMermaidEdit(mt.closest(".mermaid-block"));
+        return;
+      }
+      const zoomOut = e.target.closest(".fence-zoom-out");
+      if (zoomOut) {
+        e.preventDefault();
+        adjustFenceZoom(zoomOut.closest(".fence-block"), -0.25);
+        return;
+      }
+      const zoomIn = e.target.closest(".fence-zoom-in");
+      if (zoomIn) {
+        e.preventDefault();
+        adjustFenceZoom(zoomIn.closest(".fence-block"), 0.25);
+        return;
+      }
+      const zoomReset = e.target.closest(".fence-zoom-label");
+      if (zoomReset) {
+        e.preventDefault();
+        resetFenceView(zoomReset.closest(".fence-block"));
         return;
       }
       const full = e.target.closest(".fence-full");
@@ -17051,9 +17244,23 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
       }
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && $(".fence-block.fence-full")) {
+      const block2 = $(".fence-block.fence-full");
+      if (!block2) return;
+      if (e.key === "Escape") {
         e.preventDefault();
         closeFenceFullscreen();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        adjustFenceZoom(block2, 0.25);
+      } else if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        adjustFenceZoom(block2, -0.25);
+      } else if (e.key === "0") {
+        e.preventDefault();
+        resetFenceView(block2);
       }
     }, true);
   }

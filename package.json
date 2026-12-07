@@ -1,6 +1,6 @@
 {
   "name": "markeditor-desktop",
-  "version": "2.9.0",
+  "version": "2.9.1",
   "description": "MarkEditor — 单文件离线 Markdown 编辑器的 Neutralinojs 桌面打包工程",
   "scripts": {
     "dev": "npm run build:web && neu run",
@@ -43,7 +43,7 @@
     "test:pwa": "npm run stage:pwa && node tests/run-pwa-test.mjs",
     "test:fresh": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-fresh-profile.ps1",
     "test:clean-env": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-clean-env.ps1",
-    "test": "npm run check:undef && npm run test:unit && npm run test:e2e && npm run test:fresh && npm run test:clean-env && npm run test:edit-ops && npm run test:mode-matrix && npm run test:compact && npm run test:blank && npm run test:ui && npm run test:session && npm run test:mobile && npm run test:docx && npm run test:p0 && npm run test:p0-plugins && npm run test:p1-plugins && npm run test:p1b-plugins && npm run test:p1c-plugins && npm run test:p1d-plugins && npm run test:p1e-plugins && npm run test:p1f-plugins && npm run test:p1g-plugins && npm run test:p1h-plugins && npm run test:p1i-plugins && npm run test:p1j-components && npm run test:p1k-components2 && npm run test:p1l-fence-actions && npm run test:spec && npm run test:user-journey && npm run test:io-failure && npm run test:table-matrix && npm run test:tabs-matrix && npm run test:export-golden && npm run test:a11y && npm run test:paste-matrix && npm run test:backup && npm run test:p2 && npm run test:pwa",
+    "test": "npm run check:undef && npm run test:unit && npm run test:e2e && npm run test:fresh && npm run test:clean-env && npm run test:edit-ops && npm run test:mode-matrix && npm run test:compact && npm run test:blank && npm run test:ui && npm run test:session && npm run test:mobile && npm run test:docx && npm run test:p0 && npm run test:p0-plugins && npm run test:p1-plugins && npm run test:p1b-plugins && npm run test:p1c-plugins && npm run test:p1d-plugins && npm run test:p1e-plugins && npm run test:p1f-plugins && npm run test:p1g-plugins && npm run test:p1h-plugins && npm run test:p1i-plugins && npm run test:p1j-components && npm run test:p1k-components2 && npm run test:p1l-fence-actions && npm run test:p1m-fence-zoom && npm run test:spec && npm run test:user-journey && npm run test:io-failure && npm run test:table-matrix && npm run test:tabs-matrix && npm run test:export-golden && npm run test:a11y && npm run test:paste-matrix && npm run test:backup && npm run test:p2 && npm run test:pwa",
     "test:export-golden:update": "node tests/update-export-golden.mjs",
     "test:coverage:changed": "node tests/coverage/changed-coverage.mjs",
     "test:paste-matrix": "node tests/run-test-cdp.mjs --file paste-matrix.test.html --name paste-matrix --timeout 90000",
@@ -59,7 +59,8 @@
     "test:p1i-plugins": "node tests/run-test-cdp.mjs --file p1i-plugins.test.html --name p1i-plugins --timeout 120000",
     "test:p1j-components": "node tests/run-test-cdp.mjs --file p1j-components.test.html --name p1j-components --timeout 120000",
     "test:p1k-components2": "node tests/run-test-cdp.mjs --file p1k-components2.test.html --name p1k-components2 --timeout 120000",
-    "test:p1l-fence-actions": "node tests/run-test-cdp.mjs --file p1l-fence-actions.test.html --name p1l-fence-actions --timeout 120000"
+    "test:p1l-fence-actions": "node tests/run-test-cdp.mjs --file p1l-fence-actions.test.html --name p1l-fence-actions --timeout 120000",
+    "test:p1m-fence-zoom": "node tests/run-test-cdp.mjs --file p1m-fence-zoom.test.html --name p1m-fence-zoom --timeout 120000"
   },
   "license": "MIT",
   "devDependencies": {

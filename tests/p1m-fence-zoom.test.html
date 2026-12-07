@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P1-M fence zoom regression</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1100px;height:720px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✖ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function eq(a,b,name){record(Object.is(a,b),name,Object.is(a,b)?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+function ok(cond,name,detail){record(!!cond,name,detail||'');}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');let W,D;
+const q=(sel,root=D)=>root.querySelector(sel);
+const T=[];const test=(name,fn)=>T.push([name,fn]);
+function chartMd(){return '```chart\n{"type":"bar","data":{"labels":["A","B"],"datasets":[{"label":"营收","data":[3,6]}]}}\n```';}
+async function load(md){W.ME.State.filename='p1m.md';W.ME.loadMarkdown(md);await sleep(420);}
+function block(){return q('#editor .fence-block[data-lang="chart"]');}
+function openFull(){const b=block();q('.fence-full',b).click();return b;}
+function label(){return q('.fence-zoom-label',block()).textContent.trim();}
+function transform(){return q('.me-chart',block()).style.transform;}
+function pointer(type,target,x,y,id=1){
+  return target.dispatchEvent(new W.PointerEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y,pointerId:id,pointerType:'touch',isPrimary:id===1,button:0,buttons:type==='pointerup'?0:1}));
+}
+function key(value){const e=new W.KeyboardEvent('keydown',{key:value,bubbles:true,cancelable:true});D.dispatchEvent(e);return e;}
+
+async function run(){
+  W=F.contentWindow;
+  for(let i=0;i<100&&!W.ME;i++)await sleep(100);
+  if(!W.ME)throw new Error('window.ME 未就绪');
+  for(let i=0;i<100;i++){D=W.document;if(D.querySelector('#editor')&&D.contains(W.ME.editor))break;await sleep(100);}
+  D=W.document;await sleep(400);
+
+  test('缩放控件：默认隐藏，四按钮与缩放条并存',async()=>{
+    await load(chartMd());
+    const b=block();
+    ok(b,'生成 chart fence-block');
+    ok(q('.fence-zoom',b),'缩放条存在');
+    eq(W.getComputedStyle(q('.fence-zoom',b)).display,'none','非全屏隐藏');
+    ok(q('.fence-zoom-out',b)&&q('.fence-zoom-label',b)&&q('.fence-zoom-in',b),'缩小/百分比/放大按钮');
+    eq(q('.fence-zoom-label',b).textContent,'100%','初始 100%');
+  });
+
+  test('全屏：显示缩放条并接管触摸',async()=>{
+    const b=openFull();
+    ok(b.classList.contains('fence-full'),'已全屏');
+    eq(W.getComputedStyle(q('.fence-zoom',b)).display,'flex','全屏显示缩放条');
+    eq(W.getComputedStyle(q('.fence-output',b)).touchAction,'none','触摸手势不被页面接管');
+    eq(W.getComputedStyle(q('.fence-output',b)).overflow,'hidden','输出层不再原生滚动');
+  });
+
+  test('按钮：放大到 125%，缩小回 100%',async()=>{
+    let b=block();
+    q('.fence-zoom-in',b).click();
+    eq(label(),'125%','放大后 125%');
+    ok(transform().includes('scale(1.25)'),'transform 使用 1.25',transform());
+    q('.fence-zoom-out',b).click();
+    eq(label(),'100%','缩小回 100%');
+    ok(transform().includes('scale(1)'),'transform 回到 1',transform());
+  });
+
+  test('按钮：百分比点击复位',async()=>{
+    q('.fence-zoom-in',block()).click();
+    q('.fence-zoom-in',block()).click();
+    eq(label(),'150%','先放大到 150%');
+    q('.fence-zoom-label',block()).click();
+    eq(label(),'100%','点击百分比复位');
+    eq(transform(),'','复位清空 transform');
+  });
+
+  test('边界：最大 400% 与最小 50%',async()=>{
+    const b=block();
+    for(let i=0;i<20;i++)q('.fence-zoom-in',b).click();
+    eq(label(),'400%','最大 400%');
+    ok(q('.fence-zoom-in',b).disabled,'放大按钮禁用');
+    for(let i=0;i<30;i++)q('.fence-zoom-out',b).click();
+    eq(label(),'50%','最小 50%');
+    ok(q('.fence-zoom-out',b).disabled,'缩小按钮禁用');
+    q('.fence-zoom-label',b).click();
+  });
+
+  test('键盘：+ / - / 0',async()=>{
+    key('+');
+    eq(label(),'125%','+ 放大');
+    key('-');
+    eq(label(),'100%','- 缩小');
+    key('+');
+    key('+');
+    eq(label(),'150%','连续放大');
+    key('0');
+    eq(label(),'100%','0 复位');
+  });
+
+  test('滚轮：向上滚动放大并阻止页面滚动',async()=>{
+    const chart=q('.me-chart',block());
+    const e=new W.WheelEvent('wheel',{deltaY:-300,bubbles:true,cancelable:true});
+    chart.dispatchEvent(e);
+    ok(e.defaultPrevented,'wheel 默认行为已阻止');
+    const value=parseInt(label(),10);
+    ok(value>100&&value<400,'滚轮放大到 '+value+'%');
+    const sm=transform().match(/scale\(([\d.]+)\)/);eq(Math.round(parseFloat(sm&&sm[1]||'0')*100),value,'transform 与标签一致',transform());
+    q('.fence-zoom-label',block()).click();
+  });
+
+  test('拖动：放大后单指平移',async()=>{
+    const b=block();
+    q('.fence-zoom-in',b).click();
+    q('.fence-zoom-in',b).click();
+    const chart=q('.me-chart',b);
+    const down=pointer('pointerdown',chart,400,400,11);
+    ok(down===false,'pointerdown 阻止默认行为');
+    pointer('pointermove',chart,460,430,11);
+    pointer('pointerup',chart,460,430,11);
+    ok(/translate\(60px,\s*30px\)/.test(transform()),'平移 60/30',transform());
+    eq(label(),'150%','缩放保持不变');
+    q('.fence-zoom-label',b).click();
+  });
+
+  test('双指：拉开距离放大',async()=>{
+    const b=block();
+    const chart=q('.me-chart',b);
+    pointer('pointerdown',chart,400,400,21);
+    pointer('pointerdown',chart,500,400,22);
+    pointer('pointermove',chart,600,400,22);
+    eq(label(),'200%','双指距离翻倍到 200%');
+    pointer('pointerup',chart,600,400,22);
+    pointer('pointerup',chart,400,400,21);
+    q('.fence-zoom-label',b).click();
+  });
+
+  test('双击：复位缩放与平移',async()=>{
+    const b=block();
+    q('.fence-zoom-in',b).click();
+    q('.fence-zoom-in',b).click();
+    pointer('pointerdown',q('.me-chart',b),400,400,31);
+    pointer('pointermove',q('.me-chart',b),430,420,31);
+    pointer('pointerup',q('.me-chart',b),430,420,31);
+    q('.me-chart',b).dispatchEvent(new W.MouseEvent('dblclick',{bubbles:true,cancelable:true}));
+    eq(label(),'100%','双击回到 100%');
+    eq(transform(),'','双击清空 transform');
+  });
+
+  test('退出与重进：缩放状态复位',async()=>{
+    const b=block();
+    q('.fence-zoom-in',b).click();
+    eq(label(),'125%','退出前 125%');
+    q('.fence-full',b).click();
+    ok(!b.classList.contains('fence-full'),'已退出');
+    q('.fence-full',b).click();
+    eq(label(),'100%','重进为 100%');
+    eq(transform(),'','重进无残留 transform');
+  });
+
+  test('Esc：关闭全屏并复位',async()=>{
+    const b=block();
+    q('.fence-zoom-in',b).click();
+    key('Escape');
+    ok(!b.classList.contains('fence-full'),'Esc 关闭');
+    q('.fence-full',b).click();
+    eq(label(),'100%','再次打开 100%');
+  });
+
+  test('切换文档：关闭全屏且不残留缩放',async()=>{
+    const b=block();
+    q('.fence-zoom-in',b).click();
+    await load('');
+    ok(!D.body.classList.contains('fence-full-lock'),'解除滚动锁');
+    await load(chartMd());
+    q('.fence-full',block()).click();
+    eq(label(),'100%','新文档 100%');
+    eq(transform(),'','新文档无 transform');
+  });
+
+  test('手机尺寸：缩放条仍可见且不横向溢出',async()=>{
+    W.ME.loadMarkdown(chartMd());await sleep(300);
+    const b=block();
+    q('.fence-full',b).click();
+    const bar=q('.fence-zoom',b).getBoundingClientRect();
+    ok(bar.width>0&&bar.height>0,'缩放条有尺寸');
+    ok(bar.left>=0&&bar.right<=W.innerWidth,'缩放条在视口内',JSON.stringify(bar));
+    ok(D.documentElement.scrollWidth<=D.documentElement.clientWidth,'页面无横向溢出');
+  });
+
+  for(const [name,fn] of T){D=W.document;try{await fn();}catch(e){record(false,name,e.message);}}
+}
+run().then(()=>{
+  const failed=results.filter(r=>!r.ok).length;
+  document.getElementById('result').textContent=(failed?'FAIL ':'PASS ')+results.filter(r=>r.ok).length+'/'+results.length+(failed?' | '+results.filter(r=>!r.ok).map(r=>r.name+': '+r.detail).join(' || ').slice(0,2000):'');
+  document.title=(failed?'FAIL ':'PASS ')+results.filter(r=>r.ok).length+'/'+results.length;
+}).catch(e=>{document.getElementById('result').textContent='ERROR '+e.message;document.title='ERROR';console.error(e);});
+</script>
+</body>
+</html>

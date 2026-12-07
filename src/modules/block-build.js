@@ -423,6 +423,10 @@ export function buildFenceBlock(lang, code, fence='```'){
     '<button class="fence-full" type="button" aria-pressed="false" title="全屏查看">全屏</button>'+
     '<button class="fence-export" type="button" title="导出 SVG">导出 SVG</button>'+
     '<button class="code-copy" type="button">复制</button></div>'+
+    '<div class="fence-zoom" contenteditable="false" role="group" aria-label="组件缩放">'+
+    '<button class="fence-zoom-out" type="button" aria-label="缩小">−</button>'+
+    '<button class="fence-zoom-label" type="button" title="复位到 100%">100%</button>'+
+    '<button class="fence-zoom-in" type="button" aria-label="放大">+</button></div>'+
     '<div class="fence-view" contenteditable="false"><div class="fence-output"></div><div class="fence-msg"></div></div>'+
     '<textarea class="fence-edit" hidden spellcheck="false"></textarea>';
   $('.fence-edit',el).value=String(code||'');
