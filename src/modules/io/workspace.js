@@ -1,5 +1,5 @@
 /* 工作区：目录树、文件打开/重命名/删除、工作区索引与相对图片解析。 */
-import { State, $, $$, toast, markSaved, escapeHtml, ensureHandlePermission, getRecent, lsGet, recentPut, recordRecent, updateFileStatus } from '../core.js';
+import { State, $, $$, toast, markSaved, escapeHtml, ensureHandlePermission, getRecent, lsGet, recentPut, recordRecent, updateFileStatus, saveSettings } from '../core.js';
 import { loadMarkdown } from '../parser.js';
 import { copyText } from '../line-type.js';
 import { readTextFile } from './encoding.js';
@@ -8,9 +8,12 @@ import { snapshotBeforeLeave } from './version-snapshots.js';
 import { openInTab } from '../tabs.js';
 import { moveToTrash } from './trash.js';
 import { isMarkdownName, workspaceFileKind, workspaceFileIcon } from '../p1e-utils.js';
+import { sidebarOrderFor, sortSidebarEntries, moveSidebarEntry, sidebarOrderKey } from '../sidebar-order.js';
+import { contextMenuItems, getContextMenuItem } from '../menu-registry.js';
 let pendingRestore=null;
 let pendingRestoreMode='full';
 let pendingRestoreCleanup=null;
+let treeDrag=null;
 export async function openMdFile(fileHandle,path='',skipConfirm=false){
   cancelPendingWorkspaceRestore();
   let file,read;
@@ -53,7 +56,7 @@ export function showFileContextMenu(row,entry,path,kind,x,y){
   ctxFileInfo={row,entry,path,kind};
   const menu=$('#file-ctx-menu');
   const items=[];
-  const it=(ico,label,act,extra='')=>'<div class="ctx-item" data-act="'+act+'" '+extra+'><span class="ctx-ico">'+ico+'</span><span>'+label+'</span></div>';
+  const it=(ico,label,act,extra='')=>'<div class="ctx-item" data-act="'+act+'" '+extra+'><span class="ctx-ico">'+ico+'</span><span>'+escapeHtml(label)+'</span></div>';
   const sep='<div class="ctx-sep"></div>';
   if(kind==='file'){
     items.push(it('📄','打开','open'));
@@ -65,6 +68,8 @@ export function showFileContextMenu(row,entry,path,kind,x,y){
     items.push(sep);
     items.push(it('🔗','复制文件路径','copy-path'));
     items.push(it('📂','打开文件位置','open-location'));
+    items.push(it('↑','上移显示','move-up'));
+    items.push(it('↓','下移显示','move-down'));
     items.push(it('ℹ️','属性','properties'));
   }else if(kind==='asset'){
     items.push(it('📄','打开','open'));
@@ -76,6 +81,8 @@ export function showFileContextMenu(row,entry,path,kind,x,y){
     items.push(sep);
     items.push(it('🔗','复制文件路径','copy-path'));
     items.push(it('📂','打开文件位置','open-location'));
+    items.push(it('↑','上移显示','move-up'));
+    items.push(it('↓','下移显示','move-down'));
     items.push(it('ℹ️','属性','properties'));
   }else{
     items.push(it('📁','打开','open'));
@@ -88,8 +95,12 @@ export function showFileContextMenu(row,entry,path,kind,x,y){
     items.push(sep);
     items.push(it('🔗','复制路径','copy-path'));
     items.push(it('📂','打开位置','open-location'));
+    items.push(it('↑','上移显示','move-up'));
+    items.push(it('↓','下移显示','move-down'));
     items.push(it('ℹ️','属性','properties'));
   }
+  const extra=contextMenuItems(kind,[]);
+  if(extra.length){items.push(sep);extra.forEach(item=>items.push(it(escapeHtml(item.icon||'•'),item.label,'plugin:'+item.id,item.danger?'class="ctx-item danger"':'')));}
   menu.innerHTML=items.join('');
   menu.classList.add('show');
   const mw=menu.offsetWidth||200,mh=menu.offsetHeight||300;
@@ -180,6 +191,20 @@ async function ctxProperties({entry,path,kind}){
   else{let count=0;try{for await(const e of entry.values())count++;}catch(err){}info+='\n项目数：'+count;}
   alert(info);hideFileContextMenu();
 }
+async function ctxMoveEntry({path,kind},dir){
+  hideFileContextMenu();
+  const parent=sidebarParent(path);
+  const rows=$$('#file-tree .tree-row').filter(row=>sidebarParent(row.dataset.path)===parent&&row.dataset.kind===kind);
+  const names=rows.map(row=>row.dataset.path.split('/').pop());
+  const source=String(path||'').split('/').pop();
+  const index=names.indexOf(source);
+  const target=names[index+dir];
+  if(index<0||!target){toast(dir<0?'已经是第一个':'已经是最后一个');return;}
+  const next=moveSidebarEntry(names,names,source,target,dir>0);
+  saveTreeOrder(parent,next);
+  await refreshFileTree();
+  toast(dir<0?'已上移显示顺序':'已下移显示顺序');
+}
 const FILE_CTX_ACTIONS={
   open:ctxOpen,
   'open-new':ctxOpenNew,
@@ -190,10 +215,19 @@ const FILE_CTX_ACTIONS={
   'new-folder':info=>ctxCreateEntry(info,true),
   'copy-path':ctxCopyPath,
   'open-location':ctxOpenLocation,
+  'move-up':info=>ctxMoveEntry(info,-1),
+  'move-down':info=>ctxMoveEntry(info,1),
   properties:ctxProperties,
 };
 export async function fileCtxAction(act){
   const info=ctxFileInfo;if(!info)return;
+  if(String(act||'').startsWith('plugin:')){
+    const item=getContextMenuItem(String(act).slice(7));
+    if(!item||!item.run)return;
+    try{await item.run(info);hideFileContextMenu();}
+    catch(e){toast('插件操作失败：'+(e.message||e));hideFileContextMenu();}
+    return;
+  }
   const handler=FILE_CTX_ACTIONS[act];if(!handler)return;
   try{await handler(info);}
   catch(e){toast('操作失败：'+(e.message||e));hideFileContextMenu();}
@@ -211,13 +245,66 @@ export async function fileCtxAction(act){
     await entry.remove({recursive:true});
   }
 }
+function sidebarParent(path){return String(path||'').split('/').slice(0,-1).join('/');}
+function saveTreeOrder(parent,names){
+  if(!State.settings.sidebar)State.settings.sidebar={allFiles:false};
+  if(!State.settings.sidebar.order||typeof State.settings.sidebar.order!=='object')State.settings.sidebar.order={};
+  const rootName=State.workspaceRoot?.name||State.dirHandle?.name||'workspace';
+  State.settings.sidebar.order[sidebarOrderKey(rootName,parent)]=names;
+  saveSettings();
+}
+function clearTreeDrag(){
+  $$('#file-tree .tree-row.dragging,#file-tree .tree-row.drop-target,#file-tree .tree-row.drop-after').forEach(row=>row.classList.remove('dragging','drop-target','drop-after'));
+  treeDrag=null;
+}
+function attachTreeDrag(row,entry,path,kind,siblingNames){
+  row.draggable=true;
+  row.addEventListener('dragstart',e=>{
+    if(kind==='directory'&&$('.tree-caret',row)?.contains(e.target)){e.preventDefault();return;}
+    treeDrag={path,kind,name:entry.name,parent:sidebarParent(path),names:siblingNames.slice()};
+    row.classList.add('dragging');
+    try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',path);}catch(err){}
+  });
+  row.addEventListener('dragend',()=>clearTreeDrag());
+  row.addEventListener('dragover',e=>{
+    if(!treeDrag||treeDrag.path===path)return;
+    if(treeDrag.parent!==sidebarParent(path)||treeDrag.kind!==kind)return;
+    e.preventDefault();
+    try{e.dataTransfer.dropEffect='move';}catch(err){}
+    const rect=row.getBoundingClientRect();
+    const after=e.clientY>rect.top+rect.height/2;
+    $$('#file-tree .tree-row.drop-target').forEach(r=>{if(r!==row)r.classList.remove('drop-target','drop-after');});
+    row.classList.add('drop-target');
+    row.classList.toggle('drop-after',after);
+  });
+  row.addEventListener('dragleave',e=>{
+    if(e.relatedTarget&&row.contains(e.relatedTarget))return;
+    row.classList.remove('drop-target','drop-after');
+  });
+  row.addEventListener('drop',async e=>{
+    if(!treeDrag||treeDrag.path===path)return;
+    if(treeDrag.parent!==sidebarParent(path)||treeDrag.kind!==kind)return;
+    e.preventDefault();e.stopPropagation();
+    const rect=row.getBoundingClientRect();
+    const after=e.clientY>rect.top+rect.height/2;
+    const next=moveSidebarEntry(treeDrag.names,siblingNames,treeDrag.name,entry.name,after);
+    const parent=treeDrag.parent;
+    clearTreeDrag();
+    saveTreeOrder(parent,next);
+    await refreshFileTree();
+    toast('已调整显示顺序');
+  });
+}
 export async function listDirectory(handle,path,host,depth){
   host.innerHTML='';const entries=[];
   const allFiles=!!(State.settings&&State.settings.sidebar&&State.settings.sidebar.allFiles);
   try{for await(const entry of handle.values())if(entry.kind==='directory'||allFiles||isMarkdownName(entry.name))entries.push(entry);}
   catch(e){host.innerHTML='<div class="file-empty">无法读取目录：'+escapeHtml(e.message||e)+'</div>';return;}
-  entries.sort((a,b)=>a.kind===b.kind?a.name.localeCompare(b.name,'zh-CN'):(a.kind==='directory'?-1:1));
-  for(const entry of entries){
+  const rootName=State.workspaceRoot?.name||State.dirHandle?.name||'workspace';
+  const order=sidebarOrderFor(State.settings,rootName,path);
+  const sorted=sortSidebarEntries(entries,order);
+  const siblingNames=sorted.map(e=>e.name);
+  for(const entry of sorted){
     const childPath=path?path+'/'+entry.name:entry.name;
     const kind=entry.kind==='directory'?'directory':workspaceFileKind(entry.name);
     const isMd=kind==='markdown';
@@ -225,6 +312,7 @@ export async function listDirectory(handle,path,host,depth){
     const row=document.createElement('div');row.className='tree-row '+(kind==='directory'?'dir':isMd?'file':'asset');row.style.paddingLeft=(7+depth*14)+'px';row.dataset.path=childPath;row.dataset.kind=kind;
     row.innerHTML='<span class="tree-caret">'+(kind==='directory'?'▸':'')+'</span><span class="tree-icon">'+workspaceFileIcon(kind)+'</span><span class="tree-name">'+escapeHtml(entry.name)+'</span>';
     node.appendChild(row);host.appendChild(node);
+    attachTreeDrag(row,entry,childPath,kind,siblingNames);
     if(kind==='directory'){
       const children=document.createElement('div');children.className='tree-children';node.appendChild(children);
       row.addEventListener('click',async()=>{const open=node.classList.toggle('open');$('.tree-caret',row).textContent=open?'▾':'▸';if(open){State.expandedDirs.add(childPath);await listDirectory(entry,childPath,children,depth+1);}else State.expandedDirs.delete(childPath);saveWorkspaceState();});

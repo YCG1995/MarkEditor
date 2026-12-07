@@ -257,6 +257,10 @@ code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);border-ra
 .ctx-menu .ctx-item.has-sub:hover>.ctx-submenu,.ctx-menu .ctx-item.has-sub.sub-open>.ctx-submenu{display:block}
 .ctx-menu .ctx-item.has-sub.sub-left>.ctx-submenu{left:auto;right:100%;margin-right:2px}
 .tree-row.context-target{background:var(--ui-hover);border-radius:5px}
+.tree-row.dragging{opacity:.45}
+.tree-row.drop-target{background:var(--accent-soft);outline:1px dashed var(--accent);outline-offset:-1px}
+.tree-row.drop-target.drop-after{box-shadow:inset 0 -2px 0 var(--accent)}
+.tree-row.drop-target:not(.drop-after){box-shadow:inset 0 2px 0 var(--accent)}
 img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outline-offset:2px}
 /* 相对路径图片缺失：直接显示原始路径，方便定位和批量修复 */
 .md-img.img-missing{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 9px;border:1px dashed #cf222e;border-radius:6px;background:rgba(207,34,46,.06);color:#cf222e;font:.82em/1.5 var(--mono);vertical-align:middle}
@@ -961,6 +965,18 @@ body.me-show-markers .md-marker.md-hidden{
 body.me-show-markers.p0-readonly .md-block.active>.md-marker,
 body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
 
+
+/* P1-G 快速修改 / 文字样式 */
+.easy-modify-modal{max-width:520px}
+.easy-section{padding:10px 0;border-bottom:1px solid var(--ui-border)}
+.easy-section:last-child{border-bottom:0}
+.easy-title{font-weight:600;margin-bottom:8px}
+.easy-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
+.easy-row .inp{min-width:150px;flex:1}
+.easy-hint{color:var(--ui-muted);font-size:12px}
+#ctx-menu .mi.danger span:first-child{color:var(--danger,#c33)}
+@media (max-width:640px){.easy-modify-modal{width:calc(100vw - 28px)}.easy-row .inp{width:100%;min-width:0}}
+
 </style>
 </head>
 <body>
@@ -1350,7 +1366,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.3.2";
+  var APP_VERSION = "2.4.0";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -1439,7 +1455,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   var DEFAULT_SETTINGS = {
     image: { mode: "copy", directory: "assets", path: "relative" },
     markdown: { emoji: true, autoDraft: true, autoSave: true, staticMarkers: false },
-    sidebar: { allFiles: false },
+    sidebar: { allFiles: false, order: {} },
     appearance: { fontSize: 16, lineHeight: 1.7, fontFamily: "", pageWidth: null },
     export: { paper: "A4", orientation: "portrait", fontSize: 10.5, imageWidth: 100, margin: 64, frontMatter: false, header: "", footer: "" }
   };
@@ -1851,7 +1867,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     }
     return "";
   }
-  var ALLOWED_STYLE = /^(color|font-size|background|background-color|text-align|zoom|width|height|max-width|max-height|font-weight|font-style|text-decoration|line-height)$/i;
+  var ALLOWED_STYLE = /^(color|font-size|background|background-color|text-align|zoom|width|height|max-width|max-height|font-weight|font-style|text-decoration|line-height|vertical-align|letter-spacing|font-family)$/i;
   function filterStyle(st) {
     if (!st) return "";
     return st.split(";").map((x2) => x2.trim()).filter((x2) => {
@@ -8669,6 +8685,14 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
       for (const c of node2.childNodes) inner += nodeToMd(c, depth + 1);
       return inner;
     }
+    if (node2.tagName === "SPAN" && !node2.classList.contains("block-content") && !node2.classList.contains("li-body")) {
+      const style = filterStyle(node2.getAttribute("style") || "");
+      if (style) {
+        let inner = "";
+        for (const c of node2.childNodes) inner += nodeToMd(c, depth + 1);
+        return '<span style="' + escapeAttr(style) + '">' + inner + "</span>";
+      }
+    }
     if (node2.classList.contains("footnote-ref")) {
       const a = $("a", node2);
       return "[^" + (a && a.dataset.footnote || "") + "]";
@@ -13739,13 +13763,13 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
         handleTabMenuAction(item.dataset.act);
       });
       menu.addEventListener("keydown", (e) => {
-        const items = $$(".ctx-item", menu);
-        if (!items.length) return;
-        const i2 = items.indexOf(document.activeElement);
+        const items2 = $$(".ctx-item", menu);
+        if (!items2.length) return;
+        const i2 = items2.indexOf(document.activeElement);
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault();
-          const n = (i2 + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-          items[n].focus();
+          const n = (i2 + (e.key === "ArrowDown" ? 1 : -1) + items2.length) % items2.length;
+          items2[n].focus();
         } else if (e.key === "Escape") {
           e.preventDefault();
           hideTabContextMenu(true);
@@ -14197,10 +14221,95 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     return "·";
   }
 
+  // src/modules/sidebar-order.js
+  function sidebarOrderKey(rootName, parentPath) {
+    return String(rootName || "") + "::" + String(parentPath || "");
+  }
+  function sidebarOrderFor(settings, rootName, parentPath) {
+    const all = settings && settings.sidebar && settings.sidebar.order;
+    const list2 = all && all[sidebarOrderKey(rootName, parentPath)];
+    return Array.isArray(list2) ? list2 : [];
+  }
+  function sortSidebarEntries(entries, order = []) {
+    const rank = /* @__PURE__ */ new Map();
+    (Array.isArray(order) ? order : []).forEach((name, index) => {
+      if (!rank.has(name)) rank.set(name, index);
+    });
+    return entries.slice().sort((a, b) => {
+      const ad = a.kind === "directory", bd = b.kind === "directory";
+      if (ad !== bd) return ad ? -1 : 1;
+      const ai = rank.has(a.name) ? rank.get(a.name) : Infinity;
+      const bi = rank.has(b.name) ? rank.get(b.name) : Infinity;
+      if (ai !== bi) return ai - bi;
+      return String(a.name).localeCompare(String(b.name), "zh-CN");
+    });
+  }
+  function moveSidebarEntry(order, allNames, source, target, after = false) {
+    const names = [];
+    const seen = /* @__PURE__ */ new Set();
+    const push = (name) => {
+      if (typeof name !== "string" || !name || seen.has(name)) return;
+      seen.add(name);
+      names.push(name);
+    };
+    (Array.isArray(order) ? order : []).forEach(push);
+    (Array.isArray(allNames) ? allNames : []).forEach(push);
+    const from = names.indexOf(source);
+    if (from < 0 || source === target || !names.includes(target)) return names;
+    names.splice(from, 1);
+    let index = names.indexOf(target);
+    if (index < 0) return names;
+    if (after) index++;
+    names.splice(index, 0, source);
+    return names;
+  }
+
+  // src/modules/menu-registry.js
+  var VALID_CONTEXTS = /* @__PURE__ */ new Set(["editor", "file", "asset", "directory", "table"]);
+  var items = /* @__PURE__ */ new Map();
+  function normalize2(def) {
+    if (!def || typeof def !== "object") throw new Error("菜单项必须是对象");
+    const id = String(def.id || "").trim();
+    const label = String(def.label || "").trim();
+    if (!id || !label) throw new Error("菜单项需要 id 和 label");
+    const contexts = (Array.isArray(def.contexts) ? def.contexts : [def.context || "editor"]).map((c) => String(c)).filter((c) => VALID_CONTEXTS.has(c));
+    if (!contexts.length) throw new Error("菜单项没有合法上下文");
+    if (!def.command && typeof def.run !== "function") throw new Error("菜单项需要 command 或 run");
+    return {
+      id,
+      label,
+      contexts: Array.from(new Set(contexts)),
+      command: def.command ? String(def.command) : "",
+      run: typeof def.run === "function" ? def.run : null,
+      order: Number.isFinite(def.order) ? def.order : 100,
+      danger: !!def.danger,
+      icon: def.icon ? String(def.icon) : "•"
+    };
+  }
+  function registerContextMenuItem(def) {
+    const item = normalize2(def);
+    items.set(item.id, item);
+    return item.id;
+  }
+  function unregisterContextMenuItem(id) {
+    return items.delete(String(id));
+  }
+  function getContextMenuItem(id) {
+    return items.get(String(id)) || null;
+  }
+  function listContextMenuItems(context) {
+    const list2 = Array.from(items.values());
+    return (context ? list2.filter((item) => item.contexts.includes(context)) : list2).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  }
+  function contextMenuItems(context, base2 = []) {
+    return base2.concat(listContextMenuItems(context));
+  }
+
   // src/modules/io/workspace.js
   var pendingRestore = null;
   var pendingRestoreMode = "full";
   var pendingRestoreCleanup = null;
+  var treeDrag = null;
   async function openMdFile(fileHandle, path = "", skipConfirm = false) {
     cancelPendingWorkspaceRestore();
     let file, read;
@@ -14270,45 +14379,56 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     row.classList.add("context-target");
     ctxFileInfo = { row, entry, path, kind };
     const menu = $("#file-ctx-menu");
-    const items = [];
-    const it = (ico, label, act, extra = "") => '<div class="ctx-item" data-act="' + act + '" ' + extra + '><span class="ctx-ico">' + ico + "</span><span>" + label + "</span></div>";
+    const items2 = [];
+    const it = (ico, label, act, extra2 = "") => '<div class="ctx-item" data-act="' + act + '" ' + extra2 + '><span class="ctx-ico">' + ico + "</span><span>" + escapeHtml(label) + "</span></div>";
     const sep = '<div class="ctx-sep"></div>';
     if (kind === "file") {
-      items.push(it("📄", "打开", "open"));
-      items.push(it("🗔", "在新窗口中打开", "open-new"));
-      items.push(sep);
-      items.push(it("✏️", "重命名", "rename"));
-      items.push(it("📋", "创建副本", "duplicate"));
-      items.push(it("🗑", "删除", "delete", 'class="ctx-item danger"'));
-      items.push(sep);
-      items.push(it("🔗", "复制文件路径", "copy-path"));
-      items.push(it("📂", "打开文件位置", "open-location"));
-      items.push(it("ℹ️", "属性", "properties"));
+      items2.push(it("📄", "打开", "open"));
+      items2.push(it("🗔", "在新窗口中打开", "open-new"));
+      items2.push(sep);
+      items2.push(it("✏️", "重命名", "rename"));
+      items2.push(it("📋", "创建副本", "duplicate"));
+      items2.push(it("🗑", "删除", "delete", 'class="ctx-item danger"'));
+      items2.push(sep);
+      items2.push(it("🔗", "复制文件路径", "copy-path"));
+      items2.push(it("📂", "打开文件位置", "open-location"));
+      items2.push(it("↑", "上移显示", "move-up"));
+      items2.push(it("↓", "下移显示", "move-down"));
+      items2.push(it("ℹ️", "属性", "properties"));
     } else if (kind === "asset") {
-      items.push(it("📄", "打开", "open"));
-      items.push(it("🗔", "在新窗口中打开", "open-new"));
-      items.push(sep);
-      items.push(it("✏️", "重命名", "rename"));
-      items.push(it("📋", "创建副本", "duplicate"));
-      items.push(it("🗑", "删除", "delete", 'class="ctx-item danger"'));
-      items.push(sep);
-      items.push(it("🔗", "复制文件路径", "copy-path"));
-      items.push(it("📂", "打开文件位置", "open-location"));
-      items.push(it("ℹ️", "属性", "properties"));
+      items2.push(it("📄", "打开", "open"));
+      items2.push(it("🗔", "在新窗口中打开", "open-new"));
+      items2.push(sep);
+      items2.push(it("✏️", "重命名", "rename"));
+      items2.push(it("📋", "创建副本", "duplicate"));
+      items2.push(it("🗑", "删除", "delete", 'class="ctx-item danger"'));
+      items2.push(sep);
+      items2.push(it("🔗", "复制文件路径", "copy-path"));
+      items2.push(it("📂", "打开文件位置", "open-location"));
+      items2.push(it("↑", "上移显示", "move-up"));
+      items2.push(it("↓", "下移显示", "move-down"));
+      items2.push(it("ℹ️", "属性", "properties"));
     } else {
-      items.push(it("📁", "打开", "open"));
-      items.push(sep);
-      items.push(it("📄", "新建文件", "new-file"));
-      items.push(it("📁", "新建文件夹", "new-folder"));
-      items.push(sep);
-      items.push(it("✏️", "重命名", "rename"));
-      items.push(it("🗑", "删除", "delete", 'class="ctx-item danger"'));
-      items.push(sep);
-      items.push(it("🔗", "复制路径", "copy-path"));
-      items.push(it("📂", "打开位置", "open-location"));
-      items.push(it("ℹ️", "属性", "properties"));
+      items2.push(it("📁", "打开", "open"));
+      items2.push(sep);
+      items2.push(it("📄", "新建文件", "new-file"));
+      items2.push(it("📁", "新建文件夹", "new-folder"));
+      items2.push(sep);
+      items2.push(it("✏️", "重命名", "rename"));
+      items2.push(it("🗑", "删除", "delete", 'class="ctx-item danger"'));
+      items2.push(sep);
+      items2.push(it("🔗", "复制路径", "copy-path"));
+      items2.push(it("📂", "打开位置", "open-location"));
+      items2.push(it("↑", "上移显示", "move-up"));
+      items2.push(it("↓", "下移显示", "move-down"));
+      items2.push(it("ℹ️", "属性", "properties"));
     }
-    menu.innerHTML = items.join("");
+    const extra = contextMenuItems(kind, []);
+    if (extra.length) {
+      items2.push(sep);
+      extra.forEach((item) => items2.push(it(escapeHtml(item.icon || "•"), item.label, "plugin:" + item.id, item.danger ? 'class="ctx-item danger"' : "")));
+    }
+    menu.innerHTML = items2.join("");
     menu.classList.add("show");
     const mw = menu.offsetWidth || 200, mh = menu.offsetHeight || 300;
     menu.style.left = Math.min(x2, window.innerWidth - mw - 4) + "px";
@@ -14501,6 +14621,23 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     alert(info);
     hideFileContextMenu();
   }
+  async function ctxMoveEntry({ path, kind }, dir) {
+    hideFileContextMenu();
+    const parent = sidebarParent(path);
+    const rows = $$("#file-tree .tree-row").filter((row) => sidebarParent(row.dataset.path) === parent && row.dataset.kind === kind);
+    const names = rows.map((row) => row.dataset.path.split("/").pop());
+    const source = String(path || "").split("/").pop();
+    const index = names.indexOf(source);
+    const target = names[index + dir];
+    if (index < 0 || !target) {
+      toast(dir < 0 ? "已经是第一个" : "已经是最后一个");
+      return;
+    }
+    const next = moveSidebarEntry(names, names, source, target, dir > 0);
+    saveTreeOrder(parent, next);
+    await refreshFileTree();
+    toast(dir < 0 ? "已上移显示顺序" : "已下移显示顺序");
+  }
   var FILE_CTX_ACTIONS = {
     open: ctxOpen,
     "open-new": ctxOpenNew,
@@ -14511,11 +14648,25 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     "new-folder": (info) => ctxCreateEntry(info, true),
     "copy-path": ctxCopyPath,
     "open-location": ctxOpenLocation,
+    "move-up": (info) => ctxMoveEntry(info, -1),
+    "move-down": (info) => ctxMoveEntry(info, 1),
     properties: ctxProperties
   };
   async function fileCtxAction(act) {
     const info = ctxFileInfo;
     if (!info) return;
+    if (String(act || "").startsWith("plugin:")) {
+      const item = getContextMenuItem(String(act).slice(7));
+      if (!item || !item.run) return;
+      try {
+        await item.run(info);
+        hideFileContextMenu();
+      } catch (e) {
+        toast("插件操作失败：" + (e.message || e));
+        hideFileContextMenu();
+      }
+      return;
+    }
     const handler = FILE_CTX_ACTIONS[act];
     if (!handler) return;
     try {
@@ -14550,6 +14701,71 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
       await entry.remove({ recursive: true });
     }
   }
+  function sidebarParent(path) {
+    return String(path || "").split("/").slice(0, -1).join("/");
+  }
+  function saveTreeOrder(parent, names) {
+    if (!State.settings.sidebar) State.settings.sidebar = { allFiles: false };
+    if (!State.settings.sidebar.order || typeof State.settings.sidebar.order !== "object") State.settings.sidebar.order = {};
+    const rootName = State.workspaceRoot?.name || State.dirHandle?.name || "workspace";
+    State.settings.sidebar.order[sidebarOrderKey(rootName, parent)] = names;
+    saveSettings();
+  }
+  function clearTreeDrag() {
+    $$("#file-tree .tree-row.dragging,#file-tree .tree-row.drop-target,#file-tree .tree-row.drop-after").forEach((row) => row.classList.remove("dragging", "drop-target", "drop-after"));
+    treeDrag = null;
+  }
+  function attachTreeDrag(row, entry, path, kind, siblingNames) {
+    row.draggable = true;
+    row.addEventListener("dragstart", (e) => {
+      if (kind === "directory" && $(".tree-caret", row)?.contains(e.target)) {
+        e.preventDefault();
+        return;
+      }
+      treeDrag = { path, kind, name: entry.name, parent: sidebarParent(path), names: siblingNames.slice() };
+      row.classList.add("dragging");
+      try {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", path);
+      } catch (err2) {
+      }
+    });
+    row.addEventListener("dragend", () => clearTreeDrag());
+    row.addEventListener("dragover", (e) => {
+      if (!treeDrag || treeDrag.path === path) return;
+      if (treeDrag.parent !== sidebarParent(path) || treeDrag.kind !== kind) return;
+      e.preventDefault();
+      try {
+        e.dataTransfer.dropEffect = "move";
+      } catch (err2) {
+      }
+      const rect = row.getBoundingClientRect();
+      const after = e.clientY > rect.top + rect.height / 2;
+      $$("#file-tree .tree-row.drop-target").forEach((r) => {
+        if (r !== row) r.classList.remove("drop-target", "drop-after");
+      });
+      row.classList.add("drop-target");
+      row.classList.toggle("drop-after", after);
+    });
+    row.addEventListener("dragleave", (e) => {
+      if (e.relatedTarget && row.contains(e.relatedTarget)) return;
+      row.classList.remove("drop-target", "drop-after");
+    });
+    row.addEventListener("drop", async (e) => {
+      if (!treeDrag || treeDrag.path === path) return;
+      if (treeDrag.parent !== sidebarParent(path) || treeDrag.kind !== kind) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = row.getBoundingClientRect();
+      const after = e.clientY > rect.top + rect.height / 2;
+      const next = moveSidebarEntry(treeDrag.names, siblingNames, treeDrag.name, entry.name, after);
+      const parent = treeDrag.parent;
+      clearTreeDrag();
+      saveTreeOrder(parent, next);
+      await refreshFileTree();
+      toast("已调整显示顺序");
+    });
+  }
   async function listDirectory(handle, path, host2, depth) {
     host2.innerHTML = "";
     const entries = [];
@@ -14560,8 +14776,11 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
       host2.innerHTML = '<div class="file-empty">无法读取目录：' + escapeHtml(e.message || e) + "</div>";
       return;
     }
-    entries.sort((a, b) => a.kind === b.kind ? a.name.localeCompare(b.name, "zh-CN") : a.kind === "directory" ? -1 : 1);
-    for (const entry of entries) {
+    const rootName = State.workspaceRoot?.name || State.dirHandle?.name || "workspace";
+    const order = sidebarOrderFor(State.settings, rootName, path);
+    const sorted = sortSidebarEntries(entries, order);
+    const siblingNames = sorted.map((e) => e.name);
+    for (const entry of sorted) {
       const childPath = path ? path + "/" + entry.name : entry.name;
       const kind = entry.kind === "directory" ? "directory" : workspaceFileKind(entry.name);
       const isMd = kind === "markdown";
@@ -14575,6 +14794,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
       row.innerHTML = '<span class="tree-caret">' + (kind === "directory" ? "▸" : "") + '</span><span class="tree-icon">' + workspaceFileIcon(kind) + '</span><span class="tree-name">' + escapeHtml(entry.name) + "</span>";
       node2.appendChild(row);
       host2.appendChild(node2);
+      attachTreeDrag(row, entry, childPath, kind, siblingNames);
       if (kind === "directory") {
         const children = document.createElement("div");
         children.className = "tree-children";
@@ -15131,9 +15351,9 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
           return;
         }
       }
-      const items = dt && dt.items;
-      if (items && items.length && window.DataTransferItem && "webkitGetAsEntry" in DataTransferItem.prototype) {
-        for (const item of Array.from(items)) {
+      const items2 = dt && dt.items;
+      if (items2 && items2.length && window.DataTransferItem && "webkitGetAsEntry" in DataTransferItem.prototype) {
+        for (const item of Array.from(items2)) {
           if (item.kind !== "file") continue;
           const entry = item.webkitGetAsEntry();
           if (!entry) continue;
@@ -15331,11 +15551,11 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     invalidateHeadingOffsets();
   }, 100);
   function syncOutlineVisibility() {
-    const items = $$("#outline .ol-item");
-    if (!items.length) return;
+    const items2 = $$("#outline .ol-item");
+    if (!items2.length) return;
     const collapsed = State.outlineCollapsed;
     const hiddenStack = [];
-    items.forEach((b) => {
+    items2.forEach((b) => {
       const lv = +b.dataset.lv;
       while (hiddenStack.length && hiddenStack[hiddenStack.length - 1] >= lv) hiddenStack.pop();
       const isHidden = hiddenStack.length > 0;
@@ -15348,7 +15568,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     });
     const toggleAll = $("#outline-toggle-all");
     if (toggleAll) {
-      const anyExpanded = items.some((b) => b.dataset.haschild === "1" && !collapsed.has(b.dataset.target));
+      const anyExpanded = items2.some((b) => b.dataset.haschild === "1" && !collapsed.has(b.dataset.target));
       toggleAll.textContent = anyExpanded ? "折叠" : "展开";
     }
   }
@@ -15401,10 +15621,10 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     const src = State.sourceMode ? $("#source-area") : null;
     if (src && typeof src.value === "string") s = taskStats(src.value);
     else {
-      const items = $$("#editor .md-block.task");
-      if (items.length) {
-        s.total = items.length;
-        items.forEach((b) => {
+      const items2 = $$("#editor .md-block.task");
+      if (items2.length) {
+        s.total = items2.length;
+        items2.forEach((b) => {
           if (b.classList.contains("checked") || b.dataset.checked === "1") s.done++;
         });
       }
@@ -18925,9 +19145,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   // src/modules/commands/menus.js
   var MENUS = [
     { label: "文件", items: ["new", "tabNew", "templateNew", "templateSave", "tabClose", "-", "open", "openFile", { sub: "最近工作区", recent: "workspace" }, { sub: "最近文件", recent: "file" }, "refreshWorkspace", "resourceManager", "-", "save", "saveAs", "versionHistory", "-", "backupExport", "backupImport", "-", "exportDocx", "exportWord", "exportHtml", "exportEditable", "copyMd", "-", "print"] },
-    { label: "编辑", items: ["undo", "redo", "-", "find", "replace", "spellcheck", "globalSearch", "quickOpen", "-", "copyRich", "-", "mdPadding", "-", "markdownLint", "-", "navBack", "navForward", "-", "palette"] },
-    { label: "段落", items: ["text", "h1", "h2", "h3", "h4", "h5", "h6", "-", "quote", "ul", "ol", "task", "-", "codeblock", "mathblock", "table", "hr", "toc", "-", "indent", "outdent"] },
-    { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "link", "image", "-", "clearInline", "removeBlankLines", "-", { sub: "文本转换", items: [{ cmd: "textUpper", label: "转为大写" }, { cmd: "textLower", label: "转为小写" }, { cmd: "textTitle", label: "单词首字母大写" }, { cmd: "textFullWidth", label: "转为全角" }, { cmd: "textHalfWidth", label: "转为半角" }, { cmd: "textSortLines", label: "按行排序" }, { cmd: "textUniqueLines", label: "按行去重" }, { cmd: "textTrimEnds", label: "去除行尾空格" }] }] },
+    { label: "编辑", items: ["undo", "redo", "-", "find", "replace", "spellcheck", "globalSearch", "quickOpen", "-", "copyRich", "-", "mdPadding", "-", "markdownLint", "easyModify", "-", "navBack", "navForward", "-", "palette"] },
+    { label: "段落", items: ["text", "h1", "h2", "h3", "h4", "h5", "h6", "-", "quote", "ul", "ol", "task", "-", "codeblock", "mathblock", "table", "hr", "toc", "-", "indent", "outdent", "easyUnwrapBlock"] },
+    { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "link", "image", "-", "clearInline", "removeBlankLines", "-", { sub: "文本转换", items: [{ cmd: "textUpper", label: "转为大写" }, { cmd: "textLower", label: "转为小写" }, { cmd: "textTitle", label: "单词首字母大写" }, { cmd: "textFullWidth", label: "转为全角" }, { cmd: "textHalfWidth", label: "转为半角" }, { cmd: "textSortLines", label: "按行排序" }, { cmd: "textUniqueLines", label: "按行去重" }, { cmd: "textTrimEnds", label: "去除行尾空格" }] }, { sub: "文字样式", items: [{ cmd: "styleSuper", label: "上标" }, { cmd: "styleSub", label: "下标" }, { cmd: "styleFontUp", label: "增大字号" }, { cmd: "styleFontDown", label: "减小字号" }, { cmd: "styleSpacingUp", label: "增大字距" }, { cmd: "styleSpacingDown", label: "减小字距" }, { cmd: "styleClear", label: "清除文字样式" }] }] },
     { label: "插入", items: ["codeblock", "mathblock", "mermaidblock", "table", "tableEnhance", "hr", "toc", "-", "link", "image", "dateTime"] },
     { label: "视图", items: ["sidebar", "showFiles", "sidebarAllFiles", "showOutline", "source", "-", "focus", "typewriter", "fullscreen", "appWindow", "installGuide", "-", "rightOutline", "bookmarkToggle", "bookmarkList", "bookmarkPrev", "bookmarkNext", "-", "readOnly", "noImage", "staticMarkers", "blurMode", "actionDock", "hotkeys", "-", "collapseAll", "expandAll", "collapseAllLists", "expandAllLists", "-", "zoomOut", "zoomReset", "zoomIn", "-", "pageNarrow", "pageStandard", "pageWide", "pageFull", "-", "headingNumber", { sub: "编号起始级别", items: [{ cmd: "headingStart1", label: "从 H1 开始" }, { cmd: "headingStart2", label: "从 H2 开始" }, { cmd: "headingStart3", label: "从 H3 开始" }, { cmd: "headingStart4", label: "从 H4 开始" }] }, { sub: "主题", items: THEMES.map((t) => ({ theme: t[0], label: t[1] })) }] },
     { label: "帮助", items: ["palette", "-", "settings", "about", "welcome"] }
@@ -19027,16 +19247,16 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (panel.dataset.loading === "1" || !force && panel.dataset.loaded === "1") return;
     panel.dataset.loading = "1";
     log("读取最近记录:", kind);
-    const items = await recentAll(kind);
+    const items2 = await recentAll(kind);
     panel.innerHTML = "";
     panel.dataset.loading = "0";
     panel.dataset.loaded = "1";
-    log("最近记录数量:", kind, items.length);
-    if (!items.length) {
+    log("最近记录数量:", kind, items2.length);
+    if (!items2.length) {
       panel.innerHTML = '<button class="mi" disabled>暂无最近记录</button>';
       return;
     }
-    items.forEach((item) => {
+    items2.forEach((item) => {
       const b = document.createElement("button");
       b.className = "mi";
       b.textContent = item.path || item.name;
@@ -19062,15 +19282,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     clear.textContent = "清除最近记录";
     clear.onclick = async () => {
       log("清除最近记录:", kind);
-      for (const item of items) await recentDelete(item.id);
+      for (const item of items2) await recentDelete(item.id);
       panel.dataset.loaded = "0";
       panel.innerHTML = '<button class="mi" disabled>暂无最近记录</button>';
     };
     panel.appendChild(clear);
   }
-  function renderMenuItems(container, items) {
+  function renderMenuItems(container, items2) {
     container.innerHTML = "";
-    items.forEach((it) => {
+    items2.forEach((it) => {
       if (it === "-") {
         const s = document.createElement("div");
         s.className = "mi-sep";
@@ -19412,14 +19632,14 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function iconOf(item) {
     return item.kind === "directory" ? "📁" : "📄";
   }
-  function renderTrashList(items) {
+  function renderTrashList(items2) {
     const host2 = $("#trash-list");
     if (!host2) return;
-    if (!items || !items.length) {
+    if (!items2 || !items2.length) {
       host2.innerHTML = '<div class="trash-empty">回收站是空的。删除的文件会先放在这里。</div>';
       return;
     }
-    host2.innerHTML = items.map((item) => {
+    host2.innerHTML = items2.map((item) => {
       const meta = [item.path || item.name, fmtTime(item.ts), (item.fileCount || 0) + " 个文件", fmtBytes(item.bytes)].filter(Boolean).join(" · ");
       return '<div class="trash-item" data-id="' + escapeHtml(item.id) + '"><div class="trash-main"><div class="trash-name">' + iconOf(item) + " " + escapeHtml(item.name) + '</div><div class="trash-meta" title="' + escapeHtml(item.path || "") + '">' + escapeHtml(meta) + '</div></div><div class="trash-actions"><button class="btn" data-trash-act="restore">恢复</button><button class="btn danger" data-trash-act="delete">彻底删除</button></div></div>';
     }).join("");
@@ -19938,15 +20158,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     div.innerHTML = "当前文档还没有历史版本。<br>保存文件后会自动记录，也可点击“立即创建快照”。";
     return div;
   }
-  function renderList(items) {
+  function renderList(items2) {
     const box = $("#version-list");
     if (!box) return;
     box.innerHTML = "";
-    if (!items.length) {
+    if (!items2.length) {
       box.appendChild(emptyState());
       return;
     }
-    items.forEach((item) => {
+    items2.forEach((item) => {
       const row = document.createElement("div");
       row.className = "version-item" + (item.id === selectedId ? " active" : "");
       row.dataset.id = item.id;
@@ -19984,16 +20204,16 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     });
   }
   async function refreshVersionList() {
-    const items = await listVersions(currentDocKey());
-    currentItems = items;
-    if (selectedId && !items.some((v) => v.id === selectedId)) {
+    const items2 = await listVersions(currentDocKey());
+    currentItems = items2;
+    if (selectedId && !items2.some((v) => v.id === selectedId)) {
       selectedId = "";
       clearPreview();
     }
-    renderList(items);
+    renderList(items2);
     const name = $("#version-doc-name");
     if (name) name.textContent = State.filename || "untitled.md";
-    return items;
+    return items2;
   }
   function clearPreview() {
     const pre = $("#version-preview");
@@ -20067,12 +20287,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
   async function clearVersionHistory() {
     const key = currentDocKey();
-    const items = await listVersions(key);
-    if (!items.length) {
+    const items2 = await listVersions(key);
+    if (!items2.length) {
       toast("当前文档没有历史版本");
       return 0;
     }
-    if (!confirm("确定清空当前文档的全部 " + items.length + " 个版本吗？此操作不可撤销。")) return 0;
+    if (!confirm("确定清空当前文档的全部 " + items2.length + " 个版本吗？此操作不可撤销。")) return 0;
     const n = await clearVersions(key);
     forgetSnapshotClock(key);
     selectedId = "";
@@ -20802,21 +21022,26 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       e.preventDefault();
       const m = $("#ctx-menu");
       m.innerHTML = "";
-      CTX.forEach((id) => {
-        if (id === "-") {
+      contextMenuItems("editor", CTX).forEach((entry) => {
+        if (entry === "-") {
           m.insertAdjacentHTML("beforeend", '<div class="mi-sep"></div>');
           return;
         }
-        const c = CmdMap[id];
+        const plugin = typeof entry === "object" && entry ? entry : null;
+        const c = plugin ? plugin.command ? CmdMap[plugin.command] : null : CmdMap[entry];
+        if (!c && !(plugin && plugin.run)) return;
+        const label = c ? c.title : plugin.label || "";
         const b = document.createElement("button");
-        b.className = "mi";
-        b.innerHTML = "<span>" + escapeHtml(c.title) + '</span><span class="mi-k">' + (c.hot ? escapeHtml(hotLabel(c.hot)) : "") + "</span>";
+        b.className = "mi" + (plugin && plugin.danger ? " danger" : "");
+        b.dataset.menuId = plugin ? plugin.id : "";
+        b.innerHTML = "<span>" + escapeHtml(label) + '</span><span class="mi-k">' + (c && c.hot ? escapeHtml(hotLabel(c.hot)) : "") + "</span>";
         b.addEventListener("mousedown", (ev) => ev.preventDefault());
-        b.onclick = () => {
+        b.onclick = async () => {
           m.classList.remove("show");
           updateCurrentHistoryView();
-          c.run();
-          if (c.id !== "undo" && c.id !== "redo") commitHistory("struct");
+          if (c) c.run();
+          else if (plugin && plugin.run) await plugin.run({ editor, context: "editor" });
+          if (!c || c.id !== "undo" && c.id !== "redo") commitHistory("struct");
         };
         m.appendChild(b);
       });
@@ -22168,15 +22393,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     $$(".p0-ro-tab", panel).forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
     const list2 = $("#p0-ro-list", panel);
     if (!list2) return;
-    const items = outlineData(tab);
+    const items2 = outlineData(tab);
     const count = $("#p0-ro-count", panel);
-    if (count) count.textContent = String(items.length);
-    if (!items.length) {
+    if (count) count.textContent = String(items2.length);
+    if (!items2.length) {
       list2.innerHTML = '<div class="p0-ro-empty">' + (State.sourceMode && tab !== "headings" ? "切回渲染模式查看" : "暂无内容") + "</div>";
       return;
     }
     list2.innerHTML = "";
-    items.forEach((item, i2) => {
+    items2.forEach((item, i2) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "p0-ro-item";
@@ -22685,18 +22910,18 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   var PROTECT_LIMIT = 4096;
   var SYNTAX_CHARS = new Set("*_~=#|[]\\`".split(""));
   function protectStore() {
-    const items = [];
+    const items2 = [];
     return {
       add(value) {
-        if (items.length >= PROTECT_LIMIT) return value;
-        const index = items.length;
-        items.push(value);
+        if (items2.length >= PROTECT_LIMIT) return value;
+        const index = items2.length;
+        items2.push(value);
         return PROTECT_OPEN + String.fromCharCode(PROTECT_BASE + index) + PROTECT_CLOSE;
       },
       restore(text2) {
         return String(text2).replace(/\uE100([\uE200-\uF0FF])\uE101/g, (m, ch) => {
           const index = ch.charCodeAt(0) - PROTECT_BASE;
-          return items[index] === void 0 ? m : items[index];
+          return items2[index] === void 0 ? m : items2[index];
         });
       }
     };
@@ -22902,7 +23127,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
 
   // src/modules/markdown-lint.js
   var SEVERITY_ORDER = { error: 0, warning: 1, info: 2 };
-  function normalize2(text2) {
+  function normalize3(text2) {
     return String(text2 == null ? "" : text2).replace(/\r\n?/g, "\n");
   }
   function splitTableRow2(line) {
@@ -22955,7 +23180,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     return { inFence, open };
   }
   function lintMarkdown(text2) {
-    const source = normalize2(text2);
+    const source = normalize3(text2);
     const lines = source.split("\n");
     const issues = [];
     let start = 0;
@@ -23075,7 +23300,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     return /[ \t]$/.test(line) ? line.slice(0, -1) : line;
   }
   function fixMarkdown(text2, issues) {
-    const source = normalize2(text2);
+    const source = normalize3(text2);
     const lines = source.split("\n");
     const allIssues = Array.isArray(issues) ? issues : lintMarkdown(source);
     const wanted = /* @__PURE__ */ new Map();
@@ -23428,13 +23653,13 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function renderBookmarkList() {
     const list2 = $("#p1-bookmark-list");
     if (!list2) return;
-    const items = resolvedBookmarks();
-    if (!items.length) {
+    const items2 = resolvedBookmarks();
+    if (!items2.length) {
       list2.innerHTML = '<div class="p1-empty">当前文档还没有书签。把光标放到标题或段落中，点击“添加当前块”。</div>';
       return;
     }
     list2.innerHTML = "";
-    items.forEach(({ bookmark, index, block: block2 }) => {
+    items2.forEach(({ bookmark, index, block: block2 }) => {
       const row = document.createElement("div");
       row.className = "p1-bookmark-row";
       row.innerHTML = '<button type="button" class="p1-bookmark-jump"><span class="p1-bookmark-idx">' + (index + 1) + '</span><span class="p1-bookmark-name">' + escapeHtml(bookmark.label || "未命名") + '</span><span class="p1-bookmark-type">' + escapeHtml(bookmark.type || "块") + '</span></button><button type="button" class="p1-bookmark-del" title="删除书签">×</button>';
@@ -23460,24 +23685,24 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     $("#p1-bookmark-modal").classList.add("show");
   }
   function nextBookmark(dir) {
-    const items = resolvedBookmarks();
-    if (!items.length) {
+    const items2 = resolvedBookmarks();
+    if (!items2.length) {
       toast("当前文档没有书签");
       return false;
     }
     const current = activeTopBlock();
     const blocks = topBlocks();
     const currentIndex = current ? blocks.indexOf(current) : -1;
-    const ordered = items.map((item) => item.index);
+    const ordered = items2.map((item) => item.index);
     let target;
     if (dir < 0) {
       for (let i2 = ordered.length - 1; i2 >= 0; i2--) if (ordered[i2] < currentIndex) {
-        target = items[i2];
+        target = items2[i2];
         break;
       }
-      if (!target) target = items[items.length - 1];
+      if (!target) target = items2[items2.length - 1];
     } else {
-      target = items.find((item) => item.index > currentIndex) || items[0];
+      target = items2.find((item) => item.index > currentIndex) || items2[0];
     }
     target.block.scrollIntoView({ behavior: "smooth", block: "center" });
     flash2(target.block);
@@ -24146,6 +24371,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     renderTableEnhance();
     return true;
   }
+  function tableCtxHtml() {
+    const base2 = '<button type="button" class="ctx-item" data-p1b-act="enhance"><span class="ctx-ico">▦</span>表格增强…</button><button type="button" class="ctx-item" data-p1b-act="copy"><span class="ctx-ico">⧉</span>复制为 CSV</button><button type="button" class="ctx-item" data-p1b-act="export"><span class="ctx-ico">↓</span>导出 CSV</button><div class="ctx-sep"></div><button type="button" class="ctx-item danger" data-p1b-act="delete"><span class="ctx-ico">×</span>删除表格</button>';
+    const extra = contextMenuItems("table", []);
+    if (!extra.length) return base2;
+    return base2 + '<div class="ctx-sep"></div>' + extra.map((item) => '<button type="button" class="ctx-item" data-p1b-plugin="' + escapeHtml(item.id) + '"><span class="ctx-ico">' + escapeHtml(item.icon || "•") + "</span>" + escapeHtml(item.label) + "</button>").join("");
+  }
   function ensureTableCtx() {
     let menu = $("#" + CTX_ID);
     if (menu) return menu;
@@ -24153,10 +24384,18 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     menu.id = CTX_ID;
     menu.className = "ctx-menu p1b-ui";
     menu.setAttribute("role", "menu");
-    menu.innerHTML = '<button type="button" class="ctx-item" data-p1b-act="enhance"><span class="ctx-ico">▦</span>表格增强…</button><button type="button" class="ctx-item" data-p1b-act="copy"><span class="ctx-ico">⧉</span>复制为 CSV</button><button type="button" class="ctx-item" data-p1b-act="export"><span class="ctx-ico">↓</span>导出 CSV</button><div class="ctx-sep"></div><button type="button" class="ctx-item danger" data-p1b-act="delete"><span class="ctx-ico">×</span>删除表格</button>';
+    menu.innerHTML = tableCtxHtml();
     document.body.appendChild(menu);
     menu.addEventListener("mousedown", (e) => e.preventDefault());
     menu.addEventListener("click", (e) => {
+      const pluginBtn = e.target.closest("[data-p1b-plugin]");
+      if (pluginBtn && ctxBlock) {
+        const plugin = getContextMenuItem(pluginBtn.dataset.p1bPlugin);
+        const block3 = ctxBlock;
+        hideTableCtx();
+        if (plugin && plugin.run) Promise.resolve(plugin.run({ block: block3, context: "table" })).catch((err2) => toast("插件操作失败：" + (err2.message || err2)));
+        return;
+      }
       const item = e.target.closest("[data-p1b-act]");
       if (!item || !ctxBlock) return;
       const act = item.dataset.p1bAct;
@@ -24197,6 +24436,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
   function showTableCtx(block2, x2, y) {
     const menu = ensureTableCtx();
+    const html = tableCtxHtml();
+    if (menu.innerHTML !== html) menu.innerHTML = html;
     ctxBlock = block2;
     const del = menu.querySelector('[data-p1b-act="delete"]');
     if (del) del.classList.toggle("disabled", isReadOnly());
@@ -24818,6 +25059,651 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     sidebar._hot = parseHot(sidebar.hot);
     markers._hot = parseHot(markers.hot);
     setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
+    buildMenus();
+  }
+
+  // src/modules/p1g.js
+  var p1g_exports = {};
+  __export(p1g_exports, {
+    TEXT_STYLE_OPS: () => TEXT_STYLE_OPS,
+    addFenceLanguage: () => addFenceLanguage,
+    bootstrapP1G: () => bootstrapP1G,
+    changeHeadingLevels: () => changeHeadingLevels,
+    easyCopyPath: () => easyCopyPath,
+    easyFillFenceLanguage: () => easyFillFenceLanguage,
+    easyHeadingDown: () => easyHeadingDown,
+    easyHeadingUp: () => easyHeadingUp,
+    easyReplaceFenceLanguage: () => easyReplaceFenceLanguage,
+    easyUnwrapBlock: () => easyUnwrapBlock,
+    getContextMenuItem: () => getContextMenuItem,
+    headingCount: () => headingCount,
+    headingPathAt: () => headingPathAt,
+    listContextMenuItems: () => listContextMenuItems,
+    openEasyModify: () => openEasyModify,
+    registerContextMenuItem: () => registerContextMenuItem,
+    replaceFenceLanguage: () => replaceFenceLanguage,
+    stylizeInlineMarkdown: () => stylizeInlineMarkdown,
+    stylizeSelection: () => stylizeSelection,
+    textStyleLabel: () => textStyleLabel,
+    unregisterContextMenuItem: () => unregisterContextMenuItem,
+    unwrapBlockMarkdown: () => unwrapBlockMarkdown
+  });
+
+  // src/modules/easy-modify.js
+  function splitSource(md) {
+    const src = String(md == null ? "" : md);
+    const eol = src.includes("\r\n") ? "\r\n" : "\n";
+    const trailing = src.endsWith("\n");
+    const lines = src.split(/\r?\n/);
+    if (trailing) lines.pop();
+    return { lines, eol, trailing };
+  }
+  function joinSource(parts) {
+    return parts.lines.join(parts.eol) + (parts.trailing && parts.lines.length ? parts.eol : "");
+  }
+  function fenceInfo(line, state) {
+    const m = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!state) {
+      if (!m) return null;
+      return { char: m[2][0], len: m[2].length, info: m[3].trim(), rest: m[3].trim() };
+    }
+    if (!m) return null;
+    if (m[2][0] !== state.char || m[2].length < state.len) return null;
+    if (m[3].trim() !== "") return null;
+    return { close: true };
+  }
+  function validLang(lang) {
+    return !lang || /^[A-Za-z0-9_+.#-]+$/.test(lang);
+  }
+  function firstToken(info) {
+    return String(info || "").trim().split(/\s+/)[0] || "";
+  }
+  function lineIndexAt(md, offset) {
+    const src = String(md || "");
+    const pos = Math.max(0, Math.min(src.length, Number(offset) || 0));
+    let line = 0;
+    for (let i2 = 0; i2 < pos; i2++) if (src.charCodeAt(i2) === 10) line++;
+    return line;
+  }
+  function changeHeadingLevels(md, delta, range) {
+    if (!delta) return String(md || "");
+    const parts = splitSource(md);
+    let fence2 = null;
+    let changed = false;
+    const [from, to] = Array.isArray(range) ? range : [0, parts.lines.length - 1];
+    parts.lines = parts.lines.map((line, index) => {
+      const f = fenceInfo(line, fence2);
+      if (f && !fence2) {
+        fence2 = f;
+        return line;
+      }
+      if (f && f.close) {
+        fence2 = null;
+        return line;
+      }
+      if (fence2 || index < from || index > to) return line;
+      const m = /^(#{1,6})([ \t]+)(.*)$/.exec(line);
+      if (!m) return line;
+      const level = m[1].length;
+      const next = Math.max(1, Math.min(6, level + delta));
+      let out;
+      if (delta > 0 && level === 6) out = m[3];
+      else out = "#".repeat(next) + " " + m[3];
+      if (out !== line) changed = true;
+      return out;
+    });
+    return changed ? joinSource(parts) : String(md || "");
+  }
+  function addFenceLanguage(md, target) {
+    if (!target || !validLang(target)) return String(md || "");
+    const parts = splitSource(md);
+    let fence2 = null;
+    let changed = false;
+    parts.lines = parts.lines.map((line) => {
+      if (fence2) {
+        const f = fenceInfo(line, fence2);
+        if (f && f.close) fence2 = null;
+        return line;
+      }
+      const m = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line);
+      if (!m) return line;
+      const info = m[3].trim();
+      fence2 = { char: m[2][0], len: m[2].length, info };
+      if (info) return line;
+      changed = true;
+      return m[1] + m[2] + " " + target;
+    });
+    return changed ? joinSource(parts) : String(md || "");
+  }
+  function replaceFenceLanguage(md, source, target) {
+    if (!target || !validLang(target)) return String(md || "");
+    const srcLang = String(source || "").trim();
+    if (!srcLang) return addFenceLanguage(md, target);
+    const parts = splitSource(md);
+    let fence2 = null;
+    let changed = false;
+    parts.lines = parts.lines.map((line) => {
+      if (fence2) {
+        const f = fenceInfo(line, fence2);
+        if (f && f.close) fence2 = null;
+        return line;
+      }
+      const m = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line);
+      if (!m) return line;
+      const raw = m[3];
+      const info = raw.trim();
+      fence2 = { char: m[2][0], len: m[2].length, info };
+      if (firstToken(info) !== srcLang) return line;
+      const lead = /^\s*/.exec(raw)[0];
+      const rest = info.slice(firstToken(info).length);
+      changed = true;
+      return m[1] + m[2] + lead + target + rest;
+    });
+    return changed ? joinSource(parts) : String(md || "");
+  }
+  function unwrapBlockMarkdown(src) {
+    const parts = splitSource(src);
+    const nonEmpty = parts.lines.filter((line2) => line2.trim());
+    if (!nonEmpty.length) return String(src || "");
+    if (nonEmpty.every((line2) => /^\s*>/.test(line2))) {
+      parts.lines = parts.lines.map((line2) => line2.replace(/^(\s*)>\s?/, "$1"));
+      return joinSource(parts);
+    }
+    const first = parts.lines.findIndex((line2) => line2.trim());
+    const line = parts.lines[first];
+    const heading2 = /^(#{1,6})[ \t]+(.*)$/.exec(line);
+    if (heading2) {
+      parts.lines[first] = heading2[2];
+      return joinSource(parts);
+    }
+    const list2 = /^(\s*)(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?(.*)$/.exec(line);
+    if (list2) {
+      parts.lines[first] = list2[2];
+      for (let i2 = first + 1; i2 < parts.lines.length; i2++) {
+        if (!parts.lines[i2].trim()) continue;
+        parts.lines[i2] = parts.lines[i2].replace(/^\s{2}/, "");
+      }
+      return joinSource(parts);
+    }
+    return String(src || "");
+  }
+  function cleanHeading(text2) {
+    return String(text2 || "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_`~]/g, "").trim();
+  }
+  function headingPathAt(md, offset, filename = "untitled.md") {
+    const parts = splitSource(md);
+    const current = lineIndexAt(md, offset);
+    const stack = [];
+    let fence2 = null;
+    for (let i2 = 0; i2 <= current && i2 < parts.lines.length; i2++) {
+      const line = parts.lines[i2];
+      const f = fenceInfo(line, fence2);
+      if (f && !fence2) {
+        fence2 = f;
+        continue;
+      }
+      if (f && f.close) {
+        fence2 = null;
+        continue;
+      }
+      if (fence2) continue;
+      const m = /^(#{1,6})[ \t]+(.*)$/.exec(line);
+      if (!m) continue;
+      const level = m[1].length;
+      stack.length = Math.min(stack.length, level - 1);
+      stack[level - 1] = cleanHeading(m[2]);
+    }
+    const base2 = String(filename || "untitled.md").split("/").pop();
+    const headings = stack.filter(Boolean);
+    return [base2].concat(headings).join(" > ");
+  }
+  function headingCount(md) {
+    const parts = splitSource(md);
+    let fence2 = null;
+    let count = 0;
+    parts.lines.forEach((line) => {
+      const f = fenceInfo(line, fence2);
+      if (f && !fence2) {
+        fence2 = f;
+        return;
+      }
+      if (f && f.close) {
+        fence2 = null;
+        return;
+      }
+      if (!fence2 && /^(#{1,6})[ \t]+/.test(line)) count++;
+    });
+    return count;
+  }
+
+  // src/modules/text-stylize.js
+  var STYLE_ORDER = ["vertical-align", "font-size", "letter-spacing"];
+  var VALIDATORS = {
+    "vertical-align": (v) => /^(super|sub|baseline)$/i.test(v),
+    "font-size": (v) => /^\d+(?:\.\d+)?(?:px|pt|em|rem|%)$/i.test(v),
+    "letter-spacing": (v) => /^-?\d+(?:\.\d+)?(?:px|pt|em|rem|%)$/i.test(v)
+  };
+  var TEXT_STYLE_OPS = Object.freeze({
+    superscript: "superscript",
+    subscript: "subscript",
+    "font-up": "font-up",
+    "font-down": "font-down",
+    "spacing-up": "spacing-up",
+    "spacing-down": "spacing-down",
+    clear: "clear"
+  });
+  function parseTextStyle(style) {
+    const out = {};
+    String(style || "").split(";").forEach((part) => {
+      const i2 = part.indexOf(":");
+      if (i2 < 0) return;
+      const name = part.slice(0, i2).trim().toLowerCase();
+      const value = part.slice(i2 + 1).trim();
+      if (!name || !value || !VALIDATORS[name] || !VALIDATORS[name](value)) return;
+      out[name] = value;
+    });
+    return out;
+  }
+  function formatTextStyle(style) {
+    const parsed = typeof style === "string" ? parseTextStyle(style) : style || {};
+    return STYLE_ORDER.filter((name) => parsed[name]).map((name) => name + ":" + parsed[name]).join(";");
+  }
+  function fontDefaults(unit) {
+    if (unit === "%") return { base: 100, step: 10, min: 50, max: 400, neutral: 100, digits: 0 };
+    if (unit === "px") return { base: 16, step: 1, min: 8, max: 96, neutral: 16, digits: 0 };
+    if (unit === "pt") return { base: 12, step: 1, min: 6, max: 72, neutral: 12, digits: 0 };
+    return { base: 1, step: 0.1, min: 0.5, max: 4, neutral: 1, digits: 1 };
+  }
+  function adjustSize(current, op) {
+    const prop = op.startsWith("font") ? "font-size" : "letter-spacing";
+    const m = /^(-?\d+(?:\.\d+)?)(px|pt|em|rem|%)?$/i.exec(current || "");
+    let unit = m && m[2] ? m[2].toLowerCase() : prop === "font-size" ? "em" : "pt";
+    if (prop === "letter-spacing" && unit === "%") unit = "pt";
+    if (prop === "font-size") {
+      const cfg = fontDefaults(unit);
+      let value2 = m ? Number(m[1]) : cfg.base;
+      value2 += op === "font-up" ? cfg.step : -cfg.step;
+      value2 = Math.max(cfg.min, Math.min(cfg.max, Number(value2.toFixed(cfg.digits))));
+      if (value2 === cfg.neutral) return "";
+      return value2 + unit;
+    }
+    let value = m ? Number(m[1]) : 0;
+    value += op === "spacing-up" ? 1 : -1;
+    value = Math.max(-5, Math.min(20, Math.round(value)));
+    if (value === 0) return "";
+    return value + unit;
+  }
+  function applyTextStyle(style, op) {
+    const parsed = parseTextStyle(style);
+    if (!op || op === "clear") return "";
+    if (op === "superscript" || op === "subscript") {
+      const value = op === "superscript" ? "super" : "sub";
+      if (String(parsed["vertical-align"]).toLowerCase() === value) delete parsed["vertical-align"];
+      else parsed["vertical-align"] = value;
+      return formatTextStyle(parsed);
+    }
+    if (op === "font-up" || op === "font-down") {
+      const next = adjustSize(parsed["font-size"], op);
+      if (next) parsed["font-size"] = next;
+      else delete parsed["font-size"];
+      return formatTextStyle(parsed);
+    }
+    if (op === "spacing-up" || op === "spacing-down") {
+      const next = adjustSize(parsed["letter-spacing"], op);
+      if (next) parsed["letter-spacing"] = next;
+      else delete parsed["letter-spacing"];
+      return formatTextStyle(parsed);
+    }
+    return formatTextStyle(parsed);
+  }
+  function clearStyledMarkdown(text2) {
+    return String(text2 || "").replace(/<span\s+style="[^"]*"\s*>([\s\S]*?)<\/span>/gi, "$1");
+  }
+  function stylizeInlineMarkdown(markdown, start, end, op) {
+    const src = String(markdown || "");
+    const s = Math.max(0, Math.min(src.length, Number(start) || 0));
+    const e = Math.max(s, Math.min(src.length, Number(end) || 0));
+    if (s === e) return { text: src, start: s, end: e, changed: false };
+    const selected = src.slice(s, e);
+    if (op === "clear") {
+      const cleared = clearStyledMarkdown(selected);
+      if (cleared === selected) return { text: src, start: s, end: e, changed: false };
+      return { text: src.slice(0, s) + cleared + src.slice(e), start: s, end: s + cleared.length, changed: true };
+    }
+    const span = /^<span\s+style="([^"]*)"\s*>([\s\S]*)<\/span>$/i.exec(selected);
+    if (span) {
+      const style2 = applyTextStyle(span[1], op);
+      const inner = span[2];
+      const next2 = style2 ? '<span style="' + style2 + '">' + inner + "</span>" : inner;
+      if (next2 === selected) return { text: src, start: s, end: e, changed: false };
+      return { text: src.slice(0, s) + next2 + src.slice(e), start: s, end: s + next2.length, changed: true };
+    }
+    const style = applyTextStyle("", op);
+    if (!style) return { text: src, start: s, end: e, changed: false };
+    const prefix = '<span style="' + style + '">';
+    const suffix = "</span>";
+    const next = prefix + selected + suffix;
+    return { text: src.slice(0, s) + next + src.slice(e), start: s, end: s + next.length, changed: true };
+  }
+  function textStyleLabel(op) {
+    return {
+      superscript: "上标",
+      subscript: "下标",
+      "font-up": "增大字号",
+      "font-down": "减小字号",
+      "spacing-up": "增大字距",
+      "spacing-down": "减小字距",
+      clear: "清除文字样式"
+    }[op] || "文字样式";
+  }
+
+  // src/modules/p1g.js
+  var registered = false;
+  var easyModalBound = false;
+  function currentMarkdown() {
+    return State.sourceMode ? sourceArea.value : serialize();
+  }
+  function commitMarkdown(next, label) {
+    const before = currentMarkdown();
+    if (!next || next === before) {
+      toast("没有需要修改的内容");
+      return false;
+    }
+    if (State.sourceMode) {
+      const pos = sourceArea.selectionStart;
+      sourceArea.value = next;
+      const end = Math.min(next.length, pos);
+      sourceArea.setSelectionRange(end, end);
+    } else {
+      loadMarkdown(next, true);
+    }
+    markDirty();
+    saveDraft();
+    commitHistory("struct");
+    if (label) toast("已" + label);
+    return true;
+  }
+  function selectionInEditor() {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
+    const range = sel.getRangeAt(0);
+    if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return null;
+    return range;
+  }
+  function blockAtNode2(node2) {
+    const el = node2 && node2.nodeType === 3 ? node2.parentElement : node2;
+    return el && el.closest ? el.closest(".md-block") : null;
+  }
+  function currentDocOffset() {
+    if (State.sourceMode) return sourceArea.selectionStart;
+    const block2 = activeBlock();
+    if (!block2) return 0;
+    let offset = 0;
+    const blocks = topBlocks();
+    for (const b of blocks) {
+      if (b === block2) break;
+      offset += nodeToMd(b).length + 2;
+    }
+    const caret = getCaret(block2);
+    return offset + (caret ? caret.s : 0);
+  }
+  function easyHeadingUp() {
+    const md = currentMarkdown();
+    if (!headingCount(md)) {
+      toast("当前文档没有标题");
+      return false;
+    }
+    return commitMarkdown(changeHeadingLevels(md, -1), "提升全部标题");
+  }
+  function easyHeadingDown() {
+    const md = currentMarkdown();
+    if (!headingCount(md)) {
+      toast("当前文档没有标题");
+      return false;
+    }
+    return commitMarkdown(changeHeadingLevels(md, 1), "降低全部标题");
+  }
+  function easyFillFenceLanguage(language) {
+    const target = String(language || "").trim();
+    if (!target) {
+      toast("请输入目标语言");
+      return false;
+    }
+    return commitMarkdown(addFenceLanguage(currentMarkdown(), target), "补全代码块语言");
+  }
+  function easyReplaceFenceLanguage(source, target) {
+    const from = String(source || "").trim();
+    const to = String(target || "").trim();
+    if (!to) {
+      toast("请输入目标语言");
+      return false;
+    }
+    return commitMarkdown(replaceFenceLanguage(currentMarkdown(), from, to), "替换代码块语言");
+  }
+  function easyUnwrapBlock() {
+    const block2 = activeBlock();
+    if (!block2) {
+      toast("请先把光标放到要解包的块");
+      return false;
+    }
+    const src = nodeToMd(block2);
+    const next = unwrapBlockMarkdown(src);
+    if (next === src) {
+      toast("当前块没有可解包的外层");
+      return false;
+    }
+    rerenderBlock(block2, next, 0, next.length);
+    markDirty();
+    saveDraft();
+    commitHistory("struct");
+    toast("已解包当前块");
+    return true;
+  }
+  async function easyCopyPath() {
+    const md = currentMarkdown();
+    const path = headingPathAt(md, currentDocOffset(), State.filename || "untitled.md");
+    try {
+      await copyText(path);
+      toast("已复制：" + path);
+      return path;
+    } catch (e) {
+      toast("复制失败：" + (e.message || e));
+      return false;
+    }
+  }
+  function openEasyModify() {
+    ensureEasyModal();
+    const mask = $("#easy-modify-modal");
+    if (mask) mask.classList.add("show");
+  }
+  function ensureEasyModal() {
+    if ($("#easy-modify-modal")) return;
+    const mask = document.createElement("div");
+    mask.className = "modal-mask";
+    mask.id = "easy-modify-modal";
+    mask.innerHTML = '<div class="modal easy-modify-modal"><div class="modal-head">快速修改</div><div class="modal-body"><div class="easy-section"><div class="easy-title">标题层级</div><div class="easy-row"><button class="btn" data-easy="heading-up">全部提升</button><button class="btn" data-easy="heading-down">全部降低</button><span class="easy-hint">H6 再降低会变成正文</span></div></div><div class="easy-section"><div class="easy-title">代码块语言</div><div class="easy-row"><input id="easy-fence-target" class="inp" value="javascript" placeholder="目标语言"><button class="btn" data-easy="fence-fill">补全空语言</button></div><div class="easy-row"><input id="easy-fence-source" class="inp" placeholder="原语言（可空）"><button class="btn" data-easy="fence-replace">替换语言</button></div></div><div class="easy-section"><div class="easy-title">当前块</div><div class="easy-row"><button class="btn" data-easy="unwrap">解包外层</button><button class="btn" data-easy="copy-path">复制标题路径</button></div></div></div><div class="modal-foot"><button class="btn" data-easy="close">关闭</button></div></div>';
+    document.body.appendChild(mask);
+    if (!easyModalBound) {
+      easyModalBound = true;
+      mask.addEventListener("click", async (e) => {
+        if (e.target === mask || e.target.closest('[data-easy="close"]')) {
+          mask.classList.remove("show");
+          return;
+        }
+        const action = e.target.closest("[data-easy]")?.dataset.easy;
+        if (!action) return;
+        if (action === "heading-up") easyHeadingUp();
+        else if (action === "heading-down") easyHeadingDown();
+        else if (action === "fence-fill") easyFillFenceLanguage($("#easy-fence-target")?.value);
+        else if (action === "fence-replace") easyReplaceFenceLanguage($("#easy-fence-source")?.value, $("#easy-fence-target")?.value);
+        else if (action === "unwrap") easyUnwrapBlock();
+        else if (action === "copy-path") await easyCopyPath();
+      });
+    }
+  }
+  function styledSpanFor(node2, root) {
+    let el = node2 && node2.nodeType === 3 ? node2.parentElement : node2;
+    while (el && el !== root) {
+      if (el.tagName === "SPAN" && el.getAttribute("style")) {
+        const cls = el.classList;
+        if (!cls.contains("md-marker") && !cls.contains("md-hidden") && !cls.contains("md-img") && !cls.contains("math-inline") && !cls.contains("math-block-inline")) return el;
+      }
+      el = el.parentElement;
+    }
+    return null;
+  }
+  function unwrapElement(el) {
+    const parent = el.parentNode;
+    if (!parent) return null;
+    const first = el.firstChild;
+    while (el.firstChild) parent.insertBefore(el.firstChild, el);
+    parent.removeChild(el);
+    return first;
+  }
+  function stylizeDomRange(range, root, op) {
+    const startSpan = styledSpanFor(range.startContainer, root);
+    const endSpan = styledSpanFor(range.endContainer, root);
+    const span = startSpan && startSpan === endSpan ? startSpan : null;
+    if (span) {
+      const next = applyTextStyle(span.getAttribute("style") || "", op);
+      if (next) {
+        span.setAttribute("style", next);
+        range.selectNodeContents(span);
+      } else {
+        const first = unwrapElement(span);
+        if (first && first.parentNode) {
+          try {
+            range.setStart(first, 0);
+            range.setEndAfter(first.parentNode.lastChild || first);
+          } catch (e) {
+          }
+        }
+      }
+      return true;
+    }
+    if (op === "clear") {
+      const spans = Array.from(root.querySelectorAll("span[style]")).filter((el2) => {
+        try {
+          return range.intersectsNode(el2);
+        } catch (e) {
+          return false;
+        }
+      });
+      if (!spans.length) return false;
+      spans.forEach(unwrapElement);
+      return true;
+    }
+    const style = applyTextStyle("", op);
+    if (!style) return false;
+    const el = document.createElement("span");
+    el.setAttribute("style", style);
+    try {
+      range.surroundContents(el);
+    } catch (e) {
+      const frag = range.extractContents();
+      el.appendChild(frag);
+      range.insertNode(el);
+    }
+    range.selectNodeContents(el);
+    return true;
+  }
+  function stylizeSelection(op) {
+    if (!TEXT_STYLE_OPS[op]) return false;
+    const label = textStyleLabel(op);
+    if (State.sourceMode) {
+      const s = sourceArea.selectionStart, e = sourceArea.selectionEnd;
+      if (s === e) {
+        toast("请先选中文本");
+        return false;
+      }
+      const result = stylizeInlineMarkdown(sourceArea.value, s, e, op);
+      if (!result.changed) {
+        toast("选中文本没有可处理的样式");
+        return false;
+      }
+      sourceArea.value = result.text;
+      sourceArea.setSelectionRange(result.start, result.end);
+      markDirty();
+      saveDraft();
+      commitHistory("struct");
+      toast("已" + label);
+      return true;
+    }
+    const range = selectionInEditor();
+    if (!range) {
+      toast("请先选中文本");
+      return false;
+    }
+    const cell = activeCell();
+    const inCell = !!(cell && cell.contains(range.startContainer) && cell.contains(range.endContainer));
+    const sb = blockAtNode2(range.startContainer);
+    const eb = blockAtNode2(range.endContainer);
+    if (!inCell && (!sb || sb !== eb || !isTextBlock(sb))) {
+      toast("请在同一个段落或单元格内选择文本");
+      return false;
+    }
+    const root = inCell ? cell : sb;
+    const changed = stylizeDomRange(range, root, op);
+    if (!changed) {
+      toast("选中文本没有可处理的样式");
+      return false;
+    }
+    if (inCell) {
+      invalidateTextNodes(cell);
+      ensureColResizer(cell);
+    }
+    scheduleMutate();
+    markDirty();
+    saveDraft();
+    commitHistory("struct");
+    toast("已" + label);
+    return true;
+  }
+  function registerCommand(id, title, run2, hot = "") {
+    const item = cmd(id, title, hot, run2);
+    item._hot = parseHot(hot);
+    return item;
+  }
+  function registerContextItems() {
+    registerContextMenuItem({ id: "easy-modify", label: "快速修改…", command: "easyModify", contexts: ["editor"], order: 20, icon: "⚡" });
+    registerContextMenuItem({ id: "easy-copy-path", label: "复制标题路径", command: "easyCopyPath", contexts: ["editor"], order: 21, icon: "🔗" });
+    registerContextMenuItem({ id: "easy-unwrap-block", label: "解包当前块", command: "easyUnwrapBlock", contexts: ["editor"], order: 22, icon: "📦" });
+    registerContextMenuItem({
+      id: "copy-relative-link",
+      label: "复制相对链接",
+      contexts: ["file", "asset"],
+      order: 20,
+      icon: "🔗",
+      run: async ({ entry, path, kind }) => {
+        const link2 = kind === "asset" ? "![" + entry.name + "](" + path + ")" : "[" + entry.name + "](" + path + ")";
+        try {
+          await copyText(link2);
+          toast("已复制相对链接");
+        } catch (e) {
+          toast("复制失败：" + (e.message || e));
+        }
+      }
+    });
+  }
+  function bootstrapP1G() {
+    if (!registered) {
+      registered = true;
+      registerCommand("easyModify", "快速修改…", openEasyModify);
+      registerCommand("easyHeadingUp", "快速修改：全部标题提升", easyHeadingUp);
+      registerCommand("easyHeadingDown", "快速修改：全部标题降低", easyHeadingDown);
+      registerCommand("easyUnwrapBlock", "快速修改：解包当前块", easyUnwrapBlock);
+      registerCommand("easyCopyPath", "快速修改：复制标题路径", easyCopyPath);
+      registerCommand("styleSuper", "文字样式：上标", () => stylizeSelection("superscript"));
+      registerCommand("styleSub", "文字样式：下标", () => stylizeSelection("subscript"));
+      registerCommand("styleFontUp", "文字样式：增大字号", () => stylizeSelection("font-up"));
+      registerCommand("styleFontDown", "文字样式：减小字号", () => stylizeSelection("font-down"));
+      registerCommand("styleSpacingUp", "文字样式：增大字距", () => stylizeSelection("spacing-up"));
+      registerCommand("styleSpacingDown", "文字样式：减小字距", () => stylizeSelection("spacing-down"));
+      registerCommand("styleClear", "文字样式：清除样式", () => stylizeSelection("clear"));
+      registerContextItems();
+    }
+    setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
+    ensureEasyModal();
     buildMenus();
   }
 
@@ -25451,7 +26337,29 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "paginateRows",
     "rowsToCsv",
     "compareCells",
-    "init"
+    "init",
+    "bootstrapP1G",
+    "openEasyModify",
+    "easyHeadingUp",
+    "easyHeadingDown",
+    "easyFillFenceLanguage",
+    "easyReplaceFenceLanguage",
+    "easyUnwrapBlock",
+    "easyCopyPath",
+    "stylizeSelection",
+    "changeHeadingLevels",
+    "addFenceLanguage",
+    "replaceFenceLanguage",
+    "unwrapBlockMarkdown",
+    "headingPathAt",
+    "headingCount",
+    "stylizeInlineMarkdown",
+    "textStyleLabel",
+    "TEXT_STYLE_OPS",
+    "registerContextMenuItem",
+    "unregisterContextMenuItem",
+    "listContextMenuItems",
+    "getContextMenuItem"
   ];
   var ME_PUBLIC = [
     "$",
@@ -25648,7 +26556,18 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "clearCellSelection",
     "getSelectedCells",
     "expandAllFolds",
-    "toggleFold"
+    "toggleFold",
+    "openEasyModify",
+    "easyHeadingUp",
+    "easyHeadingDown",
+    "easyFillFenceLanguage",
+    "easyReplaceFenceLanguage",
+    "easyUnwrapBlock",
+    "easyCopyPath",
+    "stylizeSelection",
+    "registerContextMenuItem",
+    "unregisterContextMenuItem",
+    "listContextMenuItems"
   ];
   var DEBUG_RE = /^_|^(bind|bootstrap|decode|encode|parse|canonical|cell|topBlock|textNodes|editableRoot|hasUnresolved|mutateDebounce|invalidate|render|sanitize|split|countBlank|blockSig|blockSeparator|mdClass|originalImage|isEmpty|tableToMd|nodeToMd|ensureTrailing|flushBlock|restoreEditor|historyPush|typingBlock|visibleCanonical|selectionViewport|textareaCaret|selectionViewport)/;
   var ME_DEBUG = ME_API.filter((k) => !ME_PUBLIC.includes(k) && DEBUG_RE.test(k));
@@ -25674,6 +26593,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   bootstrapP1C();
   bootstrapP1D();
   bootstrapP1E();
+  bootstrapP1G();
   bootstrap_io();
   bootstrapTabs();
   bootstrap_fold();
@@ -25715,6 +26635,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     p1d_utils_exports,
     p1e_exports,
     p1e_utils_exports,
+    p1g_exports,
     search_query_exports
   ];
   var API = new Set(ME_API);

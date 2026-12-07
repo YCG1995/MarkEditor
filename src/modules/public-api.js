@@ -629,6 +629,28 @@ export const ME_API=[
   "rowsToCsv",
   "compareCells",
   "init",
+  "bootstrapP1G",
+  "openEasyModify",
+  "easyHeadingUp",
+  "easyHeadingDown",
+  "easyFillFenceLanguage",
+  "easyReplaceFenceLanguage",
+  "easyUnwrapBlock",
+  "easyCopyPath",
+  "stylizeSelection",
+  "changeHeadingLevels",
+  "addFenceLanguage",
+  "replaceFenceLanguage",
+  "unwrapBlockMarkdown",
+  "headingPathAt",
+  "headingCount",
+  "stylizeInlineMarkdown",
+  "textStyleLabel",
+  "TEXT_STYLE_OPS",
+  "registerContextMenuItem",
+  "unregisterContextMenuItem",
+  "listContextMenuItems",
+  "getContextMenuItem",
 ];
 
 /* 分层：ME 只放稳定公共 API；测试/调试符号分别收进 ME_TEST / ME_DEBUG。 */
@@ -642,7 +664,8 @@ export const ME_PUBLIC=[
  "openMathEditor","closeLightbox","openLightbox","jumpToHeading","openInternalLink","parseImageMarkdown","headingSlug","setImgZoom","getImgZoom",
  "tabNew","tabClose","switchToDoc","listTabs",
  "exportBackup","pickBackupFile","isStandalone","canInstall","promptInstall", "activeCell","tableMove","tableOp","tableInsertRowBelow","copyCellRange","pasteCellRange","clearCellSelection","getSelectedCells",
- "expandAllFolds","toggleFold"
+ "expandAllFolds","toggleFold",
+ "openEasyModify","easyHeadingUp","easyHeadingDown","easyFillFenceLanguage","easyReplaceFenceLanguage","easyUnwrapBlock","easyCopyPath","stylizeSelection","registerContextMenuItem","unregisterContextMenuItem","listContextMenuItems"
 ];
 const DEBUG_RE=/^_|^(bind|bootstrap|decode|encode|parse|canonical|cell|topBlock|textNodes|editableRoot|hasUnresolved|mutateDebounce|invalidate|render|sanitize|split|countBlank|blockSig|blockSeparator|mdClass|originalImage|isEmpty|tableToMd|nodeToMd|ensureTrailing|flushBlock|restoreEditor|historyPush|typingBlock|visibleCanonical|selectionViewport|textareaCaret|selectionViewport)/;
 export const ME_DEBUG=ME_API.filter(k=>!ME_PUBLIC.includes(k)&&DEBUG_RE.test(k));

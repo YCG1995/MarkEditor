@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P1-G plugins regression</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1100px;height:700px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✖ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function eq(a,b,name){record(Object.is(a,b),name,Object.is(a,b)?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');let W,D;
+const q=(sel,root=D)=>root.querySelector(sel);
+const qa=(sel,root=D)=>Array.from(root.querySelectorAll(sel));
+const T=[];const test=(name,fn)=>T.push([name,fn]);
+function frame(){return new Promise(r=>W.requestAnimationFrame(()=>r()));}
+async function waitFor(fn,timeout=5000){const end=Date.now()+timeout;while(Date.now()<end){if(fn())return true;await sleep(80);}return false;}
+function topBlocks(){return qa('#editor > .md-block');}
+async function load(md){W.ME.State.filename='p1g.md';W.ME.loadMarkdown(md);await sleep(220);}
+
+class FakeFile{
+  constructor(name,data){this.name=name;this.bytes=new TextEncoder().encode(data);this.size=this.bytes.length;this.lastModified=1700000000000;this.type='text/markdown';}
+  text(){return Promise.resolve(new TextDecoder().decode(this.bytes));}
+  arrayBuffer(){return Promise.resolve(this.bytes.slice().buffer);}
+}
+class FakeFileHandle{
+  constructor(name,data){this.kind='file';this.name=name;this.file=new FakeFile(name,data);}
+  getFile(){return Promise.resolve(this.file);}
+  async remove(){if(this.parent)this.parent.children.delete(this.name);}
+  createWritable(){const self=this;return Promise.resolve({async write(data){const bytes=data&&typeof data.arrayBuffer==='function'?new Uint8Array(await data.arrayBuffer()):data;self.file=new FakeFile(self.name,bytes);},close(){return Promise.resolve();}});}
+}
+class FakeDir{
+  constructor(name='root'){this.kind='directory';this.name=name;this.children=new Map();}
+  async *values(){for(const v of this.children.values())yield v;}
+  async getDirectoryHandle(name,opts={}){let d=this.children.get(name);if(!d&&opts.create){d=new FakeDir(name);this.children.set(name,d);}if(!d||d.kind!=='directory'){const e=new Error('NotFound');e.name='NotFoundError';throw e;}return d;}
+  async getFileHandle(name,opts={}){let f=this.children.get(name);if(!f&&opts.create){f=new FakeFileHandle(name,'');this.children.set(name,f);}if(!f||f.kind!=='file'){const e=new Error('NotFound');e.name='NotFoundError';throw e;}return f;}
+  addFile(name,data){const f=new FakeFileHandle(name,data);f.parent=this;this.children.set(name,f);return this;}
+  addDir(name){const d=new FakeDir(name);this.children.set(name,d);return this;}
+}
+
+async function run(){
+  W=F.contentWindow;
+  for(let i=0;i<100&&!W.ME;i++)await sleep(100);
+  if(!W.ME)throw new Error('window.ME 未就绪');
+  for(let i=0;i<100;i++){D=W.document;if(D.querySelector('#editor')&&D.contains(W.ME.editor))break;await sleep(100);}
+  D=W.document;await sleep(400);
+
+  test('文字样式：上标包裹与再次点击移除',async()=>{
+    await load('hello world');
+    let block=topBlocks()[0];
+    W.ME.focusBlock(block,0);W.ME.setCaret(block,0,5);await frame();
+    eq(W.ME.stylizeSelection('superscript'),true,'上标命令返回成功');
+    await sleep(220);
+    eq(W.ME.serialize(),'<span style="vertical-align:super">hello</span> world\n','上标 span 写入源码');
+    block=topBlocks()[0];
+    eq(W.ME.stylizeSelection('superscript'),true,'第二次执行返回成功');
+    await sleep(220);
+    eq(W.ME.serialize(),'hello world\n','再次执行移除上标');
+  });
+
+  test('文字样式：源码模式往返不丢 span',async()=>{
+    await load('hello world');
+    let block=topBlocks()[0];
+    W.ME.focusBlock(block,0);W.ME.setCaret(block,0,5);await frame();
+    eq(W.ME.stylizeSelection('superscript'),true,'上标命令成功');
+    await sleep(220);
+    W.ME.toggleSource();await sleep(240);
+    record(W.ME.sourceArea.value.includes('<span style="vertical-align:super">hello</span>'),'源码模式保留样式 span',W.ME.sourceArea.value);
+    W.ME.toggleSource();await sleep(280);
+    eq(W.ME.serialize(),'<span style="vertical-align:super">hello</span> world\n','切换源码往返后样式不丢');
+  });
+
+  test('文字样式：字号步进、字距与清除',async()=>{
+    await load('size');
+    let block=topBlocks()[0];
+    W.ME.focusBlock(block,0);W.ME.setCaret(block,0,4);await frame();
+    W.ME.stylizeSelection('font-up');await sleep(180);
+    eq(W.ME.serialize(),'<span style="font-size:1.1em">size</span>\n','字号增大生成白名单样式');
+    block=topBlocks()[0];W.ME.stylizeSelection('spacing-up');await sleep(180);
+    eq(W.ME.serialize(),'<span style="font-size:1.1em;letter-spacing:1pt">size</span>\n','字距与字号可叠加');
+    block=topBlocks()[0];W.ME.stylizeSelection('clear');await sleep(180);
+    eq(W.ME.serialize(),'size\n','清除样式解包 span');
+  });
+
+  test('文字样式：表格单元格内可用',async()=>{
+    await load('| A | B |\n| --- | --- |\n| foo | bar |');
+    const cell=q('#editor td');
+    record(!!cell,'表格单元格已渲染');
+    W.ME.setCaret(cell,0,3);await frame();
+    eq(W.ME.stylizeSelection('subscript'),true,'单元格下标命令成功');
+    await sleep(220);
+    record(W.ME.serialize().includes('<span style="vertical-align:sub">foo</span>'),'单元格内写入下标 span',W.ME.serialize());
+  });
+
+  test('快速修改：批量标题升降级',async()=>{
+    await load('# A\n\n### C');
+    eq(W.ME.easyHeadingDown(),true,'降低标题命令成功');
+    await sleep(220);
+    eq(W.ME.serialize(),'## A\n\n#### C\n','全部标题降低一级');
+    eq(W.ME.easyHeadingUp(),true,'提升标题命令成功');
+    await sleep(220);
+    eq(W.ME.serialize(),'# A\n\n### C\n','全部标题提升一级');
+  });
+
+  test('快速修改：弹窗可打开并执行标题操作',async()=>{
+    await load('# A\n\n### C');
+    W.ME.openEasyModify();await sleep(120);
+    record(q('#easy-modify-modal')?.classList.contains('show'),'快速修改弹窗打开');
+    const btn=q('#easy-modify-modal [data-easy="heading-down"]');
+    record(!!btn,'弹窗包含全部标题降低按钮');
+    if(btn)btn.click();
+    await sleep(240);
+    eq(W.ME.serialize(),'## A\n\n#### C\n','弹窗按钮执行标题降低');
+    q('#easy-modify-modal [data-easy="close"]')?.click();
+  });
+
+  test('快速修改：代码块语言补全与替换',async()=>{
+    await load('```\ncode\n```\n\n```js\nx\n```');
+    eq(W.ME.easyFillFenceLanguage('python'),true,'补全语言命令成功');
+    await sleep(220);
+    eq(W.ME.serialize(),'```python\ncode\n```\n\n```js\nx\n```\n','空语言被补全');
+    eq(W.ME.easyReplaceFenceLanguage('js','javascript'),true,'替换语言命令成功');
+    await sleep(220);
+    eq(W.ME.serialize(),'```python\ncode\n```\n\n```javascript\nx\n```\n','指定语言被替换');
+  });
+
+  test('快速修改：解包当前引用块',async()=>{
+    await load('> quote line');
+    const block=topBlocks()[0];
+    W.ME.focusBlock(block,0);await frame();
+    eq(W.ME.easyUnwrapBlock(),true,'解包命令成功');
+    await sleep(220);
+    eq(W.ME.serialize(),'quote line\n','引用外层被移除');
+  });
+
+  test('快速修改：标题路径',async()=>{
+    await load('# Doc\n\n## Part\n\nbody');
+    const blocks=topBlocks();const body=blocks[2];
+    W.ME.focusBlock(body,0);await frame();
+    const path=W.ME_TEST.headingPathAt(W.ME.serialize(),W.ME.serialize().indexOf('body'),'notes.md');
+    eq(path,'notes.md > Doc > Part','标题路径包含文件与各级标题');
+  });
+
+  test('右键菜单：插件项注册、渲染与执行',async()=>{
+    let ran=0;
+    W.ME.registerContextMenuItem({id:'p1g-demo',label:'P1G 演示项',contexts:['editor'],order:1,run:()=>{ran++;}});
+    record(W.ME.listContextMenuItems('editor').some(i=>i.id==='p1g-demo'),'插件菜单项可列出');
+    W.ME.editor.dispatchEvent(new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:40,clientY:40}));
+    await sleep(120);
+    const item=q('#ctx-menu .mi[data-menu-id="p1g-demo"]');
+    record(!!item,'插件菜单项渲染到编辑器右键菜单');
+    if(item)item.click();
+    await sleep(120);
+    eq(ran,1,'插件菜单项回调执行一次');
+    W.ME.unregisterContextMenuItem('p1g-demo');
+    eq(W.ME.listContextMenuItems('editor').some(i=>i.id==='p1g-demo'),false,'插件菜单项可注销');
+  });
+
+  test('右键菜单：表格右键也合并插件项',async()=>{
+    let ran=0;
+    W.ME.registerContextMenuItem({id:'p1g-table',label:'表格插件项',contexts:['table'],order:1,run:()=>{ran++;}});
+    await load('| A | B |\n| --- | --- |\n| 1 | 2 |');
+    const table=q('#editor .table-block');
+    record(!!table,'表格块已渲染');
+    table?.dispatchEvent(new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:120,clientY:120}));
+    await sleep(160);
+    const item=q('#p1b-table-ctx [data-p1b-plugin="p1g-table"]');
+    record(!!item,'表格右键渲染插件菜单项');
+    if(item)item.click();
+    await sleep(120);
+    eq(ran,1,'表格插件菜单回调执行');
+    W.ME.unregisterContextMenuItem('p1g-table');
+  });
+
+  test('右键菜单：文件树插件项存在',async()=>{
+    const list=W.ME.listContextMenuItems('file');
+    record(list.some(i=>i.id==='copy-relative-link'),'文件右键包含复制相对链接');
+    record(list.some(i=>i.id==='copy-relative-link'&&typeof i.run==='function'),'插件项带执行回调');
+  });
+
+  test('侧栏：同目录拖拽排序并持久化',async()=>{
+    const source=new FakeDir('p1g-workspace');
+    source.addFile('a.md','# a');source.addFile('b.md','# b');source.addFile('c.md','# c');
+    const old={root:W.ME.State.workspaceRoot,dir:W.ME.State.dirHandle,path:W.ME.State.currentPath,name:W.ME.State.filename,writable:W.ME.State.workspaceWritable,order:W.ME.State.settings.sidebar.order};
+    W.ME.State.workspaceRoot=source;W.ME.State.dirHandle=source;W.ME.State.workspaceWritable=true;
+    W.ME.State.currentPath='a.md';W.ME.State.filename='a.md';
+    W.ME.State.settings.sidebar.order={};
+    await W.ME.refreshFileTree();await sleep(220);
+    const order=()=>qa('#file-tree > .tree-node > .tree-row').map(r=>r.dataset.path);
+    eq(order().join(','),'a.md,b.md,c.md','初始按名称排序');
+    const c=q('#file-tree .tree-row[data-path="c.md"]');
+    const a=q('#file-tree .tree-row[data-path="a.md"]');
+    record(!!c&&!!a,'找到拖拽源与目标');
+    if(c&&a){
+      const dt=new W.DataTransfer();
+      c.dispatchEvent(new W.DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:dt}));
+      await frame();
+      const rect=a.getBoundingClientRect();
+      a.dispatchEvent(new W.DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:dt,clientY:rect.top-100}));
+      a.dispatchEvent(new W.DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt,clientY:rect.top-100}));
+      await sleep(350);
+    }
+    eq(order().join(','),'c.md,a.md,b.md','拖拽后顺序更新');
+    record(Object.values(W.ME.State.settings.sidebar.order||{}).some(list=>Array.isArray(list)&&list.join(',')==='c.md,a.md,b.md'),'顺序写入设置',JSON.stringify(W.ME.State.settings.sidebar.order));
+    await W.ME.refreshFileTree();await sleep(240);
+    eq(order().join(','),'c.md,a.md,b.md','刷新文件树后保持自定义顺序');
+    const aRow=q('#file-tree .tree-row[data-path="a.md"]');
+    aRow?.dispatchEvent(new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:80,clientY:80}));
+    await sleep(160);
+    record(!!q('#file-ctx-menu [data-act="plugin:copy-relative-link"]'),'文件树右键渲染插件菜单项');
+    D.body.dispatchEvent(new W.MouseEvent('click',{bubbles:true}));
+    W.ME.State.workspaceRoot=old.root;W.ME.State.dirHandle=old.dir;W.ME.State.currentPath=old.path;W.ME.State.filename=old.name;W.ME.State.workspaceWritable=old.writable;W.ME.State.settings.sidebar.order=old.order;
+  });
+
+  for(const [name,fn] of T){D=W.document;try{await fn();}catch(e){record(false,name,e.message);}}
+}
+
+run().then(()=>{
+  const failed=results.filter(r=>!r.ok).length;
+  document.getElementById('result').textContent=(failed?'FAIL ':'PASS ')+results.length+'/'+results.length+(failed?' | '+results.filter(r=>!r.ok).map(r=>r.name+': '+r.detail).join(' || ').slice(0,1800):'');
+  document.title=(failed?'FAIL ':'PASS ')+results.length+'/'+results.length;
+}).catch(e=>{document.getElementById('result').textContent='ERROR '+e.message;document.title='ERROR';console.error(e);});
+</script>
+</body>
+</html>

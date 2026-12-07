@@ -4,7 +4,7 @@
 export const $=(s,r=document)=>r.querySelector(s);
 export const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 /* 版本号宏：发版时与 neutralino.config.json 的 version 一同修改；下载地址由版本号推导 */
-export const APP_VERSION='2.3.2';
+export const APP_VERSION='2.4.0';
 export const APP_REPO='https://github.com/YCG1995/MarkEditor',APP_SITE='https://md.ycgi.top';
 export const APP_RELEASE=APP_REPO+'/releases/tag/v'+APP_VERSION;
 /* 调试日志开关：生产环境保持 false，需要诊断时本地改为 true */
@@ -51,7 +51,7 @@ export const State={
 export const DEFAULT_SETTINGS={
   image:{mode:'copy',directory:'assets',path:'relative'},
   markdown:{emoji:true,autoDraft:true,autoSave:true,staticMarkers:false},
-  sidebar:{allFiles:false},
+  sidebar:{allFiles:false,order:{}},
   appearance:{fontSize:16,lineHeight:1.7,fontFamily:'',pageWidth:null},
   export:{paper:'A4',orientation:'portrait',fontSize:10.5,imageWidth:100,margin:64,frontMatter:false,header:'',footer:''}
 };

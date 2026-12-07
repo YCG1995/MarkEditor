@@ -19,6 +19,7 @@ import { tabNew, tabCloseActive, tabNext } from './tabs.js';
 import { exportBackup, pickBackupFile } from './backup.js';
 import { openTrash } from './commands/trash-ui.js';
 import { refreshInstallUi, promptInstall } from './pwa.js';
+import { contextMenuItems } from './menu-registry.js';
 
 export { canonicalBlockRanges, visibleCanonicalBookmark, selectionViewportY, textareaCaretY } from './geometry.js';
 
@@ -481,12 +482,19 @@ $('#file-search').addEventListener('keydown',e=>{if(e.key==='Escape')$('#file-se
 $('#file-search').addEventListener('mousedown',e=>{if(e.target.id==='file-search')e.currentTarget.classList.remove('show');});
 editorHost.addEventListener('contextmenu',e=>{
   e.preventDefault();const m=$('#ctx-menu');
-  m.innerHTML='';CTX.forEach(id=>{if(id==='-'){m.insertAdjacentHTML('beforeend','<div class="mi-sep"></div>');return;}
-    const c=CmdMap[id];const b=document.createElement('button');b.className='mi';
-    b.innerHTML='<span>'+escapeHtml(c.title)+'</span><span class="mi-k">'+(c.hot?escapeHtml(hotLabel(c.hot)):'')+'</span>';
+  m.innerHTML='';contextMenuItems('editor',CTX).forEach(entry=>{if(entry==='-'){m.insertAdjacentHTML('beforeend','<div class="mi-sep"></div>');return;}
+    const plugin=typeof entry==='object'&&entry?entry:null;
+    const c=plugin?(plugin.command?CmdMap[plugin.command]:null):CmdMap[entry];
+    if(!c&&!(plugin&&plugin.run))return;
+    const label=c?c.title:(plugin.label||'');
+    const b=document.createElement('button');b.className='mi'+(plugin&&plugin.danger?' danger':'');
+    b.dataset.menuId=plugin?plugin.id:'';
+    b.innerHTML='<span>'+escapeHtml(label)+'</span><span class="mi-k">'+(c&&c.hot?escapeHtml(hotLabel(c.hot)):'')+'</span>';
     // 与菜单栏一致：mousedown 不抢编辑器焦点/选区；执行前刷新当前帧视图，撤销才能回到右键位置而不是上一次编辑处
     b.addEventListener('mousedown',ev=>ev.preventDefault());
-    b.onclick=()=>{m.classList.remove('show');updateCurrentHistoryView();c.run();if(c.id!=='undo'&&c.id!=='redo')commitHistory('struct');};m.appendChild(b);});
+    b.onclick=async()=>{m.classList.remove('show');updateCurrentHistoryView();
+      if(c)c.run();else if(plugin&&plugin.run)await plugin.run({editor,context:'editor'});
+      if(!c||(c.id!=='undo'&&c.id!=='redo'))commitHistory('struct');};m.appendChild(b);});
   m.classList.add('show');
   m.style.left=Math.min(e.clientX,window.innerWidth-220)+'px';
   m.style.top=Math.min(e.clientY,window.innerHeight-360)+'px';

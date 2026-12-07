@@ -1,6 +1,7 @@
 import { inlineRender } from './inline-render.js';
 import { $, escapeAttr, $$, unescapeHtml, editor, State, markDirty } from './core.js';
 import { CALLOUT_META, buildTextBlock, isStrippedCompact, getCompactSource, getBlockBlank, prefixOf } from './block-build.js';
+import { filterStyle } from './line-type.js';
 
 /* ============================================================
    序列化 DOM -> Markdown
@@ -50,6 +51,15 @@ export function nodeToMd(node,depth=0){
   if(node.dataset&&node.dataset.mdHtml==='1'&&node.tagName!=='BR'){
     let inner='';for(const c of node.childNodes)inner+=nodeToMd(c,depth+1);
     return inner;
+  }
+  // 行内样式 span：text_stylize 生成的白名单 style 必须原样回写，
+  // 否则渲染后序列化会只剩文字，撤销/保存/切换源码都会丢样式。
+  if(node.tagName==='SPAN'&&!node.classList.contains('block-content')&&!node.classList.contains('li-body')){
+    const style=filterStyle(node.getAttribute('style')||'');
+    if(style){
+      let inner='';for(const c of node.childNodes)inner+=nodeToMd(c,depth+1);
+      return '<span style="'+escapeAttr(style)+'">'+inner+'</span>';
+    }
   }
   // footnote-ref 必须在 INLINE_HTML_TAGS 之前判断：[^1] 渲染为 <sup class="footnote-ref">，
   // 若先走 SUP 分支会被回写为 <sup>[1]</sup> 而非原始 [^1] 语法

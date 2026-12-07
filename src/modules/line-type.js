@@ -63,7 +63,7 @@ export function makePrefix(info){
 }
 
 /* ---------- 原始 HTML 标记的样式过滤器 ---------- */
-export const ALLOWED_STYLE=/^(color|font-size|background|background-color|text-align|zoom|width|height|max-width|max-height|font-weight|font-style|text-decoration|line-height)$/i;
+export const ALLOWED_STYLE=/^(color|font-size|background|background-color|text-align|zoom|width|height|max-width|max-height|font-weight|font-style|text-decoration|line-height|vertical-align|letter-spacing|font-family)$/i;
 export function filterStyle(st){
   if(!st)return '';
   return st.split(';').map(x=>x.trim()).filter(x=>{

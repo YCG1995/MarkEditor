@@ -10,6 +10,7 @@ import { Cmds, setCmdMap } from './commands/registry.js';
 import { cmd, parseHot } from './commands.js';
 import { copyText } from './line-type.js';
 import { normalizeTable, filterRows, sortRows, paginateRows, rowsToCsv, compareCells } from './table-data.js';
+import { contextMenuItems, getContextMenuItem } from './menu-registry.js';
 
 export * from './table-data.js';
 
@@ -189,6 +190,17 @@ function applyTableSort() {
   return true;
 }
 
+function tableCtxHtml() {
+  const base = '<button type="button" class="ctx-item" data-p1b-act="enhance"><span class="ctx-ico">▦</span>表格增强…</button>' +
+    '<button type="button" class="ctx-item" data-p1b-act="copy"><span class="ctx-ico">⧉</span>复制为 CSV</button>' +
+    '<button type="button" class="ctx-item" data-p1b-act="export"><span class="ctx-ico">↓</span>导出 CSV</button>' +
+    '<div class="ctx-sep"></div>' +
+    '<button type="button" class="ctx-item danger" data-p1b-act="delete"><span class="ctx-ico">×</span>删除表格</button>';
+  const extra = contextMenuItems('table', []);
+  if (!extra.length) return base;
+  return base + '<div class="ctx-sep"></div>' + extra.map(item => '<button type="button" class="ctx-item" data-p1b-plugin="' + escapeHtml(item.id) + '"><span class="ctx-ico">' + escapeHtml(item.icon || '•') + '</span>' + escapeHtml(item.label) + '</button>').join('');
+}
+
 function ensureTableCtx() {
   let menu = $('#' + CTX_ID);
   if (menu) return menu;
@@ -196,14 +208,18 @@ function ensureTableCtx() {
   menu.id = CTX_ID;
   menu.className = 'ctx-menu p1b-ui';
   menu.setAttribute('role', 'menu');
-  menu.innerHTML = '<button type="button" class="ctx-item" data-p1b-act="enhance"><span class="ctx-ico">▦</span>表格增强…</button>' +
-    '<button type="button" class="ctx-item" data-p1b-act="copy"><span class="ctx-ico">⧉</span>复制为 CSV</button>' +
-    '<button type="button" class="ctx-item" data-p1b-act="export"><span class="ctx-ico">↓</span>导出 CSV</button>' +
-    '<div class="ctx-sep"></div>' +
-    '<button type="button" class="ctx-item danger" data-p1b-act="delete"><span class="ctx-ico">×</span>删除表格</button>';
+  menu.innerHTML = tableCtxHtml();
   document.body.appendChild(menu);
   menu.addEventListener('mousedown', e => e.preventDefault());
   menu.addEventListener('click', e => {
+    const pluginBtn = e.target.closest('[data-p1b-plugin]');
+    if (pluginBtn && ctxBlock) {
+      const plugin = getContextMenuItem(pluginBtn.dataset.p1bPlugin);
+      const block = ctxBlock;
+      hideTableCtx();
+      if (plugin && plugin.run) Promise.resolve(plugin.run({ block, context: 'table' })).catch(err => toast('插件操作失败：' + (err.message || err)));
+      return;
+    }
     const item = e.target.closest('[data-p1b-act]');
     if (!item || !ctxBlock) return;
     const act = item.dataset.p1bAct;
@@ -246,6 +262,8 @@ function exportTableCsv(block) {
 
 function showTableCtx(block, x, y) {
   const menu = ensureTableCtx();
+  const html = tableCtxHtml();
+  if (menu.innerHTML !== html) menu.innerHTML = html;
   ctxBlock = block;
   const del = menu.querySelector('[data-p1b-act="delete"]');
   if (del) del.classList.toggle('disabled', isReadOnly());
