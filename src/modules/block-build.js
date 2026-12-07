@@ -420,6 +420,8 @@ export function buildFenceBlock(lang, code, fence='```'){
   el.setAttribute('contenteditable','false');
   el.innerHTML='<div class="code-actions" contenteditable="false"><span class="code-lang">'+escapeHtml(cleanLang||'fence')+'</span>'+
     '<button class="fence-toggle" type="button">编辑</button>'+
+    '<button class="fence-full" type="button" aria-pressed="false" title="全屏查看">全屏</button>'+
+    '<button class="fence-export" type="button" title="导出 SVG">导出 SVG</button>'+
     '<button class="code-copy" type="button">复制</button></div>'+
     '<div class="fence-view" contenteditable="false"><div class="fence-output"></div><div class="fence-msg"></div></div>'+
     '<textarea class="fence-edit" hidden spellcheck="false"></textarea>';

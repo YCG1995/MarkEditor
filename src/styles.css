@@ -605,7 +605,11 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   .table-block table{min-width:100%}
   .md-img.img-missing::after{max-width:60vw}
   .table-block.has-focus .table-tools{display:flex;gap:6px;flex-wrap:nowrap}
-  .tt-btn,.code-lang,.code-copy,.mermaid-toggle{padding:6px 11px;font-size:13px}
+  .tt-btn,.code-lang,.code-copy,.mermaid-toggle,.fence-toggle,.fence-full,.fence-export{padding:6px 11px;font-size:13px}
+  .fence-block.fence-full{inset:0;border-radius:0;padding:52px 10px 12px}
+  body .fence-block.fence-full .fence-view,body .fence-block.fence-full .fence-output{max-height:none;align-items:flex-start}
+  body .fence-block.fence-full .fence-output .me-markmap,body .fence-block.fence-full .fence-output .me-wavedrom,body .fence-block.fence-full .fence-output .me-chart,body .fence-block.fence-full .fence-output .me-function-plot{align-items:flex-start}
+  body .fence-block.fence-full .fence-output svg{width:100%;height:auto;max-height:none;margin:0 auto}
   /* 表格工具条单行横滑，触控目标抬到 40px，避免 11 个按钮挤成两行 */
   .table-tools .tt-btn{flex:0 0 auto;min-height:40px;padding:8px 12px;font-size:14px}
   /* selection floating toolbar */
@@ -984,8 +988,16 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
 /* 通用围栏渲染块：插件注册的 markmap / wavedrom / chart 等 */
 .fence-block{position:relative;background:var(--code-bg);border:1px solid var(--border);border-radius:10px;margin:.5em 0 .8em;padding:38px 16px 14px;overflow:visible}
 .fence-block .code-actions{opacity:1}
-.fence-toggle{font-size:11.5px;padding:2px 9px;border-radius:20px;background:var(--ui-bg);border:1px solid var(--border);color:var(--muted);transition:var(--transition)}
-.fence-toggle:hover{color:var(--accent);border-color:var(--accent)}
+.fence-toggle,.fence-full,.fence-export{font-size:11.5px;padding:2px 9px;border-radius:20px;background:var(--ui-bg);border:1px solid var(--border);color:var(--muted);transition:var(--transition)}
+.fence-toggle:hover,.fence-full:hover,.fence-export:hover{color:var(--accent);border-color:var(--accent)}
+.fence-full[aria-pressed="true"]{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+.fence-block.fence-full{position:fixed;inset:0;z-index:300;margin:0;display:flex;flex-direction:column;justify-content:center;background:var(--ui-bg);box-shadow:0 18px 60px rgba(0,0,0,.28);padding:56px 24px 24px;border-radius:0}
+.fence-block.fence-full .fence-view{flex:1;min-height:0;width:100%;max-height:none;display:flex;align-items:center;justify-content:center;overflow:auto}
+.fence-block.fence-full .fence-output{width:100%;height:100%;max-height:none;display:flex;align-items:center;justify-content:center;overflow:auto}
+.fence-block.fence-full .fence-output .me-markmap,.fence-block.fence-full .fence-output .me-wavedrom,.fence-block.fence-full .fence-output .me-chart,.fence-block.fence-full .fence-output .me-function-plot{display:flex;align-items:center;justify-content:center;width:100%;height:100%;max-height:none;overflow:auto}
+.fence-block.fence-full .fence-output svg{width:100%;height:100%;max-width:100%;max-height:100%;margin:auto}
+body.fence-full-lock{overflow:hidden}
+body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #statusbar,body.fence-full-lock .p0-actions{visibility:hidden}
 .fence-view{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60px;overflow-x:auto;max-width:100%}
 .fence-output{display:flex;justify-content:center;width:100%;max-width:100%;overflow:auto}
 .fence-output svg,.fence-output canvas,.fence-output img{max-width:100%;height:auto}

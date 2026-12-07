@@ -82,7 +82,7 @@ settings: [
 
 ## 内置围栏组件
 
-v2.7.0 起内置 markmap / wavedrom，v2.8.0 增加 chart / function_plot；四个组件启动时注册到同一个 fence registry：
+v2.7.0 起内置 markmap / wavedrom，v2.8.0 增加 chart / function_plot，v2.9.0 起四个组件共用操作栏；启动时注册到同一个 fence registry：
 
 ### markmap
 
@@ -168,3 +168,12 @@ v2.7.0 起内置 markmap / wavedrom，v2.8.0 增加 chart / function_plot；四�
 - 不支持参数方程、极坐标、隐函数、交互缩放和函数图动画。
 
 四个组件不依赖网络，也不占用插件 id；第三方插件仍可通过 `ME.registerFenceRenderer(lang, render)` 注册自己的语言。内置组件的实现位于 `src/modules/components/`。
+
+### 通用操作栏
+
+每个围栏渲染块右上角都有四个操作：
+
+- `编辑`：切换到源码编辑，`Shift+Enter` 完成，`Esc` 取消。
+- `全屏`：把组件放大到视口内查看，再点一次或按 `Esc` 退出。
+- `导出 SVG`：把当前渲染结果导出为独立 SVG 文件；没有 SVG 输出时给出提示。
+- `复制`：复制当前代码块源码，便于粘贴到其他文档或再次编辑。

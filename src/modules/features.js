@@ -5,6 +5,7 @@ import { openMdFile } from './io/workspace.js';
 import { commitHistory, updateCurrentHistoryView } from './history.js';
 import { headingPlainText } from './heading-text.js';
 import { toggleMermaidEdit, buildMathInlineChildren, buildTextBlock, ensureCompactEditable, expandCompactBlock, isStrippedCompact } from './block-build.js';
+import { toggleFenceFullscreen, closeFenceFullscreen, exportFenceSvg } from './fence-actions.js';
 import { copyText, filterStyle } from './line-type.js';
 import { rerenderCode, scheduleMutate, editSource, focusBlock } from './caret.js';
 import { readImageInsert } from './paste.js';
@@ -254,10 +255,15 @@ editorHost.addEventListener('click',e=>{
   }
   const mt=e.target.closest('.mermaid-toggle');
   if(mt){e.preventDefault();toggleMermaidEdit(mt.closest('.mermaid-block'));return;}
+  const full=e.target.closest('.fence-full');
+  if(full){e.preventDefault();toggleFenceFullscreen(full.closest('.fence-block'));return;}
+  const svgExport=e.target.closest('.fence-export');
+  if(svgExport){e.preventDefault();exportFenceSvg(svgExport.closest('.fence-block'));return;}
   const copy=e.target.closest('.code-copy');
   if(copy){e.preventDefault();
-    const cb=copy.closest('.codeblock,.mermaid-block');
-    const text=cb.classList.contains('mermaid-block')?cb.dataset.code:$('code',cb).textContent;
+    const cb=copy.closest('.codeblock,.mermaid-block,.fence-block');
+    if(!cb)return;
+    const text=(cb.classList.contains('mermaid-block')||cb.classList.contains('fence-block'))?cb.dataset.code:$('code',cb).textContent;
     copyText(text).then(()=>toast('代码已复制')).catch(()=>toast('复制失败'));
     return;
   }
@@ -337,5 +343,9 @@ $('#lightbox').addEventListener('wheel',e=>{
 $('#lightbox-img').addEventListener('pointerdown',e=>{e.preventDefault();Lightbox.drag=true;Lightbox.px=e.clientX;Lightbox.py=e.clientY;$('#lightbox').classList.add('dragging');e.target.setPointerCapture(e.pointerId);});
 $('#lightbox-img').addEventListener('pointermove',e=>{if(!Lightbox.drag)return;Lightbox.x+=e.clientX-Lightbox.px;Lightbox.y+=e.clientY-Lightbox.py;Lightbox.px=e.clientX;Lightbox.py=e.clientY;renderLightbox();});
 $('#lightbox-img').addEventListener('pointerup',e=>{Lightbox.drag=false;$('#lightbox').classList.remove('dragging');try{e.target.releasePointerCapture(e.pointerId);}catch(err){}});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&$('.fence-block.fence-full')){e.preventDefault();closeFenceFullscreen();}
+},true);
 }
+on('load:after-structure',()=>closeFenceFullscreen());
 on('math:open',mb=>openMathEditor(mb));

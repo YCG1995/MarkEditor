@@ -157,5 +157,11 @@
     "file": "tests/p1k-components2.test.html",
     "selector": "#result",
     "timeoutMs": 120000
+  },
+  {
+    "name": "p1l-fence-actions",
+    "file": "tests/p1l-fence-actions.test.html",
+    "selector": "#result",
+    "timeoutMs": 120000
   }
 ]

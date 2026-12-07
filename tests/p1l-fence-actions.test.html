@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P1-L fence actions regression</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1100px;height:720px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✖ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function eq(a,b,name){record(Object.is(a,b),name,Object.is(a,b)?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+function ok(cond,name,detail){record(!!cond,name,detail||'');}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');let W,D;
+const q=(sel,root=D)=>root.querySelector(sel);
+const T=[];const test=(name,fn)=>T.push([name,fn]);
+async function load(md){W.ME.State.filename='p1l.md';W.ME.loadMarkdown(md);await sleep(420);}
+function chartMd(){return '```chart\n{"type":"bar","data":{"labels":["A","B"],"datasets":[{"label":"营收","data":[3,6]}]}}\n```';}
+function installClipboard(){
+  let copied='';
+  try{Object.defineProperty(W,'isSecureContext',{value:true,configurable:true});}catch(e){}
+  try{Object.defineProperty(W.navigator,'clipboard',{value:{writeText:value=>{copied=value;W.__copied=value;return Promise.resolve();}},configurable:true});}catch(e){}
+  W.__copied='';
+  return ()=>W.__copied||copied;
+}
+function installDownload(){
+  W.__downloads=[];
+  const oldCreate=W.URL.createObjectURL,oldRevoke=W.URL.revokeObjectURL;
+  W.URL.createObjectURL=blob=>{W.__lastBlob=blob;W.__downloads.push(blob);return 'blob:p1l';};
+  W.URL.revokeObjectURL=()=>{};
+  const oldClick=W.HTMLAnchorElement.prototype.click;
+  W.HTMLAnchorElement.prototype.click=function(){W.__downloadName=this.download;W.__downloadHref=this.href;};
+  return ()=>{W.URL.createObjectURL=oldCreate;W.URL.revokeObjectURL=oldRevoke;W.HTMLAnchorElement.prototype.click=oldClick;};
+}
+
+async function run(){
+  W=F.contentWindow;
+  for(let i=0;i<100&&!W.ME;i++)await sleep(100);
+  if(!W.ME)throw new Error('window.ME 未就绪');
+  for(let i=0;i<100;i++){D=W.document;if(D.querySelector('#editor')&&D.contains(W.ME.editor))break;await sleep(100);}
+  D=W.document;await sleep(400);
+
+  test('操作栏：四个按钮齐全',async()=>{
+    await load(chartMd());
+    const block=q('#editor .fence-block[data-lang="chart"]');
+    ok(block,'生成 chart fence-block');
+    ok(q('.fence-toggle',block),'编辑按钮');
+    ok(q('.fence-full',block),'全屏按钮');
+    ok(q('.fence-export',block),'导出 SVG 按钮');
+    ok(q('.code-copy',block),'复制按钮');
+  });
+
+  test('复制：fence-block 不再空引用并复制源码',async()=>{
+    installClipboard();
+    W.__lastErr='';
+    W.addEventListener('error',e=>{W.__lastErr=e.message;});
+    const block=q('#editor .fence-block[data-lang="chart"]');
+    const source=block.dataset.code;
+    q('.code-copy',block).click();
+    await sleep(160);
+    eq(W.__lastErr,'','无未捕获错误');
+    eq(W.__copied,source,'复制内容等于围栏源码');
+  });
+
+  test('全屏：打开、按钮状态与再次点击退出',async()=>{
+    const block=q('#editor .fence-block[data-lang="chart"]');
+    const button=q('.fence-full',block);
+    button.click();
+    ok(block.classList.contains('fence-full'),'打开全屏类');
+    ok(D.body.classList.contains('fence-full-lock'),'锁定页面滚动');
+    eq(button.textContent,'退出','按钮变为退出');
+    eq(button.getAttribute('aria-pressed'),'true','aria-pressed=true');
+    button.click();
+    ok(!block.classList.contains('fence-full'),'再次点击退出');
+    ok(!D.body.classList.contains('fence-full-lock'),'解除滚动锁');
+    eq(button.textContent,'全屏','按钮恢复全屏');
+  });
+
+  test('全屏：Esc 退出',async()=>{
+    const block=q('#editor .fence-block[data-lang="chart"]');
+    q('.fence-full',block).click();
+    ok(block.classList.contains('fence-full'),'已打开');
+    D.dispatchEvent(new W.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    await sleep(40);
+    ok(!block.classList.contains('fence-full'),'Esc 关闭全屏');
+    ok(!D.body.classList.contains('fence-full-lock'),'Esc 解除滚动锁');
+  });
+
+  test('全屏：切换文档自动关闭',async()=>{
+    const block=q('#editor .fence-block[data-lang="chart"]');
+    q('.fence-full',block).click();
+    ok(block.classList.contains('fence-full'),'已打开');
+    await load('');
+    ok(!D.body.classList.contains('fence-full-lock'),'切换后解除滚动锁');
+    ok(!q('#editor .fence-block.fence-full'),'切换后无全屏块');
+  });
+
+  test('导出 SVG：chart 文件名、类型与 XML 内容',async()=>{
+    const restore=installDownload();
+    await load(chartMd());
+    const block=q('#editor .fence-block[data-lang="chart"]');
+    q('.fence-export',block).click();
+    await sleep(160);
+    ok(W.__downloadName&&/^chart-\d{8}-\d{6}\.svg$/.test(W.__downloadName),'下载文件名',W.__downloadName||'');
+    eq(W.__lastBlob?.type,'image/svg+xml;charset=utf-8','Blob MIME');
+    const text=await W.__lastBlob.text();
+    ok(text.includes('<?xml version="1.0" encoding="UTF-8"?>'),'XML 声明');
+    ok(text.includes('xmlns="http://www.w3.org/2000/svg"'),'SVG 命名空间');
+    ok(text.includes('<title>MarkEditor chart 导出</title>'),'导出标题');
+    ok(text.includes('me-chart-bar'),'包含图表内容');
+    restore();
+  });
+
+  test('导出 SVG：function_plot 也支持',async()=>{
+    const restore=installDownload();
+    await load('```function_plot\n{"data":[{"fn":"sin(x)"}]}\n```');
+    const block=q('#editor .fence-block[data-lang="function_plot"]');
+    q('.fence-export',block).click();
+    await sleep(160);
+    ok(/^function_plot-\d{8}-\d{6}\.svg$/.test(W.__downloadName||''),'函数图文件名',W.__downloadName||'');
+    const text=await W.__lastBlob.text();
+    ok(text.includes('me-function-series'),'包含函数曲线');
+    ok(text.includes('<title>MarkEditor function_plot 导出</title>'),'函数图导出标题');
+    restore();
+  });
+
+  test('导出 SVG：fallback 无 SVG 时提示且不下载',async()=>{
+    const restore=installDownload();
+    W.__downloadName='';
+    await load('```chart\n{not json}\n```');
+    const block=q('#editor .fence-block[data-lang="chart"]');
+    ok(block.classList.contains('fallback'),'进入 fallback');
+    q('.fence-export',block).click();
+    await sleep(120);
+    const toast=Array.from(D.querySelectorAll('#toast-wrap .toast')).map(t=>t.textContent).join('|');
+    ok(toast.includes('没有可导出的 SVG'),'显示导出提示',toast);
+    eq(W.__downloadName,'','不触发下载');
+    restore();
+  });
+
+  for(const [name,fn] of T){D=W.document;try{await fn();}catch(e){record(false,name,e.message);}}
+}
+run().then(()=>{
+  const failed=results.filter(r=>!r.ok).length;
+  document.getElementById('result').textContent=(failed?'FAIL ':'PASS ')+results.filter(r=>r.ok).length+'/'+results.length+(failed?' | '+results.filter(r=>!r.ok).map(r=>r.name+': '+r.detail).join(' || ').slice(0,1800):'');
+  document.title=(failed?'FAIL ':'PASS ')+results.filter(r=>r.ok).length+'/'+results.length;
+}).catch(e=>{document.getElementById('result').textContent='ERROR '+e.message;document.title='ERROR';console.error(e);});
+</script>
+</body>
+</html>
