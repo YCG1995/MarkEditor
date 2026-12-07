@@ -117,3 +117,18 @@ test('行内解析：CJK 标签前有星号时保持原样', () => {
   const root = parseInline('***标签：***正文');
   assert.equal(root.type, 'inline');
 });
+
+test('粗体标记内侧空格容错：** Ctrl+K**', () => {
+  for (const src of ['** Ctrl+K**', '**Ctrl+K **', '** Ctrl+K **']) {
+    const ast = parseInline(src);
+    const strong = ast.children.find(c => c.type === 'strong');
+    assert.ok(strong, src);
+    assert.equal(strong.markup, '**', src);
+    assert.equal(strong.children.map(c => c.literal).join(''), 'Ctrl+K', src);
+  }
+  // 行内其他文字保留，且不会被转义星号误判
+  const around = parseInline('使用 ** Ctrl+K** 打开');
+  assert.equal(around.children.some(c => c.type === 'strong'), true);
+  const escaped = parseInline('\\** Ctrl+K**');
+  assert.equal(escaped.children.some(c => c.type === 'strong'), false);
+});

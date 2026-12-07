@@ -78,15 +78,29 @@ export function padCjkText(text){
 }
 
 /* 强调标记两侧：`**中文**English` / `中文**English**` 这类标记把边界遮住了，单独补空格。 */
+const KB_MOD='(?:Ctrl|Control|Cmd|Command|Alt|Option|Shift|Meta|⌘|⌥|⇧|⌃)';
+const KB_KEY='(?:[A-Za-z0-9]|F(?:[1-9]|1[0-2])|Enter|Return|Esc|Escape|Space|Tab|Backspace|Delete|Home|End|PageUp|PageDown|Arrow(?:Up|Down|Left|Right))';
+const KB_SHORTCUT_RE=new RegExp('^(?:'+KB_MOD+'\\s*\\+\\s*)+'+KB_KEY+'$','i');
+function shortcutEmphasis(text){
+  return KB_SHORTCUT_RE.test(String(text||'').trim());
+}
+export function normalizeEmphasisSpacing(text){
+  if(!text)return text;
+  return text.replace(/(\*\*|__)([ \t]*)([^*_\n]+?)([ \t]*)\1/g,(m,marker,lead,body,tail)=>{
+    const trimmed=body.trim();
+    if(!trimmed||(body===trimmed&&!lead&&!tail))return m;
+    return marker+trimmed+marker;
+  });
+}
 export function padEmphasisBoundary(text){
   if(!text)return text;
   const marker='(\\*{1,3}|_{1,3}|~~|==)';
   // 闭合标记后是 ASCII：**中文**English -> **中文** English
-  text=text.replace(new RegExp(marker+'([^*_~=]*?[\\p{Script=Han}][^*_~=]*?)\\1([A-Za-z0-9])','gu'),'$1$2$1 $3');
+  text=text.replace(new RegExp(marker+'([^*_~=]*?[\\p{Script=Han}][^*_~=]*?)\\1([A-Za-z0-9])','gu'),(m,mark,body,after)=>shortcutEmphasis(body)?m:mark+body+mark+' '+after);
   // 闭合标记后是中文：**English**中文 -> **English** 中文
-  text=text.replace(new RegExp(marker+'([^*_~=]*?[A-Za-z0-9][^*_~=]*?)\\1([\\p{Script=Han}])','gu'),'$1$2$1 $3');
+  text=text.replace(new RegExp(marker+'([^*_~=]*?[A-Za-z0-9][^*_~=]*?)\\1([\\p{Script=Han}])','gu'),(m,mark,body,after)=>shortcutEmphasis(body)?m:mark+body+mark+' '+after);
   // 开头标记前是中文：中文**English** -> 中文 **English**
-  text=text.replace(new RegExp('([\\p{Script=Han}])'+marker+'([^*_~=]*?[A-Za-z0-9][^*_~=]*?)\\2','gu'),'$1 $2$3$2');
+  text=text.replace(new RegExp('([\\p{Script=Han}])'+marker+'([^*_~=]*?[A-Za-z0-9][^*_~=]*?)\\2','gu'),(m,before,mark,body)=>shortcutEmphasis(body)?m:before+' '+mark+body+mark);
   return text;
 }
 
@@ -94,6 +108,7 @@ function processLine(line){
   if(!line)return line;
   const {text,parts}=protectInline(line);
   let padded=padCjkText(text);
+  padded=normalizeEmphasisSpacing(padded);
   padded=padEmphasisBoundary(padded);
   return restoreInline(padded,parts);
 }

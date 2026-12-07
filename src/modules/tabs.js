@@ -15,6 +15,7 @@ import {
   History, currentMd, currentViewSnapshot, restoreEditorView, applyFrameSource, historyReset,
 } from './history.js';
 import { encodeImages } from './commands/image-codec.js';
+import { focusBlock } from './caret.js';
 import { MAX_EDITOR_ROOTS, selectEvictedRoots } from './editor-root-cache.js';
 import { saveDraftForDoc, deferDraftForDoc, draftKeyFor } from './io/drafts.js';
 import { copyText } from './line-type.js';
@@ -193,6 +194,30 @@ function attachEditorDom(doc){
   return true;
 }
 
+function focusNewDoc(doc){
+  if(!doc)return;
+  // 只读是上一标签的视图状态；新建空白标签必须回到可编辑，否则用户会看到
+  // 光标/键盘都没有反应。旧标签的只读状态不持久化到新文档。
+  if(State.view&&State.view.readOnly)State.view.readOnly=false;
+  document.body.classList.remove('p0-readonly');
+  if(editor){try{editor.contentEditable='true';}catch(e){}}
+  if(sourceArea)sourceArea.readOnly=false;
+  if(doc.mode==='source'){
+    if(sourceArea){sourceArea.focus({preventScroll:true});try{sourceArea.setSelectionRange(0,0);}catch(e){}}
+    return;
+  }
+  const first=editor&&editor.querySelector('.md-block');
+  if(first){
+    try{focusBlock(first,0);return;}catch(e){}
+  }
+  if(editor)try{editor.focus({preventScroll:true});}catch(e){}
+}
+
+function resetReadOnlyForNewDoc(){
+  if(State.view&&State.view.readOnly)State.view.readOnly=false;
+  document.body.classList.remove('p0-readonly');
+}
+
 function applyAndLoad(doc,opts={}){
   expandDocString(doc);
   applyDocFields(doc);
@@ -260,7 +285,9 @@ export function switchToDoc(id,opts={}){
 export function tabNew(){
   const doc=newDoc({filename:nextUntitledName(),lastSavedMd:''});
   addDoc(doc);
+  resetReadOnlyForNewDoc();
   switchToDoc(doc.id);
+  focusNewDoc(doc);
   return doc.id;
 }
 
@@ -280,10 +307,12 @@ export function tabClose(id=DocStore.activeId){
     // 始终保留一个编辑区：关闭最后一个标签等价于新建空白文档
     const fresh=newDoc({filename:nextUntitledName(),lastSavedMd:''});
     addDoc(fresh);
+    resetReadOnlyForNewDoc();
     switchToDoc(fresh.id);
     removeDoc(doc.id);
     releaseEditorRoot(doc);
     trimEditorRootCache();
+    focusNewDoc(fresh);
     if(DocStore.docs.length===1){
       const only=DocStore.docs[0];
       only.filename=nextUntitledName();
@@ -396,8 +425,10 @@ function closeTabs(ids){
     const fresh=newDoc({filename:nextUntitledName(),lastSavedMd:''});
     addDoc(fresh);
     DocStore.activeId=fresh.id;
+    resetReadOnlyForNewDoc();
     applyAndLoad(fresh);
     if(fresh.history.idx<0)historyReset();
+    focusNewDoc(fresh);
   }else if(wanted.has(activeId)){
     const activeIndex=DocStore.docs.findIndex(d=>d.id===activeId);
     let next=null;

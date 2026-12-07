@@ -319,7 +319,7 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 .mermaid-toggle:hover{color:var(--accent);border-color:var(--accent)}
 .mermaid-view{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60px;overflow-x:auto}
 .mermaid-svg{display:flex;justify-content:center;width:100%}
-.mermaid-svg svg{max-width:100%;height:auto}
+.mermaid-svg svg{max-width:100%;max-height:min(360px,42vh);width:auto;height:auto}
 .mermaid-msg{font-size:12.5px;color:var(--muted);padding:6px 0}
 .mermaid-fallback{margin:0;width:100%;white-space:pre-wrap;font-family:var(--mono);font-size:13px;color:var(--code-text);background:var(--paper);border:1px dashed var(--border);border-radius:8px;padding:12px}
 .mermaid-edit{width:100%;min-height:160px;font-family:var(--mono);font-size:13.5px;line-height:1.6;background:var(--paper);color:var(--text);border:1px solid var(--accent);border-radius:8px;padding:10px;outline:none;resize:vertical;tab-size:2}
@@ -892,10 +892,12 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
 .codeblock.p1c-code-folded::after{content:"";position:absolute;left:1px;right:1px;bottom:1px;height:2.8em;background:linear-gradient(transparent,var(--code-bg));pointer-events:none;border-radius:0 0 10px 10px}
 .mermaid-block.p1c-diagram-zoomed .mermaid-view{overflow:auto;cursor:grab}
 .mermaid-block.p1c-diagram-zoomed .mermaid-svg{justify-content:flex-start;min-width:100%}
+.mermaid-block.p1c-diagram-zoomed .mermaid-svg svg{max-height:none}
 .mermaid-block.p1c-diagram-zoomed .mermaid-view.p1c-diagram-panning{cursor:grabbing;user-select:none}
 .mermaid-block.p1c-diagram-full{position:fixed;inset:2vh 2vw;z-index:300;margin:0;display:flex;flex-direction:column;justify-content:center;background:var(--ui-bg);box-shadow:0 18px 60px rgba(0,0,0,.28);padding:56px 24px 24px}
 .mermaid-block.p1c-diagram-full .mermaid-view{width:100%;max-height:calc(100vh - 150px);overflow:auto;cursor:grab}
 .mermaid-block.p1c-diagram-full .mermaid-svg{justify-content:flex-start;min-width:100%}
+.mermaid-block.p1c-diagram-full .mermaid-svg svg{max-height:calc(100vh - 170px);max-width:100%}
 body.p1c-diagram-lock{overflow:hidden}
 .file-search-head{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--ui-border);padding-right:10px}
 .file-search-head #file-search-input{flex:1;min-width:0;border-bottom:0}

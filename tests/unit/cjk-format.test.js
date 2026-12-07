@@ -75,3 +75,12 @@ test('空值与无换行文档安全', () => {
   assert.equal(formatCjkSpacing(undefined), '');
   assert.equal(formatCjkSpacing('中文English'), '中文 English');
 });
+
+test('粗体快捷键不拆空格', () => {
+  assert.equal(formatCjkSpacing('** Ctrl+K**'), '**Ctrl+K**');
+  assert.equal(formatCjkSpacing('**Ctrl+K **'), '**Ctrl+K**');
+  assert.equal(formatCjkSpacing('使用**Ctrl+K**打开'), '使用**Ctrl+K**打开');
+  assert.equal(formatCjkSpacing('中文**Ctrl+Shift+P**中文'), '中文**Ctrl+Shift+P**中文');
+  // 普通中英混排仍保留边界空格
+  assert.equal(formatCjkSpacing('中文**English**中文'), '中文 **English** 中文');
+});

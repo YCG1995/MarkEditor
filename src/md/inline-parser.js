@@ -28,6 +28,20 @@ function attr(tok,name){
    标准 CommonMark 用例；转换后由 strong 节点保留 ** marker，源码可原样往返。 */
 const CJK_LABEL_STRONG_RE=/\*\*([^*\n]*?[：，。；！？、])\*\*(?=[\p{L}\p{N}])/gu;
 
+/* 粗体标记内侧空格容错：** Ctrl+K** / **Ctrl+K ** / ** Ctrl+K **
+   CommonMark 要求 ** 后不能直接跟空白，但用户从表格、聊天或快捷键说明里复制时
+   常带一个空格。这里只处理“单个粗体片段”，不碰 ***nested***、转义星号和代码。 */
+const LOOSE_STRONG_RE=/(^|[^\\*])(\*\*)([ \t]*)([^*\n]+?)([ \t]*)\2/g;
+
+function normalizeLooseStrong(src){
+  return String(src==null?'':src).replace(LOOSE_STRONG_RE,(m,pre,marker,lead,body,tail)=>{
+    const text=body.trim();
+    if(!text)return m;
+    if(body===text&&!lead&&!tail)return m;
+    return pre+marker+text+marker;
+  });
+}
+
 function splitCjkLabelStrong(text){
   const parts=[];
   let last=0,m;
@@ -67,7 +81,8 @@ function applyCjkLabelStrong(root,src){
  * @param {{references?:object}} opts
  */
 export function parseInline(src,opts={}){
-  src=String(src==null?'':src);
+  const original=String(src==null?'':src);
+  src=normalizeLooseStrong(original);
   const rawRefs=opts.references||{};
   const refs={};
   for(const k of Object.keys(rawRefs))refs[String(k).trim().toUpperCase()]=rawRefs[k];
@@ -76,7 +91,7 @@ export function parseInline(src,opts={}){
   // markdown-it 的 parseInline 返回一个 inline 容器 token，真正的行内 token 在 children 里。
   /* c8 ignore next */
   const inlineTokens=(tokens.length===1&&tokens[0].type==='inline'&&tokens[0].children)?tokens[0].children:tokens;
-  const root=node('inline',{inlineRaw:src,children:[],references:env.references||{}});
+  const root=node('inline',{inlineRaw:original,children:[],references:env.references||{}});
   const stack=[root];
   for(const tok of inlineTokens){
     const opener=OPENERS[tok.type];

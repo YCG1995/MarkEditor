@@ -117,6 +117,46 @@ async function run(){
     eq(D.body.classList.contains('p1c-diagram-lock'),false,'body 滚动锁已解除');
   });
 
+  test('粗体标记内侧空格可渲染，快捷键排版不拆空格',async()=>{
+    W.ME.State.filename='p1c-bold-shortcut.md';
+    W.ME.loadMarkdown('使用 ** Ctrl+K** 打开命令面板。\n\n中文**Ctrl+Shift+P**中文');await sleep(260);
+    const strongs=qa('#editor strong').map(el=>el.textContent.replace(/\*\*/g,'').trim());
+    eq(strongs.includes('Ctrl+K'),true,'** Ctrl+K** 渲染为粗体');
+    eq(strongs.includes('Ctrl+Shift+P'),true,'无空格的快捷键粗体正常');
+    W.ME.formatDocument();await sleep(260);
+    eq(W.ME.serialize().includes('中文**Ctrl+Shift+P**中文'),true,'快捷键两侧不被排版强制加空格');
+  });
+
+  test('Mermaid 默认高度受视口限制，放大后解除限制',async()=>{
+    W.ME.loadMarkdown('# Mermaid 尺寸');await sleep(180);
+    const host=q('#editor');
+    const block=D.createElement('div');block.className='md-block mermaid-block';
+    block.innerHTML='<div class="mermaid-view"><div class="mermaid-svg"></div><div class="mermaid-msg"></div></div>';
+    host.appendChild(block);
+    const ns='http://www.w3.org/2000/svg';
+    const svg=D.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 100 500');svg.setAttribute('width','100%');
+    const rect=D.createElementNS(ns,'rect');rect.setAttribute('width','100');rect.setAttribute('height','500');svg.appendChild(rect);
+    q('.mermaid-svg',block).appendChild(svg);await frame();
+    const limited=svg.getBoundingClientRect().height;
+    record(limited<=Math.min(360,W.innerHeight*0.42)+2,'默认高度限制在 '+limited.toFixed(1)+'px');
+    block.classList.add('p1c-diagram-zoomed');await frame();
+    eq(W.getComputedStyle(svg).maxHeight,'none','放大态解除 max-height');
+    block.remove();
+  });
+
+  test('只读模式新建标签自动恢复可编辑并聚焦',async()=>{
+    W.ME.State.filename='p1c-readonly-newtab.md';
+    W.ME.loadMarkdown('# 只读文档\n\n内容');await sleep(220);
+    W.ME.toggleReadOnly(true);await frame();
+    eq(q('#editor').getAttribute('contenteditable'),'false','原标签进入只读');
+    W.ME.tabNew();await sleep(360);
+    eq(q('#editor').getAttribute('contenteditable'),'true','新标签编辑器可编辑');
+    eq(D.body.classList.contains('p0-readonly'),false,'只读 body class 已移除');
+    record(q('#editor')===D.activeElement||q('#editor').contains(D.activeElement),'焦点进入新标签编辑器');
+    W.ME.insertTextAtCaret('新标签可编辑');await sleep(180);
+    eq(W.ME.serialize().includes('新标签可编辑'),true,'新标签可以写入内容');
+  });
+
   test('多关键词搜索按 AND 语义匹配内容',async()=>{
     closeSearch();
     W.ME.State.workspaceRoot={name:'p1c-ws'};
