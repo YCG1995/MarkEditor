@@ -169,5 +169,11 @@
     "file": "tests/p1m-fence-zoom.test.html",
     "selector": "#result",
     "timeoutMs": 120000
+  },
+  {
+    "name": "p1n-coverage",
+    "file": "tests/p1n-coverage.test.html",
+    "selector": "#result",
+    "timeoutMs": 120000
   }
 ]

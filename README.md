@@ -161,12 +161,12 @@ npm run test:coverage:changed -- --base origin/main  # 变更行覆盖率（PR �
 覆盖率分三个口径，不混成一个“全仓百分比”：
 
 - **Unit**：c8 统计纯逻辑模块，`coverage/unit/`。
-- **Browser**：Istanbul 插桩 `offline-markdown-editor.coverage.html`，Edge headless + CDP 跑 14 个浏览器套件，采集 64 个源码模块。
+- **Browser**：Istanbul 插桩 `offline-markdown-editor.coverage.html`，Edge headless + CDP 跑 29 个浏览器套件，采集 100 个源码模块。
 - **Merged**：按源码行取 Unit/Browser 并集，`coverage/merged/coverage-summary.json` 与 `lcov.info`。
 
-当前基线（2026-12-06）：Unit 行 99.06% / 分支 96.33% / 函数 98.82%；Browser 行 73.82% / 函数 69.16% / 分支 54.55%；Merged 行 77.88% / 函数 70.92% / 分支 57.90%。`coverage-thresholds.json` 已启用阻塞门禁，并对 `io/workspace.js`、`paste.js`、`table.js`、`tabs.js`、`export/*`、`docx.js` 等高风险模块设置模块最低线。CI 的 `coverage` job 在功能测试通过后执行同一套命令；PR 额外计算变更行覆盖率（低于 60% 告警，低于 70% 阻塞）。
+当前基线（2026-12-08）：Unit 行 99.42% / 分支 95.98% / 函数 99.09%；Browser 行 87.28% / 函数 82.02% / 分支 64.71%；Merged 行 92.52% / 函数 84.37% / 分支 69.41%。其中 `tests/p1n-coverage.test.html` 用 271 项检查集中覆盖标签、光标、命令、图片/公式、紧凑投影、P0/P1、表格、粘贴、导出、工作区与右键动作。`coverage-thresholds.json` 已启用阻塞门禁，并对 `io/workspace.js`、`paste.js`、`table.js`、`tabs.js`、`export/*`、`docx.js` 等高风险模块设置模块最低线。CI 的 `coverage` job 在功能测试通过后执行同一套命令；PR 额外计算变更行覆盖率（低于 60% 告警，低于 70% 阻塞）。
 
-> Browser 覆盖只代表这 14 个套件执行到的源码路径，不是全仓覆盖；新增高风险代码应同时补测试和必要的模块最低线。
+> Browser 覆盖只代表这些套件执行到的源码路径，不是全仓覆盖；新增高风险代码应同时补测试和必要的模块最低线。合并行覆盖距 95% 还差 331 行，主要卡在 `io/workspace.js` 的权限/回收站分支、`caret.js` 的边界输入、`paste.js` 的拖放事件、`docx.js` 的图片转换和 `pwa.js` 的 Service Worker 安装路径；这些路径在 `file://` 测试页或 headless 下无法完整触发，需单独建立 HTTPS/浏览器权限夹具后再冲 95%。
 
 ---
 

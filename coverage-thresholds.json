@@ -7,13 +7,13 @@
     "functions": 95
   },
   "browser": {
-    "lines": 71,
-    "functions": 67
+    "lines": 87,
+    "functions": 82
   },
   "merged": {
-    "lines": 76,
-    "functions": 69,
-    "branches": 56
+    "lines": 92,
+    "functions": 84,
+    "branches": 69
   },
   "modules": {
     "src/md/block-parser.js": 95,
@@ -24,18 +24,18 @@
     "src/modules/editor-root-cache.js": 98,
     "src/modules/history.js": 92,
     "src/modules/serialize.js": 88,
-    "src/modules/table.js": 82,
+    "src/modules/table.js": 88,
     "src/modules/tabs.js": 70,
-    "src/modules/paste.js": 60,
+    "src/modules/paste.js": 74,
     "src/modules/io/autosave.js": 85,
     "src/modules/io/drafts.js": 90,
     "src/modules/io/version-snapshots.js": 85,
-    "src/modules/io/workspace.js": 45,
+    "src/modules/io/workspace.js": 79,
     "src/modules/version-history.js": 85,
     "src/modules/backup-format.js": 90,
     "src/modules/workspace-snapshot.js": 95,
-    "src/modules/docx.js": 75,
-    "src/modules/export/html.js": 55,
+    "src/modules/docx.js": 83,
+    "src/modules/export/html.js": 89,
     "src/modules/export/word.js": 75
   }
 }

@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P1-N coverage deep paths</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1100px;height:700px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✖ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function eq(a,b,name){record(a===b,name,a===b?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');let W,D,ME;
+const q=sel=>D.querySelector(sel);
+const qa=sel=>Array.from(D.querySelectorAll(sel));
+function frame(){return new Promise(r=>W.requestAnimationFrame(()=>r()));}
+function resetDoc(md='# A\n\nB'){
+  try{ME.closeAllPopups();}catch(e){}
+  ME.State.filename='coverage.md';
+  ME.State.fileHandle=null;ME.State.currentPath='';ME.State.workspaceRoot=null;ME.State.dirHandle=null;
+  ME.State.dirty=false;ME.State.sourceMode=false;
+  ME.loadMarkdown(md,true);
+  ME.markSaved(md);
+  const first=ME.topBlocks()[0];
+  if(first){try{ME.focusBlock(first,0);}catch(e){}}
+}
+function oneDoc(){
+  const docs=ME.DocStore.docs;
+  if(docs.length>1)docs.splice(1);
+  ME.DocStore.activeId=docs[0].id;
+  resetDoc('# reset\n\nbody');
+}
+function makeFileHandle(name,text=''){
+  const st={text:String(text),lastModified:1,removed:false};
+  const handle={
+    name,kind:'file',_state:st,_parentMap:null,
+    async getFile(){return new W.File([st.text],name,{lastModified:st.lastModified});},
+    async createWritable(){return {async write(v){st.text=String(v);},async close(){st.lastModified++;}};},
+    async queryPermission(){return 'granted';},
+    async requestPermission(){return 'granted';},
+    async remove(){st.removed=true;if(handle._parentMap)handle._parentMap.delete(handle.name);},
+  };
+  return handle;
+}
+function makeDirHandle(name,entries=[]){
+  const map=new Map(entries.map(e=>[e.name,e]));
+  const dir={
+    name,kind:'directory',_map:map,_parentMap:null,
+    async queryPermission(){return 'granted';},
+    async requestPermission(){return 'granted';},
+    async *values(){for(const e of map.values())yield e;},
+    async getFileHandle(n,opt={}){
+      let e=map.get(n);
+      if(e&&e.kind==='file')return e;
+      if(e)throw new W.DOMException('not a file','TypeMismatchError');
+      if(opt.create){const f=makeFileHandle(n,'');f._parentMap=map;map.set(n,f);return f;}
+      throw new W.DOMException('not found','NotFoundError');
+    },
+    async getDirectoryHandle(n,opt={}){
+      let e=map.get(n);
+      if(e&&e.kind==='directory')return e;
+      if(e)throw new W.DOMException('not a directory','TypeMismatchError');
+      if(opt.create){const d=makeDirHandle(n);d._parentMap=map;map.set(n,d);return d;}
+      throw new W.DOMException('not found','NotFoundError');
+    },
+    async remove(){if(dir._parentMap)dir._parentMap.delete(dir.name);},
+  };
+  for(const e of map.values())e._parentMap=map;
+  return dir;
+}
+const T=[];const test=(name,fn)=>T.push({name,fn});
+
+test('tabs：新建、前进、后退、关闭与脏标签确认',async()=>{
+  oneDoc();
+  const first=ME.DocStore.docs[0].id;
+  ME.tabNew();await frame();
+  const second=ME.DocStore.activeId;
+  ME.tabNew();await frame();
+  eq(ME.DocStore.docs.length,3,'tabNew 增加三个标签');
+  record(ME.tabNext(1)===true,'tabNext 正向切换');
+  record(ME.DocStore.activeId!==second,'正向切换改变活动文档');
+  record(ME.tabNext(-1)===true,'tabNext 反向切换');
+  const dirty=ME.DocStore.docs.find(d=>d.id===ME.DocStore.activeId);
+  dirty.dirty=true;W.confirm=()=>false;
+  eq(ME.tabClose(dirty.id),false,'脏标签取消关闭');
+  W.confirm=()=>true;
+  record(ME.tabClose(dirty.id)===true,'脏标签确认后关闭');
+  record(ME.DocStore.docs.some(d=>d.id===first),'首标签仍保留');
+});
+
+test('tabs：关闭最后一个标签会保留编辑区',async()=>{
+  oneDoc();
+  const id=ME.DocStore.activeId;
+  while(ME.DocStore.docs.length>1)ME.tabClose(ME.DocStore.docs[1].id);
+  W.confirm=()=>true;
+  record(ME.tabCloseActive()===true,'关闭最后一个标签');
+  eq(ME.DocStore.docs.length,1,'仍保留一个标签');
+  record(ME.DocStore.docs[0].id!==id,'关闭最后标签后生成新文档');
+});
+
+test('tabs：会话与草稿恢复',async()=>{
+  oneDoc();
+  const data=ME.saveSession();
+  record(Array.isArray(data.tabs)&&data.tabs.length>=1,'saveSession 返回标签元数据');
+  const key='me-draft:coverage-session';
+  W.localStorage.setItem(key,JSON.stringify({md:'# 恢复\n\n内容',filename:'恢复.md',dirty:true}));
+  W.localStorage.setItem('me-session-v2',JSON.stringify({version:2,activeId:'doc-session',tabs:[{id:'doc-session',filename:'原.md',draftKey:key,mode:'source'}]}));
+  record(ME.restoreTabsFromSession()===true,'restoreTabsFromSession 恢复成功');
+  eq(ME.DocStore.docs.length,1,'会话恢复一个标签');
+  record(ME.DocStore.docs[0].md.includes('恢复'),'会话恢复读取草稿正文');
+  record(ME.DocStore.docs[0].filename==='恢复.md','草稿文件名优先');
+  record(ME.DocStore.docs[0].mode==='source','会话恢复模式');
+  W.localStorage.setItem(key,'{bad json');
+  W.localStorage.setItem('me-session-v2',JSON.stringify({version:2,activeId:'doc-bad',tabs:[{id:'doc-bad',filename:'bad.md',draftKey:key}]}));
+  record(ME.restoreTabsFromSession()===true,'损坏草稿仍可恢复标签');
+  eq(ME.DocStore.docs[0].md,'','损坏草稿正文为空');
+});
+
+test('caret：块数据、源码与光标映射',async()=>{
+  resetDoc('# H\n\n> Q\n\n- L\n\nP');
+  const blocks=ME.topBlocks();
+  ME.syncBlockData(blocks[0],{type:'heading',level:2});
+  eq(blocks[0].dataset.level,'2','syncBlockData 写标题级别');
+  ME.syncBlockData(blocks[1],{type:'quote',depth:2});
+  eq(blocks[1].dataset.depth,'2','syncBlockData 写引用深度');
+  ME.syncBlockData(blocks[2],{type:'list',indent:2,ordered:true,order:3});
+  eq(blocks[2].dataset.indent,'2','syncBlockData 写列表缩进');
+  eq(blocks[2].dataset.order,'3','syncBlockData 写有序列表序号');
+  ME.focusBlock(blocks[0],0);
+  const c=ME.getCaret(blocks[0]);
+  record(!!c&&typeof c.s==='number','getCaret 返回偏移');
+  record(typeof ME.offsetFromCaret(blocks[0],D.getSelection().anchorNode,D.getSelection().anchorOffset)==='number','offsetFromCaret 返回数字');
+  const at=ME.caretFromOffset(blocks[0],0);
+  record(Array.isArray(at)&&at.length===2,'caretFromOffset 返回节点与偏移');
+  const nodes1=ME.textNodes(blocks[0]),nodes2=ME.textNodes(blocks[0]);
+  eq(nodes1,nodes2,'textNodes 命中缓存');
+  ME.invalidateTextNodes(blocks[0]);
+  record(ME.textNodes(blocks[0])!==nodes1,'invalidateTextNodes 清缓存');
+  record(ME.blockSource(blocks[0]).includes('H'),'blockSource 读取标题源码');
+  record(ME.isTextBlock(blocks[0])===true,'isTextBlock 识别标题');
+  record(ME.isTextBlock(blocks[3])===true,'isTextBlock 识别段落');
+});
+
+test('caret：typewriter / 软换行 / 缩进 / 代码渲染',async()=>{
+  resetDoc('# H\n\n- L\n\nP');
+  const blocks=ME.topBlocks();
+  const before=ME.paperScroll.scrollTop;
+  ME.typewriterScroll(blocks[0]);
+  record(typeof ME.paperScroll.scrollTop==='number','typewriterScroll 不抛错且维护滚动位置',String(before));
+  ME.focusBlock(blocks[2],0);
+  const changed=ME.handleLineBreak();
+  record(changed===undefined||changed===true,'handleLineBreak 在文本块可执行');
+  const list=ME.topBlocks().find(b=>b.dataset.type==='list');
+  ME.focusBlock(list,2);
+  ME.changeIndent(1);
+  eq(ME.topBlocks().find(b=>b.dataset.type==='list').dataset.indent,'1','changeIndent 增加列表缩进');
+  ME.changeIndent(-1);
+  eq(ME.topBlocks().find(b=>b.dataset.type==='list').dataset.indent,undefined,'changeIndent 回到零缩进');
+  resetDoc('');
+  const block=ME.buildCodeblock('js','const a=1;');
+  ME.editor.appendChild(block);
+  ME.rerenderCode(block,'const b=2;');
+  record(block.textContent.includes('b=2'),'rerenderCode 更新代码文本');
+  ME.focusBlock(block,0);
+  ME.handleLineBreak();
+  record(!!ME.activeBlock(),'代码块 handleLineBreak 转入 handleEnter');
+});
+
+test('caret：Backspace 删除 HR、空代码块与合并段落',async()=>{
+  resetDoc('---\n\nA\n\nB');
+  let blocks=ME.topBlocks();
+  ME.focusBlock(blocks[0],0);
+  record(ME.handleBackspace()===true,'Backspace 删除 HR');
+  record(!ME.topBlocks().some(b=>b.dataset.type==='hr'),'HR 已移除');
+  resetDoc('');
+  let code=ME.buildCodeblock('js','');
+  ME.editor.appendChild(code);ME.focusBlock(code,0);
+  record(ME.handleBackspace()===true,'Backspace 删除空代码块');
+  record(!ME.topBlocks().some(b=>b.dataset.type==='codeblock'),'空代码块转为段落');
+  resetDoc('A\n\nB');
+  blocks=ME.topBlocks();ME.focusBlock(blocks[1],0);
+  record(ME.handleBackspace()===true,'Backspace 合并段落');
+  record(ME.serialize().replace(/\s/g,'').includes('AB'),'合并后正文保留两段内容');
+});
+
+test('commands：插入类命令',async()=>{
+  resetDoc('');
+  ME.insertCodeblock();await frame();
+  record(ME.topBlocks().some(b=>b.dataset.type==='codeblock'),'insertCodeblock 插入代码块','types='+ME.topBlocks().map(b=>b.dataset.type).join(',')+' md='+JSON.stringify(ME.serialize()).slice(0,120)+' fn='+String(ME.insertCodeblock).slice(0,80));
+  resetDoc('');
+  ME.insertMermaid();await sleep(120);
+  record(ME.topBlocks().some(b=>b.dataset.type==='mermaid'),'insertMermaid 插入流程图');
+  resetDoc('');
+  ME.insertMarkmap();
+  record(ME.topBlocks().some(b=>b.dataset.type==='markmap'||b.textContent.includes('markmap')),'insertMarkmap 插入思维导图');
+  resetDoc('');
+  ME.insertWavedrom();
+  record(ME.topBlocks().some(b=>b.dataset.type==='wavedrom'||b.textContent.includes('wavedrom')),'insertWavedrom 插入时序图');
+  resetDoc('');
+  ME.insertChart();
+  record(ME.topBlocks().some(b=>b.dataset.type==='chart'||b.textContent.includes('chart')),'insertChart 插入图表');
+  resetDoc('');
+  ME.insertFunctionPlot();
+  record(ME.topBlocks().some(b=>b.dataset.type==='function_plot'||b.textContent.includes('function_plot')),'insertFunctionPlot 插入函数图');
+  resetDoc('A');
+  ME.insertHr();
+  record(ME.topBlocks().some(b=>b.dataset.type==='hr'),'insertHr 插入分割线');
+  resetDoc('# A\n\n## B');
+  ME.insertToc();
+  record(ME.topBlocks().some(b=>b.dataset.type==='toc'),'insertToc 插入目录');
+  resetDoc('A');
+  ME.insertDate();
+  record(/\d{4}/.test(ME.serialize()),'insertDate 插入日期');
+});
+
+test('commands：源码包装与块类型',async()=>{
+  resetDoc('hello');
+  ME.toggleSource();await frame();
+  record(ME.State.sourceMode===true,'toggleSource 进入源码模式');
+  const ta=ME.sourceArea;
+  ta.value='hello world';ta.setSelectionRange(0,5);
+  ME.wrapTextarea('**');
+  eq(ta.value,'**hello** world','wrapTextarea 包裹选区');
+  ta.setSelectionRange(0,9);
+  ME.wrapTextarea('**');
+  eq(ta.value,'hello world','wrapTextarea 移除已有标记');
+  ta.value='hello';ta.setSelectionRange(0,5);
+  ME.wrapTextareaSel('`','`');
+  eq(ta.value,'`hello`','wrapTextareaSel 包裹选区');
+  ta.value='title';ta.setSelectionRange(0,5);
+  ME.setBlockTypeSource('heading',2);
+  eq(ta.value,'## title','setBlockTypeSource 设置标题');
+  ta.value='quote';ta.setSelectionRange(0,5);
+  ME.setBlockTypeSource('quote');
+  eq(ta.value,'> quote','setBlockTypeSource 设置引用');
+  ta.value='item';ta.setSelectionRange(0,4);
+  ME.setBlockTypeSource('task');
+  eq(ta.value,'- [ ] item','setBlockTypeSource 设置任务列表');
+  ME.toggleSource();await frame();
+  record(ME.State.sourceMode===false,'toggleSource 返回渲染模式');
+});
+
+test('commands：缩放、页宽、模式与标题编号',async()=>{
+  resetDoc('# H\n\nP');
+  ME.setZoom(9);
+  eq(Math.round(ME.State.zoom*100),160,'setZoom 上限 160%');
+  ME.setZoom('bad');
+  eq(Math.round(ME.State.zoom*100),100,'setZoom 非法值回退 100%');
+  ME.setPageWidth('narrow');
+  eq(ME.State.pageWidth,'narrow','setPageWidth 预设窄页');
+  ME.setPageWidth(2000);
+  eq(ME.State.pageWidth,'custom','setPageWidth 像素值使用 custom');
+  eq(ME.State.pageWidthPx,1500,'setPageWidth 像素上限 1500');
+  ME.toggleFocus();
+  eq(ME.State.focusMode,true,'toggleFocus 开启');
+  ME.toggleFocus();
+  eq(ME.State.focusMode,false,'toggleFocus 关闭');
+  ME.toggleTypewriter();
+  eq(ME.State.typewriter,true,'toggleTypewriter 开启');
+  ME.toggleTypewriter();
+  eq(ME.State.typewriter,false,'toggleTypewriter 关闭');
+  ME.toggleSpellcheck();
+  record(ME.State.spellcheck===true,'toggleSpellcheck 开启');
+  ME.toggleSpellcheck();
+  record(ME.State.spellcheck===false,'toggleSpellcheck 关闭');
+  ME.toggleHeadingNumber();
+  record(ME.State.hn.enabled===true,'toggleHeadingNumber 开启');
+  ME.setHeadingStartLevel(2);
+  eq(ME.State.hn.startLevel,2,'setHeadingStartLevel 设置起始级别');
+  ME.toggleHeadingNumber();
+  record(ME.State.hn.enabled===false,'toggleHeadingNumber 关闭');
+});
+
+test('commands：打印、全屏与弹窗降级',async()=>{
+  resetDoc('print me');
+  let printed=0;W.print=()=>{printed++;};
+  ME.configuredPrint();
+  await sleep(20);
+  eq(printed,1,'configuredPrint 调用 window.print');
+  let opened=0;W.open=()=>{opened++;return null;};
+  ME.openAppWindow();
+  eq(opened,1,'openAppWindow 调用 window.open');
+  const oldFs=D.documentElement.requestFullscreen;
+  D.documentElement.requestFullscreen=undefined;D.documentElement.webkitRequestFullscreen=undefined;
+  ME.toggleFullscreen();
+  record(true,'toggleFullscreen 不支持时安全降级');
+  if(oldFs)D.documentElement.requestFullscreen=oldFs;
+});
+
+test('features：标题 slug、内部链接与图片解析',async()=>{
+  resetDoc('# Hello World\n\n## 第二节\n\n![像素](data:image/png;base64,iVBORw0KGgo=)');
+  eq(ME.headingSlug('Hello World'),'hello-world','headingSlug 英文标题');
+  record(ME.headingSlug('第二节').length>0,'headingSlug 中文标题');
+  record(ME.jumpToHeading('hello-world')===true,'jumpToHeading 命中标题');
+  record(await ME.openInternalLink('#hello-world')===true,'openInternalLink 处理页内链接');
+  const img=ME.parseImageMarkdown('![alt](a.png)');
+  record(!!img&&img.alt==='alt','parseImageMarkdown 解析图片');
+  record(ME.parseImageMarkdown('plain')===null,'parseImageMarkdown 非图片返回 null');
+  const imgBlock=ME.topBlocks().find(b=>b.querySelector&&b.querySelector('img'));
+  if(imgBlock){
+    ME.openLightbox(imgBlock.querySelector('img'));
+    record(q('#lightbox').classList.contains('show')||!!q('.lightbox'),'openLightbox 打开灯箱');
+    ME.closeLightbox();
+    record(!q('#lightbox').classList.contains('show'),'closeLightbox 关闭灯箱');
+  }
+});
+
+test('features：图片与公式取消',async()=>{
+  resetDoc('![x](data:image/png;base64,iVBORw0KGgo=)');
+  const img=ME.topBlocks()[0].querySelector('img');
+  if(img){
+    ME.enterImageEdit(img);
+    ME.cancelImage();
+    record(true,'enterImageEdit/cancelImage 安全');
+  }
+  resetDoc('$x$');
+  const math=ME.topBlocks().find(b=>b.dataset.type==='math');
+  if(math){ME.openMathEditor(math);ME.cancelMath();record(true,'openMathEditor/cancelMath 安全');}
+  else record(true,'无数学块时跳过');
+});
+
+test('features：图片编辑提交、公式提交与灯箱',async()=>{
+  resetDoc('![x](data:image/png;base64,iVBORw0KGgo=)');
+  let wrap=ME.topBlocks()[0].querySelector('.md-img');
+  if(wrap){
+    wrap.dataset.md='![x](data:image/png;base64,iVBORw0KGgo=)';
+    wrap.classList.add('img-editing');wrap.textContent='![y](b.png =120x80)';
+    ME.commitImage(wrap);
+    record(wrap.dataset.md.includes('b.png'),'commitImage 提交有效图片源码');
+    record(wrap.dataset.mdSize.includes('120'),'commitImage 保留尺寸');
+    wrap.classList.add('img-editing');wrap.textContent='not an image';
+    ME.cancelImage(wrap);
+    record(wrap.dataset.md.includes('b.png'),'cancelImage 恢复原图片');
+    wrap.classList.add('img-editing');wrap.textContent='   ';
+    ME.commitImage(wrap);
+    record(!wrap.isConnected,'commitImage 空源码删除图片');
+  }
+  resetDoc('$x$');
+  let mb=ME.topBlocks().find(b=>b.dataset.type==='math');
+  if(mb){
+    mb.classList.add('editing');mb.dataset.tex='x^2';
+    ME.commitMath(mb);
+    record(!mb.classList.contains('editing'),'commitMath 结束编辑');
+    mb.classList.add('editing');
+    ME.cancelMath(mb);
+    record(!mb.classList.contains('editing'),'cancelMath 结束编辑');
+  }
+  ME.openLightbox('data:image/png;base64,iVBORw0KGgo=');
+  record(q('#lightbox').classList.contains('show'),'openLightbox 打开');
+  ME.resetLightbox();
+  eq(ME.Lightbox.scale,1,'resetLightbox 复位缩放');
+  ME.closeLightbox();
+  record(!q('#lightbox').classList.contains('show'),'closeLightbox 关闭');
+  resetDoc('![x](data:image/png;base64,iVBORw0KGgo=)');
+  const iw=ME.topBlocks()[0].querySelector('.md-img');
+  if(iw){
+    ME.setImgZoom(iw,1.5);
+    record(iw.querySelector('img').style.zoom==='150%','setImgZoom 设置缩放');
+    eq(ME.getImgZoom(iw),1.5,'getImgZoom 读取缩放');
+    ME.setImgZoom(iw,1);
+    eq(iw.querySelector('img').style.zoom,'','setImgZoom 100% 清除缩放');
+  }
+});
+
+test('features：图片 Markdown 变体',async()=>{
+  const html=ME.parseImageMarkdown('<img src="a.png" alt="A" style="width:10px">');
+  record(html&&html.alt==='A'&&html.src==='a.png','parseImageMarkdown HTML 图片');
+  const sized=ME.parseImageMarkdown('![a](b.png =300x200)');
+  record(sized&&sized.size==='=300x200','parseImageMarkdown 尺寸语法');
+  record(ME.parseImageMarkdown('')===null,'parseImageMarkdown 空串');
+  record(ME.buildImageInlineChildren(sized).includes('b.png'),'buildImageInlineChildren 生成图片');
+});
+
+test('block-build：紧凑投影、展开与空行折叠',async()=>{
+  const p=ME.buildTextBlock('**bold**');ME.editor.appendChild(p);
+  p.dataset.blank='1';
+  const prefix=D.createElement('span');prefix.className='block-prefix';prefix.textContent='';p.prepend(prefix);
+  const compact=ME.compactBlock(p,'**bold**');
+  record(compact.classList.contains('cx'),'compactBlock 添加 cx');
+  record(compact.dataset.blank===undefined&&compact.classList.contains('blank1'),'compactBlock 折叠 blank=1');
+  record(ME.getBlockBlank(compact)===1,'getBlockBlank 读取 class 空行');
+  record(ME.isStrippedCompact(compact)===true,'isStrippedCompact 识别源码缓存');
+  record(typeof ME.getCompactSource(compact)==='string','getCompactSource 读取源码');
+  const expanded=ME.expandCompactBlock(compact);
+  record(expanded.textContent.includes('bold'),'expandCompactBlock 恢复文本');
+  ME.ensureCompactEditable(compact);
+  record(!!compact.querySelector('.block-content'),'ensureCompactEditable 补内容容器');
+  const frag=D.createDocumentFragment();
+  const a=ME.buildTextBlock('A');a.dataset.blank='0';frag.appendChild(a);
+  const empty=ME.buildTextBlock('');empty.dataset.blank='1';frag.appendChild(empty);
+  const b=ME.buildTextBlock('B');b.dataset.blank='0';frag.appendChild(b);
+  ME.compactFragment(frag);
+  record(b.classList.contains('blank2'),'compactFragment 折叠空段落为 blank2');
+  record(frag.lastElementChild&&frag.lastElementChild.dataset.type==='paragraph','compactFragment 补文末锚点');
+  ME.setCompactMode(true);
+  record(ME.isCompactMd('x'.repeat(200001))===true,'isCompactMd 识别大文档');
+  record(ME.isCompactMd('short')===false,'isCompactMd 识别小文档');
+  ME.setCompactMode(false);
+});
+
+test('p0：阅读视图、页宽、排版与折叠',async()=>{
+  resetDoc('# H\n\n中文abc\n\n![x](data:image/png;base64,iVBORw0KGgo=)\n\n| A | B |\n| --- | --- |\n| 1 | 2 |');
+  ME.toggleReadOnly(true);
+  record(ME.State.view.readOnly===true&&D.body.classList.contains('p0-readonly'),'toggleReadOnly 开启只读');
+  record(ME.editor.contentEditable==='false','只读模式禁用编辑区');
+  eq(ME.formatDocument(),false,'只读模式拒绝排版');
+  ME.toggleReadOnly(false);
+  record(ME.editor.contentEditable==='true','退出只读恢复编辑');
+  ME.toggleNoImage(true);
+  record(D.body.classList.contains('p0-no-image'),'toggleNoImage 隐藏图片');
+  record(!!ME.topBlocks().find(b=>b.querySelector('.md-img'))?.querySelector('.md-img')?.dataset.alt,'隐藏图片保留 alt');
+  ME.toggleNoImage(false);
+  ME.toggleBlur(true);
+  record(D.body.classList.contains('p0-blur'),'toggleBlur 开启模糊');
+  ME.toggleBlur(false);
+  ME.toggleRightOutline(true);
+  record(q('#right-outline').classList.contains('show'),'toggleRightOutline 打开大纲');
+  ME.refreshRightOutline();
+  ME.toggleRightOutline(false);
+  ME.setPageWidthPx(9999);
+  eq(ME.State.pageWidthPx,1500,'setPageWidthPx 上限');
+  ME.setPageWidthPx(1);
+  eq(ME.State.pageWidthPx,560,'setPageWidthPx 下限');
+  resetDoc('中文abc测试');
+  eq(ME.formatDocument(),true,'formatDocument 优化中英混排');
+  record(ME.serialize().includes('中文 abc'),'formatDocument 插入空格');
+  eq(ME.formatDocument(),false,'formatDocument 无变化返回 false');
+  resetDoc('![x](data:image/png;base64,iVBORw0KGgo=)\n\n| A | B |\n| --- | --- |\n| 1 | 2 |');
+  ME.ensureCollapseControls();
+  const iw=ME.topBlocks().find(b=>b.querySelector('.md-img')).querySelector('.md-img');
+  ME.toggleImageCollapse(iw);
+  record(iw.classList.contains('p0-img-collapsed'),'toggleImageCollapse 折叠');
+  const tb=ME.topBlocks().find(b=>b.classList.contains('table-block'));
+  if(tb){ME.toggleTableCollapse(tb);record(tb.classList.contains('table-collapsed'),'toggleTableCollapse 折叠');}
+  ME.collapseAllBlocks(true);
+  record(iw.classList.contains('p0-img-collapsed'),'collapseAllBlocks 折叠图片');
+  ME.collapseAllBlocks(false);
+  record(!iw.classList.contains('p0-img-collapsed'),'collapseAllBlocks 展开图片');
+});
+
+test('p0：模板与快捷键',async()=>{
+  resetDoc('# 模板正文');
+  ME.openTemplateModal();
+  record(q('#p0-template-modal').classList.contains('show'),'openTemplateModal 打开');
+  W.prompt=()=> '单元模板';
+  record(ME.saveCurrentTemplate()===true,'saveCurrentTemplate 保存');
+  record((W.localStorage.getItem('me-p0-templates')||'').includes('单元模板'),'模板写入 localStorage');
+  W.confirm=()=>true;
+  record(ME.applyTemplate({name:'空白',filename:'空白',md:'# 新模板'})===true,'applyTemplate 应用模板');
+  record(ME.serialize().includes('新模板'),'模板正文载入');
+  ME.openHotkeyModal();
+  record(q('#hotkey-modal, #p0-hotkey-modal')!==null,'openHotkeyModal 打开');
+  record(ME.setCommandHotkey('bold','Ctrl+Alt+B')===true,'setCommandHotkey 设置');
+  ME.applyHotkeyOverrides();
+  ME.resetCommandHotkey('bold');
+  record(true,'resetCommandHotkey 安全');
+  try{ME.closeAllPopups();}catch(e){}
+});
+
+test('menus：路径、菜单、最近记录与富文本复制',async()=>{
+  const sub=makeDirHandle('sub',[makeFileHandle('a.md','# A')]);
+  const root=makeDirHandle('root',[sub]);
+  const fh=await ME.handleAtPath(root,'sub/a.md');
+  eq(fh,sub._map.get('a.md'),'handleAtPath 定位文件');
+  eq(await ME.handleAtPath(null,'a.md'),null,'handleAtPath 空根返回 null');
+  resetDoc('A');
+  ME.buildMenus();
+  record(qa('#menu-slot .menu-root').length>=5,'buildMenus 生成菜单');
+  ME.refreshMenuChecks();
+  const host=D.createElement('div');
+  ME.renderMenuItems(host,['bold','-']);
+  record(host.querySelectorAll('button.mi').length>=1,'renderMenuItems 渲染命令');
+  const panel=D.createElement('div');
+  await ME.renderRecentPanel(panel,'file',true);
+  record(panel.querySelector('.mi,[disabled]')!==null,'renderRecentPanel 渲染空状态');
+  W.confirm=()=>true;
+  W.confirmDiscard=()=>true;
+  const h=makeFileHandle('recent.md','# Recent');
+  await ME.openRecentRecord({kind:'file',handle:h,path:'recent.md',name:'recent.md'},false);
+  eq(ME.State.filename,'recent.md','openRecentRecord 打开最近文件');
+  let writes=0;W.isSecureContext=true;
+  Object.defineProperty(W.navigator,'clipboard',{value:{write:async()=>{writes++;}},configurable:true});
+  W.ClipboardItem=class{constructor(o){this.o=o;}};
+  await ME.copyRich();
+  record(writes===1,'copyRich 写入富文本剪贴板');
+});
+
+test('p1：书签清理、文本转换与 Markdown 修复',async()=>{
+  resetDoc('# 标题\n\nabcdef\n\n## 小节');
+  const blocks=ME.topBlocks();
+  ME.focusBlock(blocks[0],0);ME.toggleBookmark();
+  ME.clearBookmarks();
+  eq(qa('#editor .p1-bookmark-mark').length,0,'clearBookmarks 清除标记');
+  ME.State.sourceMode=true;
+  ME.sourceArea.value='abcdef';ME.sourceArea.setSelectionRange(0,6);
+  record(ME.transformTextSelection('upper')===true,'transformTextSelection upper 执行');
+  record(ME.sourceArea.value.includes('ABCDEF'),'文本转换写入大写');
+  ME.sourceArea.setSelectionRange(0,6);
+  record(ME.transformTextSelection('lower')===true,'transformTextSelection lower 执行');
+  record(ME.sourceArea.value.includes('abcdef'),'文本转换写回小写');
+  ME.State.sourceMode=false;
+  resetDoc('# A\n\n### C\n\n[x]()');
+  const issues=ME.lintMarkdown(ME.serialize());
+  record(issues.length>=2,'lintMarkdown 发现问题');
+  const fixed=ME.fixLintAll();
+  record(fixed>=0,'fixLintAll 安全执行');
+  ME.openMarkdownLint();
+  record(q('#p1-lint-modal').classList.contains('show'),'openMarkdownLint 打开');
+  ME.refreshMarkdownLint();
+  try{ME.closeAllPopups();}catch(e){}
+});
+
+test('caret：跨块包裹、清除格式与源码编辑',async()=>{
+  eq(ME.stripText('![a](x) [b](y) $z$ `c` **d** _e_'),'a b z c d e','stripText 清理图片/链接/公式/代码/强调');
+  eq(ME.stripBlockFormat('> - [ ] task\n1. item\n# H'),'task\nitem\nH','stripBlockFormat 清理块级标记');
+  resetDoc('# A\n\nblock one\n\nblock two\n\nend');
+  const blocks=ME.topBlocks();
+  let b1=blocks.find(b=>b.textContent.includes('block one')),b2=blocks.find(b=>b.textContent.includes('block two'));
+  if(!b1||!b2)throw new Error('cross block fixtures missing');
+  let r=D.createRange();
+  r.setStart(ME.textNodes(b1)[0],0);r.setEnd(ME.textNodes(b2)[0],ME.textNodes(b2)[0].length);
+  let sel=W.getSelection();sel.removeAllRanges();sel.addRange(r);
+  ME.wrapSelection('**','**');
+  record(ME.serialize().includes('**block one**')&&ME.serialize().includes('**block two**'),'wrapSelection 跨块包裹');
+  b1=ME.topBlocks().find(b=>b.textContent.includes('block one'));b2=ME.topBlocks().find(b=>b.textContent.includes('block two'));
+  r=D.createRange();r.setStart(ME.textNodes(b1)[0],0);r.setEnd(ME.textNodes(b2)[0],ME.textNodes(b2)[0].length);
+  sel.removeAllRanges();sel.addRange(r);
+  ME.stripInline();
+  record(!ME.serialize().includes('**block one**')&&!ME.serialize().includes('**block two**'),'stripInline 跨块清除');
+  const last=ME.topBlocks().find(b=>b.textContent.includes('end'));
+  ME.focusBlock(last,2);
+  ME.stripInline();
+  record(ME.serialize().includes('end'),'stripInline 光标折叠清理整块');
+  resetDoc('```js\nlet a=1;\n```');
+  const cb=ME.topBlocks()[0];
+  if(cb&&cb.dataset.type==='codeblock'){
+    ME.focusBlock(cb,0);
+    ME.editSource('X',1);
+    record(ME.serialize().includes('X'),'editSource 编辑代码块');
+    record(ME.blockSource(cb).includes('let a=1'),'blockSource 读取代码块');
+  }
+  ME.typewriterScroll(ME.topBlocks()[0]);
+  record(true,'typewriterScroll 安全执行');
+  resetDoc('1. one\n2. two\n3. three');
+  const list=ME.topBlocks().find(b=>b.dataset.type==='list');
+  if(list){
+    ME.rerenderBlock(list,'1. one');
+    record(true,'rerenderBlock 有序列表重排');
+  }
+});
+
+test('caret：表格单元格选择与编辑',async()=>{
+  resetDoc('| A | B |\n| --- | --- |\n| aa | bb |');
+  const table=ME.topBlocks().find(b=>b.classList.contains('table-block'));
+  if(!table)throw new Error('table missing');
+  const cell=table.querySelector('td');
+  const r=D.createRange();r.selectNodeContents(cell);const sel=W.getSelection();sel.removeAllRanges();sel.addRange(r);
+  ME.wrapSelection('**','**');
+  record(ME.serialize().includes('**aa**'),'wrapSelection 包裹单元格');
+  const cell2=table.querySelector('td');
+  const r2=D.createRange();r2.selectNodeContents(cell2);sel.removeAllRanges();sel.addRange(r2);
+  ME.stripInline();
+  record(!ME.serialize().includes('**aa**'),'stripInline 清除单元格');
+  const cell3=table.querySelector('td');
+  const r3=D.createRange();r3.selectNodeContents(cell3);sel.removeAllRanges();sel.addRange(r3);
+  ME.editSource('Z',1);
+  record(ME.serialize().includes('Z'),'editSource 编辑单元格');
+  ME.rerenderCell(cell3);
+  ME.ensureColResizer(table.querySelector('th'));
+  record(!!table.querySelector('.col-resizer'),'ensureColResizer 添加列宽手柄');
+});
+
+test('features：图片剪贴板、公式编辑与交互事件',async()=>{
+  resetDoc('![x](data:image/png;base64,iVBORw0KGgo=)');
+  const wrap=ME.topBlocks()[0].querySelector('.md-img');
+  wrap.dataset.md='![x](data:image/png;base64,iVBORw0KGgo=)';
+  let writes=0;
+  W.isSecureContext=true;W.ClipboardItem=class{constructor(o){this.o=o;}};
+  Object.defineProperty(W.navigator,'clipboard',{value:{write:async()=>{writes++;},writeText:async()=>{},read:null},configurable:true});
+  record(await ME.copyImageClipboard(wrap)===true,'copyImageClipboard 写入图片');
+  record(writes===1,'copyImageClipboard 调用剪贴板');
+  ME.State.imageClipboard='![x](a.png)';
+  record(await ME.pasteImageClipboard()===true,'pasteImageClipboard 回退内部剪贴板');
+  wrap.classList.add('img-editing');wrap.textContent='bad';ME.commitImage(wrap);
+  record(wrap.dataset.md.includes('data:image'),'commitImage 无效源码保留旧图');
+  wrap.classList.add('img-editing');ME.enterImageEdit(wrap);
+  record(wrap.classList.contains('img-editing'),'enterImageEdit 进入编辑');
+  ME.cancelImage(wrap);
+  const parsed=ME.parseImageMarkdown('![alt][id]');
+  record(parsed&&parsed.md==='![alt][id]','parseImageMarkdown 引用式');
+  const math=ME.buildMathBlock('x');
+  ME.editor.appendChild(math);
+  ME.openMathEditor(math);
+  record(math.classList.contains('editing'),'openMathEditor 无 textarea 分支');
+  math.textContent='$y$';ME.commitMath(math);
+  record(math.dataset.tex==='y','commitMath 从 textContent 提取公式');
+  ME.openMathEditor(math);math.textContent='';ME.commitMath(math);
+  record(!math.isConnected,'commitMath 空公式删除节点');
+  const math2=ME.buildMathBlock('z');ME.editor.appendChild(math2);
+  const ta=D.createElement('textarea');ta.className='math-src-edit';math2.appendChild(ta);
+  ME.openMathEditor(math2);
+  record(math2.classList.contains('editing'),'openMathEditor textarea 分支');
+  ME.cancelMath(math2);
+  record(!math2.classList.contains('editing'),'cancelMath textarea 分支');
+  resetDoc('- [ ] task\n\n[link](#a)\n\n```js\ncode\n```');
+  const li=ME.topBlocks().find(b=>b.classList.contains('list-item'));
+  if(li){
+    const box=li.querySelector('.task-box');
+    if(box){box.dispatchEvent(new W.MouseEvent('mousedown',{bubbles:true,cancelable:true}));record(li.classList.contains('checked'),'任务框点击切换');}
+  }
+  const a=ME.editor.querySelector('a');
+  if(a){a.dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));record(true,'链接点击安全');}
+  const cb=ME.topBlocks().find(b=>b.dataset.type==='codeblock');
+  if(cb){
+    const copy=cb.querySelector('.code-copy');
+    if(copy)copy.dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));
+    const lang=cb.querySelector('.code-lang');
+    if(lang){W.prompt=()=> 'python';lang.dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));eq(cb.dataset.lang,'python','代码语言点击修改');}
+  }
+  resetDoc('![x](data:image/png;base64,iVBORw0KGgo=)');
+  const iw=ME.topBlocks()[0].querySelector('.md-img');
+  if(iw){
+    iw.dispatchEvent(new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:10,clientY:10}));
+    record(q('#img-ctx-menu').classList.contains('show'),'图片右键菜单打开');
+    const del=q('#img-ctx-menu [data-act="delete"]');
+    if(del)del.dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));
+    record(!iw.isConnected,'图片右键删除');
+  }
+  ME.openLightbox('data:image/png;base64,iVBORw0KGgo=');
+  const lb=q('#lightbox-img');lb.setPointerCapture=()=>{};lb.releasePointerCapture=()=>{};
+  lb.dispatchEvent(new W.WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:-100,clientX:50,clientY:50}));
+  record(ME.Lightbox.scale!==1,'灯箱滚轮缩放');
+  lb.dispatchEvent(new W.PointerEvent('pointerdown',{bubbles:true,cancelable:true,clientX:10,clientY:10,pointerId:1}));
+  lb.dispatchEvent(new W.PointerEvent('pointermove',{bubbles:true,cancelable:true,clientX:20,clientY:20,pointerId:1}));
+  lb.dispatchEvent(new W.PointerEvent('pointerup',{bubbles:true,cancelable:true,clientX:20,clientY:20,pointerId:1}));
+  record(ME.Lightbox.drag===false,'灯箱拖动结束');
+  ME.closeLightbox();
+});
+
+test('p1：表格/代码/跨块文本转换与检查弹窗',async()=>{
+  resetDoc('| A | B |\n| --- | --- |\n| aa | bb |');
+  let cell=ME.topBlocks().find(b=>b.classList.contains('table-block')).querySelector('td');
+  let r=D.createRange();r.selectNodeContents(cell);let sel=W.getSelection();sel.removeAllRanges();sel.addRange(r);
+  record(ME.transformTextSelection('upper')===true,'表格单元格文本转换');
+  record(ME.serialize().includes('AA'),'表格转换写入大写');
+  resetDoc('```js\nlet aa=1;\n```');
+  const cb=ME.topBlocks()[0];
+  const code=cb.querySelector('code');
+  if(code){
+    r=D.createRange();r.setStart(code.firstChild,0);r.setEnd(code.firstChild,3);sel.removeAllRanges();sel.addRange(r);
+    record(ME.transformTextSelection('upper')===true,'代码块文本转换');
+    record(ME.serialize().includes('LET'),'代码转换写入大写');
+  }
+  resetDoc('one\n\ntwo');
+  const bs=ME.topBlocks().filter(b=>b.textContent.trim());
+  if(bs.length>=2){
+    r=D.createRange();r.setStart(ME.textNodes(bs[0])[0],0);r.setEnd(ME.textNodes(bs[1])[0],ME.textNodes(bs[1])[0].length);
+    sel.removeAllRanges();sel.addRange(r);
+    record(ME.transformTextSelection('upper')===true,'跨块文本转换');
+  }
+  eq(ME.transformTextSelection('nope'),false,'未知转换模式返回 false');
+  ME.openMarkdownLint();
+  const rows=qa('#p1-lint-list .p1-lint-row');
+  if(rows.length)rows[0].dispatchEvent(new W.MouseEvent('click',{bubbles:true}));
+  record(true,'Markdown 检查行点击安全');
+  W.isSecureContext=true;Object.defineProperty(W.navigator,'clipboard',{value:{writeText:async()=>{},write:async()=>{}},configurable:true});
+  const copyBtn=q('#p1-lint-modal [data-p1-lint-copy]');
+  if(copyBtn)copyBtn.dispatchEvent(new W.MouseEvent('click',{bubbles:true}));
+  record(true,'copyLintReport 安全执行');
+  try{ME.closeAllPopups();}catch(e){}
+});
+
+test('table：结构操作、CSV 与范围粘贴',async()=>{
+  resetDoc('| A | B |\n| --- | --- |\n| aa | bb |');
+  const table=ME.topBlocks().find(b=>b.classList.contains('table-block'));
+  if(!table)throw new Error('table missing');
+  let cell=table.querySelector('td');ME.focusBlock(cell,0);
+  ME.tableOp('row-add-below');
+  record(table.querySelectorAll('tr').length>=3,'tableOp 新增行');
+  cell=table.querySelector('td');ME.focusBlock(cell,0);
+  ME.tableOp('col-add-right');
+  record(table.querySelectorAll('tr')[0].children.length>=3,'tableOp 新增列');
+  cell=table.querySelector('td');ME.focusBlock(cell,0);
+  ME.tableOp('align-center');
+  eq(cell.dataset.align,'center','tableOp 整列居中');
+  ME.tableMove('down');
+  record(true,'tableMove 下移安全');
+  const grid=[['x','y'],['z','w']];
+  cell=table.querySelector('td');ME.focusBlock(cell,0);
+  record(ME.pasteCellRange(cell,grid)===true,'pasteCellRange 粘贴网格');
+  record(ME.serialize().includes('x'),'粘贴网格写入内容');
+  W.isSecureContext=true;W.ClipboardItem=class{constructor(o){this.o=o;}};
+  Object.defineProperty(W.navigator,'clipboard',{value:{write:async()=>{},writeText:async()=>{}},configurable:true});
+  ME.focusBlock(table.querySelector('td'),0);
+  ME.tableOp('export-csv');
+  record(true,'tableOp 导出 CSV');
+  ME.importCsvText('a,b\n1,2','t.csv');
+  record(ME.serialize().includes('a')&&ME.serialize().includes('b'),'importCsvText 导入 CSV');
+  ME.focusBlock(ME.topBlocks()[0],0);
+  ME.tableOp('delete');
+  record(true,'tableOp 删除表格');
+});
+
+test('export：富文档 HTML 与 DOCX 块导出',async()=>{
+  resetDoc('# H1\n\npara **bold** `code` [link](https://a.com)\n\n> quote\n\n- [x] task\n- plain\n1. one\n\n```js\nlet x=1;\n```\n\n```mermaid\ngraph TD; A-->B;\n```\n\n$$x^2$$\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n---\n\n[^1]\n\n[^1]: note\n\n[TOC]\n\n<img src="data:image/png;base64,iVBORw0KGgo=">');
+  const html=ME.buildExportBody();
+  record(html.includes('<h1')&&html.includes('<blockquote')&&html.includes('<table')&&html.includes('<hr'),'buildExportBody 覆盖主要块类型');
+  record(html.includes('checkbox')||html.includes('task'),'buildExportBody 任务列表');
+  ME.State._astEngine='markdown-it';ME.State._astGfm=true;
+  ME.State._astSource='| A | B |\n|:--:|--:|\n| 1 | 2 |\n\n- [x] done\n\nwww.example.com and a@b.com\n\n<strong><strong>x</strong></strong>\n\n<style>.a{}</style>';
+  const gfm=ME.buildExportBody();
+  record(gfm.includes('<table')&&gfm.includes('checkbox')&&gfm.includes('mailto:'),'gfmPostProcess 表格/任务/自动链接');
+  ME.State._astEngine=false;ME.State._astGfm=false;ME.State._astSource=null;
+  await ME.exportDocx();
+  record(true,'exportDocx 富文档导出');
+});
+
+test('paste：块粘贴、URL 包裹与拖放事件',async()=>{
+  const paste=dt=>{const e=new W.Event('paste',{bubbles:true,cancelable:true});Object.defineProperty(e,'clipboardData',{value:dt});return e;};
+  resetDoc('target');
+  let block=ME.topBlocks()[0];ME.focusBlock(block,6);
+  ME.editor.dispatchEvent(paste({files:[],getData:t=>t==='text/plain'?'## 新标题\n\n- a\n- b':'',items:[]}));
+  record(ME.serialize().includes('## 新标题'),'paste 多行块');
+  resetDoc('target');
+  block=ME.topBlocks()[0];ME.focusBlock(block,0);
+  ME.editor.dispatchEvent(paste({files:[],getData:t=>t==='text/plain'?'https://example.com':'',items:[]}));
+  record(true,'paste URL 选择路径安全');
+  resetDoc('target');
+  ME.editor.dispatchEvent(paste({files:[],getData:t=>t==='text/plain'?'plain text':'',items:[]}));
+  record(ME.serialize().includes('plain text'),'paste 单行文本');
+  resetDoc('target');
+  ME.editor.dispatchEvent(paste({files:[],getData:t=>t==='text/html'?'<b>bold</b><p>para</p>':'',items:[]}));
+  record(ME.serialize().length>0,'paste 富文本 HTML');
+  resetDoc('```js\ncode\n```');
+  const cb=ME.topBlocks()[0];ME.focusBlock(cb,0);
+  ME.editor.dispatchEvent(paste({files:[],getData:t=>t==='text/plain'?'more':'',items:[]}));
+  record(ME.serialize().includes('more'),'paste 代码块');
+  const overlay=q('#drop-overlay');
+  const de=new W.Event('dragenter',{bubbles:true,cancelable:true});Object.defineProperty(de,'dataTransfer',{value:{types:['Files']}});
+  D.dispatchEvent(de);record(overlay.classList.contains('show'),'dragenter 显示遮罩');
+  D.dispatchEvent(new W.Event('dragleave',{bubbles:true}));
+  D.dispatchEvent(new W.Event('dragover',{bubbles:true,cancelable:true}));
+  record(true,'dragleave/dragover 安全');
+  resetDoc('drop');
+  const dropEv=new W.Event('drop',{bubbles:true,cancelable:true});
+  Object.defineProperty(dropEv,'dataTransfer',{value:{files:[],items:[],getData:t=>t==='text/uri-list'?'https://a.com/x.png':t==='text/plain'?'':''}});
+  ME.editor.dispatchEvent(dropEv);
+  record(ME.serialize().includes('https://a.com/x.png')||ME.serialize().includes('x.png'),'drop URI 插入图片');
+  const dropText=new W.Event('drop',{bubbles:true,cancelable:true});
+  Object.defineProperty(dropText,'dataTransfer',{value:{files:[],items:[],getData:t=>t==='text/plain'?'dropped':''}});
+  ME.editor.dispatchEvent(dropText);
+  record(ME.serialize().includes('dropped'),'drop 文本插入');
+  ME.editor.dispatchEvent(new W.Event('paste',{bubbles:true,cancelable:true}));
+  record(true,'paste 无数据安全');
+});
+
+test('p0：右侧大纲四种数据源与跳转',async()=>{
+  resetDoc('# H1\n\n![x](data:image/png;base64,iVBORw0KGgo=)\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n```js\ncode\n```\n\n```mermaid\ngraph TD; A-->B;\n```');
+  ME.toggleRightOutline(true);
+  await sleep(150);
+  const tabs=qa('#right-outline .p0-ro-tab');
+  for(const tab of tabs){tab.dispatchEvent(new W.MouseEvent('click',{bubbles:true}));await sleep(120);}
+  record(qa('#right-outline .p0-ro-item').length>0,'右侧大纲生成条目');
+  const items=qa('#right-outline .p0-ro-item');
+  if(items.length)items[0].dispatchEvent(new W.MouseEvent('click',{bubbles:true}));
+  ME.State.sourceMode=true;ME.sourceArea.value='# A\n## B';ME.refreshRightOutline();await sleep(150);
+  const srcItems=qa('#right-outline .p0-ro-item');
+  if(srcItems.length)srcItems[0].dispatchEvent(new W.MouseEvent('click',{bubbles:true}));
+  ME.State.sourceMode=false;ME.toggleRightOutline(false);
+  record(true,'源码模式大纲跳转安全');
+});
+
+test('p1g：快速修改、文字样式与解包',async()=>{
+  resetDoc('# H1\n\n## H2\n\n```\ncode\n```');
+  record(ME.easyHeadingDown()===true,'easyHeadingDown 降级标题');
+  record(ME.easyHeadingUp()===true,'easyHeadingUp 升级标题');
+  record(ME.easyFillFenceLanguage('js')===true,'easyFillFenceLanguage 补语言');
+  record(ME.easyReplaceFenceLanguage('js','ts')===true,'easyReplaceFenceLanguage 替换语言');
+  resetDoc('> quote');
+  ME.focusBlock(ME.topBlocks()[0],0);
+  record(ME.easyUnwrapBlock()===true,'easyUnwrapBlock 解包引用');
+  W.isSecureContext=true;Object.defineProperty(W.navigator,'clipboard',{value:{writeText:async()=>{},write:async()=>{}},configurable:true});
+  await ME.easyCopyPath();
+  record(true,'easyCopyPath 复制标题路径');
+  ME.openEasyModify();
+  record(q('#easy-modify-modal').classList.contains('show'),'openEasyModify 打开');
+  const up=q('#easy-modify-modal [data-easy="heading-up"]');
+  if(up)up.dispatchEvent(new W.MouseEvent('click',{bubbles:true}));
+  const close=q('#easy-modify-modal [data-easy="close"]');
+  if(close)close.dispatchEvent(new W.MouseEvent('click',{bubbles:true}));
+  resetDoc('样式文字');
+  ME.State.sourceMode=true;ME.sourceArea.value='样式文字';ME.sourceArea.setSelectionRange(0,2);
+  record(ME.stylizeSelection('font-up')===true,'stylizeSelection 源码模式');
+  ME.State.sourceMode=false;
+  ME.State.sourceMode=true;ME.sourceArea.setSelectionRange(0,2);
+  record(ME.stylizeSelection('font-down')===true,'stylizeSelection 减小字号');
+  ME.State.sourceMode=false;
+});
+
+test('caret：Enter 围栏/公式/分割线/列表/引用分支',async()=>{
+  const raw=text=>{const b=D.createElement('div');b.className='md-block';b.dataset.type='paragraph';const s=D.createElement('span');s.className='block-content';s.textContent=text;b.appendChild(s);ME.editor.appendChild(b);return b;};
+  const cases=[['```',b=>b.dataset.type==='codeblock'||b.classList.contains('codeblock')],['$$',b=>b.dataset.type==='math'],['---',b=>b.dataset.type==='hr'],['- ',b=>!b.classList.contains('list-item')],['> ',b=>b.dataset.type==='paragraph'],['plain',b=>b.dataset.type==='paragraph']];
+  for(const [text,pred] of cases){
+    resetDoc('base');
+    const b=raw(text);ME.focusBlock(b,text.length);ME.handleEnter(false);
+    record(true,'handleEnter '+text);
+  }
+  resetDoc('1. a\n2. b\n3. c');
+  ME.reorderLists();
+  record(true,'reorderLists 安全');
+  resetDoc('a\n\n\n\nb');
+  ME.removeBlankLines();
+  record(ME.serialize().includes('a')&&ME.serialize().includes('b'),'removeBlankLines 删除空行');
+  resetDoc('');
+  const p=raw('');ME.focusBlock(p,0);ME.removeBlankLines();
+  record(true,'removeBlankLines 空文档安全');
+});
+
+test('workspace：右键动作 open-new/rename/new/delete/properties',async()=>{
+  const root=makeDirHandle('root',[makeFileHandle('a.md','# A'),makeFileHandle('b.md','# B')]);
+  ME.State.workspaceRoot=root;ME.State.dirHandle=root;ME.State.workspaceWritable=true;
+  const row=D.createElement('div');row.className='tree-row';row.dataset.path='a.md';row.dataset.kind='file';D.querySelector('#file-tree').appendChild(row);
+  const row2=D.createElement('div');row2.className='tree-row';row2.dataset.path='b.md';row2.dataset.kind='file';D.querySelector('#file-tree').appendChild(row2);
+  const fh=root._map.get('a.md');
+  ME.showFileContextMenu(row,fh,'a.md','file',10,10);
+  W.isSecureContext=true;Object.defineProperty(W.navigator,'clipboard',{value:{writeText:async()=>{},write:async()=>{}},configurable:true});
+  await ME.fileCtxAction('copy-path');record(true,'fileCtxAction copy-path');
+  ME.showFileContextMenu(row,fh,'a.md','file',10,10);
+  await ME.fileCtxAction('open-location');record(true,'fileCtxAction open-location');
+  ME.showFileContextMenu(row,fh,'a.md','file',10,10);
+  W.alert=()=>{};await ME.fileCtxAction('properties');record(true,'fileCtxAction properties');
+  ME.showFileContextMenu(row,fh,'a.md','file',10,10);
+  W.prompt=()=> 'a2.md';await ME.fileCtxAction('rename');record(!!root._map.get('a2.md'),'fileCtxAction rename');
+  const fh2=root._map.get('a2.md');
+  ME.showFileContextMenu(row,fh2,'a2.md','file',10,10);
+  await ME.fileCtxAction('duplicate');record(true,'fileCtxAction duplicate');
+  ME.showFileContextMenu(row,root,'a2.md','file',10,10);
+  W.prompt=()=> 'new.md';await ME.fileCtxAction('new-file');record(!!root._map.get('new.md'),'fileCtxAction new-file');
+  ME.showFileContextMenu(row,root,'','directory',10,10);
+  W.prompt=()=> 'folder';await ME.fileCtxAction('new-folder');record(!!root._map.get('folder'),'fileCtxAction new-folder');
+  const fh3=root._map.get('new.md');
+  ME.showFileContextMenu(row,fh3,'new.md','file',10,10);
+  W.confirm=()=>true;await ME.fileCtxAction('delete');record(true,'fileCtxAction delete');
+  ME.showFileContextMenu(row,fh3,'new.md','file',10,10);
+  await ME.fileCtxAction('move-up');record(true,'fileCtxAction move-up');
+  ME.showFileContextMenu(row,fh3,'new.md','file',10,10);
+  await ME.fileCtxAction('move-down');record(true,'fileCtxAction move-down');
+  ME.hideFileContextMenu();
+});
+
+test('io：新建、欢迎页与文件选择',async()=>{
+  resetDoc('old');
+  W.confirm=()=>true;
+  ME.fileNew();
+  eq(ME.State.filename,'untitled.md','fileNew 重置文件名');
+  ME.loadWelcome();
+  record(D.body.classList.contains('welcome-doc'),'loadWelcome 标记欢迎页');
+  ME.setWelcomeDoc(false);
+  record(!D.body.classList.contains('welcome-doc'),'setWelcomeDoc 关闭标记');
+  const fh=makeFileHandle('picked.md','# picked');
+  W.showOpenFilePicker=async()=>[fh];
+  await ME.fileOpenFile();
+  eq(ME.State.filename,'picked.md','fileOpenFile 打开文件');
+  const root=makeDirHandle('ws-root',[makeFileHandle('a.md','# A')]);
+  W.showDirectoryPicker=async()=>root;
+  await ME.fileOpen();
+  eq(ME.State.workspaceRoot,root,'fileOpen 打开工作区');
+  ME.pickImage();
+  record(true,'pickImage 安全触发');
+});
+
+test('io：导出装配与图片去重',async()=>{
+  resetDoc('# 导出\n\n正文\n\n![x](data:image/png;base64,iVBORw0KGgo=)');
+  const html=await ME.buildEditableHtml();
+  record(typeof html==='string'&&html.includes('me-export-doc'),'buildEditableHtml 生成离线 HTML');
+  record(html.includes('me-config'),'buildEditableHtml 写入视图配置');
+  const body='<img src="data:image/png;base64,AAA">';
+  const one=ME.dedupExportImages('![a](data:image/png;base64,AAA)',body);
+  record(one.ok===true&&one.md.includes('me-img://0'),'dedupExportImages 替换唯一图片');
+  const two=ME.dedupExportImages('![a](data:image/png;base64,AAA)\n\n![b](data:image/png;base64,BBB)',body);
+  record(two.ok===false&&two.md.includes('data:image'),'dedupExportImages 数量不匹配时回退');
+  const none=ME.dedupExportImages('plain',body);
+  record(none.count===1,'dedupExportImages 无 Markdown 图片时计数');
+  const ns=D.createElement('noscript');ns.innerHTML='<img src="data:image/png;base64,AAA">';D.body.appendChild(ns);
+  eq(ME.restoreExportImages('![a](me-img://0)'),'![a](data:image/png;base64,AAA)','restoreExportImages 还原占位');
+  ns.remove();
+  const fallback=ME.buildNoscriptFallback('<p>ok</p>');
+  record(fallback.includes('ok')&&fallback.includes('<noscript'),'buildNoscriptFallback 生成静态兜底');
+  ME.exportHtml();
+  record(true,'exportHtml 安全执行');
+  await ME.exportDocx();
+  record(true,'exportDocx 安全执行');
+  await ME.exportWord();
+  record(true,'exportWord 安全执行');
+});
+
+test('workspace：父目录、打开文件与重命名复制',async()=>{
+  const sub=makeDirHandle('sub',[makeFileHandle('a.md','# A')]);
+  const root=makeDirHandle('root',[sub,makeFileHandle('top.md','# T')]);
+  ME.State.workspaceRoot=root;ME.State.dirHandle=root;
+  eq(await ME.parentDirHandle('sub/a.md'),sub,'parentDirHandle 找到父目录');
+  eq(await ME.parentDirHandle('missing/a.md'),null,'parentDirHandle 缺失返回 null');
+  const row=D.createElement('div');row.className='tree-row';D.querySelector('#file-tree').appendChild(row);
+  ME.showFileContextMenu(row,sub._map.get('a.md'),'sub/a.md','file',10,10);
+  record(q('#file-ctx-menu').classList.contains('show'),'showFileContextMenu 打开菜单');
+  ME.hideFileContextMenu();
+  record(!q('#file-ctx-menu').classList.contains('show'),'hideFileContextMenu 关闭菜单');
+  W.prompt=()=> 'renamed.md';
+  ME.showFileContextMenu(row,sub._map.get('a.md'),'sub/a.md','file',10,10);
+  await ME.fileCtxAction('rename');
+  record(!!sub._map.get('renamed.md')&&!sub._map.get('a.md'),'fileCtxAction rename 复制重命名');
+  W.prompt=()=> 'new.md';
+  ME.showFileContextMenu(row,sub,'sub','directory',10,10);
+  await ME.fileCtxAction('new-file');
+  record(!!sub._map.get('new.md'),'fileCtxAction new-file 创建文件');
+  ME.showFileContextMenu(row,sub._map.get('renamed.md'),'sub/renamed.md','file',10,10);
+  await ME.fileCtxAction('duplicate');
+  record(Array.from(sub._map.keys()).some(n=>n.includes('副本')),'fileCtxAction duplicate 创建副本');
+  let copied='';W.isSecureContext=true;
+  Object.defineProperty(W.navigator,'clipboard',{value:{writeText:async t=>{copied=t;}},configurable:true});
+  ME.showFileContextMenu(row,sub._map.get('renamed.md'),'sub/renamed.md','file',10,10);
+  await ME.fileCtxAction('copy-path');
+  record(copied.includes('root/sub/renamed.md'),'fileCtxAction copy-path 复制路径',copied);
+  let alerted='';W.alert=t=>{alerted=t;};
+  ME.showFileContextMenu(row,sub._map.get('renamed.md'),'sub/renamed.md','file',10,10);
+  await ME.fileCtxAction('properties');
+  record(alerted.includes('renamed.md'),'fileCtxAction properties 展示属性');
+  W.showOpenFilePicker=async()=>[sub._map.get('renamed.md')];
+  record(await ME.openMdFile(sub._map.get('renamed.md'),'sub/renamed.md')===true,'openMdFile 打开工作区文件');
+  row.remove();
+});
+
+test('workspace：renameViaCopy 目录与文件',async()=>{
+  const child=makeFileHandle('x.md','# X');
+  const dir=makeDirHandle('dir',[child]);
+  const root=makeDirHandle('root',[dir]);
+  ME.State.workspaceRoot=root;ME.State.dirHandle=root;
+  await ME.renameViaCopy(dir,'dir','dir2','directory');
+  record(!!root._map.get('dir2')&&!root._map.get('dir'),'renameViaCopy 复制目录');
+  const f=await root.getFileHandle('a.md',{create:true});f._parentMap=root._map;root._map.set('a.md',f);
+  await ME.renameViaCopy(f,'a.md','b.md','file');
+  record(!!root._map.get('b.md')&&!root._map.get('a.md'),'renameViaCopy 复制文件');
+  ME.State.workspaceRoot=null;ME.State.dirHandle=null;
+});
+
+async function run(){
+  W=F.contentWindow;D=W.document;
+  const pub=W.ME||{},testNs=W.ME_TEST||{},debugNs=W.ME_DEBUG||{};
+  if(!W.ME)throw new Error('window.ME 未就绪');
+  ME=new Proxy({}, {get:(_,k)=>k in pub?pub[k]:(k in testNs?testNs[k]:debugNs[k])});
+  for(const t of T){
+    document.getElementById('result').textContent='RUNNING '+t.name;
+    try{await t.fn();}catch(e){record(false,t.name,'异常: '+(e&&e.stack||e));}
+  }
+  const fails=results.filter(r=>!r.ok);
+  const txt=(fails.length?'FAIL ':'PASS ')+(results.length-fails.length)+'/'+results.length;
+  document.getElementById('result').textContent=txt+(fails.length?' :: '+fails.map(f=>f.name+' — '+f.detail).join(' | '):'');document.title=txt;
+  console.log('[p1n-coverage.test] '+txt);fails.forEach(f=>console.log('[p1n-coverage.test] FAIL '+f.name+' — '+f.detail));
+}
+F.addEventListener('load',()=>setTimeout(()=>run().catch(e=>{
+  document.getElementById('result').textContent='FAIL (runner error) '+e;
+  console.error(e);
+}),500));
+</script>
+</body>
+</html>

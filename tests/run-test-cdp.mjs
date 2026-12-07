@@ -114,7 +114,7 @@ async function main() {
     while (Date.now() < deadline) {
       await sleep(300);
       try {
-        last = await evaluate(cdp, `(() => { const e=document.querySelector('#result, #summary'); return e?e.textContent.trim():document.body.innerText.slice(0,200); })()`);
+        last = await evaluate(cdp, `(() => { const e=document.querySelector('#result, #summary'); const t=e?e.textContent.trim():document.body.innerText.slice(0,200); return t||document.title; })()`);
       } catch (e) { last = `[evaluate] ${e.message}`; }
       if (/^(PASS|FAIL)\b/.test(last)) break;
     }
