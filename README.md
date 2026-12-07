@@ -36,7 +36,7 @@
 | Linux arm64 | [MarkEditor-2.9.6-linux-arm64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.9.6/MarkEditor-2.9.6-linux-arm64.tar.gz) |
 | Linux armhf | [MarkEditor-2.9.6-linux-armhf.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.9.6/MarkEditor-2.9.6-linux-armhf.tar.gz) |
 
-更多版本见 [Releases](https://github.com/YCG1995/MarkEditor/releases)。SHA256 校验和见 [SHA256SUMS.txt](https://github.com/YCG1995/MarkEditor/releases/download/v2.9.6/SHA256SUMS.txt)。
+更多版本见 [Releases](https://github.com/YCG1995/MarkEditor/releases)。 各版本变更见 [release-notes](https://github.com/YCG1995/MarkEditor/tree/main/docs/release-notes)。SHA256 校验和见 [SHA256SUMS.txt](https://github.com/YCG1995/MarkEditor/releases/download/v2.9.6/SHA256SUMS.txt)。
 
 单文件 HTML 下载后直接用浏览器打开，无需安装；桌面版提供本地工作区与文件直读直写。
 
