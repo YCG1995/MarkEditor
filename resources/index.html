@@ -939,6 +939,22 @@ body.p1c-diagram-lock{overflow:hidden}
   .p1d-resource-path{font-size:11px}
 }
 
+/* ---------- P1-E：静态 Markdown 标记与侧栏资源 ---------- */
+body.me-show-markers .md-marker{
+  font-size:.82em!important;
+  opacity:.36!important;
+  color:var(--muted)!important;
+  font-family:var(--mono)!important;
+}
+body.me-show-markers .md-marker.md-hidden{
+  display:inline!important;
+}
+#file-tree .tree-row.asset .tree-icon{color:var(--ui-muted);opacity:.72}
+#file-tree .tree-row.asset .tree-name{color:var(--ui-text)}
+#file-tree .tree-row.asset:hover .tree-name{color:var(--accent)}
+body.me-show-markers.p0-readonly .md-block.active>.md-marker,
+body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
+
 </style>
 </head>
 <body>
@@ -1416,7 +1432,8 @@ body.p1c-diagram-lock{overflow:hidden}
   };
   var DEFAULT_SETTINGS = {
     image: { mode: "copy", directory: "assets", path: "relative" },
-    markdown: { emoji: true, autoDraft: true, autoSave: true },
+    markdown: { emoji: true, autoDraft: true, autoSave: true, staticMarkers: false },
+    sidebar: { allFiles: false },
     appearance: { fontSize: 16, lineHeight: 1.7, fontFamily: "", pageWidth: null },
     export: { paper: "A4", orientation: "portrait", fontSize: 10.5, imageWidth: 100, margin: 64, frontMatter: false, header: "", footer: "" }
   };
@@ -1426,6 +1443,7 @@ body.p1c-diagram-lock{overflow:hidden}
       State.settings = {
         image: Object.assign({}, DEFAULT_SETTINGS.image, saved.image),
         markdown: Object.assign({}, DEFAULT_SETTINGS.markdown, saved.markdown),
+        sidebar: Object.assign({}, DEFAULT_SETTINGS.sidebar, saved.sidebar),
         appearance: Object.assign({}, DEFAULT_SETTINGS.appearance, saved.appearance),
         export: Object.assign({}, DEFAULT_SETTINGS.export, saved.export)
       };
@@ -14042,6 +14060,34 @@ body.p1c-diagram-lock{overflow:hidden}
     return { written: 1, skipped: 0, conflict: 0, failed: 0 };
   }
 
+  // src/modules/p1e-utils.js
+  var p1e_utils_exports = {};
+  __export(p1e_utils_exports, {
+    isImageName: () => isImageName,
+    isMarkdownName: () => isMarkdownName,
+    workspaceFileIcon: () => workspaceFileIcon,
+    workspaceFileKind: () => workspaceFileKind
+  });
+  var MD_RE = /\.(?:md|markdown|txt)$/i;
+  var IMAGE_RE = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif)$/i;
+  function isMarkdownName(name) {
+    return MD_RE.test(String(name == null ? "" : name));
+  }
+  function isImageName(name) {
+    return IMAGE_RE.test(String(name == null ? "" : name));
+  }
+  function workspaceFileKind(name) {
+    if (isMarkdownName(name)) return "markdown";
+    if (isImageName(name)) return "image";
+    return "asset";
+  }
+  function workspaceFileIcon(kind) {
+    if (kind === "directory") return "▱";
+    if (kind === "image") return "▧";
+    if (kind === "asset") return "▫";
+    return "·";
+  }
+
   // src/modules/io/workspace.js
   var pendingRestore = null;
   var pendingRestoreMode = "full";
@@ -14096,6 +14142,20 @@ body.p1c-diagram-lock{overflow:hidden}
     }
     return dir;
   }
+  async function openWorkspaceAsset(entry, path) {
+    try {
+      const file = await entry.getFile();
+      const url = URL.createObjectURL(file);
+      const win = window.open(url, "_blank");
+      if (!win) toast("浏览器阻止了新窗口，请允许弹窗后重试");
+      setTimeout(() => URL.revokeObjectURL(url), 6e4);
+      toast("已打开 " + entry.name);
+      return true;
+    } catch (e) {
+      toast("打开文件失败：" + (e.message || e));
+      return false;
+    }
+  }
   function showFileContextMenu(row, entry, path, kind, x2, y) {
     $$("#file-tree .tree-row.context-target").forEach((r) => r.classList.remove("context-target"));
     row.classList.add("context-target");
@@ -14105,6 +14165,17 @@ body.p1c-diagram-lock{overflow:hidden}
     const it = (ico, label, act, extra = "") => '<div class="ctx-item" data-act="' + act + '" ' + extra + '><span class="ctx-ico">' + ico + "</span><span>" + label + "</span></div>";
     const sep = '<div class="ctx-sep"></div>';
     if (kind === "file") {
+      items.push(it("📄", "打开", "open"));
+      items.push(it("🗔", "在新窗口中打开", "open-new"));
+      items.push(sep);
+      items.push(it("✏️", "重命名", "rename"));
+      items.push(it("📋", "创建副本", "duplicate"));
+      items.push(it("🗑", "删除", "delete", 'class="ctx-item danger"'));
+      items.push(sep);
+      items.push(it("🔗", "复制文件路径", "copy-path"));
+      items.push(it("📂", "打开文件位置", "open-location"));
+      items.push(it("ℹ️", "属性", "properties"));
+    } else if (kind === "asset") {
       items.push(it("📄", "打开", "open"));
       items.push(it("🗔", "在新窗口中打开", "open-new"));
       items.push(sep);
@@ -14142,6 +14213,7 @@ body.p1c-diagram-lock{overflow:hidden}
   async function ctxOpen({ entry, path, kind, row }) {
     hideFileContextMenu();
     if (kind === "file") openMdFile(entry, path);
+    else if (kind === "asset") openWorkspaceAsset(entry, path);
     else row.click();
   }
   async function ctxOpenNew({ entry }) {
@@ -14184,14 +14256,14 @@ body.p1c-diagram-lock{overflow:hidden}
   }
   async function ctxDuplicate({ entry, path }) {
     const file = await entry.getFile();
-    const text2 = await file.text();
     const dir = await parentDirHandle(path);
     if (!dir) {
       toast("无法定位父目录");
       return;
     }
-    const base2 = entry.name.replace(/\.(md|markdown|txt)$/i, "");
-    const ext = entry.name.match(/\.(md|markdown|txt)$/i)?.[0] || ".md";
+    const dot = entry.name.lastIndexOf(".");
+    const base2 = dot > 0 ? entry.name.slice(0, dot) : entry.name;
+    const ext = dot > 0 ? entry.name.slice(dot) : "";
     let name = base2 + " 副本" + ext, i2 = 2;
     while (true) {
       try {
@@ -14204,7 +14276,7 @@ body.p1c-diagram-lock{overflow:hidden}
     }
     const fh = await dir.getFileHandle(name, { create: true });
     const w = await fh.createWritable();
-    await w.write(text2);
+    await w.write(file);
     await w.close();
     toast("已创建副本：" + name);
     await refreshFileTree();
@@ -14302,8 +14374,8 @@ body.p1c-diagram-lock{overflow:hidden}
     hideFileContextMenu();
   }
   async function ctxProperties({ entry, path, kind }) {
-    let info = "名称：" + entry.name + "\n类型：" + (kind === "file" ? "Markdown 文件" : "文件夹") + "\n路径：" + (State.workspaceRoot ? State.workspaceRoot.name + "/" : "") + path;
-    if (kind === "file") {
+    let info = "名称：" + entry.name + "\n类型：" + (kind === "file" ? "Markdown 文件" : kind === "asset" ? "资源文件" : "文件夹") + "\n路径：" + (State.workspaceRoot ? State.workspaceRoot.name + "/" : "") + path;
+    if (kind === "file" || kind === "asset") {
       try {
         const f = await entry.getFile();
         info += "\n大小：" + (f.size < 1024 ? f.size + " B" : (f.size / 1024).toFixed(1) + " KB") + "\n修改时间：" + new Date(f.lastModified).toLocaleString();
@@ -14349,10 +14421,9 @@ body.p1c-diagram-lock{overflow:hidden}
     if (!dir) throw new Error("无法定位父目录");
     if (kind === "file") {
       const file = await entry.getFile();
-      const text2 = await file.text();
       const fh = await dir.getFileHandle(newName, { create: true });
       const w = await fh.createWritable();
-      await w.write(text2);
+      await w.write(file);
       await w.close();
       await entry.remove();
     } else {
@@ -14373,8 +14444,9 @@ body.p1c-diagram-lock{overflow:hidden}
   async function listDirectory(handle, path, host2, depth) {
     host2.innerHTML = "";
     const entries = [];
+    const allFiles = !!(State.settings && State.settings.sidebar && State.settings.sidebar.allFiles);
     try {
-      for await (const entry of handle.values()) if (entry.kind === "directory" || /\.(md|markdown|txt)$/i.test(entry.name)) entries.push(entry);
+      for await (const entry of handle.values()) if (entry.kind === "directory" || allFiles || isMarkdownName(entry.name)) entries.push(entry);
     } catch (e) {
       host2.innerHTML = '<div class="file-empty">无法读取目录：' + escapeHtml(e.message || e) + "</div>";
       return;
@@ -14382,16 +14454,19 @@ body.p1c-diagram-lock{overflow:hidden}
     entries.sort((a, b) => a.kind === b.kind ? a.name.localeCompare(b.name, "zh-CN") : a.kind === "directory" ? -1 : 1);
     for (const entry of entries) {
       const childPath = path ? path + "/" + entry.name : entry.name;
+      const kind = entry.kind === "directory" ? "directory" : workspaceFileKind(entry.name);
+      const isMd = kind === "markdown";
       const node2 = document.createElement("div");
       node2.className = "tree-node";
       const row = document.createElement("div");
-      row.className = "tree-row " + (entry.kind === "directory" ? "dir" : "file");
+      row.className = "tree-row " + (kind === "directory" ? "dir" : isMd ? "file" : "asset");
       row.style.paddingLeft = 7 + depth * 14 + "px";
       row.dataset.path = childPath;
-      row.innerHTML = '<span class="tree-caret">' + (entry.kind === "directory" ? "▸" : "") + '</span><span class="tree-icon">' + (entry.kind === "directory" ? "▱" : "·") + '</span><span class="tree-name">' + escapeHtml(entry.name) + "</span>";
+      row.dataset.kind = kind;
+      row.innerHTML = '<span class="tree-caret">' + (kind === "directory" ? "▸" : "") + '</span><span class="tree-icon">' + workspaceFileIcon(kind) + '</span><span class="tree-name">' + escapeHtml(entry.name) + "</span>";
       node2.appendChild(row);
       host2.appendChild(node2);
-      if (entry.kind === "directory") {
+      if (kind === "directory") {
         const children = document.createElement("div");
         children.className = "tree-children";
         node2.appendChild(children);
@@ -14414,16 +14489,23 @@ body.p1c-diagram-lock{overflow:hidden}
           $(".tree-caret", row).textContent = "▾";
           await listDirectory(entry, childPath, children, depth + 1);
         }
-      } else {
+      } else if (isMd) {
         row.addEventListener("click", () => openMdFile(entry, childPath));
         row.addEventListener("contextmenu", (e) => {
           e.preventDefault();
           e.stopPropagation();
           showFileContextMenu(row, entry, childPath, "file", e.clientX, e.clientY);
         });
+      } else {
+        row.addEventListener("click", () => openWorkspaceAsset(entry, childPath));
+        row.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          showFileContextMenu(row, entry, childPath, "asset", e.clientX, e.clientY);
+        });
       }
     }
-    if (!entries.length) host2.innerHTML = '<div class="file-empty">此目录没有 Markdown 文件。</div>';
+    if (!entries.length) host2.innerHTML = '<div class="file-empty">' + (allFiles ? "此目录没有文件。" : "此目录没有 Markdown 文件。") + "</div>";
   }
   var WORKSPACE_FILE_LIMIT = 2e3;
   async function collectWorkspaceFiles(dir = State.workspaceRoot, path = "", out = []) {
@@ -15929,6 +16011,7 @@ body.p1c-diagram-lock{overflow:hidden}
     loadWelcome: () => loadWelcome,
     openMdFile: () => openMdFile,
     openVersionDb: () => openVersionDb,
+    openWorkspaceAsset: () => openWorkspaceAsset,
     parentDirHandle: () => parentDirHandle,
     pickImage: () => pickImage,
     pruneVersions: () => pruneVersions,
@@ -18731,7 +18814,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     { label: "段落", items: ["text", "h1", "h2", "h3", "h4", "h5", "h6", "-", "quote", "ul", "ol", "task", "-", "codeblock", "mathblock", "table", "hr", "toc", "-", "indent", "outdent"] },
     { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "link", "image", "-", "clearInline", "removeBlankLines", "-", { sub: "文本转换", items: [{ cmd: "textUpper", label: "转为大写" }, { cmd: "textLower", label: "转为小写" }, { cmd: "textTitle", label: "单词首字母大写" }, { cmd: "textFullWidth", label: "转为全角" }, { cmd: "textHalfWidth", label: "转为半角" }, { cmd: "textSortLines", label: "按行排序" }, { cmd: "textUniqueLines", label: "按行去重" }, { cmd: "textTrimEnds", label: "去除行尾空格" }] }] },
     { label: "插入", items: ["codeblock", "mathblock", "mermaidblock", "table", "tableEnhance", "hr", "toc", "-", "link", "image", "dateTime"] },
-    { label: "视图", items: ["sidebar", "showFiles", "showOutline", "source", "-", "focus", "typewriter", "fullscreen", "appWindow", "installGuide", "-", "rightOutline", "bookmarkToggle", "bookmarkList", "bookmarkPrev", "bookmarkNext", "-", "readOnly", "noImage", "blurMode", "actionDock", "hotkeys", "-", "collapseAll", "expandAll", "collapseAllLists", "expandAllLists", "-", "zoomOut", "zoomReset", "zoomIn", "-", "pageNarrow", "pageStandard", "pageWide", "pageFull", "-", "headingNumber", { sub: "编号起始级别", items: [{ cmd: "headingStart1", label: "从 H1 开始" }, { cmd: "headingStart2", label: "从 H2 开始" }, { cmd: "headingStart3", label: "从 H3 开始" }, { cmd: "headingStart4", label: "从 H4 开始" }] }, { sub: "主题", items: THEMES.map((t) => ({ theme: t[0], label: t[1] })) }] },
+    { label: "视图", items: ["sidebar", "showFiles", "sidebarAllFiles", "showOutline", "source", "-", "focus", "typewriter", "fullscreen", "appWindow", "installGuide", "-", "rightOutline", "bookmarkToggle", "bookmarkList", "bookmarkPrev", "bookmarkNext", "-", "readOnly", "noImage", "staticMarkers", "blurMode", "actionDock", "hotkeys", "-", "collapseAll", "expandAll", "collapseAllLists", "expandAllLists", "-", "zoomOut", "zoomReset", "zoomIn", "-", "pageNarrow", "pageStandard", "pageWide", "pageFull", "-", "headingNumber", { sub: "编号起始级别", items: [{ cmd: "headingStart1", label: "从 H1 开始" }, { cmd: "headingStart2", label: "从 H2 开始" }, { cmd: "headingStart3", label: "从 H3 开始" }, { cmd: "headingStart4", label: "从 H4 开始" }] }, { sub: "主题", items: THEMES.map((t) => ({ theme: t[0], label: t[1] })) }] },
     { label: "帮助", items: ["palette", "-", "settings", "about", "welcome"] }
   ];
   function buildMenus() {
@@ -18966,7 +19049,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         return;
       }
       const v = State.view || {};
-      const viewChecks = { readOnly: v.readOnly, noImage: v.noImage, blurMode: v.blur, rightOutline: v.rightOutline, actionDock: v.actionDock };
+      const viewChecks = { readOnly: v.readOnly, noImage: v.noImage, staticMarkers: v.staticMarkers, blurMode: v.blur, rightOutline: v.rightOutline, actionDock: v.actionDock };
+      if (cmdId === "sidebarAllFiles") {
+        check.textContent = State.settings && State.settings.sidebar && State.settings.sidebar.allFiles ? "✓" : "";
+        return;
+      }
       if (cmdId && Object.prototype.hasOwnProperty.call(viewChecks, cmdId)) {
         check.textContent = viewChecks[cmdId] ? "✓" : "";
         return;
@@ -24356,6 +24443,55 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     buildMenus();
   }
 
+  // src/modules/p1e.js
+  var p1e_exports = {};
+  __export(p1e_exports, {
+    bootstrapP1E: () => bootstrapP1E,
+    setSidebarAllFiles: () => setSidebarAllFiles,
+    setStaticMarkers: () => setStaticMarkers,
+    toggleSidebarAllFiles: () => toggleSidebarAllFiles,
+    toggleStaticMarkers: () => toggleStaticMarkers
+  });
+  function sidebarSettings() {
+    if (!State.settings.sidebar) State.settings.sidebar = { allFiles: false };
+    return State.settings.sidebar;
+  }
+  function setSidebarAllFiles(on2) {
+    const value = !!on2;
+    sidebarSettings().allFiles = value;
+    saveSettings();
+    if (State.workspaceRoot) refreshFileTree();
+    toast(value ? "文件树已显示所有文件" : "文件树仅显示 Markdown");
+    return value;
+  }
+  function toggleSidebarAllFiles() {
+    return setSidebarAllFiles(!sidebarSettings().allFiles);
+  }
+  function applyStaticMarkers(on2) {
+    State.view.staticMarkers = !!on2;
+    if (State.settings.markdown) State.settings.markdown.staticMarkers = !!on2;
+    document.body.classList.toggle("me-show-markers", !!on2);
+  }
+  function setStaticMarkers(on2) {
+    const value = !!on2;
+    applyStaticMarkers(value);
+    saveSettings();
+    toast(value ? "已显示 Markdown 标记" : "已隐藏 Markdown 标记");
+    return value;
+  }
+  function toggleStaticMarkers() {
+    return setStaticMarkers(!State.view.staticMarkers);
+  }
+  function bootstrapP1E() {
+    applyStaticMarkers(!!(State.settings.markdown && State.settings.markdown.staticMarkers));
+    const sidebar = cmd("sidebarAllFiles", "文件树：显示所有文件", "", toggleSidebarAllFiles);
+    const markers = cmd("staticMarkers", "显示 Markdown 标记", "", toggleStaticMarkers);
+    sidebar._hot = parseHot(sidebar.hot);
+    markers._hot = parseHot(markers.hot);
+    setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
+    buildMenus();
+  }
+
   // src/modules/public-api.js
   var ME_API = [
     "$",
@@ -24966,6 +25102,16 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "renderResourceManager",
     "readAssetInsert",
     "writeAssetFile",
+    "bootstrapP1E",
+    "setSidebarAllFiles",
+    "toggleSidebarAllFiles",
+    "setStaticMarkers",
+    "toggleStaticMarkers",
+    "isMarkdownName",
+    "isImageName",
+    "workspaceFileKind",
+    "workspaceFileIcon",
+    "openWorkspaceAsset",
     "normalizeTable",
     "filterRows",
     "sortRows",
@@ -25190,6 +25336,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   bootstrapP1B();
   bootstrapP1C();
   bootstrapP1D();
+  bootstrapP1E();
   bootstrap_io();
   bootstrapTabs();
   bootstrap_fold();
@@ -25229,6 +25376,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     p1c_exports,
     p1d_exports,
     p1d_utils_exports,
+    p1e_exports,
+    p1e_utils_exports,
     search_query_exports
   ];
   var API = new Set(ME_API);

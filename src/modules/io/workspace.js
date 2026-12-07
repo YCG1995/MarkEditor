@@ -7,6 +7,7 @@ import { resolveRelativeImages } from './images.js';
 import { snapshotBeforeLeave } from './version-snapshots.js';
 import { openInTab } from '../tabs.js';
 import { moveToTrash } from './trash.js';
+import { isMarkdownName, workspaceFileKind, workspaceFileIcon } from '../p1e-utils.js';
 let pendingRestore=null;
 let pendingRestoreMode='full';
 let pendingRestoreCleanup=null;
@@ -35,6 +36,17 @@ export async function parentDirHandle(path){
   for(const p of parts){try{dir=await dir.getDirectoryHandle(p);}catch(e){return null;}}
   return dir;
 }
+export async function openWorkspaceAsset(entry,path){
+  try{
+    const file=await entry.getFile();
+    const url=URL.createObjectURL(file);
+    const win=window.open(url,'_blank');
+    if(!win)toast('浏览器阻止了新窗口，请允许弹窗后重试');
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    toast('已打开 '+entry.name);
+    return true;
+  }catch(e){toast('打开文件失败：'+(e.message||e));return false;}
+}
 export function showFileContextMenu(row,entry,path,kind,x,y){
   $$('#file-tree .tree-row.context-target').forEach(r=>r.classList.remove('context-target'));
   row.classList.add('context-target');
@@ -44,6 +56,17 @@ export function showFileContextMenu(row,entry,path,kind,x,y){
   const it=(ico,label,act,extra='')=>'<div class="ctx-item" data-act="'+act+'" '+extra+'><span class="ctx-ico">'+ico+'</span><span>'+label+'</span></div>';
   const sep='<div class="ctx-sep"></div>';
   if(kind==='file'){
+    items.push(it('📄','打开','open'));
+    items.push(it('🗔','在新窗口中打开','open-new'));
+    items.push(sep);
+    items.push(it('✏️','重命名','rename'));
+    items.push(it('📋','创建副本','duplicate'));
+    items.push(it('🗑','删除','delete','class="ctx-item danger"'));
+    items.push(sep);
+    items.push(it('🔗','复制文件路径','copy-path'));
+    items.push(it('📂','打开文件位置','open-location'));
+    items.push(it('ℹ️','属性','properties'));
+  }else if(kind==='asset'){
     items.push(it('📄','打开','open'));
     items.push(it('🗔','在新窗口中打开','open-new'));
     items.push(sep);
@@ -81,6 +104,7 @@ export function hideFileContextMenu(){
 async function ctxOpen({entry,path,kind,row}){
   hideFileContextMenu();
   if(kind==='file')openMdFile(entry,path);
+  else if(kind==='asset')openWorkspaceAsset(entry,path);
   else row.click();
 }
 async function ctxOpenNew({entry}){
@@ -100,13 +124,14 @@ async function ctxRename({entry,path,kind}){
   toast('已重命名为 '+newName);await refreshFileTree();hideFileContextMenu();
 }
 async function ctxDuplicate({entry,path}){
-  const file=await entry.getFile();const text=await file.text();
+  const file=await entry.getFile();
   const dir=await parentDirHandle(path);if(!dir){toast('无法定位父目录');return;}
-  const base=entry.name.replace(/\.(md|markdown|txt)$/i,'');
-  const ext=entry.name.match(/\.(md|markdown|txt)$/i)?.[0]||'.md';
+  const dot=entry.name.lastIndexOf('.');
+  const base=dot>0?entry.name.slice(0,dot):entry.name;
+  const ext=dot>0?entry.name.slice(dot):'';
   let name=base+' 副本'+ext,i=2;
   while(true){try{await dir.getFileHandle(name);name=base+' 副本 ('+i+')'+ext;i++;}catch(e){break;}}
-  const fh=await dir.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(text);await w.close();
+  const fh=await dir.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(file);await w.close();
   toast('已创建副本：'+name);await refreshFileTree();hideFileContextMenu();
 }
 async function ctxDelete({entry,path,kind}){
@@ -150,8 +175,8 @@ async function ctxOpenLocation({path}){
   hideFileContextMenu();
 }
 async function ctxProperties({entry,path,kind}){
-  let info='名称：'+entry.name+'\n类型：'+(kind==='file'?'Markdown 文件':'文件夹')+'\n路径：'+(State.workspaceRoot?State.workspaceRoot.name+'/':'')+path;
-  if(kind==='file'){try{const f=await entry.getFile();info+='\n大小：'+(f.size<1024?f.size+' B':(f.size/1024).toFixed(1)+' KB')+'\n修改时间：'+new Date(f.lastModified).toLocaleString();}catch(e){}}
+  let info='名称：'+entry.name+'\n类型：'+(kind==='file'?'Markdown 文件':kind==='asset'?'资源文件':'文件夹')+'\n路径：'+(State.workspaceRoot?State.workspaceRoot.name+'/':'')+path;
+  if(kind==='file'||kind==='asset'){try{const f=await entry.getFile();info+='\n大小：'+(f.size<1024?f.size+' B':(f.size/1024).toFixed(1)+' KB')+'\n修改时间：'+new Date(f.lastModified).toLocaleString();}catch(e){}}
   else{let count=0;try{for await(const e of entry.values())count++;}catch(err){}info+='\n项目数：'+count;}
   alert(info);hideFileContextMenu();
 }
@@ -175,8 +200,8 @@ export async function fileCtxAction(act){
 }export async function renameViaCopy(entry,path,newName,kind){
   const dir=await parentDirHandle(path);if(!dir)throw new Error('无法定位父目录');
   if(kind==='file'){
-    const file=await entry.getFile();const text=await file.text();
-    const fh=await dir.getFileHandle(newName,{create:true});const w=await fh.createWritable();await w.write(text);await w.close();
+    const file=await entry.getFile();
+    const fh=await dir.getFileHandle(newName,{create:true});const w=await fh.createWritable();await w.write(file);await w.close();
     await entry.remove();
   }else{
     const nd=await dir.getDirectoryHandle(newName,{create:true});
@@ -188,24 +213,29 @@ export async function fileCtxAction(act){
 }
 export async function listDirectory(handle,path,host,depth){
   host.innerHTML='';const entries=[];
-  try{for await(const entry of handle.values())if(entry.kind==='directory'||/\.(md|markdown|txt)$/i.test(entry.name))entries.push(entry);}
+  const allFiles=!!(State.settings&&State.settings.sidebar&&State.settings.sidebar.allFiles);
+  try{for await(const entry of handle.values())if(entry.kind==='directory'||allFiles||isMarkdownName(entry.name))entries.push(entry);}
   catch(e){host.innerHTML='<div class="file-empty">无法读取目录：'+escapeHtml(e.message||e)+'</div>';return;}
   entries.sort((a,b)=>a.kind===b.kind?a.name.localeCompare(b.name,'zh-CN'):(a.kind==='directory'?-1:1));
   for(const entry of entries){
     const childPath=path?path+'/'+entry.name:entry.name;
+    const kind=entry.kind==='directory'?'directory':workspaceFileKind(entry.name);
+    const isMd=kind==='markdown';
     const node=document.createElement('div');node.className='tree-node';
-    const row=document.createElement('div');row.className='tree-row '+(entry.kind==='directory'?'dir':'file');row.style.paddingLeft=(7+depth*14)+'px';row.dataset.path=childPath;
-    row.innerHTML='<span class="tree-caret">'+(entry.kind==='directory'?'▸':'')+'</span><span class="tree-icon">'+(entry.kind==='directory'?'▱':'·')+'</span><span class="tree-name">'+escapeHtml(entry.name)+'</span>';
+    const row=document.createElement('div');row.className='tree-row '+(kind==='directory'?'dir':isMd?'file':'asset');row.style.paddingLeft=(7+depth*14)+'px';row.dataset.path=childPath;row.dataset.kind=kind;
+    row.innerHTML='<span class="tree-caret">'+(kind==='directory'?'▸':'')+'</span><span class="tree-icon">'+workspaceFileIcon(kind)+'</span><span class="tree-name">'+escapeHtml(entry.name)+'</span>';
     node.appendChild(row);host.appendChild(node);
-    if(entry.kind==='directory'){
+    if(kind==='directory'){
       const children=document.createElement('div');children.className='tree-children';node.appendChild(children);
       row.addEventListener('click',async()=>{const open=node.classList.toggle('open');$('.tree-caret',row).textContent=open?'▾':'▸';if(open){State.expandedDirs.add(childPath);await listDirectory(entry,childPath,children,depth+1);}else State.expandedDirs.delete(childPath);saveWorkspaceState();});
       row.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();showFileContextMenu(row,entry,childPath,'directory',e.clientX,e.clientY);});
       if(State.expandedDirs.has(childPath)){node.classList.add('open');$('.tree-caret',row).textContent='▾';await listDirectory(entry,childPath,children,depth+1);}
-    }else{row.addEventListener('click',()=>openMdFile(entry,childPath));
+    }else if(isMd){row.addEventListener('click',()=>openMdFile(entry,childPath));
       row.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();showFileContextMenu(row,entry,childPath,'file',e.clientX,e.clientY);});}
+    else{row.addEventListener('click',()=>openWorkspaceAsset(entry,childPath));
+      row.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();showFileContextMenu(row,entry,childPath,'asset',e.clientX,e.clientY);});}
   }
-  if(!entries.length)host.innerHTML='<div class="file-empty">此目录没有 Markdown 文件。</div>';
+  if(!entries.length)host.innerHTML='<div class="file-empty">'+(allFiles?'此目录没有文件。':'此目录没有 Markdown 文件。')+'</div>';
 }
 export const WORKSPACE_FILE_LIMIT=2000;
 export async function collectWorkspaceFiles(dir=State.workspaceRoot,path='',out=[]){

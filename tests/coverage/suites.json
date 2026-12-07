@@ -115,5 +115,11 @@
     "file": "tests/p1d-plugins.test.html",
     "selector": "#result",
     "timeoutMs": 120000
+  },
+  {
+    "name": "p1e-plugins",
+    "file": "tests/p1e-plugins.test.html",
+    "selector": "#result",
+    "timeoutMs": 120000
   }
 ]

@@ -50,13 +50,15 @@ export const State={
 };
 export const DEFAULT_SETTINGS={
   image:{mode:'copy',directory:'assets',path:'relative'},
-  markdown:{emoji:true,autoDraft:true,autoSave:true},
+  markdown:{emoji:true,autoDraft:true,autoSave:true,staticMarkers:false},
+  sidebar:{allFiles:false},
   appearance:{fontSize:16,lineHeight:1.7,fontFamily:'',pageWidth:null},
   export:{paper:'A4',orientation:'portrait',fontSize:10.5,imageWidth:100,margin:64,frontMatter:false,header:'',footer:''}
 };
 export function loadSettings(){try{const saved=JSON.parse(lsGet('me-settings')||'null')||{};State.settings={
   image:Object.assign({},DEFAULT_SETTINGS.image,saved.image),
   markdown:Object.assign({},DEFAULT_SETTINGS.markdown,saved.markdown),
+  sidebar:Object.assign({},DEFAULT_SETTINGS.sidebar,saved.sidebar),
   appearance:Object.assign({},DEFAULT_SETTINGS.appearance,saved.appearance),
   export:Object.assign({},DEFAULT_SETTINGS.export,saved.export)};}catch(e){State.settings=JSON.parse(JSON.stringify(DEFAULT_SETTINGS));}}
 // 外观设置：字号与缩放相乘，保持 Ctrl+/- 的缩放语义；行高/字体直接覆盖 CSS 变量

@@ -931,3 +931,19 @@ body.p1c-diagram-lock{overflow:hidden}
   .p1d-resource-body{max-height:48vh}
   .p1d-resource-path{font-size:11px}
 }
+
+/* ---------- P1-E：静态 Markdown 标记与侧栏资源 ---------- */
+body.me-show-markers .md-marker{
+  font-size:.82em!important;
+  opacity:.36!important;
+  color:var(--muted)!important;
+  font-family:var(--mono)!important;
+}
+body.me-show-markers .md-marker.md-hidden{
+  display:inline!important;
+}
+#file-tree .tree-row.asset .tree-icon{color:var(--ui-muted);opacity:.72}
+#file-tree .tree-row.asset .tree-name{color:var(--ui-text)}
+#file-tree .tree-row.asset:hover .tree-name{color:var(--accent)}
+body.me-show-markers.p0-readonly .md-block.active>.md-marker,
+body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
