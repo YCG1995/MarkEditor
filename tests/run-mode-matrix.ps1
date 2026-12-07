@@ -12,7 +12,7 @@ $jsonFile=Join-Path $tmp "mode-matrix-report.json"
 $url="file:///"+(($root -replace '\\','/') | ForEach-Object { [uri]::EscapeUriString($_) })+"/tests/mode-edit-matrix.test.html"
 $profile=Join-Path $tmp ('edge-profile-mode-matrix-'+[guid]::NewGuid().ToString('N').Substring(0,8))
 $argLine='--headless=new --disable-gpu --disable-extensions --disable-sync --no-first-run --no-default-browser-check --allow-file-access-from-files '+
-  '--window-size=1440,1000 --force-device-scale-factor=1 --user-data-dir="'+$profile+'" --virtual-time-budget=1800000 --dump-dom "'+$url+'"'
+  '--window-size=1440,1000 --force-device-scale-factor=1 --user-data-dir="'+$profile+'" --virtual-time-budget=1800000 --timeout=600000 --dump-dom "'+$url+'"'
 $p=Start-Process -FilePath $edge -ArgumentList $argLine -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -Wait -NoNewWindow
 $html=Get-Content -Raw -Encoding UTF8 $out
 $m=[regex]::Match($html,'<div id="report-data">(.*?)</div>',[System.Text.RegularExpressions.RegexOptions]::Singleline)
