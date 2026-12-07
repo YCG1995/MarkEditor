@@ -913,15 +913,15 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
 .codeblock code.code-nowrap .ln{white-space:pre;overflow-wrap:normal}
 .codeblock.p1c-code-folded pre{max-height:12em;overflow:hidden}
 .codeblock.p1c-code-folded::after{content:"";position:absolute;left:1px;right:1px;bottom:1px;height:2.8em;background:linear-gradient(transparent,var(--code-bg));pointer-events:none;border-radius:0 0 10px 10px}
-.mermaid-block.p1c-diagram-zoomed .mermaid-view{overflow:auto;cursor:grab}
+.mermaid-block.p1c-diagram-zoomed .mermaid-view{align-items:flex-start;justify-content:flex-start;overflow:auto;cursor:grab;touch-action:none}
 .mermaid-block.p1c-diagram-zoomed .mermaid-svg{justify-content:flex-start;min-width:100%}
-.mermaid-block.p1c-diagram-zoomed .mermaid-svg svg{max-height:none}
+.mermaid-block.p1c-diagram-zoomed .mermaid-svg svg{max-height:none;flex:0 0 auto;margin-left:auto;margin-right:auto}
 .mermaid-block.p1c-diagram-zoomed .mermaid-view.p1c-diagram-panning{cursor:grabbing;user-select:none}
 .mermaid-block.p1c-diagram-full{position:fixed;inset:0;z-index:300;margin:0;display:flex;flex-direction:column;justify-content:center;background:var(--ui-bg);box-shadow:0 18px 60px rgba(0,0,0,.28);padding:56px 24px 24px;border-radius:0}
-.mermaid-block.p1c-diagram-full .mermaid-view{width:100%;max-height:calc(100vh - 150px);overflow:auto;cursor:grab}
+.mermaid-block.p1c-diagram-full .mermaid-view{width:100%;max-height:calc(100vh - 150px);overflow:auto;cursor:grab;touch-action:none}
 .mermaid-block.p1c-diagram-full .mermaid-svg{justify-content:center;min-width:100%}
 .mermaid-block.p1c-diagram-full.p1c-diagram-zoomed .mermaid-svg{justify-content:flex-start}
-.mermaid-block.p1c-diagram-full .mermaid-svg svg{max-height:calc(100vh - 170px);max-width:100%}
+.mermaid-block.p1c-diagram-full .mermaid-svg svg{max-height:calc(100vh - 170px);max-width:100%;flex:0 0 auto}
 body.p1c-diagram-lock{overflow:hidden}
 body.p1c-diagram-lock header,body.p1c-diagram-lock #sidebar,body.p1c-diagram-lock #statusbar,body.p1c-diagram-lock .p0-actions{visibility:hidden}
 .file-search-head{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--ui-border);padding-right:10px}
@@ -1427,7 +1427,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.4";
+  var APP_VERSION = "2.9.5";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -26021,6 +26021,16 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function diagramOf(block2) {
     return $(".mermaid-svg svg", block2);
   }
+  var diagramPan = null;
+  var diagramPinch = null;
+  var diagramPointers = /* @__PURE__ */ new Map();
+  function resetDiagramGestures() {
+    if (diagramPan && diagramPan.view) diagramPan.view.classList.remove("p1c-diagram-panning");
+    $$(".mermaid-view.p1c-diagram-panning").forEach((view2) => view2.classList.remove("p1c-diagram-panning"));
+    diagramPan = null;
+    diagramPinch = null;
+    diagramPointers.clear();
+  }
   function setPressed(button, on2) {
     if (!button) return;
     button.classList.toggle("on", on2);
@@ -26107,6 +26117,14 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function diagramZoom(block2) {
     return clampDiagramZoom(block2.dataset.p1cZoom || 1);
   }
+  function diagramBaseWidth(block2, svg) {
+    if (!block2._p1cBaseWidth) {
+      const rect = svg.getBoundingClientRect();
+      const viewBox = svg.viewBox && svg.viewBox.baseVal;
+      block2._p1cBaseWidth = Math.round(rect.width) || Math.round(viewBox && viewBox.width || 0);
+    }
+    return block2._p1cBaseWidth;
+  }
   function applyDiagramZoom(block2) {
     const svg = diagramOf(block2);
     const zoom = diagramZoom(block2);
@@ -26114,9 +26132,13 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       if (zoom === 1) {
         svg.style.removeProperty("width");
         svg.style.removeProperty("max-width");
+        svg.style.removeProperty("max-height");
+        block2._p1cBaseWidth = 0;
       } else {
-        svg.style.width = Math.round(zoom * 100) + "%";
+        const base2 = diagramBaseWidth(block2, svg);
+        svg.style.width = base2 ? Math.round(base2 * zoom) + "px" : Math.round(zoom * 100) + "%";
         svg.style.maxWidth = "none";
+        svg.style.maxHeight = "none";
       }
     }
     block2.classList.toggle("p1c-diagram-zoomed", zoom !== 1);
@@ -26158,9 +26180,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     applyDiagramZoom(block2);
   }
   function closeDiagramFullscreen() {
+    resetDiagramGestures();
     $$(".mermaid-block.p1c-diagram-full").forEach((block2) => {
       block2.classList.remove("p1c-diagram-full");
-      syncDiagramTools(block2);
+      block2._p1cBaseWidth = 0;
+      applyDiagramZoom(block2);
     });
     document.body.classList.remove("p1c-diagram-lock");
   }
@@ -26171,7 +26195,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       block2.classList.add("p1c-diagram-full");
       document.body.classList.add("p1c-diagram-lock");
     }
-    syncDiagramTools(block2);
+    block2._p1cBaseWidth = 0;
+    applyDiagramZoom(block2);
   }
   function retryDiagram(block2) {
     block2.classList.remove("rendered", "fallback");
@@ -26226,42 +26251,114 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     editorHost.addEventListener("me:mermaid-rendered", (e) => {
       const block2 = e.target.closest && e.target.closest(".mermaid-block");
       if (block2) {
+        block2._p1cBaseWidth = 0;
         addDiagramTools(block2);
         applyDiagramZoom(block2);
       }
     });
     editorHost.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && $(".mermaid-block.p1c-diagram-full")) {
+      const block2 = $(".mermaid-block.p1c-diagram-full");
+      if (!block2) return;
+      const target = e.target;
+      if (target && (target.matches && target.matches("input,textarea,select") || target.isContentEditable)) return;
+      if (e.key === "Escape") {
         e.preventDefault();
         closeDiagramFullscreen();
+      } else if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        setDiagramZoom(block2, diagramZoom(block2) + 0.25);
+      } else if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        setDiagramZoom(block2, diagramZoom(block2) - 0.25);
+      } else if (e.key === "0") {
+        e.preventDefault();
+        setDiagramZoom(block2, 1);
       }
     }, true);
-    let pan = null;
     editorHost.addEventListener("pointerdown", (e) => {
       const view2 = e.target.closest && e.target.closest(".mermaid-view");
-      if (!view2 || e.button !== 0) return;
+      if (!view2 || e.button && e.button !== 0) return;
       const block2 = view2.closest(".mermaid-block");
-      if (!block2 || diagramZoom(block2) <= 1 || block2.classList.contains("p1c-diagram-full")) return;
-      pan = { view: view2, x: e.clientX, y: e.clientY, left: view2.scrollLeft, top: view2.scrollTop, id: e.pointerId };
+      if (!block2) return;
+      const full = block2.classList.contains("p1c-diagram-full");
+      if (!full && diagramZoom(block2) <= 1) return;
+      diagramPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try {
         view2.setPointerCapture(e.pointerId);
       } catch (err2) {
       }
       view2.classList.add("p1c-diagram-panning");
+      if (diagramPointers.size >= 2) {
+        const points = Array.from(diagramPointers.values()).slice(0, 2);
+        diagramPinch = {
+          block: block2,
+          view: view2,
+          distance: Math.max(1, Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y)),
+          zoom: diagramZoom(block2)
+        };
+        diagramPan = null;
+      } else {
+        diagramPan = {
+          view: view2,
+          x: e.clientX,
+          y: e.clientY,
+          left: view2.scrollLeft,
+          top: view2.scrollTop,
+          id: e.pointerId
+        };
+      }
       e.preventDefault();
     });
     editorHost.addEventListener("pointermove", (e) => {
-      if (!pan || e.pointerId !== pan.id) return;
-      pan.view.scrollLeft = pan.left - (e.clientX - pan.x);
-      pan.view.scrollTop = pan.top - (e.clientY - pan.y);
+      if (!diagramPointers.has(e.pointerId)) return;
+      diagramPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (diagramPinch && diagramPointers.size >= 2) {
+        const points = Array.from(diagramPointers.values()).slice(0, 2);
+        const distance = Math.max(1, Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y));
+        setDiagramZoom(diagramPinch.block, diagramPinch.zoom * distance / diagramPinch.distance);
+        e.preventDefault();
+        return;
+      }
+      if (!diagramPan || e.pointerId !== diagramPan.id) return;
+      diagramPan.view.scrollLeft = diagramPan.left - (e.clientX - diagramPan.x);
+      diagramPan.view.scrollTop = diagramPan.top - (e.clientY - diagramPan.y);
+      e.preventDefault();
     });
-    const endPan = () => {
-      if (!pan) return;
-      pan.view.classList.remove("p1c-diagram-panning");
-      pan = null;
+    const endDiagramPointer = (e) => {
+      if (!diagramPointers.has(e.pointerId)) return;
+      diagramPointers.delete(e.pointerId);
+      if (diagramPointers.size < 2) diagramPinch = null;
+      if (diagramPan && diagramPan.id === e.pointerId) {
+        diagramPan.view.classList.remove("p1c-diagram-panning");
+        diagramPan = null;
+      }
+      if (diagramPointers.size === 1) {
+        const [id, point] = Array.from(diagramPointers.entries())[0];
+        const view2 = diagramPinch && diagramPinch.view || diagramPan && diagramPan.view || $$(".mermaid-block.p1c-diagram-full .mermaid-view")[0];
+        if (view2) {
+          diagramPan = { view: view2, x: point.x, y: point.y, left: view2.scrollLeft, top: view2.scrollTop, id };
+        }
+      }
+      if (!diagramPointers.size) resetDiagramGestures();
     };
-    editorHost.addEventListener("pointerup", endPan);
-    editorHost.addEventListener("pointercancel", endPan);
+    editorHost.addEventListener("pointerup", endDiagramPointer);
+    editorHost.addEventListener("pointercancel", endDiagramPointer);
+    editorHost.addEventListener("wheel", (e) => {
+      const view2 = e.target.closest && e.target.closest(".mermaid-view");
+      if (!view2) return;
+      const block2 = view2.closest(".mermaid-block");
+      if (!block2 || !block2.classList.contains("p1c-diagram-full") || !e.deltaY) return;
+      e.preventDefault();
+      setDiagramZoom(block2, diagramZoom(block2) + (e.deltaY < 0 ? 0.25 : -0.25));
+    }, { passive: false });
+    editorHost.addEventListener("dblclick", (e) => {
+      const view2 = e.target.closest && e.target.closest(".mermaid-view");
+      if (!view2) return;
+      const block2 = view2.closest(".mermaid-block");
+      if (!block2 || !block2.classList.contains("p1c-diagram-full")) return;
+      e.preventDefault();
+      setDiagramZoom(block2, 1);
+    });
   }
   function bootstrapP1C() {
     bindCodeEvents();
