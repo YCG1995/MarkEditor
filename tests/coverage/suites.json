@@ -151,5 +151,11 @@
     "file": "tests/p1j-components.test.html",
     "selector": "#result",
     "timeoutMs": 120000
+  },
+  {
+    "name": "p1k-components2",
+    "file": "tests/p1k-components2.test.html",
+    "selector": "#result",
+    "timeoutMs": 120000
   }
 ]

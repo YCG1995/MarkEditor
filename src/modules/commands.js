@@ -85,6 +85,34 @@ export function insertWavedrom(){
   insertNewBlock(()=>buildFenceBlock('wavedrom',tpl),()=>{});
   commitHistory('struct');
 }
+export function insertChart(){
+  const tpl=JSON.stringify({
+    type:'bar',
+    data:{
+      labels:['Q1','Q2','Q3','Q4'],
+      datasets:[
+        {label:'营收',data:[12,19,15,25],backgroundColor:'#0969da'},
+        {label:'成本',data:[8,11,10,14],backgroundColor:'#1a7f37'},
+      ],
+    },
+    options:{plugins:{title:{display:true,text:'季度对比'}}},
+  },null,2);
+  insertNewBlock(()=>buildFenceBlock('chart',tpl),()=>{});
+  commitHistory('struct');
+}
+export function insertFunctionPlot(){
+  const tpl=JSON.stringify({
+    title:'函数曲线',
+    xAxis:{domain:[-6,6],label:'x'},
+    yAxis:{label:'y'},
+    data:[
+      {fn:'sin(x)',label:'sin(x)',color:'#0969da'},
+      {fn:'x^2/8-2',label:'x^2/8-2',color:'#cf222e'},
+    ],
+  },null,2);
+  insertNewBlock(()=>buildFenceBlock('function_plot',tpl),()=>{});
+  commitHistory('struct');
+}
 export function insertHr(){insertNewBlock(()=>buildHr('---'));}
 export function insertToc(){insertNewBlock(()=>buildToc());}
 export function insertDate(){editSource(new Date().toLocaleString('zh-CN',{hour12:false}));}
@@ -397,6 +425,8 @@ cmd('mathblock','公式块','Ctrl+Shift+M',insertMath);
 cmd('mermaidblock','流程图 / 图表 (Mermaid)','',insertMermaid);
 cmd('markmapblock','思维导图 (Markmap)','',insertMarkmap);
 cmd('wavedromblock','数字时序图 (Wavedrom)','',insertWavedrom);
+cmd('chartblock','图表 (Chart)','',insertChart);
+cmd('functionplotblock','函数图 (Function Plot)','',insertFunctionPlot);
 cmd('table','表格…','',openTableModal);
 cmd('csv-import','导入 CSV 为表格','',importCsv);
 cmd('hr','分割线','',insertHr);

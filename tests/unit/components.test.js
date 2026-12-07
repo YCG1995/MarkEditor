@@ -147,16 +147,16 @@ test('wavedrom：render 返回 HTML 并清理提示', () => {
 });
 
 
-test('内置组件：安装注册两个围栏语言且可重复安装', () => {
+test('内置组件：安装注册四个围栏语言且可重复安装', () => {
   resetFenceRenderersForTest();
   resetBuiltinComponentsForTest();
   assert.equal(installBuiltinComponents(), true);
   const langs = listFenceRenderers().map(item => item.lang).sort();
-  assert.deepEqual(langs, ['markmap', 'wavedrom']);
+  assert.deepEqual(langs, ['chart', 'function_plot', 'markmap', 'wavedrom']);
   assert.equal(installBuiltinComponents(), false);
   resetFenceRenderersForTest();
   assert.equal(installBuiltinComponents(), true);
-  assert.equal(listFenceRenderers().length, 2);
+  assert.equal(listFenceRenderers().length, 4);
 });
 
 

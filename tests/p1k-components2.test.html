@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P1-K chart &amp; function_plot regression</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1100px;height:720px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✖ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function eq(a,b,name){record(Object.is(a,b),name,Object.is(a,b)?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+function ok(cond,name,detail){record(!!cond,name,detail||'');}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');let W,D;
+const q=(sel,root=D)=>root.querySelector(sel);
+const qa=(sel,root=D)=>Array.from(root.querySelectorAll(sel));
+const T=[];const test=(name,fn)=>T.push([name,fn]);
+async function load(md){W.ME.State.filename='p1k.md';W.ME.loadMarkdown(md);await sleep(380);}
+
+async function run(){
+  W=F.contentWindow;
+  for(let i=0;i<100&&!W.ME;i++)await sleep(100);
+  if(!W.ME)throw new Error('window.ME 未就绪');
+  for(let i=0;i<100;i++){D=W.document;if(D.querySelector('#editor')&&D.contains(W.ME.editor))break;await sleep(100);}
+  D=W.document;await sleep(400);
+
+  test('内置组件：四个围栏语言已注册',async()=>{
+    const langs=W.ME.listFenceRenderers().map(item=>item.lang);
+    for(const lang of ['markmap','wavedrom','chart','function_plot']) ok(langs.includes(lang),lang+' 已注册',langs.join(','));
+    eq(W.ME.listFenceRenderers().find(item=>item.lang==='chart')?.source,'builtin','chart source=builtin');
+    eq(W.ME.listFenceRenderers().find(item=>item.lang==='function_plot')?.source,'builtin','function_plot source=builtin');
+  });
+
+  test('命令入口：chart / function_plot 已注册',async()=>{
+    const ids=W.ME_TEST.Cmds.map(c=>c.id);
+    ok(ids.includes('chartblock'),'chartblock 命令');
+    ok(ids.includes('functionplotblock'),'functionplotblock 命令');
+    ok(typeof W.ME.insertChart==='function'&&typeof W.ME.insertFunctionPlot==='function','公开插入 API');
+  });
+
+  test('chart：bar 柱、图例、标题与刻度',async()=>{
+    await load('```chart\n{"type":"bar","data":{"labels":["A","B","C"],"datasets":[{"label":"营收","data":[3,6,2]},{"label":"成本","data":[1,4,8]}]},"options":{"plugins":{"title":{"display":true,"text":"柱状图"}}}}\n```');
+    const block=q('#editor .fence-block[data-lang="chart"]');
+    ok(block,'生成 chart fence-block');
+    const view=q('.me-chart',block);
+    ok(view,'生成 .me-chart');
+    eq(view?.dataset.chartType,'bar','类型 bar');
+    eq(view?.dataset.chartSeries,'2','2 个系列');
+    eq(qa('.me-chart-bar',block).length,6,'6 根柱子');
+    ok(block.textContent.includes('柱状图'),'标题可见');
+    ok(block.textContent.includes('营收')&&block.textContent.includes('成本'),'图例可见');
+    ok(qa('.me-chart-y-tick',block).length>=3,'Y 轴刻度');
+    ok(qa('.me-chart-x-label',block).length===3,'3 个 X 标签');
+    eq(q('.fence-msg',block)?.textContent,'','无错误提示');
+  });
+
+  test('chart：line 折线、面积与断点',async()=>{
+    await load('```chart\n{"type":"line","data":{"labels":["A","B","C","D"],"datasets":[{"label":"趋势","data":[1,2,3,4],"fill":true},{"label":"缺口","data":[1,null,3,null]}]}}\n```');
+    const block=q('#editor .fence-block[data-lang="chart"]');
+    ok(q('.me-chart-line',block),'生成折线路径');
+    ok(q('.me-chart-area',block),'fill=true 生成面积');
+    ok(qa('.me-chart-dot',block).length>=4,'生成数据点');
+  });
+
+  test('chart：pie 扇区与百分比',async()=>{
+    await load('```chart\n{"type":"pie","data":{"labels":["甲","乙","丙"],"datasets":[{"data":[1,2,3]}]}}\n```');
+    const block=q('#editor .fence-block[data-lang="chart"]');
+    eq(qa('.me-chart-slice',block).length,3,'3 个扇区');
+    ok(block.textContent.includes('甲')&&block.textContent.includes('50%'),'标签与百分比');
+  });
+
+  test('chart：坏 JSON 与空配置走 fallback',async()=>{
+    await load('```chart\n{not json}\n```');
+    let block=q('#editor .fence-block[data-lang="chart"]');
+    ok(block.classList.contains('fallback'),'坏 JSON 进入 fallback');
+    ok(q('.fence-fallback',block)?.textContent.includes('{not json}'),'保留源码');
+    await load('```chart\n{"type":"bar","data":{"labels":[],"datasets":[]}}\n```');
+    block=q('#editor .fence-block[data-lang="chart"]');
+    ok(block.classList.contains('fallback'),'空 labels 进入 fallback');
+    ok(q('.fence-msg',block)?.textContent.includes('渲染失败'),'显示渲染失败');
+  });
+
+  test('chart：宽图在块内滚动，不撑破画布',async()=>{
+    const labels=Array.from({length:18},(_,i)=>'标签'+i);
+    await load('```chart\n'+JSON.stringify({type:'bar',data:{labels,datasets:[{label:'数据',data:labels.map((_,i)=>i+1)}]}})+'\n```');
+    const wrap=q('.me-chart',q('#editor .fence-block[data-lang="chart"]'));
+    const svg=q('svg',wrap);
+    ok(Number(svg.getAttribute('width'))>wrap.clientWidth,'SVG 宽度超过容器');
+    ok(wrap.scrollWidth>wrap.clientWidth,'容器内出现横向滚动');
+    ok(D.documentElement.scrollWidth<=D.documentElement.clientWidth+1,'页面未横向溢出');
+  });
+
+  test('function_plot：多函数曲线、图例与坐标轴',async()=>{
+    await load('```function_plot\n{"title":"函数曲线","xAxis":{"domain":[-6,6],"label":"x"},"yAxis":{"label":"y"},"data":[{"fn":"sin(x)","label":"sin(x)","color":"#0969da"},{"fn":"x^2/8-2","label":"x^2/8-2","color":"#cf222e"}]}\n```');
+    const block=q('#editor .fence-block[data-lang="function_plot"]');
+    ok(block,'生成 function_plot fence-block');
+    const view=q('.me-function-plot',block);
+    ok(view,'生成 .me-function-plot');
+    eq(view?.dataset.functionCount,'2','2 个函数');
+    eq(qa('.me-function-series',block).length,2,'2 条曲线');
+    ok(qa('.me-function-path',block).length===2,'2 条 path');
+    ok(block.textContent.includes('函数曲线')&&block.textContent.includes('sin(x)'),'标题/图例可见');
+    ok(block.textContent.includes('x')&&block.textContent.includes('y'),'轴标签可见');
+  });
+
+  test('function_plot：坏表达式走 fallback 并保留源码',async()=>{
+    await load('```function_plot\n{"data":[{"fn":"foo(x)"}]}\n```');
+    const block=q('#editor .fence-block[data-lang="function_plot"]');
+    ok(block.classList.contains('fallback'),'进入 fallback');
+    ok(q('.fence-fallback',block)?.textContent.includes('foo(x)'),'保留源码');
+    ok(q('.fence-msg',block)?.textContent.includes('未知标识符'),'显示表达式错误');
+  });
+
+  test('插入入口：insertChart / insertFunctionPlot 生成可渲染围栏',async()=>{
+    await load('');
+    W.ME.insertChart();await sleep(420);
+    let block=q('#editor .fence-block[data-lang="chart"]');
+    ok(block,'insertChart 生成 chart 块');
+    ok(q('.me-chart',block),'chart 已渲染');
+    await load('');
+    W.ME.insertFunctionPlot();await sleep(420);
+    block=q('#editor .fence-block[data-lang="function_plot"]');
+    ok(block,'insertFunctionPlot 生成 function_plot 块');
+    ok(q('.me-function-plot',block),'function_plot 已渲染');
+  });
+
+  test('源码往返：chart / function_plot 切换后仍可渲染',async()=>{
+    const md='```chart\n{"type":"bar","data":{"labels":["A"],"datasets":[{"data":[1]}]}}\n```\n\n```function_plot\n{"data":[{"fn":"x^2"}]}\n```\n';
+    await load(md);
+    W.ME.toggleSource();await sleep(220);
+    W.ME.toggleSource();await sleep(480);
+    eq(W.ME.serialize(),md,'源码往返');
+    ok(q('#editor .fence-block[data-lang="chart"] .me-chart'),'chart 重新渲染');
+    ok(q('#editor .fence-block[data-lang="function_plot"] .me-function-plot'),'function_plot 重新渲染');
+  });
+
+  test('暗色主题：chart / function_plot 背景切换',async()=>{
+    W.ME.State.theme='github-dark';
+    W.ME.applyTheme?.('github-dark');
+    await load('```chart\n{"type":"bar","data":{"labels":["A"],"datasets":[{"data":[1]}]}}\n```\n\n```function_plot\n{"data":[{"fn":"x"}]}\n```');
+    const chartSvg=q('svg',q('#editor .fence-block[data-lang="chart"]'));
+    const plotSvg=q('svg',q('#editor .fence-block[data-lang="function_plot"]'));
+    ok((chartSvg.getAttribute('style')||'').includes('#0d1117'),'chart 暗色背景');
+    ok((plotSvg.getAttribute('style')||'').includes('#0d1117'),'function_plot 暗色背景');
+    W.ME.State.theme='github-light';
+    W.ME.applyTheme?.('github-light');
+  });
+
+  test('移动端 390：宽 chart 仍在块内滚动',async()=>{
+    F.style.width='390px';await sleep(320);
+    const labels=Array.from({length:12},(_,i)=>'很长的标签'+i);
+    await load('```chart\n'+JSON.stringify({type:'bar',data:{labels,datasets:[{label:'数据',data:labels.map((_,i)=>i+1)}]}})+'\n```');
+    const wrap=q('.me-chart',q('#editor .fence-block[data-lang="chart"]'));
+    ok(wrap&&wrap.scrollWidth>wrap.clientWidth,'390 宽度下块内滚动');
+    ok(D.documentElement.scrollWidth<=D.documentElement.clientWidth+1,'390 宽度下页面不横向溢出');
+    F.style.width='1100px';await sleep(320);
+  });
+
+  for(const [name,fn] of T){D=W.document;try{await fn();}catch(e){record(false,name,e.message);}}
+}
+run().then(()=>{
+  const failed=results.filter(r=>!r.ok).length;
+  document.getElementById('result').textContent=(failed?'FAIL ':'PASS ')+results.length+'/'+results.length+(failed?' | '+results.filter(r=>!r.ok).map(r=>r.name+': '+r.detail).join(' || ').slice(0,1800):'');
+  document.title=(failed?'FAIL ':'PASS ')+results.length+'/'+results.length;
+}).catch(e=>{document.getElementById('result').textContent='ERROR '+e.message;document.title='ERROR';console.error(e);});
+</script>
+</body>
+</html>

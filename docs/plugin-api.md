@@ -82,7 +82,7 @@ settings: [
 
 ## 内置围栏组件
 
-v2.7.0 起，编辑器内置两个通用围栏渲染器，启动时注册到同一个 fence registry：
+v2.7.0 起内置 markmap / wavedrom，v2.8.0 增加 chart / function_plot；四个组件启动时注册到同一个 fence registry：
 
 ### markmap
 
@@ -117,4 +117,54 @@ v2.7.0 起，编辑器内置两个通用围栏渲染器，启动时注册到同�
 - 波形字符支持 `0/1`、`p/n` 时钟、`.` 保持、`x` 未知、`z` 高阻、`=` 数据总线、`2`–`9` 数字状态。
 - 不支持 Wavedrom 完整 DSL 的 `period` / `phase` / 复杂 config；需要完整能力时可由第三方插件注册同名以外的语言，或在插件中自行实现。
 
-两个组件不依赖网络，也不占用插件 id；第三方插件仍可通过 `ME.registerFenceRenderer(lang, render)` 注册自己的语言。内置组件的实现位于 `src/modules/components/`。
+### chart
+
+````markdown
+```chart
+{
+  "type": "bar",
+  "data": {
+    "labels": ["Q1", "Q2", "Q3", "Q4"],
+    "datasets": [
+      { "label": "营收", "data": [12, 19, 15, 25], "backgroundColor": "#0969da" },
+      { "label": "成本", "data": [8, 11, 10, 14], "backgroundColor": "#1a7f37" }
+    ]
+  },
+  "options": {
+    "plugins": { "title": { "display": true, "text": "季度对比" } }
+  }
+}
+```
+````
+
+- `type` 支持 `bar`、`line`、`pie`、`doughnut`，默认 `bar`。
+- `data.labels` 与 `data.datasets[].data` 为必需字段；数据允许 `null` 表示缺口，bar 支持负值。
+- `backgroundColor` 可以是字符串或按标签/扇区取色的数组；`borderColor` 用于折线颜色。
+- 支持 `options.plugins.title.text`、`options.plugins.legend.display`、`options.scales.y.beginAtZero`、`options.width` / `options.height`。
+- 饼图只使用第一个数据集，且数据不能为负；所有数据之和必须大于 0。
+- 不加载 Chart.js，属于常用配置子集；不支持动画、tooltip 交互、堆叠、时间轴和自定义插件。
+
+### function_plot
+
+````markdown
+```function_plot
+{
+  "title": "函数曲线",
+  "xAxis": { "domain": [-6, 6], "label": "x" },
+  "yAxis": { "label": "y" },
+  "data": [
+    { "fn": "sin(x)", "label": "sin(x)", "color": "#0969da" },
+    { "fn": "x^2/8-2", "label": "x^2/8-2", "color": "#cf222e" }
+  ]
+}
+```
+````
+
+- `data[].fn` 支持 `+ - * / ^`、括号、一元正负、隐式乘法（`2x`、`(x+1)(x-1)`）、常量 `pi` / `π` / `e` / `tau`。
+- 函数支持 `sin`、`cos`、`tan`、`asin`、`acos`、`atan`、`atan2`、`sqrt`、`abs`、`log`（自然对数）、`ln`、`log10`、`exp`、`floor`、`ceil`、`round`、`sign`、`pow`、`min`、`max`。
+- `xAxis.domain` 默认 `[-5, 5]`；`yAxis.domain` 省略时按采样值自动取 2%–98% 分位并留边距。
+- `samples` 默认 400，范围 50–2000；`grid: false` 可关闭网格；`width` / `height` 可调。
+- 表达式由内置 tokenizer/parser 解释，不使用 `eval` / `new Function`；无定义点（如 `sqrt(-1)`、除零）会断开曲线。
+- 不支持参数方程、极坐标、隐函数、交互缩放和函数图动画。
+
+四个组件不依赖网络，也不占用插件 id；第三方插件仍可通过 `ME.registerFenceRenderer(lang, render)` 注册自己的语言。内置组件的实现位于 `src/modules/components/`。
