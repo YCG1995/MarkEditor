@@ -610,6 +610,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   body .fence-block.fence-full .fence-view,body .fence-block.fence-full .fence-output{max-height:none;align-items:flex-start}
   body .fence-block.fence-full .fence-output .me-markmap,body .fence-block.fence-full .fence-output .me-wavedrom,body .fence-block.fence-full .fence-output .me-chart,body .fence-block.fence-full .fence-output .me-function-plot{align-items:flex-start}
   body .fence-block.fence-full .fence-output svg{width:100%;height:auto;max-height:none;margin:0 auto}
+  body .mermaid-block.p1c-diagram-full{padding:52px 10px 12px}
+  body .mermaid-block.p1c-diagram-full .mermaid-view{max-height:calc(100vh - 120px)}
   .fence-block.fence-full .fence-zoom{bottom:10px;gap:4px;padding:4px}
   .fence-block.fence-full .fence-zoom button{min-width:40px;height:36px;font-size:13px}
   /* 表格工具条单行横滑，触控目标抬到 40px，避免 11 个按钮挤成两行 */
@@ -908,11 +910,13 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
 .mermaid-block.p1c-diagram-zoomed .mermaid-svg{justify-content:flex-start;min-width:100%}
 .mermaid-block.p1c-diagram-zoomed .mermaid-svg svg{max-height:none}
 .mermaid-block.p1c-diagram-zoomed .mermaid-view.p1c-diagram-panning{cursor:grabbing;user-select:none}
-.mermaid-block.p1c-diagram-full{position:fixed;inset:2vh 2vw;z-index:300;margin:0;display:flex;flex-direction:column;justify-content:center;background:var(--ui-bg);box-shadow:0 18px 60px rgba(0,0,0,.28);padding:56px 24px 24px}
+.mermaid-block.p1c-diagram-full{position:fixed;inset:0;z-index:300;margin:0;display:flex;flex-direction:column;justify-content:center;background:var(--ui-bg);box-shadow:0 18px 60px rgba(0,0,0,.28);padding:56px 24px 24px;border-radius:0}
 .mermaid-block.p1c-diagram-full .mermaid-view{width:100%;max-height:calc(100vh - 150px);overflow:auto;cursor:grab}
-.mermaid-block.p1c-diagram-full .mermaid-svg{justify-content:flex-start;min-width:100%}
+.mermaid-block.p1c-diagram-full .mermaid-svg{justify-content:center;min-width:100%}
+.mermaid-block.p1c-diagram-full.p1c-diagram-zoomed .mermaid-svg{justify-content:flex-start}
 .mermaid-block.p1c-diagram-full .mermaid-svg svg{max-height:calc(100vh - 170px);max-width:100%}
 body.p1c-diagram-lock{overflow:hidden}
+body.p1c-diagram-lock header,body.p1c-diagram-lock #sidebar,body.p1c-diagram-lock #statusbar,body.p1c-diagram-lock .p0-actions{visibility:hidden}
 .file-search-head{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--ui-border);padding-right:10px}
 .file-search-head #file-search-input{flex:1;min-width:0;border-bottom:0}
 .file-search-tools{display:flex;gap:4px;flex:0 0 auto}

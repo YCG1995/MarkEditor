@@ -82,7 +82,7 @@ settings: [
 
 ## 内置围栏组件
 
-v2.7.0 起内置 markmap / wavedrom，v2.8.0 增加 chart / function_plot，v2.9.0 起四个组件共用操作栏，v2.9.1 起全屏支持缩放与拖动，v2.9.2 修复点击画布误退出；启动时注册到同一个 fence registry：
+v2.7.0 起内置 markmap / wavedrom，v2.8.0 增加 chart / function_plot，v2.9.0 起四个组件共用操作栏，v2.9.1 起全屏支持缩放与拖动，v2.9.2 修复点击画布误退出；v2.9.3 Mermaid 接入共享 SVG 导出并支持真全屏；启动时注册到同一个 fence registry：
 
 - 全屏内支持滚轮 / 双指缩放，范围 50%–400%；放大后可拖动查看。
 - 双击画布、点击缩放条中间的百分比或按 `0` 复位；`+` / `-` 调整，`Esc` 退出全屏。

@@ -195,13 +195,13 @@ export function fenceExportName(lang, date = new Date()) {
 }
 
 export function fenceSvgMarkup(block) {
-  const svg = block && block.querySelector ? block.querySelector('.fence-output svg') : null;
+  const svg = block && block.querySelector ? block.querySelector('.fence-output svg,.mermaid-svg svg') : null;
   if (!svg) return '';
   const clone = svg.cloneNode(true);
   if (!clone.getAttribute('xmlns')) clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   if (!Array.from(clone.children || []).some(child => String(child.tagName || '').toLowerCase() === 'title')) {
     const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
-    title.textContent = 'MarkEditor ' + String(block.dataset.lang || 'diagram') + ' 导出';
+    title.textContent = 'MarkEditor ' + String(block.dataset.lang || (block.dataset.type === 'mermaid' ? 'mermaid' : 'diagram')) + ' 导出';
     clone.insertBefore(title, clone.firstChild);
   }
   const viewBox = String(clone.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
@@ -218,7 +218,8 @@ export function exportFenceSvg(block) {
     toast('当前组件没有可导出的 SVG');
     return false;
   }
-  download(fenceExportName(block.dataset.lang), 'image/svg+xml;charset=utf-8', markup);
+  const lang = block.dataset.lang || (block.dataset.type === 'mermaid' ? 'mermaid' : 'diagram');
+  download(fenceExportName(lang), 'image/svg+xml;charset=utf-8', markup);
   toast('已导出 SVG');
   return true;
 }

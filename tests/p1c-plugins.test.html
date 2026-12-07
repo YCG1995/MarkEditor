@@ -25,6 +25,15 @@ function closeSearch(){q('#file-search')?.classList.remove('show');}
 function setSearch(value){const el=q('#file-search-input');el.value=value;el.dispatchEvent(new W.Event('input',{bubbles:true}));}
 function fileHandle(name,text){return{name,kind:'file',getFile:async()=>new W.File([text],name,{type:'text/markdown'})};}
 function resultPaths(){return qa('#file-search-list .fs-result .fs-path').map(el=>el.textContent.trim());}
+function installDownload(){
+  W.__downloads=[];W.__downloadName='';W.__lastBlob=null;
+  const oldCreate=W.URL.createObjectURL,oldRevoke=W.URL.revokeObjectURL;
+  W.URL.createObjectURL=blob=>{W.__lastBlob=blob;W.__downloads.push(blob);return 'blob:p1c';};
+  W.URL.revokeObjectURL=()=>{};
+  const oldClick=W.HTMLAnchorElement.prototype.click;
+  W.HTMLAnchorElement.prototype.click=function(){W.__downloadName=this.download;};
+  return ()=>{W.URL.createObjectURL=oldCreate;W.URL.revokeObjectURL=oldRevoke;W.HTMLAnchorElement.prototype.click=oldClick;};
+}
 
 const CODE='```json\n{"a":1,"b":[2,3]}\n```\n\n```js\nconst x = 1;   \n\n```';
 const MERMAID='```mermaid\ngraph TD\nA-->B\n```';
@@ -106,8 +115,26 @@ async function run(){
     q('[data-p1c-diagram="fit"]',block).click();await frame();
     eq(block.classList.contains('p1c-diagram-full'),true,'进入全屏类');
     eq(D.body.classList.contains('p1c-diagram-lock'),true,'全屏锁定页面滚动');
+    eq(W.getComputedStyle(q('header')).visibility,'hidden','全屏隐藏页头');
+    eq(q('[data-p1c-diagram="fit"]',block).textContent,'退出','全屏按钮变为退出');
     block.dispatchEvent(new W.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await frame();
     eq(block.classList.contains('p1c-diagram-full'),false,'Escape 退出全屏');
+    eq(W.getComputedStyle(q('header')).visibility,'visible','退出恢复页头');
+    eq(q('[data-p1c-diagram="fit"]',block).textContent,'全屏','退出后按钮恢复全屏');
+  });
+
+  test('Mermaid 导出 SVG：文件名、MIME 与 XML',async()=>{
+    const block=q('#editor .mermaid-block');
+    const button=q('[data-p1c-diagram="export"]',block);
+    record(!!button,'导出 SVG 按钮已挂载');
+    const restore=installDownload();
+    button.click();await sleep(180);
+    record(/^mermaid-\d{8}-\d{6}\.svg$/.test(W.__downloadName||''),'文件名带 mermaid 与时间戳',W.__downloadName||'');
+    eq(W.__lastBlob?.type,'image/svg+xml;charset=utf-8','Blob MIME');
+    const text=await W.__lastBlob.text();
+    record(text.includes('<title>MarkEditor mermaid 导出</title>'),'导出标题');
+    record(/viewBox="[^"]+"/.test(text),'包含图表 viewBox');
+    restore();
   });
 
   test('切换标签会退出图表全屏并解除滚动锁',async()=>{

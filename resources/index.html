@@ -617,6 +617,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   body .fence-block.fence-full .fence-view,body .fence-block.fence-full .fence-output{max-height:none;align-items:flex-start}
   body .fence-block.fence-full .fence-output .me-markmap,body .fence-block.fence-full .fence-output .me-wavedrom,body .fence-block.fence-full .fence-output .me-chart,body .fence-block.fence-full .fence-output .me-function-plot{align-items:flex-start}
   body .fence-block.fence-full .fence-output svg{width:100%;height:auto;max-height:none;margin:0 auto}
+  body .mermaid-block.p1c-diagram-full{padding:52px 10px 12px}
+  body .mermaid-block.p1c-diagram-full .mermaid-view{max-height:calc(100vh - 120px)}
   .fence-block.fence-full .fence-zoom{bottom:10px;gap:4px;padding:4px}
   .fence-block.fence-full .fence-zoom button{min-width:40px;height:36px;font-size:13px}
   /* 表格工具条单行横滑，触控目标抬到 40px，避免 11 个按钮挤成两行 */
@@ -915,11 +917,13 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
 .mermaid-block.p1c-diagram-zoomed .mermaid-svg{justify-content:flex-start;min-width:100%}
 .mermaid-block.p1c-diagram-zoomed .mermaid-svg svg{max-height:none}
 .mermaid-block.p1c-diagram-zoomed .mermaid-view.p1c-diagram-panning{cursor:grabbing;user-select:none}
-.mermaid-block.p1c-diagram-full{position:fixed;inset:2vh 2vw;z-index:300;margin:0;display:flex;flex-direction:column;justify-content:center;background:var(--ui-bg);box-shadow:0 18px 60px rgba(0,0,0,.28);padding:56px 24px 24px}
+.mermaid-block.p1c-diagram-full{position:fixed;inset:0;z-index:300;margin:0;display:flex;flex-direction:column;justify-content:center;background:var(--ui-bg);box-shadow:0 18px 60px rgba(0,0,0,.28);padding:56px 24px 24px;border-radius:0}
 .mermaid-block.p1c-diagram-full .mermaid-view{width:100%;max-height:calc(100vh - 150px);overflow:auto;cursor:grab}
-.mermaid-block.p1c-diagram-full .mermaid-svg{justify-content:flex-start;min-width:100%}
+.mermaid-block.p1c-diagram-full .mermaid-svg{justify-content:center;min-width:100%}
+.mermaid-block.p1c-diagram-full.p1c-diagram-zoomed .mermaid-svg{justify-content:flex-start}
 .mermaid-block.p1c-diagram-full .mermaid-svg svg{max-height:calc(100vh - 170px);max-width:100%}
 body.p1c-diagram-lock{overflow:hidden}
+body.p1c-diagram-lock header,body.p1c-diagram-lock #sidebar,body.p1c-diagram-lock #statusbar,body.p1c-diagram-lock .p0-actions{visibility:hidden}
 .file-search-head{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--ui-border);padding-right:10px}
 .file-search-head #file-search-input{flex:1;min-width:0;border-bottom:0}
 .file-search-tools{display:flex;gap:4px;flex:0 0 auto}
@@ -1418,7 +1422,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.2";
+  var APP_VERSION = "2.9.3";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -15889,13 +15893,13 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     return safe + "-" + stamp + ".svg";
   }
   function fenceSvgMarkup(block2) {
-    const svg = block2 && block2.querySelector ? block2.querySelector(".fence-output svg") : null;
+    const svg = block2 && block2.querySelector ? block2.querySelector(".fence-output svg,.mermaid-svg svg") : null;
     if (!svg) return "";
     const clone = svg.cloneNode(true);
     if (!clone.getAttribute("xmlns")) clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
     if (!Array.from(clone.children || []).some((child) => String(child.tagName || "").toLowerCase() === "title")) {
       const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
-      title.textContent = "MarkEditor " + String(block2.dataset.lang || "diagram") + " 导出";
+      title.textContent = "MarkEditor " + String(block2.dataset.lang || (block2.dataset.type === "mermaid" ? "mermaid" : "diagram")) + " 导出";
       clone.insertBefore(title, clone.firstChild);
     }
     const viewBox = String(clone.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
@@ -15911,7 +15915,8 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
       toast("当前组件没有可导出的 SVG");
       return false;
     }
-    download(fenceExportName(block2.dataset.lang), "image/svg+xml;charset=utf-8", markup);
+    const lang = block2.dataset.lang || (block2.dataset.type === "mermaid" ? "mermaid" : "diagram");
+    download(fenceExportName(lang), "image/svg+xml;charset=utf-8", markup);
     toast("已导出 SVG");
     return true;
   }
@@ -26118,6 +26123,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const label = $('[data-p1c-diagram="reset"]', tools);
     if (label) label.textContent = Math.round(diagramZoom(block2) * 100) + "%";
     setPressed($('[data-p1c-diagram="fit"]', tools), block2.classList.contains("p1c-diagram-full"));
+    const fit = $('[data-p1c-diagram="fit"]', tools);
+    if (fit) {
+      const full = block2.classList.contains("p1c-diagram-full");
+      fit.textContent = full ? "退出" : "全屏";
+      fit.title = full ? "退出全屏" : "全屏查看";
+    }
     const retry = $('[data-p1c-diagram="retry"]', tools);
     if (retry) retry.classList.toggle("on", block2.classList.contains("fallback"));
   }
@@ -26129,7 +26140,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (!tools) {
       tools = document.createElement("span");
       tools.className = "p1c-diagram-tools";
-      tools.innerHTML = '<button type="button" class="code-tool" data-p1c-diagram="out" title="缩小图表" aria-label="缩小图表">−</button><button type="button" class="code-tool" data-p1c-diagram="reset" title="恢复 100%" aria-label="恢复图表原始大小">100%</button><button type="button" class="code-tool" data-p1c-diagram="in" title="放大图表" aria-label="放大图表">＋</button><button type="button" class="code-tool" data-p1c-diagram="fit" title="全屏查看" aria-label="全屏查看图表">全屏</button><button type="button" class="code-tool" data-p1c-diagram="retry" title="重新渲染图表" aria-label="重新渲染图表">重试</button>';
+      tools.innerHTML = '<button type="button" class="code-tool" data-p1c-diagram="out" title="缩小图表" aria-label="缩小图表">−</button><button type="button" class="code-tool" data-p1c-diagram="reset" title="恢复 100%" aria-label="恢复图表原始大小">100%</button><button type="button" class="code-tool" data-p1c-diagram="in" title="放大图表" aria-label="放大图表">＋</button><button type="button" class="code-tool" data-p1c-diagram="fit" title="全屏查看" aria-label="全屏查看图表">全屏</button><button type="button" class="code-tool" data-p1c-diagram="export" title="导出 SVG" aria-label="导出图表 SVG">导出 SVG</button><button type="button" class="code-tool" data-p1c-diagram="retry" title="重新渲染图表" aria-label="重新渲染图表">重试</button>';
       actions.appendChild(tools);
     }
     applyDiagramZoom(block2);
@@ -26165,6 +26176,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     else if (action === "out") setDiagramZoom(block2, zoom - 0.25);
     else if (action === "reset") setDiagramZoom(block2, 1);
     else if (action === "fit") toggleDiagramFullscreen(block2);
+    else if (action === "export") exportFenceSvg(block2);
     else if (action === "retry") retryDiagram(block2);
   }
   function decorateP1C(root = editorHost) {

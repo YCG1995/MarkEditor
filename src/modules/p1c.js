@@ -8,6 +8,7 @@ import { renderMermaidBlock } from './block-build.js';
 import { on } from './events.js';
 import { bindFileSearchMulti } from './commands/search.js';
 import { formatCode, clampDiagramZoom } from './p1c-utils.js';
+import { exportFenceSvg } from './fence-actions.js';
 
 export { formatCode, clampDiagramZoom };
 
@@ -132,6 +133,12 @@ function syncDiagramTools(block) {
   const label = $('[data-p1c-diagram="reset"]', tools);
   if (label) label.textContent = Math.round(diagramZoom(block) * 100) + '%';
   setPressed($('[data-p1c-diagram="fit"]', tools), block.classList.contains('p1c-diagram-full'));
+  const fit = $('[data-p1c-diagram="fit"]', tools);
+  if (fit) {
+    const full = block.classList.contains('p1c-diagram-full');
+    fit.textContent = full ? '退出' : '全屏';
+    fit.title = full ? '退出全屏' : '全屏查看';
+  }
   const retry = $('[data-p1c-diagram="retry"]', tools);
   if (retry) retry.classList.toggle('on', block.classList.contains('fallback'));
 }
@@ -149,6 +156,7 @@ function addDiagramTools(block) {
       '<button type="button" class="code-tool" data-p1c-diagram="reset" title="恢复 100%" aria-label="恢复图表原始大小">100%</button>' +
       '<button type="button" class="code-tool" data-p1c-diagram="in" title="放大图表" aria-label="放大图表">＋</button>' +
       '<button type="button" class="code-tool" data-p1c-diagram="fit" title="全屏查看" aria-label="全屏查看图表">全屏</button>' +
+      '<button type="button" class="code-tool" data-p1c-diagram="export" title="导出 SVG" aria-label="导出图表 SVG">导出 SVG</button>' +
       '<button type="button" class="code-tool" data-p1c-diagram="retry" title="重新渲染图表" aria-label="重新渲染图表">重试</button>';
     actions.appendChild(tools);
   }
@@ -190,6 +198,7 @@ function handleDiagramAction(block, action) {
   else if (action === 'out') setDiagramZoom(block, zoom - 0.25);
   else if (action === 'reset') setDiagramZoom(block, 1);
   else if (action === 'fit') toggleDiagramFullscreen(block);
+  else if (action === 'export') exportFenceSvg(block);
   else if (action === 'retry') retryDiagram(block);
 }
 
