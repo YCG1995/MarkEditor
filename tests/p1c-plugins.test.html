@@ -202,6 +202,8 @@ async function run(){
     const block=q('#editor .mermaid-block');
     const button=q('[data-p1c-diagram="export"]',block);
     record(!!button,'导出 SVG 按钮已挂载');
+    q('[data-p1c-diagram="in"]',block).click();await frame();
+    eq(q('[data-p1c-diagram="reset"]',block).textContent,'125%','导出前先放大到 125%');
     const restore=installDownload();
     button.click();await sleep(180);
     record(/^mermaid-\d{8}-\d{6}\.svg$/.test(W.__downloadName||''),'文件名带 mermaid 与时间戳',W.__downloadName||'');
@@ -209,6 +211,11 @@ async function run(){
     const text=await W.__lastBlob.text();
     record(text.includes('<title>MarkEditor mermaid 导出</title>'),'导出标题');
     record(/viewBox="[^"]+"/.test(text),'包含图表 viewBox');
+    const root=new W.DOMParser().parseFromString(text,'image/svg+xml').documentElement;
+    const style=root.getAttribute('style')||'';
+    record(!/max-width\s*:/.test(style),'导出不携带 max-width 限制',style);
+    record(!/(^|;)\s*width\s*:/.test(style),'导出不携带缩放后的 width',style);
+    q('[data-p1c-diagram="reset"]',block).click();await frame();
     restore();
   });
 

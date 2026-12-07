@@ -199,6 +199,9 @@ export function fenceSvgMarkup(block) {
   if (!svg) return '';
   const clone = svg.cloneNode(true);
   if (!clone.getAttribute('xmlns')) clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  // 导出原始图形，不把当前缩放/容器限制写进文件。
+  ['width', 'height', 'max-width', 'max-height'].forEach((property) => clone.style.removeProperty(property));
+  if (!clone.getAttribute('style')) clone.removeAttribute('style');
   if (!Array.from(clone.children || []).some(child => String(child.tagName || '').toLowerCase() === 'title')) {
     const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
     title.textContent = 'MarkEditor ' + String(block.dataset.lang || (block.dataset.type === 'mermaid' ? 'mermaid' : 'diagram')) + ' 导出';

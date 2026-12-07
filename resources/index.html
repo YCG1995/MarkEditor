@@ -1427,7 +1427,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.5";
+  var APP_VERSION = "2.9.6";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -15902,6 +15902,8 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     if (!svg) return "";
     const clone = svg.cloneNode(true);
     if (!clone.getAttribute("xmlns")) clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    ["width", "height", "max-width", "max-height"].forEach((property) => clone.style.removeProperty(property));
+    if (!clone.getAttribute("style")) clone.removeAttribute("style");
     if (!Array.from(clone.children || []).some((child) => String(child.tagName || "").toLowerCase() === "title")) {
       const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
       title.textContent = "MarkEditor " + String(block2.dataset.lang || (block2.dataset.type === "mermaid" ? "mermaid" : "diagram")) + " 导出";
