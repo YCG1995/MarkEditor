@@ -102,11 +102,14 @@ export async function currentDocumentDir(create=false){
   return dir;
 }
 export function safeAssetName(file){
-  const raw=(file.name||'image').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/^\.+/,'').trim()||'image';
-  return raw.includes('.')?raw:raw+'.'+((file.type||'image/png').split('/')[1]||'png').replace('jpeg','jpg');
+  const fallback=/^image\//i.test(file.type||'')?'image':'file';
+  const raw=(file.name||fallback).replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/^\.+/,'').trim()||fallback;
+  if(raw.includes('.'))return raw;
+  const ext=((file.type||'').split('/')[1]||'').replace('jpeg','jpg').replace(/[^a-z0-9]+/gi,'');
+  return raw+(ext?'.'+ext:'');
 }
 export function documentImageSettings(){const fm=$('.frontmatter',editor),src=fm&&fm.dataset.src||'',copy=(src.match(/^typora-copy-images-to:\s*(.+)$/mi)||[])[1];return Object.assign({},State.settings.image,copy?{mode:'copy',directory:copy.trim().replace(/^['"]|['"]$/g,'')}:{});}
-export async function writeImageAsset(file){
+export async function writeAssetFile(file){
   if((!State.workspaceRoot&&!State.dirHandle)||!State.workspaceWritable)return null;
   const cfg=documentImageSettings(),stem=(State.filename||'document').replace(/\.[^.]+$/,''),template=cfg.directory.replace(/\$\{filename\}/g,stem).replace(/^\.\//,'').replace(/\.\.(?:\/|\\)/g,''),parts=template.split(/[\\/]+/).filter(Boolean);let assets=await currentDocumentDir(false);
   for(const part of parts)assets=await assets.getDirectoryHandle(part,{create:true});
@@ -115,6 +118,7 @@ export async function writeImageAsset(file){
   const handle=await assets.getFileHandle(name,{create:true}),writable=await handle.createWritable();await writable.write(file);await writable.close();const rel=parts.concat(encodeURI(name).replace(/#/g,'%23')).join('/');
   if(cfg.path==='absolute'&&State.workspaceRoot){const basePath=(State.currentPath||'').split('/').slice(0,-1);return '/'+basePath.concat(rel).join('/');}return rel;
 }
+export async function writeImageAsset(file){return writeAssetFile(file);}
 export async function readImageInsert(file){
   if(!file)return;const imageSettings=documentImageSettings(),mode=imageSettings.mode;
   if(mode!=='base64'){
@@ -127,6 +131,20 @@ export async function readImageInsert(file){
   r.onload=()=>{const name=(file.name||'image').replace(/[\[\]()]/g,'');editSource('!['+name+']('+r.result+')');toast('图片已以内嵌方式插入');};
   r.onerror=()=>toast('图片读取失败');
   r.readAsDataURL(file);
+}
+/* 非图片附件：写入 assets 目录并插入 Markdown 链接；没有可写工作区时不伪造本地路径。 */
+export async function readAssetInsert(file){
+  if(!file)return false;
+  if(/^image\//i.test(file.type||''))return readImageInsert(file);
+  if((!State.workspaceRoot&&!State.dirHandle)||!State.workspaceWritable){toast('请先打开可写工作区，再拖入附件',3000);return false;}
+  try{
+    const path=await writeAssetFile(file);
+    if(!path){toast('无法写入附件目录',3000);return false;}
+    const label=String(file.name||'附件').replace(/[\[\]]/g,'');
+    editSource('['+label+']('+path+')');
+    toast('附件已写入 '+documentImageSettings().directory);
+    return true;
+  }catch(e){toast('附件写入失败：'+(e.message||e),3500);return false;}
 }
 /* 点击空白纸张区域：仅确保存在尾部段落（不自动跳到末尾） */
 
@@ -244,12 +262,14 @@ document.addEventListener('drop',async e=>{
       if(entry.isFile){
         const f=item.getAsFile();
         if(f&&/^image\//.test(f.type)){readImageInsert(f);return;}
+        if(f&&!/\.(md|markdown|txt)$/i.test(entry.name)){readAssetInsert(f);return;}
       }
     }
   }
   // 回退：仅 File 对象（不支持 webkitGetAsEntry 的浏览器）
   const f=e.dataTransfer.files&&e.dataTransfer.files[0];if(!f)return;
   if(/^image\//.test(f.type)){readImageInsert(f);}
+  else if(!/\.(md|markdown|txt)$/i.test(f.name)){readAssetInsert(f);}
   else if(/\.(md|markdown|txt)$/i.test(f.name)){
     if(!confirmDiscard())return;
     if(f.size>50*1024*1024){toast('文件过大（'+(f.size/1024/1024).toFixed(1)+'MB），建议拆分后打开');return;}

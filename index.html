@@ -919,6 +919,26 @@ body.p1c-diagram-lock{overflow:hidden}
   #file-search-meta{padding:6px 12px 4px}
 }
 
+/* ---------- P1-D：资源管理器 ---------- */
+.p1d-resource-modal{width:760px!important;max-width:calc(100vw - 28px)}
+.p1d-resource-summary{display:flex;gap:16px;flex-wrap:wrap;padding:2px 2px 12px;border-bottom:1px solid var(--ui-border);font-size:12.5px;color:var(--ui-muted)}
+.p1d-resource-summary b{color:var(--ui-text)}
+.p1d-resource-summary .warn b{color:var(--danger,#c33)}
+.p1d-resource-body{max-height:54vh;overflow:auto;padding-top:8px}
+.p1d-resource-section h4{margin:10px 0 5px;font-size:12.5px;color:var(--ui-muted);font-weight:600}
+.p1d-resource-section h4 span{font-weight:400;opacity:.7}
+.p1d-resource-row{display:flex;align-items:center;gap:10px;min-height:32px;padding:4px 6px;border-radius:6px}
+.p1d-resource-row:hover{background:var(--ui-hover)}
+.p1d-resource-path{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:11.5px}
+.p1d-resource-meta{font-size:11px;color:var(--ui-muted);white-space:nowrap}
+.p1d-resource-del{padding:2px 8px!important;font-size:11px!important;color:var(--danger,#c33)!important}
+.p1d-resource-empty{padding:22px 8px;text-align:center;color:var(--ui-muted);font-size:12.5px}
+@media (max-width:640px){
+  .p1d-resource-summary{gap:8px 12px;font-size:12px}
+  .p1d-resource-body{max-height:48vh}
+  .p1d-resource-path{font-size:11px}
+}
+
 </style>
 </head>
 <body>
@@ -10261,30 +10281,116 @@ body.p1c-diagram-lock{overflow:hidden}
     }, 400);
   }
 
+  // src/modules/p1d-utils.js
+  var p1d_utils_exports = {};
+  __export(p1d_utils_exports, {
+    assetBasename: () => assetBasename,
+    buildAssetParts: () => buildAssetParts,
+    classifyResources: () => classifyResources,
+    normalizeAssetRoot: () => normalizeAssetRoot,
+    normalizeResourceRef: () => normalizeResourceRef
+  });
+  function decodePath(url) {
+    let clean = String(url == null ? "" : url).split(/[?#]/)[0].replace(/\\/g, "/");
+    try {
+      clean = decodeURIComponent(clean);
+    } catch (e) {
+    }
+    return clean;
+  }
+  function normalizeAssetRoot(value) {
+    let raw = String(value == null ? "" : value).trim().replace(/^['"]|['"]$/g, "").replace(/\\/g, "/");
+    if (!raw) return "";
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw)) return "";
+    raw = raw.replace(/^\.\//, "").replace(/\/+$/, "");
+    return raw;
+  }
+  function buildAssetParts(url, opts = {}) {
+    const clean = decodePath(url);
+    const currentPath = String(opts.currentPath || "");
+    const workspace = !!opts.workspace;
+    const absolute = clean.startsWith("/");
+    const parts = workspace && !absolute ? currentPath.split("/").filter(Boolean).slice(0, -1) : [];
+    const root = normalizeAssetRoot(opts.assetRoot);
+    if (root) {
+      for (const part of root.split("/")) {
+        if (!part || part === ".") continue;
+        if (part === "..") {
+          if (parts.length) parts.pop();
+        } else parts.push(part);
+      }
+    }
+    for (const part of clean.replace(/^\/+/, "").split("/")) {
+      if (!part || part === ".") continue;
+      if (part === "..") {
+        if (parts.length) parts.pop();
+      } else parts.push(part);
+    }
+    return parts;
+  }
+  function normalizeResourceRef(ref) {
+    let s = decodePath(String(ref == null ? "" : ref).trim().replace(/^</, "").replace(/>$/, ""));
+    if (!s) return "";
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(s)) return "";
+    s = s.replace(/^\.\//, "").replace(/^\/+/, "");
+    return s;
+  }
+  function assetBasename(path) {
+    const s = String(path || "").replace(/\\/g, "/").replace(/\/+$/, "");
+    return s.slice(s.lastIndexOf("/") + 1);
+  }
+  function classifyResources(refs, files) {
+    const cleanRefs = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const ref of refs || []) {
+      const n = normalizeResourceRef(ref);
+      if (!n || seen.has(n)) continue;
+      seen.add(n);
+      cleanRefs.push(n);
+    }
+    const byPath = /* @__PURE__ */ new Map();
+    const byBase = /* @__PURE__ */ new Map();
+    for (const file of files || []) {
+      const p = normalizeResourceRef(file.path || file.name || "");
+      if (!p) continue;
+      byPath.set(p, file);
+      const base2 = assetBasename(p);
+      if (!byBase.has(base2)) byBase.set(base2, []);
+      byBase.get(base2).push(file);
+    }
+    const referenced = [];
+    const missing = [];
+    const used = /* @__PURE__ */ new Set();
+    for (const ref of cleanRefs) {
+      const hit = byPath.get(ref) || byBase.get(assetBasename(ref))?.[0] || null;
+      if (hit) {
+        referenced.push({ ref, file: hit });
+        used.add(hit);
+      } else missing.push(ref);
+    }
+    const unreferenced = (files || []).filter((file) => !used.has(file));
+    return { refs: cleanRefs, referenced, unreferenced, missing };
+  }
+
   // src/modules/io/images.js
   function releaseImageUrls() {
     State.imageUrls.forEach((url) => URL.revokeObjectURL(url));
     State.imageUrls.clear();
     State.imageUrlCache.clear();
   }
-  function relativePathParts(url) {
-    let clean = String(url || "").split(/[?#]/)[0].replace(/\\/g, "/");
-    try {
-      clean = decodeURIComponent(clean);
-    } catch (e) {
-    }
-    const base2 = State.workspaceRoot && !clean.startsWith("/") ? (State.currentPath || "").split("/").filter(Boolean).slice(0, -1) : [];
-    clean = clean.replace(/^\/+/, "");
-    for (const part of clean.split("/")) {
-      if (!part || part === ".") continue;
-      if (part === "..") {
-        if (base2.length) base2.pop();
-      } else base2.push(part);
-    }
-    return base2;
+  function documentAssetRoot() {
+    if (typeof document === "undefined") return "";
+    const fm = document.querySelector("#editor .frontmatter");
+    const src = fm && fm.dataset.src || "";
+    const m = src.match(/^(?:typora-root-url|asset-root|asset_root):\s*(.+)$/mi);
+    return m ? m[1] : "";
   }
-  async function resolveRelativeFile(url) {
-    const parts = relativePathParts(url);
+  function relativePathParts(url, opts = {}) {
+    const useRoot = opts.assetRoot === true ? documentAssetRoot() : typeof opts.assetRoot === "string" ? opts.assetRoot : "";
+    return buildAssetParts(url, { currentPath: State.currentPath || "", workspace: !!State.workspaceRoot, assetRoot: useRoot });
+  }
+  async function resolveRelativeFile(url, opts = {}) {
+    const parts = relativePathParts(url, opts);
     if (!parts.length) throw new Error("空路径");
     let h = State.workspaceRoot || State.dirHandle;
     if (!h) throw new Error("未打开目录");
@@ -10309,7 +10415,7 @@ body.p1c-diagram-lock{overflow:hidden}
         return;
       }
       try {
-        const fh = await resolveRelativeFile(url), file = await fh.getFile(), obj = URL.createObjectURL(file);
+        const fh = await resolveRelativeFile(url, { assetRoot: true }), file = await fh.getFile(), obj = URL.createObjectURL(file);
         const existing = State.imageUrlCache.get(url);
         if (existing) {
           URL.revokeObjectURL(obj);
@@ -14516,10 +14622,12 @@ body.p1c-diagram-lock{overflow:hidden}
     documentImageSettings: () => documentImageSettings,
     htmlToMarkdown: () => htmlToMarkdown,
     insertTextAtCaret: () => insertTextAtCaret,
+    readAssetInsert: () => readAssetInsert,
     readImageInsert: () => readImageInsert,
     safeAssetName: () => safeAssetName,
     wrapDirEntry: () => wrapDirEntry,
     wrapFileEntry: () => wrapFileEntry,
+    writeAssetFile: () => writeAssetFile,
     writeImageAsset: () => writeImageAsset
   });
   function htmlToMarkdown(html) {
@@ -14673,14 +14781,17 @@ body.p1c-diagram-lock{overflow:hidden}
     return dir;
   }
   function safeAssetName(file) {
-    const raw = (file.name || "image").replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").replace(/^\.+/, "").trim() || "image";
-    return raw.includes(".") ? raw : raw + "." + ((file.type || "image/png").split("/")[1] || "png").replace("jpeg", "jpg");
+    const fallback = /^image\//i.test(file.type || "") ? "image" : "file";
+    const raw = (file.name || fallback).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").replace(/^\.+/, "").trim() || fallback;
+    if (raw.includes(".")) return raw;
+    const ext = ((file.type || "").split("/")[1] || "").replace("jpeg", "jpg").replace(/[^a-z0-9]+/gi, "");
+    return raw + (ext ? "." + ext : "");
   }
   function documentImageSettings() {
     const fm = $(".frontmatter", editor), src = fm && fm.dataset.src || "", copy = (src.match(/^typora-copy-images-to:\s*(.+)$/mi) || [])[1];
     return Object.assign({}, State.settings.image, copy ? { mode: "copy", directory: copy.trim().replace(/^['"]|['"]$/g, "") } : {});
   }
-  async function writeImageAsset(file) {
+  async function writeAssetFile(file) {
     if (!State.workspaceRoot && !State.dirHandle || !State.workspaceWritable) return null;
     const cfg = documentImageSettings(), stem = (State.filename || "document").replace(/\.[^.]+$/, ""), template = cfg.directory.replace(/\$\{filename\}/g, stem).replace(/^\.\//, "").replace(/\.\.(?:\/|\\)/g, ""), parts = template.split(/[\\/]+/).filter(Boolean);
     let assets = await currentDocumentDir(false);
@@ -14705,6 +14816,9 @@ body.p1c-diagram-lock{overflow:hidden}
       return "/" + basePath.concat(rel).join("/");
     }
     return rel;
+  }
+  async function writeImageAsset(file) {
+    return writeAssetFile(file);
   }
   async function readImageInsert(file) {
     if (!file) return;
@@ -14735,6 +14849,28 @@ body.p1c-diagram-lock{overflow:hidden}
     };
     r.onerror = () => toast("图片读取失败");
     r.readAsDataURL(file);
+  }
+  async function readAssetInsert(file) {
+    if (!file) return false;
+    if (/^image\//i.test(file.type || "")) return readImageInsert(file);
+    if (!State.workspaceRoot && !State.dirHandle || !State.workspaceWritable) {
+      toast("请先打开可写工作区，再拖入附件", 3e3);
+      return false;
+    }
+    try {
+      const path = await writeAssetFile(file);
+      if (!path) {
+        toast("无法写入附件目录", 3e3);
+        return false;
+      }
+      const label = String(file.name || "附件").replace(/[\[\]]/g, "");
+      editSource("[" + label + "](" + path + ")");
+      toast("附件已写入 " + documentImageSettings().directory);
+      return true;
+    } catch (e) {
+      toast("附件写入失败：" + (e.message || e), 3500);
+      return false;
+    }
   }
   function bootstrap_paste() {
     editorHost.addEventListener("paste", (e) => {
@@ -14886,6 +15022,10 @@ body.p1c-diagram-lock{overflow:hidden}
               readImageInsert(f2);
               return;
             }
+            if (f2 && !/\.(md|markdown|txt)$/i.test(entry.name)) {
+              readAssetInsert(f2);
+              return;
+            }
           }
         }
       }
@@ -14893,6 +15033,8 @@ body.p1c-diagram-lock{overflow:hidden}
       if (!f) return;
       if (/^image\//.test(f.type)) {
         readImageInsert(f);
+      } else if (!/\.(md|markdown|txt)$/i.test(f.name)) {
+        readAssetInsert(f);
       } else if (/\.(md|markdown|txt)$/i.test(f.name)) {
         if (!confirmDiscard()) return;
         if (f.size > 50 * 1024 * 1024) {
@@ -15760,6 +15902,7 @@ body.p1c-diagram-lock{overflow:hidden}
     currentDocName: () => currentDocName,
     dedupExportImages: () => dedupExportImages,
     deferDraftForDoc: () => deferDraftForDoc,
+    documentAssetRoot: () => documentAssetRoot,
     download: () => download,
     draftKeyFor: () => draftKeyFor,
     embedImagesBase64: () => embedImagesBase64,
@@ -17624,7 +17767,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
           const m = md.match(/!\[[^\]]*\]\(([^)]+)\)/);
           if (m) {
             try {
-              const fh = await resolveRelativeFile(m[1]);
+              const fh = await resolveRelativeFile(m[1], { assetRoot: true });
               blob = await fh.getFile();
             } catch (_) {
             }
@@ -18583,7 +18726,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
 
   // src/modules/commands/menus.js
   var MENUS = [
-    { label: "文件", items: ["new", "tabNew", "templateNew", "templateSave", "tabClose", "-", "open", "openFile", { sub: "最近工作区", recent: "workspace" }, { sub: "最近文件", recent: "file" }, "refreshWorkspace", "-", "save", "saveAs", "versionHistory", "-", "backupExport", "backupImport", "-", "exportDocx", "exportWord", "exportHtml", "exportEditable", "copyMd", "-", "print"] },
+    { label: "文件", items: ["new", "tabNew", "templateNew", "templateSave", "tabClose", "-", "open", "openFile", { sub: "最近工作区", recent: "workspace" }, { sub: "最近文件", recent: "file" }, "refreshWorkspace", "resourceManager", "-", "save", "saveAs", "versionHistory", "-", "backupExport", "backupImport", "-", "exportDocx", "exportWord", "exportHtml", "exportEditable", "copyMd", "-", "print"] },
     { label: "编辑", items: ["undo", "redo", "-", "find", "replace", "spellcheck", "globalSearch", "quickOpen", "-", "copyRich", "-", "mdPadding", "-", "markdownLint", "-", "navBack", "navForward", "-", "palette"] },
     { label: "段落", items: ["text", "h1", "h2", "h3", "h4", "h5", "h6", "-", "quote", "ul", "ol", "task", "-", "codeblock", "mathblock", "table", "hr", "toc", "-", "indent", "outdent"] },
     { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "link", "image", "-", "clearInline", "removeBlankLines", "-", { sub: "文本转换", items: [{ cmd: "textUpper", label: "转为大写" }, { cmd: "textLower", label: "转为小写" }, { cmd: "textTitle", label: "单词首字母大写" }, { cmd: "textFullWidth", label: "转为全角" }, { cmd: "textHalfWidth", label: "转为半角" }, { cmd: "textSortLines", label: "按行排序" }, { cmd: "textUniqueLines", label: "按行去重" }, { cmd: "textTrimEnds", label: "去除行尾空格" }] }] },
@@ -24014,6 +24157,205 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     observer.observe(editorHost, { childList: true, subtree: true });
   }
 
+  // src/modules/p1d.js
+  var p1d_exports = {};
+  __export(p1d_exports, {
+    assetParts: () => assetParts,
+    bootstrapP1D: () => bootstrapP1D,
+    extractImageRefs: () => extractImageRefs,
+    openResourceManager: () => openResourceManager,
+    renderResourceManager: () => renderResourceManager,
+    scanResources: () => scanResources
+  });
+  var MODAL_ID2 = "p1d-resource-modal";
+  var ASSET_RE = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif)$/i;
+  var FILE_LIMIT = 600;
+  var lastScan = { files: [], unreferenced: [], missing: [], referenced: [] };
+  var scanGeneration = 0;
+  function docDirParts() {
+    return String(State.currentPath || "").split("/").filter(Boolean).slice(0, -1);
+  }
+  function assetParts() {
+    const cfg = documentImageSettings();
+    const stem = String(State.filename || "document").replace(/\.[^.]+$/, "");
+    const raw = String(cfg.directory || "assets").replace(/\$\{filename\}/g, stem).replace(/\\/g, "/");
+    const parts = docDirParts();
+    for (const part of raw.split("/")) {
+      if (!part || part === ".") continue;
+      if (part === "..") {
+        if (parts.length) parts.pop();
+      } else parts.push(part);
+    }
+    return parts;
+  }
+  function extractImageRefs(md) {
+    const refs = [];
+    String(md || "").replace(/!\[[^\]]*\]\(\s*<?([^\s)>]+)>?(?:\s+["'][^"']*["'])?\s*\)/g, (_, url) => {
+      refs.push(url);
+      return "";
+    });
+    String(md || "").replace(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi, (_, url) => {
+      refs.push(url);
+      return "";
+    });
+    return refs;
+  }
+  async function assetDirHandle() {
+    const root = State.workspaceRoot || State.dirHandle;
+    if (!root) return null;
+    let dir = root;
+    try {
+      for (const part of assetParts()) dir = await dir.getDirectoryHandle(part);
+      return dir;
+    } catch (e) {
+      return null;
+    }
+  }
+  function joinPath(parts, name) {
+    return parts.concat(name).join("/");
+  }
+  async function walkAssets(dir, parts, out) {
+    if (out.length >= FILE_LIMIT) return;
+    const entries = [];
+    try {
+      for await (const entry of dir.values()) entries.push(entry);
+    } catch (e) {
+      return;
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
+    for (const entry of entries) {
+      if (out.length >= FILE_LIMIT) return;
+      if (entry.kind === "directory") {
+        await walkAssets(entry, parts.concat(entry.name), out);
+        continue;
+      }
+      if (!ASSET_RE.test(entry.name)) continue;
+      let size = 0;
+      try {
+        size = (await entry.getFile()).size || 0;
+      } catch (e) {
+      }
+      out.push({
+        name: entry.name,
+        path: joinPath(parts, entry.name),
+        trashPath: joinPath(parts, entry.name),
+        handle: entry,
+        size
+      });
+    }
+  }
+  function formatSize(n) {
+    const v = Number(n) || 0;
+    if (v < 1024) return v + " B";
+    if (v < 1024 * 1024) return (v / 1024).toFixed(1) + " KB";
+    return (v / 1024 / 1024).toFixed(1) + " MB";
+  }
+  function ensureModal() {
+    if ($("#" + MODAL_ID2)) return;
+    const mask = document.createElement("div");
+    mask.className = "modal-mask";
+    mask.id = MODAL_ID2;
+    mask.innerHTML = '<div class="modal p1d-resource-modal"><div class="modal-head">资源管理器</div><div class="modal-body"><div id="p1d-resource-summary" class="p1d-resource-summary"></div><div id="p1d-resource-body" class="p1d-resource-body"></div></div><div class="modal-foot"><button class="btn" data-p1d-refresh>刷新</button><button class="btn" data-p1d-close>关闭</button></div></div>';
+    document.body.appendChild(mask);
+    mask.addEventListener("click", (e) => {
+      if (e.target === mask || e.target.closest("[data-p1d-close]")) {
+        mask.classList.remove("show");
+        return;
+      }
+      if (e.target.closest("[data-p1d-refresh]")) {
+        renderResourceManager();
+        return;
+      }
+      const del = e.target.closest("[data-p1d-delete]");
+      if (del) {
+        const item = lastScan.unreferenced[+del.dataset.p1dDelete];
+        if (item) deleteAsset(item);
+      }
+    });
+  }
+  async function scanResources() {
+    const refs = extractImageRefs(serialize());
+    const out = [];
+    const dir = await assetDirHandle();
+    if (dir) await walkAssets(dir, assetParts(), out);
+    const classified = classifyResources(refs, out);
+    lastScan = { files: out, refs, ...classified };
+    return lastScan;
+  }
+  function renderRows(title, rows, kind) {
+    if (!rows.length) return "";
+    return '<div class="p1d-resource-section"><h4>' + title + " <span>" + rows.length + "</span></h4>" + rows.map((item, i2) => {
+      if (kind === "missing") {
+        return '<div class="p1d-resource-row"><span class="p1d-resource-path" title="' + escapeHtml(item) + '">' + escapeHtml(item) + '</span><span class="p1d-resource-meta">未找到</span></div>';
+      }
+      return '<div class="p1d-resource-row"><span class="p1d-resource-path" title="' + escapeHtml(item.path) + '">' + escapeHtml(item.path) + '</span><span class="p1d-resource-meta">' + formatSize(item.size) + '</span><button type="button" class="btn p1d-resource-del" data-p1d-delete="' + i2 + '" title="移入回收站">删除</button></div>';
+    }).join("") + "</div>";
+  }
+  async function renderResourceManager() {
+    const body = $("#p1d-resource-body");
+    const summary = $("#p1d-resource-summary");
+    if (!body) return;
+    const generation = ++scanGeneration;
+    body.innerHTML = '<div class="p1d-resource-empty">扫描中…</div>';
+    let scan;
+    try {
+      scan = await scanResources();
+    } catch (e) {
+      body.innerHTML = '<div class="p1d-resource-empty">扫描失败：' + escapeHtml(e.message || e) + "</div>";
+      return;
+    }
+    if (generation !== scanGeneration) return;
+    if (summary) summary.innerHTML = "<span>文档引用 <b>" + scan.refs.length + "</b></span><span>资源文件 <b>" + scan.files.length + '</b></span><span class="warn">未引用 <b>' + scan.unreferenced.length + '</b></span><span class="' + (scan.missing.length ? "warn" : "") + '">缺失 <b>' + scan.missing.length + "</b></span>";
+    const blocks = [];
+    blocks.push(renderRows("未引用资源", scan.unreferenced, "unreferenced"));
+    blocks.push(renderRows("缺失引用", scan.missing, "missing"));
+    if (!blocks.join("")) {
+      body.innerHTML = '<div class="p1d-resource-empty">没有发现资源文件。拖入图片/附件后，会按设置写入 assets 目录。</div>';
+      return;
+    }
+    body.innerHTML = blocks.join("");
+  }
+  async function deleteAsset(item) {
+    if (!item || !item.handle) return false;
+    if (!State.workspaceWritable) {
+      toast("当前工作区为只读，不能删除资源");
+      return false;
+    }
+    if (!confirm('将资源 "' + item.path + '" 移入回收站？')) return false;
+    try {
+      await moveToTrash(item.handle, item.trashPath, "file");
+      try {
+        await item.handle.remove();
+      } catch (e) {
+        toast("回收站已保留副本，但无法移除原文件：" + (e.message || e), 3500);
+        return false;
+      }
+      toast("已移入回收站：" + item.name);
+      await renderResourceManager();
+      return true;
+    } catch (e) {
+      toast("移入回收站失败：" + (e.message || e), 3500);
+      return false;
+    }
+  }
+  function openResourceManager() {
+    if (!State.workspaceRoot && !State.dirHandle) {
+      toast("请先打开工作区");
+      return false;
+    }
+    ensureModal();
+    const mask = $("#" + MODAL_ID2);
+    if (mask) mask.classList.add("show");
+    renderResourceManager();
+    return true;
+  }
+  function bootstrapP1D() {
+    const resourceCmd = cmd("resourceManager", "资源管理器…", "Ctrl+Alt+R", openResourceManager);
+    resourceCmd._hot = parseHot(resourceCmd.hot);
+    setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
+    buildMenus();
+  }
+
   // src/modules/public-api.js
   var ME_API = [
     "$",
@@ -24610,6 +24952,20 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "findFirstTermIndex",
     "highlightSearchTerms",
     "previewSearchText",
+    "bootstrapP1D",
+    "documentAssetRoot",
+    "buildAssetParts",
+    "normalizeAssetRoot",
+    "normalizeResourceRef",
+    "classifyResources",
+    "assetBasename",
+    "assetParts",
+    "extractImageRefs",
+    "scanResources",
+    "openResourceManager",
+    "renderResourceManager",
+    "readAssetInsert",
+    "writeAssetFile",
     "normalizeTable",
     "filterRows",
     "sortRows",
@@ -24833,6 +25189,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   bootstrapP1();
   bootstrapP1B();
   bootstrapP1C();
+  bootstrapP1D();
   bootstrap_io();
   bootstrapTabs();
   bootstrap_fold();
@@ -24870,6 +25227,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     p1_exports,
     p1b_exports,
     p1c_exports,
+    p1d_exports,
+    p1d_utils_exports,
     search_query_exports
   ];
   var API = new Set(ME_API);

@@ -1,17 +1,24 @@
 /* 相对图片路径解析：只依赖 core，避免 serialize/parser/history 反向依赖 io.js。 */
 import { State, $, $$, EMPTY_IMAGE_SRC } from '../core.js';
 import { on } from '../events.js';
+import { buildAssetParts } from '../p1d-utils.js';
 
 export function releaseImageUrls(){State.imageUrls.forEach(url=>URL.revokeObjectURL(url));State.imageUrls.clear();State.imageUrlCache.clear();}
-export function relativePathParts(url){
-  let clean=String(url||'').split(/[?#]/)[0].replace(/\\/g,'/');
-  try{clean=decodeURIComponent(clean);}catch(e){}
-  const base=State.workspaceRoot&&!clean.startsWith('/')?(State.currentPath||'').split('/').filter(Boolean).slice(0,-1):[];clean=clean.replace(/^\/+/, '');
-  for(const part of clean.split('/')){if(!part||part==='.')continue;if(part==='..'){if(base.length)base.pop();}else base.push(part);}
-  return base;
+/* Typora 兼容：front matter 的 typora-root-url / asset-root 作为图片/附件的资源根。
+   只影响带 assetRoot 选项的解析；普通 Markdown 内部链接保持原有相对路径语义。 */
+export function documentAssetRoot(){
+  if(typeof document==='undefined')return '';
+  const fm=document.querySelector('#editor .frontmatter');
+  const src=fm&&fm.dataset.src||'';
+  const m=src.match(/^(?:typora-root-url|asset-root|asset_root):\s*(.+)$/mi);
+  return m?m[1]:'';
 }
-export async function resolveRelativeFile(url){
-  const parts=relativePathParts(url);if(!parts.length)throw new Error('空路径');
+export function relativePathParts(url,opts={}){
+  const useRoot=opts.assetRoot===true?documentAssetRoot():(typeof opts.assetRoot==='string'?opts.assetRoot:'');
+  return buildAssetParts(url,{currentPath:State.currentPath||'',workspace:!!State.workspaceRoot,assetRoot:useRoot});
+}
+export async function resolveRelativeFile(url,opts={}){
+  const parts=relativePathParts(url,opts);if(!parts.length)throw new Error('空路径');
   let h=State.workspaceRoot||State.dirHandle;if(!h)throw new Error('未打开目录');
   for(let i=0;i<parts.length-1;i++)h=await h.getDirectoryHandle(parts[i]);
   return h.getFileHandle(parts[parts.length-1]);
@@ -26,7 +33,7 @@ export async function resolveRelativeImages(){
     const cached=State.imageUrlCache.get(url);
     if(cached){if(img){img.src=cached;img.classList.remove('broken');}return;}
     try{
-      const fh=await resolveRelativeFile(url),file=await fh.getFile(),obj=URL.createObjectURL(file);
+      const fh=await resolveRelativeFile(url,{assetRoot:true}),file=await fh.getFile(),obj=URL.createObjectURL(file);
       const existing=State.imageUrlCache.get(url);
       if(existing){URL.revokeObjectURL(obj);if(img){img.src=existing;img.classList.remove('broken');}return;}
       State.imageUrlCache.set(url,obj);State.imageUrls.add(obj);

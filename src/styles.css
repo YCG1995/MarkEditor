@@ -911,3 +911,23 @@ body.p1c-diagram-lock{overflow:hidden}
   .file-search-head #file-search-input{padding:10px 4px}
   #file-search-meta{padding:6px 12px 4px}
 }
+
+/* ---------- P1-D：资源管理器 ---------- */
+.p1d-resource-modal{width:760px!important;max-width:calc(100vw - 28px)}
+.p1d-resource-summary{display:flex;gap:16px;flex-wrap:wrap;padding:2px 2px 12px;border-bottom:1px solid var(--ui-border);font-size:12.5px;color:var(--ui-muted)}
+.p1d-resource-summary b{color:var(--ui-text)}
+.p1d-resource-summary .warn b{color:var(--danger,#c33)}
+.p1d-resource-body{max-height:54vh;overflow:auto;padding-top:8px}
+.p1d-resource-section h4{margin:10px 0 5px;font-size:12.5px;color:var(--ui-muted);font-weight:600}
+.p1d-resource-section h4 span{font-weight:400;opacity:.7}
+.p1d-resource-row{display:flex;align-items:center;gap:10px;min-height:32px;padding:4px 6px;border-radius:6px}
+.p1d-resource-row:hover{background:var(--ui-hover)}
+.p1d-resource-path{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:11.5px}
+.p1d-resource-meta{font-size:11px;color:var(--ui-muted);white-space:nowrap}
+.p1d-resource-del{padding:2px 8px!important;font-size:11px!important;color:var(--danger,#c33)!important}
+.p1d-resource-empty{padding:22px 8px;text-align:center;color:var(--ui-muted);font-size:12.5px}
+@media (max-width:640px){
+  .p1d-resource-summary{gap:8px 12px;font-size:12px}
+  .p1d-resource-body{max-height:48vh}
+  .p1d-resource-path{font-size:11px}
+}

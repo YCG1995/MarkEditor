@@ -12,7 +12,7 @@ import { buildExportBody } from '../export/html.js';
 import { emit, on } from '../events.js';
 /* ---------- 菜单 ---------- */
 export const MENUS=[
- {label:'文件',items:['new','tabNew','templateNew','templateSave','tabClose','-','open','openFile',{sub:'最近工作区',recent:'workspace'},{sub:'最近文件',recent:'file'},'refreshWorkspace','-','save','saveAs','versionHistory','-','backupExport','backupImport','-','exportDocx','exportWord','exportHtml','exportEditable','copyMd','-','print']},
+ {label:'文件',items:['new','tabNew','templateNew','templateSave','tabClose','-','open','openFile',{sub:'最近工作区',recent:'workspace'},{sub:'最近文件',recent:'file'},'refreshWorkspace','resourceManager','-','save','saveAs','versionHistory','-','backupExport','backupImport','-','exportDocx','exportWord','exportHtml','exportEditable','copyMd','-','print']},
  {label:'编辑',items:['undo','redo','-','find','replace','spellcheck','globalSearch','quickOpen','-','copyRich','-','mdPadding','-','markdownLint','-','navBack','navForward','-','palette']},
  {label:'段落',items:['text','h1','h2','h3','h4','h5','h6','-','quote','ul','ol','task','-','codeblock','mathblock','table','hr','toc','-','indent','outdent']},
  {label:'格式',items:['bold','italic','underline','strike','mark','inlineCode','-','link','image','-','clearInline','removeBlankLines','-',{sub:'文本转换',items:[{cmd:'textUpper',label:'转为大写'},{cmd:'textLower',label:'转为小写'},{cmd:'textTitle',label:'单词首字母大写'},{cmd:'textFullWidth',label:'转为全角'},{cmd:'textHalfWidth',label:'转为半角'},{cmd:'textSortLines',label:'按行排序'},{cmd:'textUniqueLines',label:'按行去重'},{cmd:'textTrimEnds',label:'去除行尾空格'}]}]},

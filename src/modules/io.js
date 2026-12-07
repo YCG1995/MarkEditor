@@ -18,7 +18,7 @@ export * from './io/encoding.js';
 export * from './io/autosave.js';
 export * from './io/drafts.js';
 export * from './io/workspace.js';
-export { releaseImageUrls, resolveRelativeImages, resolveRelativeFile, relativePathParts } from './io/images.js';
+export { releaseImageUrls, resolveRelativeImages, resolveRelativeFile, relativePathParts, documentAssetRoot } from './io/images.js';
 import { buildDocx, docxFilename } from './docx.js';
 import { WELCOME, WELCOME_REV, isWelcomeMarkdown } from './welcome.js';
 import { download, cleanInlineHtml } from './export/shared.js';
@@ -179,7 +179,7 @@ export async function embedImagesBase64(){
       if(!blob&&State.dirHandle){
         const md=wrap.dataset.md||'';
         const m=md.match(/!\[[^\]]*\]\(([^)]+)\)/);
-        if(m){try{const fh=await resolveRelativeFile(m[1]);blob=await fh.getFile();}catch(_){}}
+        if(m){try{const fh=await resolveRelativeFile(m[1],{assetRoot:true});blob=await fh.getFile();}catch(_){}}
       }
       // 策略 3：canvas 兜底（跨域污染或图片未加载时；只能输出 PNG）
       if(!blob&&img.complete&&img.naturalWidth>0){
