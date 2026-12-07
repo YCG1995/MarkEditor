@@ -123,6 +123,36 @@ async function run(){
     eq(q('[data-p1c-diagram="fit"]',block).textContent,'全屏','退出后按钮恢复全屏');
   });
 
+  test('Mermaid 操作栏手机端保持单行且不挤压文字',async()=>{
+    const oldWidth=F.style.width;
+    try{
+      W.ME.loadMarkdown(MERMAID);await sleep(500);
+      const block=q('#editor .mermaid-block');
+      record(!!block,'Mermaid 块已渲染');
+      await waitFor(()=>block.classList.contains('rendered')||block.classList.contains('fallback'),8000);
+      F.style.width='390px';await sleep(320);
+      const actions=q('.code-actions',block);
+      const items=qa('.code-lang,button',actions).filter(el=>!el.hidden);
+      const rects=items.map(el=>el.getBoundingClientRect());
+      const minTop=Math.min(...rects.map(r=>r.top));
+      const maxBottom=Math.max(...rects.map(r=>r.bottom));
+      eq(W.getComputedStyle(actions).flexWrap,'nowrap','操作栏不换行');
+      record(maxBottom-minTop<=34,'所有操作保持单行，高度 '+(maxBottom-minTop).toFixed(1));
+      record(actions.scrollWidth<=actions.clientWidth+1,'390px 下无需横向滚动','scroll='+actions.scrollWidth+' client='+actions.clientWidth);
+      const retry=q('[data-p1c-diagram="retry"]',block);
+      eq(retry.hidden,true,'正常渲染隐藏重试');
+      block.classList.add('fallback');block.dispatchEvent(new W.CustomEvent('me:mermaid-rendered',{bubbles:true}));await frame();
+      eq(retry.hidden,false,'降级状态显示重试');
+      block.classList.remove('fallback');block.dispatchEvent(new W.CustomEvent('me:mermaid-rendered',{bubbles:true}));await frame();
+      eq(retry.hidden,true,'恢复正常后再次隐藏');
+      eq(q('.code-lang',actions).textContent,'mermaid','语言标签保持完整');
+      eq(q('.mermaid-toggle',actions).textContent,'编辑','编辑标签保持完整');
+      eq(q('.code-copy',actions).textContent,'复制','复制标签保持完整');
+    }finally{
+      F.style.width=oldWidth;await sleep(320);
+    }
+  });
+
   test('Mermaid 导出 SVG：文件名、MIME 与 XML',async()=>{
     const block=q('#editor .mermaid-block');
     const button=q('[data-p1c-diagram="export"]',block);

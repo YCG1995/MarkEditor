@@ -140,7 +140,10 @@ function syncDiagramTools(block) {
     fit.title = full ? '退出全屏' : '全屏查看';
   }
   const retry = $('[data-p1c-diagram="retry"]', tools);
-  if (retry) retry.classList.toggle('on', block.classList.contains('fallback'));
+  if (retry) {
+    retry.hidden = !block.classList.contains('fallback');
+    retry.classList.toggle('on', block.classList.contains('fallback'));
+  }
 }
 
 function addDiagramTools(block) {

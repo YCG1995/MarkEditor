@@ -925,7 +925,12 @@ body.p1c-diagram-lock header,body.p1c-diagram-lock #sidebar,body.p1c-diagram-loc
 #file-search-meta{font-size:11.5px;color:var(--ui-muted);padding:7px 18px 4px;border-bottom:1px solid var(--ui-border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #file-search-list mark,.fs-preview mark{background:rgba(255,196,0,.35);color:inherit;border-radius:2px;padding:0 1px}
 @media (max-width:640px){
-  .p1c-code-tools,.p1c-diagram-tools{width:100%;flex-wrap:wrap}
+  .p1c-code-tools{width:100%;flex-wrap:wrap}
+  .mermaid-block .code-actions{position:absolute;top:4px;right:2px;left:2px;margin:0;gap:2px;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+  .mermaid-block .code-actions::-webkit-scrollbar{display:none}
+  .mermaid-block .code-actions .code-lang,.mermaid-block .code-actions .mermaid-toggle,.mermaid-block .code-actions .code-copy{padding:2px 7px;font-size:11px;flex:0 0 auto;white-space:nowrap}
+  .mermaid-block .p1c-diagram-tools{width:auto;flex:0 0 auto;flex-wrap:nowrap;gap:2px}
+  .mermaid-block .p1c-diagram-tools .code-tool{flex:0 0 auto;white-space:nowrap}
   .file-search-head{flex-wrap:wrap;padding:8px 10px 0}
   .file-search-tools{width:100%;padding-bottom:6px}
   .file-search-head #file-search-input{padding:10px 4px}
