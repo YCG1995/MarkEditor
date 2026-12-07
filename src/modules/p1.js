@@ -11,10 +11,11 @@ import { saveDraft } from './io/drafts.js';
 import { on } from './events.js';
 import { copyText } from './line-type.js';
 import { TEXT_TRANSFORMS, transformText } from './text-transform.js';
-import { lintMarkdown, lintSummary } from './markdown-lint.js';
+import { lintMarkdown, lintSummary, fixMarkdown, isLintFixable } from './markdown-lint.js';
+import { loadMarkdown } from './parser.js';
 
 export * from './text-transform.js';
-export { lintMarkdown, lintSummary } from './markdown-lint.js';
+export { lintMarkdown, lintSummary, fixMarkdown, isLintFixable } from './markdown-lint.js';
 
 const LIST_KEY = 'me-p1-collapsed-lists';
 const BOOKMARK_KEY = 'me-p1-bookmarks';
@@ -526,12 +527,15 @@ function ensureLintModal() {
   const mask = document.createElement('div');
   mask.className = 'modal-mask';
   mask.id = 'p1-lint-modal';
-  mask.innerHTML = '<div class="modal p1-lint-modal"><div class="modal-head">Markdown 检查</div><div class="modal-body"><div id="p1-lint-summary" class="p1-lint-summary"></div><div id="p1-lint-list" class="p1-lint-list"></div></div><div class="modal-foot"><button class="btn" data-p1-lint-refresh>重新检查</button><button class="btn" data-p1-lint-copy>复制报告</button><button class="btn" data-p1-lint-close>关闭</button></div></div>';
+  mask.innerHTML = '<div class="modal p1-lint-modal"><div class="modal-head">Markdown 检查</div><div class="modal-body"><div id="p1-lint-summary" class="p1-lint-summary"></div><div id="p1-lint-list" class="p1-lint-list"></div></div><div class="modal-foot"><button class="btn" data-p1-lint-fixall>全部修复</button><button class="btn" data-p1-lint-refresh>重新检查</button><button class="btn" data-p1-lint-copy>复制报告</button><button class="btn" data-p1-lint-close>关闭</button></div></div>';
   document.body.appendChild(mask);
   mask.addEventListener('click', e => {
     if (e.target === mask || e.target.closest('[data-p1-lint-close]')) { mask.classList.remove('show'); return; }
+    if (e.target.closest('[data-p1-lint-fixall]')) { fixLintAll(); return; }
     if (e.target.closest('[data-p1-lint-refresh]')) { renderLint(); return; }
     if (e.target.closest('[data-p1-lint-copy]')) { copyLintReport(); return; }
+    const fix = e.target.closest('[data-p1-lint-fix]');
+    if (fix) { fixLintIssue(+fix.dataset.p1LintFix); return; }
     const row = e.target.closest('.p1-lint-row');
     if (row) jumpToLintLine(+row.dataset.line);
   });
@@ -543,25 +547,71 @@ function renderLint() {
   lastLintIssues = issues;
   const sum = lintSummary(issues);
   const summary = $('#p1-lint-summary');
+  const fixableCount = issues.filter(isLintFixable).length;
   if (summary) {
     summary.innerHTML = issues.length
-      ? '<span class="p1-lint-badge error">错误 ' + sum.error + '</span><span class="p1-lint-badge warning">警告 ' + sum.warning + '</span><span class="p1-lint-badge info">提示 ' + sum.info + '</span><span class="p1-lint-total">共 ' + sum.total + ' 项</span>'
+      ? '<span class="p1-lint-badge error">错误 ' + sum.error + '</span><span class="p1-lint-badge warning">警告 ' + sum.warning + '</span><span class="p1-lint-badge info">提示 ' + sum.info + '</span>' + (fixableCount ? '<span class="p1-lint-fixable">可自动修复 ' + fixableCount + ' 项</span>' : '') + '<span class="p1-lint-total">共 ' + sum.total + ' 项</span>'
       : '<span class="p1-lint-clean">✓ 没有发现问题</span>';
   }
+  const fixAll = $('[data-p1-lint-fixall]', $('#p1-lint-modal'));
+  if (fixAll) { fixAll.disabled = !fixableCount; fixAll.title = fixableCount ? '修复当前可安全处理的问题' : '没有可自动修复的问题'; }
   const list = $('#p1-lint-list');
   if (!list) return;
   if (!issues.length) { list.innerHTML = '<div class="p1-empty">可以放心导出或发布。</div>'; return; }
   list.innerHTML = '';
   const icon = { error: '⛔', warning: '⚠️', info: 'ℹ️' };
   issues.forEach((issue, i) => {
-    const row = document.createElement('button');
-    row.type = 'button';
+    const row = document.createElement('div');
     row.className = 'p1-lint-row sev-' + issue.severity;
     row.dataset.line = String(issue.line);
-    row.innerHTML = '<span class="p1-lint-ico">' + icon[issue.severity] + '</span><span class="p1-lint-main"><span class="p1-lint-msg">' + escapeHtml(issue.message) + '</span><span class="p1-lint-hint">' + escapeHtml(issue.hint || '') + '</span></span><span class="p1-lint-line">第 ' + issue.line + ' 行</span>';
+    row.dataset.issueIndex = String(i);
+    row.tabIndex = 0;
+    row.setAttribute('role', 'button');
+    row.innerHTML = '<span class="p1-lint-ico">' + icon[issue.severity] + '</span><span class="p1-lint-main"><span class="p1-lint-msg">' + escapeHtml(issue.message) + '</span><span class="p1-lint-hint">' + escapeHtml(issue.hint || '') + '</span></span><span class="p1-lint-line">第 ' + issue.line + ' 行</span>' + (isLintFixable(issue) ? '<button type="button" class="p1-lint-fix" data-p1-lint-fix="' + i + '">修复</button>' : '');
+    row.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); row.click(); } });
     list.appendChild(row);
   });
 }
+function currentLintSource() {
+  return State.sourceMode ? sourceArea.value : serialize();
+}
+
+function applyLintResult(result, label) {
+  if (!result.changed) {
+    toast(label === '全部' ? '没有可自动修复的问题' : '这个问题需要手动处理');
+    return false;
+  }
+  if (State.sourceMode) {
+    const pos = sourceArea.selectionStart;
+    sourceArea.value = result.text;
+    sourceArea.setSelectionRange(Math.min(pos, result.text.length), Math.min(pos, result.text.length));
+  } else {
+    loadMarkdown(result.text, true);
+    State._serDirty = true;
+  }
+  markDirty();
+  saveDraft();
+  commitHistory('struct');
+  renderLint();
+  const remaining = result.remaining.filter(isLintFixable).length;
+  toast('已修复 ' + result.fixed.length + ' 项' + (remaining ? '，仍有 ' + remaining + ' 项可修复' : ''));
+  return true;
+}
+
+export function fixLintIssue(index) {
+  const issue = lastLintIssues[Number(index)];
+  if (!issue || !isLintFixable(issue)) return false;
+  const source = currentLintSource();
+  return applyLintResult(fixMarkdown(source, [issue]), '单条');
+}
+
+export function fixLintAll() {
+  const source = currentLintSource();
+  const fixable = lastLintIssues.filter(isLintFixable);
+  if (!fixable.length) { toast('没有可自动修复的问题'); return false; }
+  return applyLintResult(fixMarkdown(source, fixable), '全部');
+}
+
 export function openMarkdownLint() {
   ensureLintModal();
   renderLint();

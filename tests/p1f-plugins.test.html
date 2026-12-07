@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P1-F plugins regression</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1100px;height:700px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✖ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function eq(a,b,name){record(Object.is(a,b),name,Object.is(a,b)?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');let W,D;
+const q=(sel,root=D)=>root.querySelector(sel);
+const qa=(sel,root=D)=>Array.from(root.querySelectorAll(sel));
+const T=[];const test=(name,fn)=>T.push([name,fn]);
+function frame(){return new Promise(r=>W.requestAnimationFrame(()=>r()));}
+async function waitFor(fn,timeout=5000){const end=Date.now()+timeout;while(Date.now()<end){if(fn())return true;await sleep(80);}return false;}
+function topBlocks(){return qa('#editor > .md-block');}
+function fireInput(block,data,extra={}){
+  const ev=new W.InputEvent('beforeinput',Object.assign({bubbles:true,cancelable:true,inputType:'insertText',data},extra));
+  block.dispatchEvent(ev);return ev;
+}
+
+async function run(){
+  W=F.contentWindow;
+  for(let i=0;i<100&&!W.ME;i++)await sleep(100);
+  if(!W.ME)throw new Error('window.ME 未就绪');
+  for(let i=0;i<100;i++){D=W.document;if(D.querySelector('#editor')&&D.contains(W.ME.editor))break;await sleep(100);}
+  D=W.document;await sleep(300);
+
+  test('中文括号成对插入并在闭合处跳过',async()=>{
+    W.ME.State.filename='p1f-cjk-bracket.md';
+    W.ME.loadMarkdown('测试');await sleep(220);
+        let block=topBlocks()[0];
+    W.ME.focusBlock(block,2);await frame();
+    const opened=fireInput(block,'（');
+    record(opened.defaultPrevented,'中文括号输入被接管');
+    await sleep(180);
+    eq(W.ME.serialize(),'测试（）\n','插入一组成对中文括号');
+    block=topBlocks()[0];
+    W.ME.focusBlock(block,3);await frame();
+    const closed=fireInput(block,'）');
+    record(closed.defaultPrevented,'已有闭合括号时跳过');
+    await sleep(160);
+    eq(W.ME.serialize(),'测试（）\n','不重复插入闭合括号');
+  });
+
+  test('选中文本使用中文书名号包裹',async()=>{
+    W.ME.State.filename='p1f-cjk-wrap.md';
+    W.ME.loadMarkdown('测试文本');await sleep(220);
+    const block=topBlocks()[0];
+    W.ME.focusBlock(block,2);W.ME.setCaret(block,2,4);await frame();
+    fireInput(block,'《');await sleep(180);
+    eq(W.ME.serialize(),'测试《文本》\n','选区被书名号包裹');
+  });
+
+  test('输入法组合态不触发中文配对',async()=>{
+    W.ME.State.filename='p1f-cjk-ime.md';
+    W.ME.loadMarkdown('测试');await sleep(220);
+    const block=topBlocks()[0];
+    W.ME.focusBlock(block,2);await frame();
+    W.ME.State.composing=true;
+    const ev=fireInput(block,'（');
+    W.ME.State.composing=false;
+    eq(ev.defaultPrevented,false,'组合态不拦截 beforeinput');
+    eq(W.ME.serialize(),'测试\n','组合态不改写文档');
+  });
+
+  test('中文引号成对插入',async()=>{
+    W.ME.State.filename='p1f-cjk-quote.md';
+    W.ME.loadMarkdown('测试');await sleep(220);
+    const block=topBlocks()[0];
+    W.ME.focusBlock(block,2);await frame();
+    const ev=fireInput(block,'“');
+    record(ev.defaultPrevented,'中文引号输入被接管');
+    await sleep(180);
+    eq(W.ME.serialize(),'测试“”\n','插入一组成对中文引号');
+  });
+
+  test('图片尺寸语法渲染宽高并保持 Markdown 往返',async()=>{
+    const src='![尺寸](data:image/png;base64,iVBORw0KGgo= =300x200)';
+    W.ME.State.filename='p1f-image.md';
+    W.ME.loadMarkdown(src);await waitFor(()=>q('#editor .md-img'),3000);
+    const wrap=q('#editor .md-img');const img=wrap&&q('img',wrap);
+    record(!!wrap,'尺寸图片已渲染');
+    eq(img?.style.width,'300px','宽度写入图片样式');
+    eq(img?.style.height,'200px','高度写入图片样式');
+    eq(wrap?.dataset.mdSize,'=300x200','尺寸标记保存在包装节点');
+    eq(W.ME.serialize(),src+'\n','序列化保留 Markdown 尺寸语法');
+  });
+
+  test('只写宽度的图片尺寸语法保持高度自适应',async()=>{
+    W.ME.State.filename='p1f-image-width.md';
+    W.ME.loadMarkdown('![宽](data:image/png;base64,iVBORw0KGgo= =240x)');await sleep(260);
+    const img=q('#editor .md-img img');
+    eq(img?.style.width,'240px','宽度生效');
+    eq(img?.style.height,'','未指定高度时保持 auto');
+    eq(W.ME.serialize(),'![宽](data:image/png;base64,iVBORw0KGgo= =240x)\n','只写宽度可往返');
+  });
+
+  test('图片尺寸编辑提交后仍保留尺寸语法',async()=>{
+    W.ME.State.filename='p1f-image-edit.md';
+    W.ME.loadMarkdown('![旧](data:image/png;base64,iVBORw0KGgo= =120x80)');await sleep(260);
+    const wrap=q('#editor .md-img');
+    W.ME_TEST.enterImageEdit(wrap);await sleep(80);
+    wrap.textContent='![新](data:image/png;base64,iVBORw0KGgo= =180x100)';
+    W.ME_TEST.commitImage(wrap);await sleep(260);
+    eq(W.ME.serialize(),'![新](data:image/png;base64,iVBORw0KGgo= =180x100)\n','编辑图片源码后尺寸仍可往返');
+  });
+
+  test('Markdown 检查面板支持单条和全部自动修复',async()=>{
+    W.ME.State.filename='p1f-lint.md';
+    W.ME.loadMarkdown('# A\n\n### C\n\n正文 \n\n[文本] (https://a.com)');await sleep(260);
+    W.ME.openMarkdownLint();await sleep(120);
+    record(q('#p1-lint-modal')?.classList.contains('show'),'检查面板打开');
+    record(qa('#p1-lint-list .p1-lint-fix').length>=2,'可修复项显示修复按钮');
+    record(!!q('[data-p1-lint-fixall]'),'面板提供全部修复按钮');
+    q('#p1-lint-list .p1-lint-fix').click();await sleep(260);
+    record(W.ME.serialize().includes('## C')||W.ME.serialize().includes('[文本](https://a.com)'),'单条修复生效');
+    q('[data-p1-lint-fixall]').click();await sleep(300);
+    const md=W.ME.serialize();
+    record(md.includes('## C')&&md.includes('[文本](https://a.com)')&&!md.includes('正文 \n'),'全部修复完成',md);
+  });
+
+  for(const [name,fn] of T){D=W.document;try{await fn();}catch(e){record(false,name,e.message);}}
+}
+
+run().then(()=>{
+  const failed=results.filter(r=>!r.ok).length;
+  document.getElementById('result').textContent=(failed?'FAIL ':'PASS ')+results.length+'/'+results.length;
+  document.title=(failed?'FAIL ':'PASS ')+results.length+'/'+results.length;
+}).catch(e=>{document.getElementById('result').textContent='ERROR '+e.message;document.title='ERROR';console.error(e);});
+</script>
+</body>
+</html>

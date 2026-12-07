@@ -89,6 +89,9 @@ export function nodeToMd(node,depth=0){
   if(cls.contains('md-img')){
     const im=$('img',node);
     const st=im?im.getAttribute('style')||'':'';
+    // 尺寸语法生成的图片：未发生 Alt+滚轮缩放时回写原始 Markdown，
+    // 保留 ![alt](url =300x200) 而不是退化成 HTML <img>。
+    if(node.dataset.mdSize&&!/zoom\s*:/.test(st))return unescapeHtml(node.dataset.md||'');
     // 将缩放/尺寸样式保留为带紧凑 style 属性的 HTML <img>
     if(st.replace(/max-width:\s*100%;?/,'').trim()){
       const compact=st.replace(/:\s+/g,':').replace(/;\s*/g,';').replace(/;$/,';');

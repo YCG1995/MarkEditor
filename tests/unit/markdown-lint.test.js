@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lintMarkdown, lintSummary } from '../../src/modules/markdown-lint.js';
+import { lintMarkdown, lintSummary, fixMarkdown } from '../../src/modules/markdown-lint.js';
 
 const codes = list => list.map(i => i.code);
 
@@ -115,4 +115,46 @@ test('同一行多个问题按严重级别与列号稳定排序', () => {
   assert.ok(sameLine.length >= 2);
   assert.ok(sameLine[0].code === 'heading-empty');
   assert.ok(sameLine[1].code === 'heading-jump');
+});
+
+test('自动修复行尾空格、Tab、链接空格与标题跳级', () => {
+  const md = '# A\n\n### C\n\n正文 \n\n[文本] (https://a.com)\n\n正文\tTab\n';
+  const result = fixMarkdown(md);
+  assert.equal(result.changed, true);
+  assert.ok(result.text.includes('## C'), '标题从 H3 修到 H2');
+  assert.ok(!result.text.includes('正文 \n'), '行尾单空格已移除');
+  assert.ok(result.text.includes('[文本](https://a.com)'), '链接空格已移除');
+  assert.ok(result.text.includes('正文  Tab'), 'Tab 已替换为两个空格');
+  assert.equal(result.fixed.length >= 4, true);
+  assert.deepEqual(result.remaining, []);
+});
+
+test('自动修复跳过围栏和硬换行', () => {
+  const md = '```\n[x] (u)\n正文\tTab\n```\n\n硬换行  \n';
+  const result = fixMarkdown(md);
+  assert.equal(result.changed, false);
+  assert.equal(result.text, md);
+  assert.ok(!codes(result.remaining).includes('tab-indent'));
+});
+
+test('只修复指定问题，未指定时保留其他可修复问题', () => {
+  const md = '# A\n\n### C\n\n正文 \n\n[x] (u)\n';
+  const issues = lintMarkdown(md);
+  const onlyHeading = issues.find(i => i.code === 'heading-jump');
+  const result = fixMarkdown(md, [onlyHeading]);
+  assert.ok(result.text.includes('## C'));
+  assert.ok(result.text.endsWith('正文 \n\n[x] (u)\n'));
+  assert.ok(result.remaining.some(i => i.code === 'trailing-space'));
+  assert.ok(result.remaining.some(i => i.code === 'link-space'));
+});
+
+test('不可修复问题保持原样，非法输入返回稳定结果', () => {
+  const md = '---\ntitle: demo\n\n[x]()\n';
+  const result = fixMarkdown(md);
+  assert.equal(result.changed, false);
+  assert.deepEqual(result.remaining, lintMarkdown(md));
+  const empty = fixMarkdown(null);
+  assert.equal(empty.changed, false);
+  assert.equal(empty.text, '');
+  assert.deepEqual(empty.fixed, []);
 });

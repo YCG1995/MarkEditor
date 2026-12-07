@@ -121,5 +121,11 @@
     "file": "tests/p1e-plugins.test.html",
     "selector": "#result",
     "timeoutMs": 120000
+  },
+  {
+    "name": "p1f-plugins",
+    "file": "tests/p1f-plugins.test.html",
+    "selector": "#result",
+    "timeoutMs": 120000
   }
 ]

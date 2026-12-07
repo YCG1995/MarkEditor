@@ -829,7 +829,11 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
 .p1-lint-total{margin-left:auto;color:var(--ui-muted);font-size:12px}
 .p1-lint-clean{color:#2a7;font-size:13px;font-weight:600}
 .p1-lint-list{max-height:56vh;overflow:auto;border-top:1px solid var(--ui-border)}
-.p1-lint-row{display:flex;align-items:flex-start;gap:8px;width:100%;padding:8px 4px;text-align:left;border-bottom:1px solid var(--ui-border);color:var(--ui-text)}
+.p1-lint-row{display:flex;align-items:flex-start;gap:8px;width:100%;padding:8px 4px;text-align:left;border-bottom:1px solid var(--ui-border);color:var(--ui-text);cursor:pointer}
+.p1-lint-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.p1-lint-fixable{font-size:11.5px;color:#2a7;background:rgba(42,167,119,.1);border-radius:5px;padding:2px 7px}
+.p1-lint-fix{flex:0 0 auto;padding:3px 8px!important;border:1px solid var(--ui-border);border-radius:5px;background:var(--ui-bg2);color:var(--accent);font-size:11px!important;cursor:pointer}
+.p1-lint-fix:hover{background:var(--accent-soft);border-color:var(--accent)}
 .p1-lint-row:hover{background:var(--ui-hover)}
 .p1-lint-row.sev-error{box-shadow:inset 3px 0 0 #d73a49}
 .p1-lint-row.sev-warning{box-shadow:inset 3px 0 0 #d29922}

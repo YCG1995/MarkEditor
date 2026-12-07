@@ -11,6 +11,7 @@ import { readImageInsert } from './paste.js';
 import { CurrentParseContext } from './inline-render.js';
 import { on } from './events.js';
 import { renderMath } from './tex.js';
+import { parseImageSizeToken, imageSizeStyle } from './image-size.js';
 import { updateTaskProgress } from './commands/outline.js';
 
 /* ============================================================
@@ -73,10 +74,13 @@ export function parseImageMarkdown(md){
     const src=r&&r.url?r.url:'';
     return {md:s,alt:unescapeHtml(ref[1])||'',src,style:''};
   }
-  // 3) 行内 ![alt](url "title")
-  const m=s.match(/^!\[([^\]]*)\]\(\s*<?([^\s)>]+)>?(?:\s+["']([^"']*)["'])?\s*\)$/);
+  // 3) 行内 ![alt](url "title" =300x200)
+  const m=s.match(/^!\[([^\]]*)\]\(\s*<?([^\s)>]+)>?([\s\S]*)\)$/);
   if(m){
-    return {md:s,alt:unescapeHtml(m[1])||'',src:m[2]||'',style:''};
+    const tail=m[3]||'';
+    const sizeMatch=tail.match(/(?:^|\s)(=[0-9]*[xX][0-9]*)(?=\s|$)/);
+    const size=parseImageSizeToken(sizeMatch?sizeMatch[1]:'');
+    return {md:s,alt:unescapeHtml(m[1])||'',src:m[2]||'',style:imageSizeStyle(size),size:size?size.raw:''};
   }
   return null;
 }
@@ -98,9 +102,11 @@ export function commitImage(wrap){
   const parsed=parseImageMarkdown(newMd);
   if(parsed){
     wrap.dataset.md=parsed.md;
+    wrap.dataset.mdSize=parsed.size||'';
     wrap.innerHTML=buildImageInlineChildren(parsed);
   }else{
-    const old=parseImageMarkdown(wrap.dataset.md)||{md:wrap.dataset.md||'',alt:'',src:'',style:''};
+    const old=parseImageMarkdown(wrap.dataset.md)||{md:wrap.dataset.md||'',alt:'',src:'',style:'',size:''};
+    wrap.dataset.mdSize=old.size||'';
     wrap.innerHTML=buildImageInlineChildren(old);
   }
   if(State.dirHandle||State.workspaceRoot)resolveRelativeImages();
@@ -111,7 +117,8 @@ export function cancelImage(wrap){
   if(!wrap||!wrap.classList.contains('img-editing'))return;State.editingImg=null;
   wrap.classList.remove('img-editing');
   wrap.contentEditable='false';wrap.onkeydown=null;wrap.onblur=null;
-  const old=parseImageMarkdown(wrap.dataset.md)||{md:wrap.dataset.md||'',alt:'',src:'',style:''};
+  const old=parseImageMarkdown(wrap.dataset.md)||{md:wrap.dataset.md||'',alt:'',src:'',style:'',size:''};
+  wrap.dataset.mdSize=old.size||'';
   wrap.innerHTML=buildImageInlineChildren(old);
 }
 /* 图片源码编辑：点击图片 -> 就地显示并编辑 Markdown 源码；失焦/Enter 时提交 */

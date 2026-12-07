@@ -5,6 +5,7 @@ import { nodeToMd } from './serialize.js';
 import { activeCell, tableMove, tableOp } from './table.js';
 import { globalKeydown, updateBlockType, updateSelToolbar } from './commands.js';
 import { commitMath, commitImage } from './features.js';
+import { PAIRS, shouldPair, shouldSkipClosing } from './cjk-pairing.js';
 
 /* ============================================================
    输入管线事件
@@ -67,11 +68,11 @@ editorHost.addEventListener('beforeinput',e=>{
     return;
   }
   if(e.target.closest&&e.target.closest('.math-inline.editing,.md-img.img-editing,.math-src-edit,.mermaid-edit'))return;
-  if(State.composing)return;updateCurrentHistoryView();
+  if(State.composing||e.isComposing)return;updateCurrentHistoryView();
   const block=activeBlock();if(!block)return;
   const t=block.dataset.type;
   if(e.inputType==='insertText'&&e.data&&isTextBlock(block)){
-    const pairs={'(':')','[':']','{':'}','"':'"',"'":"'",'`':'`'},c=getCaret(block),src=nodeToMd(block),close=pairs[e.data];
+    const pairs=PAIRS,c=getCaret(block),src=nodeToMd(block),close=pairs[e.data];
     // 选中文本后直接输入标记符号：*斜体 / _斜体 / ~删除线 / =高亮 / $公式
     // 再次输入同一符号可升级（* → **加粗）或取消，形成与 Typora 一致的肌肉记忆
     const MARK={'*':['*','*'],'_':['_','_'],'~':['~~','~~'],'=':['==','=='],'$':['$','$']};
@@ -103,14 +104,17 @@ editorHost.addEventListener('beforeinput',e=>{
     }
     // 仅当光标右侧确实存在一个可跳过的同字符（如已配对的右括号）时才越过；
     // 显式 c.s<src.length，避免依赖 src[末尾]===undefined 的隐式行为
-    if(c&&c.collapsed&&c.s<src.length&&Object.values(pairs).includes(e.data)&&src[c.s]===e.data){e.preventDefault();setCaret(block,c.s+1);return;}
+    if(c&&c.collapsed&&c.s<src.length&&shouldSkipClosing(e.data,src[c.s])){e.preventDefault();setCaret(block,c.s+1);return;}
     if(c&&close&&e.data.length===1){
-      // 括号类（([{）无条件配对；引号/反引号仅在「有选区」或「光标右侧是行尾/空白/闭合标点」时才配对，避免 don't → don''t
-      const isBracket='([{'.includes(e.data);
+      // 中文括号/书名号/引号一律配对；ASCII 括号无条件配对；ASCII 引号仍按右侧上下文判断，
+      // 避免英文 don't 被写成 don''t。中文引号在中文正文中无条件成对，符合中文输入习惯。
       const selLen=c.e-c.s;
       const rightChar=src[c.s]||'';
-      const shouldPair=isBracket||selLen>0||!rightChar||/[\s\u0000-\u001f)}\]'"`'"'">，。、；：！？）】」』]/u.test(rightChar);
-      if(shouldPair){e.preventDefault();const selected=src.slice(c.s,c.e),fresh=rerenderBlock(block,src.slice(0,c.s)+e.data+selected+close+src.slice(c.e),c.s+1,c.s+1+selected.length);if(fresh)State.activeBlock=fresh;commitHistory('typing');return;}
+      if(shouldPair(e.data,{selectionLength:selLen,rightChar})){
+        e.preventDefault();
+        const selected=src.slice(c.s,c.e),fresh=rerenderBlock(block,src.slice(0,c.s)+e.data+selected+close+src.slice(c.e),c.s+1,c.s+1+selected.length);
+        if(fresh)State.activeBlock=fresh;commitHistory('typing');return;
+      }
     }
   }
   if(['math','hr','toc'].includes(t)){e.preventDefault();return;}

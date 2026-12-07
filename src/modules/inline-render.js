@@ -2,6 +2,7 @@ import { escapeHtml, escapeAttr, imagePreviewSrc, safeHref, State } from './core
 import { safeColor, filterStyle } from './line-type.js';
 import { renderMath } from './tex.js';
 import { parseInline } from '../md/inline-parser.js';
+import { parseImageSizeToken, imageSizeStyle } from './image-size.js';
 
 /* ============================================================
    行内渲染器 v2 — markdown-it CommonMark/GFM 语义 + 隐藏 marker 回写
@@ -57,22 +58,40 @@ function parseInlineTarget(s,start){
     }
     url=unescapeMd(destRaw);
   }
-  let k=j,title='',titleOpen='',titleClose='';
-  while(k<s.length&&/[ \t]/.test(s[k]))k++;
-  if(s[k]==='"'){
-    const end=s.indexOf('"',k+1);if(end<0)return null;
-    title=unescapeMd(s.slice(k+1,end));titleOpen=titleClose='"';k=end+1;
-  }else if(s[k]==="'"){
-    const end=s.indexOf("'",k+1);if(end<0)return null;
-    title=unescapeMd(s.slice(k+1,end));titleOpen=titleClose="'";k=end+1;
-  }else if(s[k]==='('){
-    const end=s.indexOf(')',k+1);if(end<0)return null;
-    title=unescapeMd(s.slice(k+1,end));titleOpen='(';titleClose=')';k=end+1;
-  }
-  while(k<s.length&&/[ \t]/.test(s[k]))k++;
+  let k=j,title='',titleOpen='',titleClose='',size=null;
+  const skipSpace=()=>{while(k<s.length&&/[ \t]/.test(s[k]))k++;};
+  const readSize=()=>{
+    skipSpace();
+    if(s[k]!=='=')return;
+    let end=k+1;
+    while(end<s.length&&!/[ \t\n)]/.test(s[end]))end++;
+    const parsed=parseImageSizeToken(s.slice(k,end));
+    if(!parsed)return;
+    size=parsed;k=end;
+  };
+  const readTitle=()=>{
+    skipSpace();
+    if(s[k]==='"'){
+      const end=s.indexOf('"',k+1);if(end<0)return false;
+      title=unescapeMd(s.slice(k+1,end));titleOpen=titleClose='"';k=end+1;
+    }else if(s[k]==="'"){
+      const end=s.indexOf("'",k+1);if(end<0)return false;
+      title=unescapeMd(s.slice(k+1,end));titleOpen=titleClose="'";k=end+1;
+    }else if(s[k]==='('){
+      const end=s.indexOf(')',k+1);if(end<0)return false;
+      title=unescapeMd(s.slice(k+1,end));titleOpen='(';titleClose=')';k=end+1;
+    }
+    return true;
+  };
+  // Typora 常见写法是 url 后直接跟 =300x200；也兼容 title 前后出现尺寸标记。
+  readSize();
+  if(!readTitle())return null;
+  readSize();
+  skipSpace();
   if(s[k]!==')')return null;
-  return {destRaw,url,title,titleOpen,titleClose,end:k+1};
+  return {destRaw,url,title,titleOpen,titleClose,size,sizeRaw:size?size.raw:'',end:k+1};
 }
+
 function replaceReferenceLinks(src,hold,render,refs){
   const keyOf=(a,b)=>{const k=String(b||a||'').trim().toLowerCase();return refs[k]?{k,v:refs[k]}:null;};
   // full / collapsed：![alt][id] / [text][id]
@@ -112,8 +131,12 @@ function replaceInlineLinks(src,hold,render){
           const titleAttr=t.title?' title="'+escapeAttr(t.title)+'"':'';
           const tail=']('+t.destRaw+(t.title?(' '+t.titleOpen+t.title+t.titleClose):'')+')';
           if(image){
-            const md='!['+textRaw+']('+t.destRaw+(t.title?(' '+t.titleOpen+t.title+t.titleClose):'')+')';
-            out+=hold('<span class="md-img" data-md="'+escapeAttr(md)+'"><span class="md-src md-hidden">'+escapeHtml(md)+'</span><img src="'+escapeAttr(imagePreviewSrc(t.url))+'" alt="'+escapeAttr(unescapeMd(textRaw))+'"'+titleAttr+' loading="lazy"></span>');
+            const sizePart=t.sizeRaw?(' '+t.sizeRaw):'';
+            const style=imageSizeStyle(t.size);
+            const styleAttr=style?' style="'+escapeAttr(style)+'"':'';
+            const sizeAttr=t.sizeRaw?' data-md-size="'+escapeAttr(t.sizeRaw)+'"':'';
+            const md='!['+textRaw+']('+t.destRaw+sizePart+(t.title?(' '+t.titleOpen+t.title+t.titleClose):'')+')';
+            out+=hold('<span class="md-img" data-md="'+escapeAttr(md)+'"'+sizeAttr+'><span class="md-src md-hidden">'+escapeHtml(md)+'</span><img src="'+escapeAttr(imagePreviewSrc(t.url))+'" alt="'+escapeAttr(unescapeMd(textRaw))+'"'+titleAttr+styleAttr+' loading="lazy"></span>');
           }else{
             const inner=render(unescapeMd(textRaw));
             out+=hold('<a href="'+escapeAttr(safeHref(t.url))+'"'+titleAttr+'><span class="md-marker md-hidden">[</span>'+inner+'<span class="md-marker md-hidden">'+escapeHtml(tail)+'</span></a>');

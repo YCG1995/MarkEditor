@@ -836,7 +836,11 @@ body:has(.modal-mask.show) .p0-actions{display:none!important}
 .p1-lint-total{margin-left:auto;color:var(--ui-muted);font-size:12px}
 .p1-lint-clean{color:#2a7;font-size:13px;font-weight:600}
 .p1-lint-list{max-height:56vh;overflow:auto;border-top:1px solid var(--ui-border)}
-.p1-lint-row{display:flex;align-items:flex-start;gap:8px;width:100%;padding:8px 4px;text-align:left;border-bottom:1px solid var(--ui-border);color:var(--ui-text)}
+.p1-lint-row{display:flex;align-items:flex-start;gap:8px;width:100%;padding:8px 4px;text-align:left;border-bottom:1px solid var(--ui-border);color:var(--ui-text);cursor:pointer}
+.p1-lint-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.p1-lint-fixable{font-size:11.5px;color:#2a7;background:rgba(42,167,119,.1);border-radius:5px;padding:2px 7px}
+.p1-lint-fix{flex:0 0 auto;padding:3px 8px!important;border:1px solid var(--ui-border);border-radius:5px;background:var(--ui-bg2);color:var(--accent);font-size:11px!important;cursor:pointer}
+.p1-lint-fix:hover{background:var(--accent-soft);border-color:var(--accent)}
 .p1-lint-row:hover{background:var(--ui-hover)}
 .p1-lint-row.sev-error{box-shadow:inset 3px 0 0 #d73a49}
 .p1-lint-row.sev-warning{box-shadow:inset 3px 0 0 #d29922}
@@ -1346,7 +1350,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.3.1";
+  var APP_VERSION = "2.3.2";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -8261,6 +8265,31 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     return root;
   }
 
+  // src/modules/image-size.js
+  var IMAGE_SIZE_RE = /^=(\d*)[xX](\d*)$/u;
+  function positive(value) {
+    if (!value) return null;
+    const n = Number(value);
+    return Number.isInteger(n) && n > 0 ? n : null;
+  }
+  function parseImageSizeToken(token) {
+    const raw = String(token == null ? "" : token).trim();
+    const m = IMAGE_SIZE_RE.exec(raw);
+    if (!m) return null;
+    const width = positive(m[1]);
+    const height = positive(m[2]);
+    if (m[1] && width == null || m[2] && height == null) return null;
+    if (width == null && height == null) return null;
+    return { raw, width, height };
+  }
+  function imageSizeStyle(size) {
+    if (!size) return "";
+    const out = [];
+    if (size.width != null) out.push("width:" + size.width + "px");
+    if (size.height != null) out.push("height:" + size.height + "px");
+    return out.join(";");
+  }
+
   // src/modules/inline-render.js
   var CurrentParseContext = { references: {} };
   function setCurrentParseContext(v) {
@@ -8329,31 +8358,50 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
       }
       url = unescapeMd2(destRaw);
     }
-    let k = j, title = "", titleOpen = "", titleClose = "";
-    while (k < s.length && /[ \t]/.test(s[k])) k++;
-    if (s[k] === '"') {
-      const end = s.indexOf('"', k + 1);
-      if (end < 0) return null;
-      title = unescapeMd2(s.slice(k + 1, end));
-      titleOpen = titleClose = '"';
-      k = end + 1;
-    } else if (s[k] === "'") {
-      const end = s.indexOf("'", k + 1);
-      if (end < 0) return null;
-      title = unescapeMd2(s.slice(k + 1, end));
-      titleOpen = titleClose = "'";
-      k = end + 1;
-    } else if (s[k] === "(") {
-      const end = s.indexOf(")", k + 1);
-      if (end < 0) return null;
-      title = unescapeMd2(s.slice(k + 1, end));
-      titleOpen = "(";
-      titleClose = ")";
-      k = end + 1;
-    }
-    while (k < s.length && /[ \t]/.test(s[k])) k++;
+    let k = j, title = "", titleOpen = "", titleClose = "", size = null;
+    const skipSpace = () => {
+      while (k < s.length && /[ \t]/.test(s[k])) k++;
+    };
+    const readSize = () => {
+      skipSpace();
+      if (s[k] !== "=") return;
+      let end = k + 1;
+      while (end < s.length && !/[ \t\n)]/.test(s[end])) end++;
+      const parsed = parseImageSizeToken(s.slice(k, end));
+      if (!parsed) return;
+      size = parsed;
+      k = end;
+    };
+    const readTitle = () => {
+      skipSpace();
+      if (s[k] === '"') {
+        const end = s.indexOf('"', k + 1);
+        if (end < 0) return false;
+        title = unescapeMd2(s.slice(k + 1, end));
+        titleOpen = titleClose = '"';
+        k = end + 1;
+      } else if (s[k] === "'") {
+        const end = s.indexOf("'", k + 1);
+        if (end < 0) return false;
+        title = unescapeMd2(s.slice(k + 1, end));
+        titleOpen = titleClose = "'";
+        k = end + 1;
+      } else if (s[k] === "(") {
+        const end = s.indexOf(")", k + 1);
+        if (end < 0) return false;
+        title = unescapeMd2(s.slice(k + 1, end));
+        titleOpen = "(";
+        titleClose = ")";
+        k = end + 1;
+      }
+      return true;
+    };
+    readSize();
+    if (!readTitle()) return null;
+    readSize();
+    skipSpace();
     if (s[k] !== ")") return null;
-    return { destRaw, url, title, titleOpen, titleClose, end: k + 1 };
+    return { destRaw, url, title, titleOpen, titleClose, size, sizeRaw: size ? size.raw : "", end: k + 1 };
   }
   function replaceReferenceLinks(src, hold, render, refs) {
     const keyOf = (a, b) => {
@@ -8403,8 +8451,12 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
             const titleAttr = t.title ? ' title="' + escapeAttr(t.title) + '"' : "";
             const tail = "](" + t.destRaw + (t.title ? " " + t.titleOpen + t.title + t.titleClose : "") + ")";
             if (image2) {
-              const md = "![" + textRaw + "](" + t.destRaw + (t.title ? " " + t.titleOpen + t.title + t.titleClose : "") + ")";
-              out += hold('<span class="md-img" data-md="' + escapeAttr(md) + '"><span class="md-src md-hidden">' + escapeHtml(md) + '</span><img src="' + escapeAttr(imagePreviewSrc(t.url)) + '" alt="' + escapeAttr(unescapeMd2(textRaw)) + '"' + titleAttr + ' loading="lazy"></span>');
+              const sizePart = t.sizeRaw ? " " + t.sizeRaw : "";
+              const style = imageSizeStyle(t.size);
+              const styleAttr = style ? ' style="' + escapeAttr(style) + '"' : "";
+              const sizeAttr = t.sizeRaw ? ' data-md-size="' + escapeAttr(t.sizeRaw) + '"' : "";
+              const md = "![" + textRaw + "](" + t.destRaw + sizePart + (t.title ? " " + t.titleOpen + t.title + t.titleClose : "") + ")";
+              out += hold('<span class="md-img" data-md="' + escapeAttr(md) + '"' + sizeAttr + '><span class="md-src md-hidden">' + escapeHtml(md) + '</span><img src="' + escapeAttr(imagePreviewSrc(t.url)) + '" alt="' + escapeAttr(unescapeMd2(textRaw)) + '"' + titleAttr + styleAttr + ' loading="lazy"></span>');
             } else {
               const inner = render(unescapeMd2(textRaw));
               out += hold('<a href="' + escapeAttr(safeHref(t.url)) + '"' + titleAttr + '><span class="md-marker md-hidden">[</span>' + inner + '<span class="md-marker md-hidden">' + escapeHtml(tail) + "</span></a>");
@@ -8657,6 +8709,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     if (cls.contains("md-img")) {
       const im = $("img", node2);
       const st = im ? im.getAttribute("style") || "" : "";
+      if (node2.dataset.mdSize && !/zoom\s*:/.test(st)) return unescapeHtml(node2.dataset.md || "");
       if (st.replace(/max-width:\s*100%;?/, "").trim()) {
         const compact = st.replace(/:\s+/g, ":").replace(/;\s*/g, ";").replace(/;$/, ";");
         const src = originalImageSrc(node2, im.getAttribute("src") || "");
@@ -15566,9 +15619,12 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
       const src = r && r.url ? r.url : "";
       return { md: s, alt: unescapeHtml(ref[1]) || "", src, style: "" };
     }
-    const m = s.match(/^!\[([^\]]*)\]\(\s*<?([^\s)>]+)>?(?:\s+["']([^"']*)["'])?\s*\)$/);
+    const m = s.match(/^!\[([^\]]*)\]\(\s*<?([^\s)>]+)>?([\s\S]*)\)$/);
     if (m) {
-      return { md: s, alt: unescapeHtml(m[1]) || "", src: m[2] || "", style: "" };
+      const tail = m[3] || "";
+      const sizeMatch = tail.match(/(?:^|\s)(=[0-9]*[xX][0-9]*)(?=\s|$)/);
+      const size = parseImageSizeToken(sizeMatch ? sizeMatch[1] : "");
+      return { md: s, alt: unescapeHtml(m[1]) || "", src: m[2] || "", style: imageSizeStyle(size), size: size ? size.raw : "" };
     }
     return null;
   }
@@ -15594,9 +15650,11 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     const parsed = parseImageMarkdown(newMd);
     if (parsed) {
       wrap.dataset.md = parsed.md;
+      wrap.dataset.mdSize = parsed.size || "";
       wrap.innerHTML = buildImageInlineChildren(parsed);
     } else {
-      const old = parseImageMarkdown(wrap.dataset.md) || { md: wrap.dataset.md || "", alt: "", src: "", style: "" };
+      const old = parseImageMarkdown(wrap.dataset.md) || { md: wrap.dataset.md || "", alt: "", src: "", style: "", size: "" };
+      wrap.dataset.mdSize = old.size || "";
       wrap.innerHTML = buildImageInlineChildren(old);
     }
     if (State.dirHandle || State.workspaceRoot) resolveRelativeImages();
@@ -15612,7 +15670,8 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     wrap.contentEditable = "false";
     wrap.onkeydown = null;
     wrap.onblur = null;
-    const old = parseImageMarkdown(wrap.dataset.md) || { md: wrap.dataset.md || "", alt: "", src: "", style: "" };
+    const old = parseImageMarkdown(wrap.dataset.md) || { md: wrap.dataset.md || "", alt: "", src: "", style: "", size: "" };
+    wrap.dataset.mdSize = old.size || "";
     wrap.innerHTML = buildImageInlineChildren(old);
   }
   function enterImageEdit(wrap) {
@@ -20921,6 +20980,46 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     });
   }
 
+  // src/modules/cjk-pairing.js
+  var ASCII_PAIRS = Object.freeze({
+    "(": ")",
+    "[": "]",
+    "{": "}",
+    '"': '"',
+    "'": "'",
+    "`": "`"
+  });
+  var CJK_PAIRS = Object.freeze({
+    "（": "）",
+    "【": "】",
+    "《": "》",
+    "「": "」",
+    "『": "』",
+    "〈": "〉",
+    "〔": "〕",
+    "〖": "〗",
+    "“": "”",
+    "‘": "’"
+  });
+  var PAIRS = Object.freeze({ ...ASCII_PAIRS, ...CJK_PAIRS });
+  var ALWAYS_PAIR = /* @__PURE__ */ new Set(["(", "[", "{", "（", "【", "《", "「", "『", "〈", "〔", "〖", "“", "‘"]);
+  var QUOTE_CHARS = /* @__PURE__ */ new Set(['"', "'", "`"]);
+  var CLOSING_CHARS = new Set(Object.values(PAIRS));
+  var RIGHT_CONTEXT_RE = /[\s\u0000-\u001f)\]}>，。、；：！？）】》」』〉〕〗”’]/u;
+  function isPairOpen(char) {
+    return Object.prototype.hasOwnProperty.call(PAIRS, char);
+  }
+  function shouldPair(char, { selectionLength = 0, rightChar = "" } = {}) {
+    if (!isPairOpen(char)) return false;
+    if (selectionLength > 0) return true;
+    if (ALWAYS_PAIR.has(char)) return true;
+    if (QUOTE_CHARS.has(char)) return !rightChar || RIGHT_CONTEXT_RE.test(rightChar);
+    return false;
+  }
+  function shouldSkipClosing(char, rightChar = "") {
+    return CLOSING_CHARS.has(char) && char === rightChar;
+  }
+
   // src/modules/input.js
   var rafSel = null;
   var selTimer = 0;
@@ -20995,13 +21094,13 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         return;
       }
       if (e.target.closest && e.target.closest(".math-inline.editing,.md-img.img-editing,.math-src-edit,.mermaid-edit")) return;
-      if (State.composing) return;
+      if (State.composing || e.isComposing) return;
       updateCurrentHistoryView();
       const block2 = activeBlock();
       if (!block2) return;
       const t = block2.dataset.type;
       if (e.inputType === "insertText" && e.data && isTextBlock(block2)) {
-        const pairs = { "(": ")", "[": "]", "{": "}", '"': '"', "'": "'", "`": "`" }, c2 = getCaret(block2), src = nodeToMd(block2), close = pairs[e.data];
+        const pairs = PAIRS, c2 = getCaret(block2), src = nodeToMd(block2), close = pairs[e.data];
         const MARK = { "*": ["*", "*"], "_": ["_", "_"], "~": ["~~", "~~"], "=": ["==", "=="], "$": ["$", "$"] };
         if (c2 && c2.e > c2.s && MARK[e.data]) {
           const [l, r] = MARK[e.data], sel = src.slice(c2.s, c2.e);
@@ -21037,17 +21136,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
           commitHistory("struct");
           return;
         }
-        if (c2 && c2.collapsed && c2.s < src.length && Object.values(pairs).includes(e.data) && src[c2.s] === e.data) {
+        if (c2 && c2.collapsed && c2.s < src.length && shouldSkipClosing(e.data, src[c2.s])) {
           e.preventDefault();
           setCaret(block2, c2.s + 1);
           return;
         }
         if (c2 && close && e.data.length === 1) {
-          const isBracket = "([{".includes(e.data);
           const selLen = c2.e - c2.s;
           const rightChar = src[c2.s] || "";
-          const shouldPair = isBracket || selLen > 0 || !rightChar || /[\s\u0000-\u001f)}\]'"`'"'">，。、；：！？）】」』]/u.test(rightChar);
-          if (shouldPair) {
+          if (shouldPair(e.data, { selectionLength: selLen, rightChar })) {
             e.preventDefault();
             const selected = src.slice(c2.s, c2.e), fresh = rerenderBlock(block2, src.slice(0, c2.s) + e.data + selected + close + src.slice(c2.e), c2.s + 1, c2.s + 1 + selected.length);
             if (fresh) State.activeBlock = fresh;
@@ -22553,6 +22650,10 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     clearBookmarks: () => clearBookmarks,
     collapseAllLists: () => collapseAllLists,
     ensureListCollapseControls: () => ensureListCollapseControls,
+    fixLintAll: () => fixLintAll,
+    fixLintIssue: () => fixLintIssue,
+    fixMarkdown: () => fixMarkdown,
+    isLintFixable: () => isLintFixable,
     lintMarkdown: () => lintMarkdown,
     lintSummary: () => lintSummary,
     navBack: () => navBack,
@@ -22948,6 +23049,101 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       error: list2.filter((i2) => i2.severity === "error").length,
       warning: list2.filter((i2) => i2.severity === "warning").length,
       info: list2.filter((i2) => i2.severity === "info").length
+    };
+  }
+  var FIXABLE_LINT_CODES = Object.freeze([
+    "trailing-space",
+    "tab-indent",
+    "link-space",
+    "heading-jump"
+  ]);
+  var FIXABLE_SET = new Set(FIXABLE_LINT_CODES);
+  function isLintFixable(issueOrCode) {
+    const code2 = typeof issueOrCode === "string" ? issueOrCode : issueOrCode && issueOrCode.code;
+    return FIXABLE_SET.has(code2);
+  }
+  function headingLevel(line) {
+    const m = /^(#{1,6})(?:[ \t]+|$)/.exec(line);
+    return m ? m[1].length : 0;
+  }
+  function setHeadingLevel(line, level) {
+    const m = /^(#{1,6})(.*)$/.exec(line);
+    if (!m) return line;
+    return "#".repeat(Math.max(1, Math.min(6, level))) + m[2];
+  }
+  function removeOneTrailingSpace(line) {
+    return /[ \t]$/.test(line) ? line.slice(0, -1) : line;
+  }
+  function fixMarkdown(text2, issues) {
+    const source = normalize2(text2);
+    const lines = source.split("\n");
+    const allIssues = Array.isArray(issues) ? issues : lintMarkdown(source);
+    const wanted = /* @__PURE__ */ new Map();
+    for (const issue of allIssues) {
+      if (!isLintFixable(issue)) continue;
+      if (!wanted.has(issue.line)) wanted.set(issue.line, []);
+      wanted.get(issue.line).push(issue);
+    }
+    const { inFence } = scanFenceState(lines);
+    let start = 0;
+    if (lines[0] && lines[0].trim() === "---") {
+      for (let i2 = 1; i2 < lines.length; i2++) {
+        if (lines[i2].trim() === "---" || lines[i2].trim() === "...") {
+          start = i2 + 1;
+          break;
+        }
+      }
+    }
+    let previousHeading = 0;
+    const fixed = [];
+    for (let i2 = 0; i2 < lines.length; i2++) {
+      if (i2 < start || inFence[i2]) continue;
+      const lineIssues = wanted.get(i2 + 1) || [];
+      const codes = new Set(lineIssues.map((issue) => issue.code));
+      const before = lines[i2];
+      let line = before;
+      const applied = /* @__PURE__ */ new Set();
+      if (codes.has("heading-jump")) {
+        const level2 = headingLevel(line);
+        if (level2 && previousHeading && level2 > previousHeading + 1) {
+          line = setHeadingLevel(line, previousHeading + 1);
+          applied.add("heading-jump");
+        }
+      }
+      if (codes.has("link-space")) {
+        const next2 = line.replace(/(\[[^\]\n]*\])\s+\(/g, "$1(");
+        if (next2 !== line) {
+          line = next2;
+          applied.add("link-space");
+        }
+      }
+      if (codes.has("tab-indent")) {
+        const next2 = line.replace(/\t/g, "  ");
+        if (next2 !== line) {
+          line = next2;
+          applied.add("tab-indent");
+        }
+      }
+      if (codes.has("trailing-space")) {
+        const next2 = removeOneTrailingSpace(line);
+        if (next2 !== line) {
+          line = next2;
+          applied.add("trailing-space");
+        }
+      }
+      if (line !== before) {
+        lines[i2] = line;
+        for (const issue of lineIssues) if (applied.has(issue.code)) fixed.push(issue);
+      }
+      const level = headingLevel(line);
+      if (level) previousHeading = level;
+    }
+    const next = lines.join("\n");
+    return {
+      text: next,
+      fixed,
+      remaining: lintMarkdown(next),
+      changed: next !== source
     };
   }
 
@@ -23517,11 +23713,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const mask = document.createElement("div");
     mask.className = "modal-mask";
     mask.id = "p1-lint-modal";
-    mask.innerHTML = '<div class="modal p1-lint-modal"><div class="modal-head">Markdown 检查</div><div class="modal-body"><div id="p1-lint-summary" class="p1-lint-summary"></div><div id="p1-lint-list" class="p1-lint-list"></div></div><div class="modal-foot"><button class="btn" data-p1-lint-refresh>重新检查</button><button class="btn" data-p1-lint-copy>复制报告</button><button class="btn" data-p1-lint-close>关闭</button></div></div>';
+    mask.innerHTML = '<div class="modal p1-lint-modal"><div class="modal-head">Markdown 检查</div><div class="modal-body"><div id="p1-lint-summary" class="p1-lint-summary"></div><div id="p1-lint-list" class="p1-lint-list"></div></div><div class="modal-foot"><button class="btn" data-p1-lint-fixall>全部修复</button><button class="btn" data-p1-lint-refresh>重新检查</button><button class="btn" data-p1-lint-copy>复制报告</button><button class="btn" data-p1-lint-close>关闭</button></div></div>';
     document.body.appendChild(mask);
     mask.addEventListener("click", (e) => {
       if (e.target === mask || e.target.closest("[data-p1-lint-close]")) {
         mask.classList.remove("show");
+        return;
+      }
+      if (e.target.closest("[data-p1-lint-fixall]")) {
+        fixLintAll();
         return;
       }
       if (e.target.closest("[data-p1-lint-refresh]")) {
@@ -23530,6 +23730,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }
       if (e.target.closest("[data-p1-lint-copy]")) {
         copyLintReport();
+        return;
+      }
+      const fix = e.target.closest("[data-p1-lint-fix]");
+      if (fix) {
+        fixLintIssue(+fix.dataset.p1LintFix);
         return;
       }
       const row = e.target.closest(".p1-lint-row");
@@ -23543,8 +23748,14 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     lastLintIssues = issues;
     const sum = lintSummary(issues);
     const summary = $("#p1-lint-summary");
+    const fixableCount = issues.filter(isLintFixable).length;
     if (summary) {
-      summary.innerHTML = issues.length ? '<span class="p1-lint-badge error">错误 ' + sum.error + '</span><span class="p1-lint-badge warning">警告 ' + sum.warning + '</span><span class="p1-lint-badge info">提示 ' + sum.info + '</span><span class="p1-lint-total">共 ' + sum.total + " 项</span>" : '<span class="p1-lint-clean">✓ 没有发现问题</span>';
+      summary.innerHTML = issues.length ? '<span class="p1-lint-badge error">错误 ' + sum.error + '</span><span class="p1-lint-badge warning">警告 ' + sum.warning + '</span><span class="p1-lint-badge info">提示 ' + sum.info + "</span>" + (fixableCount ? '<span class="p1-lint-fixable">可自动修复 ' + fixableCount + " 项</span>" : "") + '<span class="p1-lint-total">共 ' + sum.total + " 项</span>" : '<span class="p1-lint-clean">✓ 没有发现问题</span>';
+    }
+    const fixAll = $("[data-p1-lint-fixall]", $("#p1-lint-modal"));
+    if (fixAll) {
+      fixAll.disabled = !fixableCount;
+      fixAll.title = fixableCount ? "修复当前可安全处理的问题" : "没有可自动修复的问题";
     }
     const list2 = $("#p1-lint-list");
     if (!list2) return;
@@ -23555,13 +23766,60 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     list2.innerHTML = "";
     const icon = { error: "⛔", warning: "⚠️", info: "ℹ️" };
     issues.forEach((issue, i2) => {
-      const row = document.createElement("button");
-      row.type = "button";
+      const row = document.createElement("div");
       row.className = "p1-lint-row sev-" + issue.severity;
       row.dataset.line = String(issue.line);
-      row.innerHTML = '<span class="p1-lint-ico">' + icon[issue.severity] + '</span><span class="p1-lint-main"><span class="p1-lint-msg">' + escapeHtml(issue.message) + '</span><span class="p1-lint-hint">' + escapeHtml(issue.hint || "") + '</span></span><span class="p1-lint-line">第 ' + issue.line + " 行</span>";
+      row.dataset.issueIndex = String(i2);
+      row.tabIndex = 0;
+      row.setAttribute("role", "button");
+      row.innerHTML = '<span class="p1-lint-ico">' + icon[issue.severity] + '</span><span class="p1-lint-main"><span class="p1-lint-msg">' + escapeHtml(issue.message) + '</span><span class="p1-lint-hint">' + escapeHtml(issue.hint || "") + '</span></span><span class="p1-lint-line">第 ' + issue.line + " 行</span>" + (isLintFixable(issue) ? '<button type="button" class="p1-lint-fix" data-p1-lint-fix="' + i2 + '">修复</button>' : "");
+      row.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          row.click();
+        }
+      });
       list2.appendChild(row);
     });
+  }
+  function currentLintSource() {
+    return State.sourceMode ? sourceArea.value : serialize();
+  }
+  function applyLintResult(result, label) {
+    if (!result.changed) {
+      toast(label === "全部" ? "没有可自动修复的问题" : "这个问题需要手动处理");
+      return false;
+    }
+    if (State.sourceMode) {
+      const pos = sourceArea.selectionStart;
+      sourceArea.value = result.text;
+      sourceArea.setSelectionRange(Math.min(pos, result.text.length), Math.min(pos, result.text.length));
+    } else {
+      loadMarkdown(result.text, true);
+      State._serDirty = true;
+    }
+    markDirty();
+    saveDraft();
+    commitHistory("struct");
+    renderLint();
+    const remaining = result.remaining.filter(isLintFixable).length;
+    toast("已修复 " + result.fixed.length + " 项" + (remaining ? "，仍有 " + remaining + " 项可修复" : ""));
+    return true;
+  }
+  function fixLintIssue(index) {
+    const issue = lastLintIssues[Number(index)];
+    if (!issue || !isLintFixable(issue)) return false;
+    const source = currentLintSource();
+    return applyLintResult(fixMarkdown(source, [issue]), "单条");
+  }
+  function fixLintAll() {
+    const source = currentLintSource();
+    const fixable = lastLintIssues.filter(isLintFixable);
+    if (!fixable.length) {
+      toast("没有可自动修复的问题");
+      return false;
+    }
+    return applyLintResult(fixMarkdown(source, fixable), "全部");
   }
   function openMarkdownLint() {
     ensureLintModal();
@@ -25140,6 +25398,10 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "transformText",
     "lintMarkdown",
     "lintSummary",
+    "fixMarkdown",
+    "isLintFixable",
+    "fixLintIssue",
+    "fixLintAll",
     "openTableEnhance",
     "closeTableEnhance",
     "tableEnhance",
@@ -25314,6 +25576,10 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "transformTextSelection",
     "openMarkdownLint",
     "lintMarkdown",
+    "fixMarkdown",
+    "isLintFixable",
+    "fixLintIssue",
+    "fixLintAll",
     "openTableEnhance",
     "closeTableEnhance",
     "tableEnhance",

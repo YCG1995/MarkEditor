@@ -159,3 +159,97 @@ export function lintSummary(issues) {
     info: list.filter(i => i.severity === 'info').length,
   };
 }
+
+/* ============================================================
+   安全自动修复：只改“高置信度且不改变语义”的问题。
+   表格列数、空链接、空标题等需要人工判断，保留在问题面板中。
+   ============================================================ */
+export const FIXABLE_LINT_CODES = Object.freeze([
+  'trailing-space',
+  'tab-indent',
+  'link-space',
+  'heading-jump'
+]);
+const FIXABLE_SET = new Set(FIXABLE_LINT_CODES);
+
+export function isLintFixable(issueOrCode) {
+  const code = typeof issueOrCode === 'string' ? issueOrCode : issueOrCode && issueOrCode.code;
+  return FIXABLE_SET.has(code);
+}
+
+function headingLevel(line) {
+  const m = /^(#{1,6})(?:[ \t]+|$)/.exec(line);
+  return m ? m[1].length : 0;
+}
+
+function setHeadingLevel(line, level) {
+  const m = /^(#{1,6})(.*)$/.exec(line);
+  if (!m) return line;
+  return '#'.repeat(Math.max(1, Math.min(6, level))) + m[2];
+}
+
+function removeOneTrailingSpace(line) {
+  return /[ \t]$/.test(line) ? line.slice(0, -1) : line;
+}
+
+export function fixMarkdown(text, issues) {
+  const source = normalize(text);
+  const lines = source.split('\n');
+  const allIssues = Array.isArray(issues) ? issues : lintMarkdown(source);
+  const wanted = new Map();
+  for (const issue of allIssues) {
+    if (!isLintFixable(issue)) continue;
+    if (!wanted.has(issue.line)) wanted.set(issue.line, []);
+    wanted.get(issue.line).push(issue);
+  }
+  const { inFence } = scanFenceState(lines);
+  let start = 0;
+  if (lines[0] && lines[0].trim() === '---') {
+    for (let i = 1; i < lines.length; i++) {
+      if (lines[i].trim() === '---' || lines[i].trim() === '...') { start = i + 1; break; }
+    }
+  }
+  let previousHeading = 0;
+  const fixed = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (i < start || inFence[i]) continue;
+    const lineIssues = wanted.get(i + 1) || [];
+    const codes = new Set(lineIssues.map(issue => issue.code));
+    const before = lines[i];
+    let line = before;
+    const applied = new Set();
+
+    if (codes.has('heading-jump')) {
+      const level = headingLevel(line);
+      if (level && previousHeading && level > previousHeading + 1) {
+        line = setHeadingLevel(line, previousHeading + 1);
+        applied.add('heading-jump');
+      }
+    }
+    if (codes.has('link-space')) {
+      const next = line.replace(/(\[[^\]\n]*\])\s+\(/g, '$1(');
+      if (next !== line) { line = next; applied.add('link-space'); }
+    }
+    if (codes.has('tab-indent')) {
+      const next = line.replace(/\t/g, '  ');
+      if (next !== line) { line = next; applied.add('tab-indent'); }
+    }
+    if (codes.has('trailing-space')) {
+      const next = removeOneTrailingSpace(line);
+      if (next !== line) { line = next; applied.add('trailing-space'); }
+    }
+    if (line !== before) {
+      lines[i] = line;
+      for (const issue of lineIssues) if (applied.has(issue.code)) fixed.push(issue);
+    }
+    const level = headingLevel(line);
+    if (level) previousHeading = level;
+  }
+  const next = lines.join('\n');
+  return {
+    text: next,
+    fixed,
+    remaining: lintMarkdown(next),
+    changed: next !== source
+  };
+}
