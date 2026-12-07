@@ -8,6 +8,7 @@ import { saveDraft } from './io/drafts.js';
 import { rerenderCell, cellRender, invalidateTextNodes, ensureColResizer, scheduleMutate, setCaret, focusBlock, activeBlock } from './caret.js';
 import { download } from './export/shared.js';
 import { csvToMarkdownTable } from './csv.js';
+import { moveTableRowElement, moveTableColumnElement } from './table-move.js';
 
 export { activeCell, tableInsertRowBelow } from './table-dom.js';
 
@@ -250,6 +251,16 @@ export function tableOp(act){
   const block=cell.closest('.table-block');const table=$('table',block);
   const tr=cell.parentElement;const col=Array.from(tr.children).indexOf(cell);
   const allRows=$$('tr',table);
+  if(act==='row-move-up'||act==='row-move-down'||act==='col-move-left'||act==='col-move-right'){
+    const rowMove=act.startsWith('row-move');
+    const delta=act.endsWith('up')||act.endsWith('left')?-1:1;
+    const res=rowMove?moveTableRowElement(tr,delta):moveTableColumnElement(cell,delta);
+    if(!res.ok){
+      toast(rowMove?(res.reason==='header'?'表头行不能移动':(res.reason==='first'?'已经是第一行':'已经是最后一行')):(res.reason==='first'?'已经是第一列':(res.reason==='last'?'已经是最后一列':'没有找到表格列')));
+      return;
+    }
+    markDirty();saveDraft();emit('history:commit','struct');return;
+  }
   if(act==='resize'){
     const rows=Math.max(2,Math.min(50,parseInt(prompt('总行数（含表头）',allRows.length),10)||allRows.length)),cols=Math.max(1,Math.min(20,parseInt(prompt('列数',$$('th,td',allRows[0]).length),10)||$$('th,td',allRows[0]).length));
     const currentCols=$$('th,td',allRows[0]).length,removed=[];if(rows<allRows.length)allRows.slice(rows).forEach(r=>$$('th,td',r).forEach(c=>{if(cellText(c).trim())removed.push(cellText(c));}));if(cols<currentCols)allRows.forEach(r=>$$('th,td',r).slice(cols).forEach(c=>{if(cellText(c).trim())removed.push(cellText(c));}));if(removed.length&&!confirm('缩小表格将删除 '+removed.length+' 个非空单元格，确定继续吗？'))return;

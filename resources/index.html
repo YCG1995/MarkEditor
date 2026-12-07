@@ -977,6 +977,29 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
 #ctx-menu .mi.danger span:first-child{color:var(--danger,#c33)}
 @media (max-width:640px){.easy-modify-modal{width:calc(100vw - 28px)}.easy-row .inp{width:100%;min-width:0}}
 
+/* 插件设置面板 */
+.plugin-settings-wrap{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--ui-border);padding-top:10px;margin-top:4px}
+.plugin-settings{border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-bg2);padding:9px 10px;display:flex;flex-direction:column;gap:6px}
+.plugin-settings-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.plugin-check{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--ui-text)}
+.plugin-settings-fields{display:grid;grid-template-columns:1fr 1fr;gap:7px 10px}
+.plugin-field{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ui-muted)}
+.plugin-field .inp{width:100%}
+.plugin-error{color:#c0392b;font-size:12px}
+@media(max-width:620px){.plugin-settings-fields{grid-template-columns:1fr}}
+
+/* 通用围栏渲染块：插件注册的 markmap / wavedrom / chart 等 */
+.fence-block{position:relative;background:var(--code-bg);border:1px solid var(--border);border-radius:10px;margin:.5em 0 .8em;padding:38px 16px 14px;overflow:visible}
+.fence-block .code-actions{opacity:1}
+.fence-toggle{font-size:11.5px;padding:2px 9px;border-radius:20px;background:var(--ui-bg);border:1px solid var(--border);color:var(--muted);transition:var(--transition)}
+.fence-toggle:hover{color:var(--accent);border-color:var(--accent)}
+.fence-view{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60px;overflow-x:auto;max-width:100%}
+.fence-output{display:flex;justify-content:center;width:100%;max-width:100%;overflow:auto}
+.fence-output svg,.fence-output canvas,.fence-output img{max-width:100%;height:auto}
+.fence-msg{font-size:12.5px;color:var(--muted);padding:6px 0}
+.fence-fallback{margin:0;width:100%;white-space:pre-wrap;font-family:var(--mono);font-size:13px;color:var(--code-text);background:var(--paper);border:1px dashed var(--border);border-radius:8px;padding:12px}
+.fence-edit{width:100%;min-height:160px;font-family:var(--mono);font-size:13.5px;line-height:1.6;background:var(--paper);color:var(--text);border:1px solid var(--accent);border-radius:8px;padding:10px;outline:none;resize:vertical;tab-size:2}
+
 </style>
 </head>
 <body>
@@ -1076,6 +1099,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     <span class="st-label" id="st-tasks" style="display:none" title="任务完成进度"></span>
     <span class="st-label" id="st-sel" style="display:none"></span>
     <span class="st-label" id="st-file" title="点击重命名">untitled.md</span>
+    <span class="st-btn" id="st-eol" title="当前文档换行符，点击切换">LF</span>
     <span class="st-btn" id="st-hn" title="标题自动编号起始级别，点击循环切换" style="display:none"></span>
     <span class="st-spacer"></span>
     <span class="st-btn" id="st-source">源码</span>
@@ -1157,6 +1181,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   <label>行高<input id="set-editor-lh" type="number" min="1.2" max="2.4" step="0.05"></label>
   <label class="full">正文字体（留空使用默认）<input id="set-editor-font" type="text" placeholder="例如：Noto Serif SC, Songti SC, serif"></label>
   <label class="full">页眉<input id="set-header" type="text"></label><label class="full">页脚<input id="set-footer" type="text"></label>
+  <div class="full plugin-settings-wrap" id="settings-plugins" hidden></div>
 </div><div class="modal-foot"><button class="btn" data-close>取消</button><button class="btn" id="settings-reset">恢复默认</button><button class="btn btn-primary" id="settings-ok">保存设置</button></div></div></div>
 
 <!-- 版本历史弹窗 -->
@@ -1366,7 +1391,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.5.0";
+  var APP_VERSION = "2.6.0";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -1457,7 +1482,8 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     markdown: { emoji: true, autoDraft: true, autoSave: true, staticMarkers: false, eol: "lf" },
     sidebar: { allFiles: false, order: {} },
     appearance: { fontSize: 16, lineHeight: 1.7, fontFamily: "", pageWidth: null },
-    export: { paper: "A4", orientation: "portrait", fontSize: 10.5, imageWidth: 100, margin: 64, frontMatter: false, header: "", footer: "" }
+    export: { paper: "A4", orientation: "portrait", fontSize: 10.5, imageWidth: 100, margin: 64, frontMatter: false, header: "", footer: "" },
+    plugins: {}
   };
   function loadSettings() {
     try {
@@ -1467,7 +1493,8 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
         markdown: Object.assign({}, DEFAULT_SETTINGS.markdown, saved.markdown),
         sidebar: Object.assign({}, DEFAULT_SETTINGS.sidebar, saved.sidebar),
         appearance: Object.assign({}, DEFAULT_SETTINGS.appearance, saved.appearance),
-        export: Object.assign({}, DEFAULT_SETTINGS.export, saved.export)
+        export: Object.assign({}, DEFAULT_SETTINGS.export, saved.export),
+        plugins: Object.assign({}, DEFAULT_SETTINGS.plugins, saved.plugins)
       };
     } catch (e) {
       State.settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
@@ -1530,6 +1557,12 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     if (!el) return;
     el.textContent = (State.dirty ? "● " : "") + State.filename;
     el.title = (State.currentPath ? State.currentPath + " · " : "") + (State.dirty ? "有尚未写入磁盘的修改" : "已保存到磁盘；点击重命名");
+    const eol = $("#st-eol");
+    if (eol) {
+      const name = State.eol === "crlf" ? "CRLF" : "LF";
+      eol.textContent = name;
+      eol.title = "当前文档换行符：" + name + "；点击切换";
+    }
     $$("#file-tree .tree-row.file.active").forEach((row) => row.classList.toggle("dirty", State.dirty));
     try {
       document.dispatchEvent(new CustomEvent("me:doc-status"));
@@ -1935,6 +1968,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     MermaidState: () => MermaidState,
     buildCallout: () => buildCallout,
     buildCodeblock: () => buildCodeblock,
+    buildFenceBlock: () => buildFenceBlock,
     buildFootnoteDefinition: () => buildFootnoteDefinition,
     buildFrontMatter: () => buildFrontMatter,
     buildHeadingBlock: () => buildHeadingBlock,
@@ -1965,11 +1999,14 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     mermaidSeq: () => mermaidSeq,
     mermaidTheme: () => mermaidTheme,
     prefixOf: () => prefixOf,
+    renderFenceBlock: () => renderFenceBlock,
     renderMermaidBlock: () => renderMermaidBlock,
+    renderPendingFenceBlocks: () => renderPendingFenceBlocks,
     renderPendingMermaidBlocks: () => renderPendingMermaidBlocks,
     sanitizeMermaidCode: () => sanitizeMermaidCode,
     setCompactMode: () => setCompactMode,
     splitTableRow: () => splitTableRow,
+    toggleFenceEdit: () => toggleFenceEdit,
     toggleMermaidEdit: () => toggleMermaidEdit
   });
 
@@ -2068,6 +2105,45 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   function emit(name, ...args) {
     const list2 = handlers.get(name);
     if (list2) for (const fn of list2) fn(...args);
+  }
+
+  // src/modules/plugins/fence-registry.js
+  var renderers = /* @__PURE__ */ new Map();
+  function normalizeLang(lang) {
+    return String(lang || "").trim().toLowerCase();
+  }
+  function registerFenceRenderer(lang, render, meta = {}) {
+    const key = normalizeLang(lang);
+    if (!key || !/^[a-z0-9_+.#-]+$/.test(key)) throw new Error("围栏语言不合法：" + lang);
+    if (typeof render !== "function") throw new Error("围栏渲染器必须是函数");
+    if (renderers.has(key)) throw new Error("围栏渲染器已存在：" + key);
+    renderers.set(key, {
+      lang: key,
+      render,
+      title: String(meta.title || key),
+      source: String(meta.source || "plugin")
+    });
+    let active = true;
+    return () => {
+      if (!active) return false;
+      active = false;
+      return renderers.delete(key);
+    };
+  }
+  function unregisterFenceRenderer(lang) {
+    return renderers.delete(normalizeLang(lang));
+  }
+  function getFenceRenderer(lang) {
+    return renderers.get(normalizeLang(lang)) || null;
+  }
+  function hasFenceRenderer(lang) {
+    return renderers.has(normalizeLang(lang));
+  }
+  function listFenceRenderers() {
+    return Array.from(renderers.values()).map((item) => ({ ...item }));
+  }
+  function resetFenceRenderersForTest() {
+    renderers.clear();
   }
 
   // src/modules/block-build.js
@@ -2405,7 +2481,8 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     wrap.dataset.fence = fence2;
     wrap.id = uid();
     wrap.setAttribute("contenteditable", "false");
-    wrap.innerHTML = '<div class="code-actions" contenteditable="false"><span class="code-lang">' + escapeHtml(lang || "plain text") + '</span><button class="code-copy" type="button">复制</button></div><pre>' + highlightCode(code2, (lang || "text").trim()) + "</pre>";
+    const hlLang = String(lang || "").trim().split(/\s+/)[0] || "text";
+    wrap.innerHTML = '<div class="code-actions" contenteditable="false"><span class="code-lang">' + escapeHtml(lang || "plain text") + '</span><button class="code-copy" type="button">复制</button></div><pre>' + highlightCode(code2, hlLang) + "</pre>";
     return wrap;
   }
   function buildIndentedCodeblock(code2) {
@@ -2595,6 +2672,117 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
       emit("history:commit", "struct");
     }
   }
+  function buildFenceBlock(lang, code2, fence2 = "```") {
+    const el = document.createElement("div");
+    const cleanLang = String(lang || "").trim().toLowerCase();
+    el.className = "md-block fence-block";
+    el.dataset.type = "fence";
+    el.dataset.lang = cleanLang;
+    el.dataset.code = String(code2 || "");
+    el.dataset.fence = fence2;
+    el.id = uid();
+    el.setAttribute("contenteditable", "false");
+    el.innerHTML = '<div class="code-actions" contenteditable="false"><span class="code-lang">' + escapeHtml(cleanLang || "fence") + '</span><button class="fence-toggle" type="button">编辑</button><button class="code-copy" type="button">复制</button></div><div class="fence-view" contenteditable="false"><div class="fence-output"></div><div class="fence-msg"></div></div><textarea class="fence-edit" hidden spellcheck="false"></textarea>';
+    $(".fence-edit", el).value = String(code2 || "");
+    requestAnimationFrame(() => renderFenceBlock(el));
+    return el;
+  }
+  function renderFenceBlock(block2) {
+    const lang = String(block2 && block2.dataset.lang || "").toLowerCase();
+    const code2 = String(block2 && block2.dataset.code || "");
+    const renderer = getFenceRenderer(lang);
+    const output = $(".fence-output", block2), msg = $(".fence-msg", block2);
+    if (!output || !msg) return;
+    block2.classList.remove("fallback");
+    const token = (block2._fenceToken || 0) + 1;
+    block2._fenceToken = token;
+    if (!renderer) {
+      block2.classList.add("fallback");
+      output.innerHTML = '<pre class="fence-fallback">' + escapeHtml(code2) + "</pre>";
+      msg.textContent = "（未注册的围栏渲染器：" + lang + "）";
+      return;
+    }
+    if (!code2.trim()) {
+      output.innerHTML = "";
+      msg.textContent = "（空内容）";
+      return;
+    }
+    msg.textContent = "渲染中…";
+    const ctx = {
+      lang,
+      pluginId: renderer.source || "",
+      output,
+      message: (text2) => {
+        if (block2._fenceToken === token) msg.textContent = String(text2 || "");
+      },
+      theme: State.theme || "",
+      source: code2
+    };
+    let result;
+    try {
+      result = renderer.render(code2, block2, ctx);
+    } catch (error2) {
+      if (block2._fenceToken !== token) return;
+      block2.classList.add("fallback");
+      output.innerHTML = '<pre class="fence-fallback">' + escapeHtml(code2) + "</pre>";
+      msg.textContent = "（渲染失败：" + (error2 && error2.message || error2) + "）";
+      return;
+    }
+    Promise.resolve(result).then((value) => {
+      if (!block2.isConnected || block2._fenceToken !== token) return;
+      if (typeof value === "string") output.innerHTML = value;
+      block2.classList.add("rendered");
+      if (!output.innerHTML.trim()) msg.textContent = "（渲染器没有输出）";
+      else msg.textContent = "";
+      try {
+        block2.dispatchEvent(new CustomEvent("me:fence-rendered", { bubbles: true, detail: { lang } }));
+      } catch (e) {
+      }
+    }).catch((error2) => {
+      if (!block2.isConnected || block2._fenceToken !== token) return;
+      block2.classList.add("fallback");
+      output.innerHTML = '<pre class="fence-fallback">' + escapeHtml(code2) + "</pre>";
+      msg.textContent = "（渲染失败：" + (error2 && error2.message || error2) + "）";
+    });
+  }
+  function renderPendingFenceBlocks(root = document) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll(".fence-block:not(.rendered):not(.fallback)").forEach((b) => renderFenceBlock(b));
+  }
+  function toggleFenceEdit(block2) {
+    const ta = $(".fence-edit", block2), view2 = $(".fence-view", block2), btn = $(".fence-toggle", block2);
+    if (ta.hidden) {
+      ta.hidden = false;
+      view2.hidden = true;
+      btn.textContent = "完成";
+      ta.value = block2.dataset.code || "";
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+      ta.onkeydown = (ev) => {
+        ev.stopPropagation();
+        if (ev.key === "Enter" && ev.shiftKey) {
+          ev.preventDefault();
+          toggleFenceEdit(block2);
+        } else if (ev.key === "Escape") {
+          ev.preventDefault();
+          ta.value = block2.dataset.code || "";
+          toggleFenceEdit(block2);
+        } else if (ev.key === "Tab") {
+          ev.preventDefault();
+          const a = ta.selectionStart, b = ta.selectionEnd;
+          ta.value = ta.value.slice(0, a) + "  " + ta.value.slice(b);
+          ta.selectionStart = ta.selectionEnd = a + 2;
+        }
+      };
+    } else {
+      block2.dataset.code = ta.value;
+      ta.hidden = true;
+      view2.hidden = false;
+      btn.textContent = "编辑";
+      renderFenceBlock(block2);
+      emit("history:commit", "struct");
+    }
+  }
   function buildFrontMatter(src) {
     const raw = String(src == null ? "" : src), clean = raw.replace(/[\uE000\uE001]/g, "");
     const el = createBlock("frontmatter");
@@ -2694,7 +2882,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     wrap.id = uid();
     wrap.dataset.sep = sepRow;
     wrap.setAttribute("contenteditable", "false");
-    let html = '<div class="table-tools" contenteditable="false" role="toolbar" aria-label="表格工具栏"><button class="tt-btn" data-act="resize" type="button" aria-label="调整表格尺寸">尺寸…</button><button class="tt-btn" data-act="row-add-below" type="button" aria-label="在下方插入行">+ 行</button><button class="tt-btn" data-act="row-del" type="button" aria-label="删除当前行">− 行</button><button class="tt-btn" data-act="col-add-right" type="button" aria-label="在右侧插入列">+ 列</button><button class="tt-btn" data-act="col-del" type="button" aria-label="删除当前列">− 列</button><button class="tt-btn" data-act="align-left" type="button" aria-label="整列左对齐">左对齐</button><button class="tt-btn" data-act="align-center" type="button" aria-label="整列居中">居中</button><button class="tt-btn" data-act="align-right" type="button" aria-label="整列右对齐">右对齐</button><button class="tt-btn" data-act="import-csv" type="button" aria-label="从 CSV 导入表格">导入CSV</button><button class="tt-btn" data-act="export-csv" type="button" aria-label="导出表格为 CSV">导出CSV</button><button class="tt-btn danger" data-act="delete" type="button" aria-label="删除整个表格">删除表</button></div><div class="table-scroll"><table><thead><tr>';
+    let html = '<div class="table-tools" contenteditable="false" role="toolbar" aria-label="表格工具栏"><button class="tt-btn" data-act="resize" type="button" aria-label="调整表格尺寸">尺寸…</button><button class="tt-btn" data-act="row-add-below" type="button" aria-label="在下方插入行">+ 行</button><button class="tt-btn" data-act="row-del" type="button" aria-label="删除当前行">− 行</button><button class="tt-btn" data-act="row-move-up" type="button" aria-label="上移当前行" title="上移当前行">↑</button><button class="tt-btn" data-act="row-move-down" type="button" aria-label="下移当前行" title="下移当前行">↓</button><button class="tt-btn" data-act="col-add-right" type="button" aria-label="在右侧插入列">+ 列</button><button class="tt-btn" data-act="col-del" type="button" aria-label="删除当前列">− 列</button><button class="tt-btn" data-act="col-move-left" type="button" aria-label="左移当前列" title="左移当前列">←</button><button class="tt-btn" data-act="col-move-right" type="button" aria-label="右移当前列" title="右移当前列">→</button><button class="tt-btn" data-act="align-left" type="button" aria-label="整列左对齐">左对齐</button><button class="tt-btn" data-act="align-center" type="button" aria-label="整列居中">居中</button><button class="tt-btn" data-act="align-right" type="button" aria-label="整列右对齐">右对齐</button><button class="tt-btn" data-act="import-csv" type="button" aria-label="从 CSV 导入表格">导入CSV</button><button class="tt-btn" data-act="export-csv" type="button" aria-label="导出表格为 CSV">导出CSV</button><button class="tt-btn danger" data-act="delete" type="button" aria-label="删除整个表格">删除表</button></div><div class="table-scroll"><table><thead><tr>';
     header.forEach((h, i2) => html += '<th contenteditable="true" data-align="' + (aligns[i2] || "") + '">' + cellRender(h) + "</th>");
     html += "</tr></thead><tbody>";
     body.forEach((r) => {
@@ -8881,6 +9069,10 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
       }
       case "mermaid":
         return "```mermaid\n" + (b.dataset.code || "") + "\n```";
+      case "fence": {
+        const lang = b.dataset.lang || "", code2 = b.dataset.code || "", fence2 = b.dataset.fence || "```";
+        return fence2 + lang + "\n" + code2 + (code2 !== "" ? "\n" : "") + fence2;
+      }
       case "hr":
         return b.dataset.src || "---";
       case "toc":
@@ -8957,7 +9149,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   function ensureTrailingParagraph() {
     const last = editor.lastElementChild;
     if (last && last.dataset.type === "paragraph" && !nodeToMd(last).trim() && last.dataset.blank === void 0) last.dataset.blank = "0";
-    if (!last || ["codeblock", "math", "mermaid", "table", "hr", "toc", "callout"].includes(last.dataset.type) || nodeToMd(last).trim()) {
+    if (!last || ["codeblock", "math", "mermaid", "fence", "table", "hr", "toc", "callout"].includes(last.dataset.type) || nodeToMd(last).trim()) {
       const p = buildTextBlock("");
       p.dataset.blank = "0";
       editor.appendChild(p);
@@ -9181,6 +9373,12 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   }
 
   // src/modules/parser.js
+  function buildCodeOrFence(lang, code2, fence2 = "```") {
+    const clean = String(lang || "").trim().split(/\s+/)[0];
+    if (/^mermaid$/i.test(clean)) return buildMermaidBlock(code2);
+    if (clean && hasFenceRenderer(clean)) return buildFenceBlock(clean, code2, fence2);
+    return buildCodeblock(String(lang || "").trim(), code2, fence2);
+  }
   var REF_DEF_RE = /^( {0,3})\[([^\]^]+)\]:[ \t]*<?([^\s>]+)>?(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/;
   function collectReferenceDefinitions(lines) {
     const refs = {}, defs = [], indices = [];
@@ -9248,7 +9446,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
         const code2 = String(n.literal || "").replace(/\n$/, "");
         if (n.fenced) {
           const lang = String(n.info || "").trim().split(/\s+/)[0];
-          return add2(/^mermaid$/i.test(lang) ? buildMermaidBlock(code2) : buildCodeblock(lang, code2, n.markup || "```"));
+          return add2(buildCodeOrFence(lang, code2, n.markup || "```"));
         }
         return add2(buildIndentedCodeblock(code2));
       }
@@ -9412,7 +9610,9 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
           i2++;
         }
         i2++;
-        push(/^mermaid$/i.test(lang) ? buildMermaidBlock(buf.join("\n").replace(/[\uE000\uE001]/g, "")) : buildCodeblock(lang, buf.join("\n"), fence2));
+        const codeRaw = buf.join("\n"), cleanLang = lang.trim().split(/\s+/)[0];
+        const keepMark = !/^mermaid$/i.test(cleanLang) && !hasFenceRenderer(cleanLang);
+        push(buildCodeOrFence(lang, keepMark ? codeRaw : codeRaw.replace(/[\uE000\uE001]/g, ""), fence2));
         continue;
       }
       if (/^(?: {4}|\t)/.test(clean)) {
@@ -9615,6 +9815,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
         });
       }
     }
+    renderPendingFenceBlocks();
     ensureMathEngine().then(() => {
       if (MathEngine.katex) {
         $$(".math-inline,.math-block").forEach((mb) => {
@@ -9918,30 +10119,45 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     defs.forEach((def) => {
       if (!mapping.has(def.id)) mapping.set(def.id, String(mapping.size + 1));
     });
-    let changed = false;
+    const orderedDefs = defs.slice().sort((a, b) => Number(mapping.get(a.id)) - Number(mapping.get(b.id)));
+    const defIndexes = new Set(defs.map((def) => def.index));
+    const insertDefIndex = defs.length ? Math.max(...defIndexes) : -1;
+    const labelChanged = defs.some((def) => mapping.get(def.id) !== def.id);
+    const orderChanged = orderedDefs.some((def, i2) => def.index !== defs[i2].index);
+    let changed = labelChanged || orderChanged;
     let replaceFence = null;
-    parts.lines = parts.lines.map((line, index) => {
-      const def = defs.find((d) => d.index === index);
-      if (def) {
-        const next2 = mapping.get(def.id) || def.id;
-        if (next2 !== def.id) changed = true;
-        return def.indent + "[^" + next2 + "]: " + def.body;
+    const lines = [];
+    const pushLine = (line) => {
+      if (defs.length && line === "" && lines[lines.length - 1] === "") return;
+      lines.push(line);
+    };
+    parts.lines.forEach((line, index) => {
+      if (index === insertDefIndex) {
+        orderedDefs.forEach((def) => {
+          lines.push(def.indent + "[^" + (mapping.get(def.id) || def.id) + "]: " + def.body);
+        });
       }
+      if (defIndexes.has(index)) return;
       const f = fenceInfo(line, replaceFence);
       if (f && !replaceFence) {
         replaceFence = f;
-        return line;
+        pushLine(line);
+        return;
       }
       if (f && f.close) {
         replaceFence = null;
-        return line;
+        pushLine(line);
+        return;
       }
-      if (replaceFence) return line;
+      if (replaceFence) {
+        pushLine(line);
+        return;
+      }
       const next = replaceFootnoteRefs(line, mapping);
       if (next !== line) changed = true;
-      return next;
+      pushLine(next);
     });
-    return changed ? joinSource(parts) : src;
+    return changed ? joinSource(Object.assign({}, parts, { lines })) : src;
   }
 
   // src/modules/doc-model.js
@@ -10655,6 +10871,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   }
   function deferDraftForDoc(doc, md) {
     if (!doc) return;
+    if (State.settings && State.settings.markdown && State.settings.markdown.autoDraft === false) return;
     setTimeout(() => {
       try {
         writeDraft(doc, md == null ? doc.md : md, false);
@@ -10664,6 +10881,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   }
   function saveDraftForDoc(doc) {
     if (!doc) return false;
+    if (State.settings && State.settings.markdown && State.settings.markdown.autoDraft === false) return false;
     return writeDraft(doc, doc.md == null ? "" : String(doc.md), false);
   }
   function saveDraft() {
@@ -11089,7 +11307,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   }
   function rerenderCode(block2, code2, cStart, cEnd) {
     const pre = $("pre", block2);
-    pre.innerHTML = highlightCode(code2, block2.dataset.lang || "text");
+    pre.innerHTML = highlightCode(code2, String(block2.dataset.lang || "text").trim().split(/\s+/)[0] || "text");
     invalidateTextNodes($("code", block2));
     if (cStart !== void 0) setCaret($("code", block2), cStart, cEnd === void 0 ? cStart : cEnd);
     try {
@@ -11461,12 +11679,14 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     let fm = left.match(/^(\s*)(`{3,}|~{3,})(.*)$/);
     if (fm && right === "") {
       const lang = fm[3].trim();
-      const cb = /^mermaid$/i.test(lang) ? buildMermaidBlock("") : buildCodeblock(lang, "");
+      const cleanLang = lang.split(/\s+/)[0];
+      const cb = /^mermaid$/i.test(cleanLang) ? buildMermaidBlock("") : cleanLang && hasFenceRenderer(cleanLang) ? buildFenceBlock(cleanLang, "") : buildCodeblock(lang, "");
       block2.replaceWith(cb);
       const p = buildTextBlock("");
       p.dataset.blank = "0";
       cb.after(p);
       if (cb.dataset.type === "mermaid") toggleMermaidEdit(cb);
+      else if (cb.dataset.type === "fence") toggleFenceEdit(cb);
       else focusBlock(cb, 0);
       reorderLists();
       scheduleMutate();
@@ -11904,7 +12124,8 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
   };
   function currentMd() {
     const md = State.sourceMode ? decodeImages(sourceArea.value) : serialize();
-    const eol = State.settings && State.settings.markdown && State.settings.markdown.eol;
+    const fallback = State.settings && State.settings.markdown && State.settings.markdown.eol;
+    const eol = State.eol || fallback;
     return eol === "crlf" || eol === "lf" ? convertLineEndings(md, eol) : md;
   }
   function captureAnchor() {
@@ -12417,6 +12638,98 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     return { lines: toMarkdownTable(rows, options), rows: rows.length, cols, ragged, delimiter: delimiter2 };
   }
 
+  // src/modules/table-data.js
+  function cellText2(value) {
+    return String(value == null ? "" : value);
+  }
+  function normalizeTable(headers = [], rows = []) {
+    const width = Math.max(1, headers.length, ...rows.map((row) => row.length));
+    const pad2 = (row) => Array.from({ length: width }, (_, i2) => cellText2(row[i2]));
+    return {
+      headers: pad2(headers).map((value, i2) => value || `列 ${i2 + 1}`),
+      rows: rows.map(pad2)
+    };
+  }
+  function filterRows(rows, query) {
+    const keyword = String(query == null ? "" : query).trim().toLowerCase();
+    if (!keyword) return rows.slice();
+    return rows.filter((row) => row.some((value) => cellText2(value).toLowerCase().includes(keyword)));
+  }
+  function numericValue(value) {
+    const text2 = cellText2(value).trim().replace(/,/g, "").replace(/%$/, "");
+    if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text2)) return null;
+    const number = Number(text2);
+    return Number.isFinite(number) ? number : null;
+  }
+  function compareCells(a, b) {
+    const na = numericValue(a), nb = numericValue(b);
+    if (na != null && nb != null) return na - nb;
+    return cellText2(a).localeCompare(cellText2(b), "zh-Hans-CN", { numeric: true, sensitivity: "base" });
+  }
+  function sortRows(rows, column, direction = "asc") {
+    const col = Math.max(0, Number(column) | 0);
+    const factor = direction === "desc" ? -1 : 1;
+    return rows.slice().sort((a, b) => factor * compareCells(a[col], b[col]));
+  }
+  function paginateRows(rows, page = 1, pageSize = 10) {
+    const size = Math.max(1, Number(pageSize) | 0);
+    const total = rows.length;
+    const totalPages = Math.max(1, Math.ceil(total / size));
+    const current = Math.max(1, Math.min(totalPages, Number(page) | 0 || 1));
+    return {
+      rows: rows.slice((current - 1) * size, current * size),
+      page: current,
+      totalPages,
+      total,
+      pageSize: size
+    };
+  }
+  function csvCell(value) {
+    const text2 = cellText2(value);
+    return /[",\n\r]/.test(text2) ? '"' + text2.replace(/"/g, '""') + '"' : text2;
+  }
+  function rowsToCsv(headers, rows) {
+    return [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+  }
+  function moveIndex(index, length, delta) {
+    const i2 = Number(index), n = Math.max(0, Number(length) || 0), step = delta < 0 ? -1 : 1;
+    if (!Number.isInteger(i2) || i2 < 0 || i2 >= n) return -1;
+    const target = i2 + step;
+    return target >= 0 && target < n ? target : -1;
+  }
+
+  // src/modules/table-move.js
+  function moveTableRowElement(tr, delta) {
+    const tbody = tr && tr.parentElement;
+    if (!tbody || tbody.tagName !== "TBODY") return { ok: false, reason: "header" };
+    const rows = Array.from(tbody.rows || []);
+    const index = rows.indexOf(tr);
+    const targetIndex = moveIndex(index, rows.length, delta);
+    if (targetIndex < 0) return { ok: false, reason: delta < 0 ? "first" : "last" };
+    const target = rows[targetIndex];
+    if (delta < 0) tbody.insertBefore(tr, target);
+    else tbody.insertBefore(tr, target.nextSibling);
+    return { ok: true, index, targetIndex };
+  }
+  function moveTableColumnElement(cell, delta) {
+    const table2 = cell && cell.closest ? cell.closest("table") : null;
+    const col = cell ? cell.cellIndex : -1;
+    if (!table2 || col < 0) return { ok: false, reason: "table" };
+    const rows = Array.from(table2.rows || []);
+    const width = rows.length ? rows[0].cells.length : 0;
+    const targetIndex = moveIndex(col, width, delta);
+    if (targetIndex < 0 || rows.some((row) => !row.cells[targetIndex])) {
+      return { ok: false, reason: delta < 0 ? "first" : "last" };
+    }
+    rows.forEach((row) => {
+      const moving = row.cells[col], target = row.cells[targetIndex];
+      if (!moving || !target) return;
+      if (delta < 0) row.insertBefore(moving, target);
+      else row.insertBefore(moving, target.nextSibling);
+    });
+    return { ok: true, index: col, targetIndex };
+  }
+
   // src/modules/table.js
   var cellSel = { active: false, anchor: null, table: null };
   function cellIndexInTable(cell) {
@@ -12730,6 +13043,19 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     const tr = cell.parentElement;
     const col = Array.from(tr.children).indexOf(cell);
     const allRows = $$("tr", table2);
+    if (act === "row-move-up" || act === "row-move-down" || act === "col-move-left" || act === "col-move-right") {
+      const rowMove = act.startsWith("row-move");
+      const delta = act.endsWith("up") || act.endsWith("left") ? -1 : 1;
+      const res = rowMove ? moveTableRowElement(tr, delta) : moveTableColumnElement(cell, delta);
+      if (!res.ok) {
+        toast(rowMove ? res.reason === "header" ? "表头行不能移动" : res.reason === "first" ? "已经是第一行" : "已经是最后一行" : res.reason === "first" ? "已经是第一列" : res.reason === "last" ? "已经是最后一列" : "没有找到表格列");
+        return;
+      }
+      markDirty();
+      saveDraft();
+      emit("history:commit", "struct");
+      return;
+    }
     if (act === "resize") {
       const rows = Math.max(2, Math.min(50, parseInt(prompt("总行数（含表头）", allRows.length), 10) || allRows.length)), cols = Math.max(1, Math.min(20, parseInt(prompt("列数", $$("th,td", allRows[0]).length), 10) || $$("th,td", allRows[0]).length));
       const currentCols = $$("th,td", allRows[0]).length, removed = [];
@@ -13237,6 +13563,7 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
     toggleSource: () => toggleSource,
     toggleSpellcheck: () => toggleSpellcheck,
     toggleTypewriter: () => toggleTypewriter,
+    unregisterCmd: () => unregisterCmd,
     updateBlockType: () => updateBlockType,
     updateHeadingNumbering: () => updateHeadingNumbering,
     updateHeadingStatus: () => updateHeadingStatus,
@@ -18985,6 +19312,503 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     runFind(true);
   }
 
+  // src/modules/commands/registry.js
+  var Cmds = [];
+  function cmd(id, title, hot, run2) {
+    const c = { id, title, hot, run: run2, _hot: null };
+    Cmds.push(c);
+    return c;
+  }
+  function unregisterCmd(idOrCommand) {
+    const index = Cmds.findIndex((c) => c === idOrCommand || c.id === String(idOrCommand));
+    if (index < 0) return false;
+    const [removed] = Cmds.splice(index, 1);
+    try {
+      delete CmdMap[removed.id];
+    } catch (e) {
+    }
+    return true;
+  }
+  function hotLabel(h) {
+    return isMac ? h.replace("Ctrl", "⌘").replace("Alt", "⌥").replace("Shift", "⇧") : h;
+  }
+  var CmdMap = {};
+  function setCmdMap(v) {
+    CmdMap = v;
+  }
+
+  // src/modules/plugins/settings.js
+  var PLUGIN_SETTING_TYPES = /* @__PURE__ */ new Set(["boolean", "number", "text", "textarea", "select", "color"]);
+  function normalizeSettingSchema(schema) {
+    if (!Array.isArray(schema)) return [];
+    const seen = /* @__PURE__ */ new Set();
+    const out = [];
+    for (const raw of schema) {
+      if (!raw || typeof raw !== "object") continue;
+      const key = String(raw.key || "").trim();
+      if (!key || !/^[A-Za-z0-9_.-]+$/.test(key) || seen.has(key)) continue;
+      seen.add(key);
+      const type = PLUGIN_SETTING_TYPES.has(raw.type) ? raw.type : "text";
+      const item = {
+        key,
+        type,
+        label: String(raw.label || key),
+        description: String(raw.description || ""),
+        default: raw.default
+      };
+      if (type === "number") {
+        item.min = Number.isFinite(raw.min) ? raw.min : void 0;
+        item.max = Number.isFinite(raw.max) ? raw.max : void 0;
+        item.step = Number.isFinite(raw.step) ? raw.step : void 0;
+        item.default = clampNumber(raw.default, item);
+      } else if (type === "boolean") {
+        item.default = raw.default === true;
+      } else if (type === "select") {
+        item.options = (Array.isArray(raw.options) ? raw.options : []).map((option) => {
+          if (option && typeof option === "object") return { value: String(option.value), label: String(option.label || option.value) };
+          return { value: String(option), label: String(option) };
+        }).filter((option) => option.value !== "");
+        if (!item.options.length) item.options = [{ value: "", label: "（空）" }];
+        item.default = String(raw.default == null ? item.options[0].value : raw.default);
+        if (!item.options.some((option) => option.value === item.default)) item.default = item.options[0].value;
+      } else {
+        item.default = String(raw.default == null ? "" : raw.default);
+      }
+      out.push(item);
+    }
+    return out;
+  }
+  function clampNumber(value, schema) {
+    let n = Number(value);
+    if (!Number.isFinite(n)) n = Number(schema && schema.default);
+    if (!Number.isFinite(n)) n = 0;
+    if (Number.isFinite(schema.min)) n = Math.max(schema.min, n);
+    if (Number.isFinite(schema.max)) n = Math.min(schema.max, n);
+    return n;
+  }
+  function defaultPluginSettings(schema) {
+    const out = {};
+    for (const item of normalizeSettingSchema(schema)) out[item.key] = item.default;
+    return out;
+  }
+  function pluginBucket(id, create = true) {
+    if (!State.settings) State.settings = {};
+    if (!State.settings.plugins || typeof State.settings.plugins !== "object") State.settings.plugins = {};
+    let bucket = State.settings.plugins[id];
+    if (!bucket && create) {
+      bucket = { enabled: true, settings: {} };
+      State.settings.plugins[id] = bucket;
+    }
+    if (bucket && (!bucket.settings || typeof bucket.settings !== "object")) bucket.settings = {};
+    return bucket || null;
+  }
+  function ensurePluginSettings(id, schema, enabled = true) {
+    const bucket = pluginBucket(id, true);
+    const defaults = defaultPluginSettings(schema);
+    bucket.settings = { ...defaults, ...bucket.settings };
+    if (typeof bucket.enabled !== "boolean") bucket.enabled = enabled !== false;
+    return bucket;
+  }
+  function getPluginSettings(id, schema) {
+    const bucket = pluginBucket(id, true);
+    const defaults = defaultPluginSettings(schema);
+    return { ...defaults, ...bucket.settings || {} };
+  }
+  function setPluginSettings(id, patch, schema) {
+    const bucket = pluginBucket(id, true);
+    const normalizedSchema = normalizeSettingSchema(schema);
+    const next = { ...bucket.settings || {} };
+    for (const item of normalizedSchema) {
+      if (!patch || !Object.prototype.hasOwnProperty.call(patch, item.key)) continue;
+      next[item.key] = coerceSettingValue(item, patch[item.key]);
+    }
+    if (!normalizedSchema.length && patch && typeof patch === "object") {
+      for (const [key, value] of Object.entries(patch)) {
+        if (/^[A-Za-z0-9_.-]+$/.test(key) && (value == null || ["string", "number", "boolean"].includes(typeof value))) next[key] = value;
+      }
+    }
+    bucket.settings = next;
+    saveSettings();
+    return { ...next };
+  }
+  function coerceSettingValue(item, value) {
+    if (item.type === "boolean") return value === true || value === "true" || value === 1;
+    if (item.type === "number") return clampNumber(value, item);
+    if (item.type === "select") {
+      const text2 = String(value == null ? "" : value);
+      return item.options.some((option) => option.value === text2) ? text2 : item.default;
+    }
+    return String(value == null ? "" : value);
+  }
+  function setPluginEnabledState(id, enabled) {
+    const bucket = pluginBucket(id, true);
+    bucket.enabled = !!enabled;
+    saveSettings();
+    return bucket.enabled;
+  }
+  function isPluginEnabledState(id) {
+    const bucket = pluginBucket(id, false);
+    return !bucket || bucket.enabled !== false;
+  }
+  function removePluginSettings(id) {
+    if (!State.settings || !State.settings.plugins) return false;
+    const existed = Object.prototype.hasOwnProperty.call(State.settings.plugins, id);
+    delete State.settings.plugins[id];
+    saveSettings();
+    return existed;
+  }
+
+  // src/modules/plugins/api.js
+  var DEFAULT_PLUGIN_PERMISSIONS = ["commands", "menus", "fence", "settings", "storage"];
+  function normalizePermissions(value) {
+    const list2 = Array.isArray(value) ? value : DEFAULT_PLUGIN_PERMISSIONS;
+    return Array.from(new Set(list2.map((item) => String(item).trim()).filter(Boolean)));
+  }
+  function safeCall(pluginId, label, fn) {
+    try {
+      return fn();
+    } catch (error2) {
+      warnLog("[plugin:" + pluginId + "] " + label + " 失败:", error2);
+      try {
+        toast("插件“" + pluginId + "”执行失败：" + (error2 && error2.message ? error2.message : error2), 3500);
+      } catch (e) {
+      }
+      return void 0;
+    }
+  }
+  function createPluginApi(manifest, disposers) {
+    const permissions = new Set(normalizePermissions(manifest.permissions));
+    const has = (permission) => permissions.has(permission);
+    const requirePermission = (permission) => {
+      if (!has(permission)) throw new Error("插件缺少权限：" + permission);
+    };
+    const addCleanup = (fn) => {
+      if (typeof fn === "function") disposers.push(fn);
+      return fn;
+    };
+    const storageKey = (key) => "me-plugin:" + manifest.id + ":" + key;
+    const api = {
+      id: manifest.id,
+      name: manifest.name,
+      version: manifest.version,
+      permissions: Array.from(permissions),
+      hasPermission: (permission) => has(String(permission)),
+      onCleanup: addCleanup,
+      commands: {
+        register(id, title, hot, run2) {
+          requirePermission("commands");
+          const localId = String(id || "").trim();
+          if (!localId || !/^[A-Za-z0-9_.-]+$/.test(localId)) throw new Error("命令 id 不合法");
+          if (typeof run2 !== "function") throw new Error("命令 run 必须是函数");
+          const fullId = manifest.id + "." + localId;
+          const command = cmd(fullId, String(title || localId), String(hot || ""), () => safeCall(manifest.id, "command " + localId, run2));
+          CmdMap[fullId] = command;
+          addCleanup(() => unregisterCmd(command));
+          return fullId;
+        },
+        unregister(id) {
+          requirePermission("commands");
+          return unregisterCmd(String(id || ""));
+        }
+      },
+      menus: {
+        register(def) {
+          requirePermission("menus");
+          const pluginId = String(def && def.id || manifest.id);
+          const menus = (def && def.menus || []).map((item) => ({
+            ...item,
+            run: typeof item.run === "function" ? (...args) => safeCall(manifest.id, "menu " + (item.id || ""), () => item.run(...args)) : item.run
+          }));
+          registerMenuPlugin({ id: pluginId, name: String(def && def.name || manifest.name), version: String(def && def.version || manifest.version), menus });
+          addCleanup(() => unregisterMenuPlugin(pluginId));
+          return pluginId;
+        },
+        unregister(id) {
+          requirePermission("menus");
+          return unregisterMenuPlugin(String(id || manifest.id));
+        }
+      },
+      fence: {
+        register(lang, render, meta = {}) {
+          requirePermission("fence");
+          const off = registerFenceRenderer(lang, (code2, block2, ctx) => {
+            try {
+              return render(code2, block2, { ...ctx, pluginId: manifest.id });
+            } catch (error2) {
+              warnLog("[plugin:" + manifest.id + "] fence " + lang + " 失败:", error2);
+              throw error2;
+            }
+          }, { ...meta, source: manifest.id });
+          addCleanup(off);
+          return off;
+        }
+      },
+      settings: {
+        get() {
+          requirePermission("settings");
+          return getPluginSettings(manifest.id, manifest.settings);
+        },
+        set(patch) {
+          requirePermission("settings");
+          return setPluginSettings(manifest.id, patch, manifest.settings);
+        }
+      },
+      storage: {
+        get(key, fallback = null) {
+          requirePermission("storage");
+          try {
+            const raw = lsGet(storageKey(String(key)));
+            return raw == null ? fallback : JSON.parse(raw);
+          } catch (e) {
+            return fallback;
+          }
+        },
+        set(key, value) {
+          requirePermission("storage");
+          lsSet(storageKey(String(key)), JSON.stringify(value));
+          return value;
+        },
+        remove(key) {
+          requirePermission("storage");
+          lsRemove(storageKey(String(key)));
+        }
+      },
+      ui: {
+        toast(message, ms) {
+          try {
+            toast(String(message), ms);
+          } catch (e) {
+          }
+        }
+      },
+      log(...args) {
+        try {
+          console.log("[plugin:" + manifest.id + "]", ...args);
+        } catch (e) {
+        }
+      }
+    };
+    return Object.freeze(api);
+  }
+
+  // src/modules/plugins/registry.js
+  var plugins2 = /* @__PURE__ */ new Map();
+  var ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+  function normalizeManifest(def) {
+    if (!def || typeof def !== "object") throw new Error("插件 manifest 必须是对象");
+    const id = String(def.id || "").trim();
+    if (!ID_RE.test(id)) throw new Error("插件 id 不合法：" + def.id);
+    const name = String(def.name || "").trim();
+    if (!name) throw new Error("插件需要 name");
+    const version = String(def.version || "1.0.0").trim() || "1.0.0";
+    if (def.activate != null && typeof def.activate !== "function") throw new Error("插件 activate 必须是函数");
+    if (def.deactivate != null && typeof def.deactivate !== "function") throw new Error("插件 deactivate 必须是函数");
+    const menus = Array.isArray(def.menus) ? def.menus : [];
+    if (menus.length && !menus.every((item) => item && typeof item === "object")) throw new Error("插件 menus 必须是对象数组");
+    return {
+      id,
+      name,
+      version,
+      description: String(def.description || ""),
+      author: String(def.author || ""),
+      builtin: !!def.builtin,
+      permissions: def.permissions,
+      settings: normalizeSettingSchema(def.settings),
+      menus,
+      activate: def.activate || null,
+      deactivate: def.deactivate || null,
+      meta: def.meta && typeof def.meta === "object" ? { ...def.meta } : {}
+    };
+  }
+  function recordView(record) {
+    const manifest = record.manifest;
+    return {
+      id: manifest.id,
+      name: manifest.name,
+      version: manifest.version,
+      description: manifest.description,
+      author: manifest.author,
+      builtin: manifest.builtin,
+      permissions: Array.isArray(manifest.permissions) ? manifest.permissions.slice() : [],
+      settings: manifest.settings.map((item) => ({ ...item, options: item.options ? item.options.slice() : void 0 })),
+      values: getPluginSettings(manifest.id, manifest.settings),
+      menus: manifest.menus.length,
+      status: record.status,
+      enabled: isPluginEnabledState(manifest.id),
+      error: record.error || ""
+    };
+  }
+  function cleanupRecord(record) {
+    const disposers = record.disposers.splice(0).reverse();
+    for (const dispose of disposers) {
+      try {
+        dispose();
+      } catch (error2) {
+        warnLog("[plugin:" + record.manifest.id + "] cleanup 失败:", error2);
+      }
+    }
+    try {
+      unregisterMenuPlugin(record.manifest.id);
+    } catch (e) {
+    }
+  }
+  function registerPlugin(def) {
+    const manifest = normalizeManifest(def);
+    if (plugins2.has(manifest.id)) throw new Error("插件已注册：" + manifest.id);
+    const record = {
+      manifest,
+      status: "registered",
+      api: null,
+      disposers: [],
+      error: ""
+    };
+    plugins2.set(manifest.id, record);
+    ensurePluginSettings(manifest.id, manifest.settings, true);
+    saveSettings();
+    if (isPluginEnabledState(manifest.id)) activatePlugin(manifest.id);
+    return manifest.id;
+  }
+  function activatePlugin(id) {
+    const record = plugins2.get(String(id));
+    if (!record) return false;
+    if (record.status === "active") return true;
+    const disposers = [];
+    try {
+      const api = createPluginApi(record.manifest, disposers);
+      record.api = api;
+      record.disposers = disposers;
+      if (record.manifest.menus.length) {
+        api.menus.register({
+          id: record.manifest.id,
+          name: record.manifest.name,
+          version: record.manifest.version,
+          menus: record.manifest.menus
+        });
+      }
+      if (record.manifest.activate) {
+        const result = record.manifest.activate(api);
+        if (result && typeof result.then === "function") {
+          result.catch((error2) => {
+            record.error = String(error2 && error2.message || error2);
+            record.status = "error";
+            warnLog("[plugin:" + record.manifest.id + "] 异步 activate 失败:", error2);
+          });
+        }
+      }
+      record.status = "active";
+      record.error = "";
+      return true;
+    } catch (error2) {
+      record.error = String(error2 && error2.message || error2);
+      record.status = "error";
+      cleanupRecord(record);
+      record.api = null;
+      warnLog("[plugin:" + record.manifest.id + "] 启用失败:", error2);
+      return false;
+    }
+  }
+  function deactivatePlugin(id) {
+    const record = plugins2.get(String(id));
+    if (!record) return false;
+    if (record.status === "disabled") return true;
+    try {
+      if (record.manifest.deactivate && record.api) record.manifest.deactivate(record.api);
+    } catch (error2) {
+      warnLog("[plugin:" + record.manifest.id + "] deactivate 失败:", error2);
+    }
+    cleanupRecord(record);
+    record.api = null;
+    record.status = "disabled";
+    return true;
+  }
+  function unregisterPlugin(id) {
+    const key = String(id);
+    const record = plugins2.get(key);
+    if (!record) return false;
+    deactivatePlugin(key);
+    plugins2.delete(key);
+    removePluginSettings(key);
+    return true;
+  }
+  function setPluginEnabled(id, enabled) {
+    const record = plugins2.get(String(id));
+    if (!record) return false;
+    setPluginEnabledState(record.manifest.id, !!enabled);
+    if (enabled) return activatePlugin(record.manifest.id);
+    return deactivatePlugin(record.manifest.id);
+  }
+  function getPlugin(id) {
+    const record = plugins2.get(String(id));
+    return record ? recordView(record) : null;
+  }
+  function listPlugins() {
+    return Array.from(plugins2.values()).map(recordView).sort((a, b) => a.builtin === b.builtin ? a.id.localeCompare(b.id) : a.builtin ? -1 : 1);
+  }
+  function getPluginApi(id) {
+    const record = plugins2.get(String(id));
+    return record ? record.api : null;
+  }
+  function resetPluginsForTest() {
+    for (const id of Array.from(plugins2.keys())) {
+      try {
+        deactivatePlugin(id);
+      } catch (e) {
+      }
+    }
+    plugins2.clear();
+    if (State.settings) State.settings.plugins = {};
+  }
+
+  // src/modules/plugins/settings-ui.js
+  function control(item, value) {
+    const id = "plugin-set-" + item.key.replace(/[^A-Za-z0-9_-]/g, "-");
+    const common = 'data-plugin-setting="' + escapeAttr(item.key) + '"';
+    if (item.type === "boolean") {
+      return '<label class="plugin-check"><input type="checkbox" ' + common + (value === true ? " checked" : "") + "> " + escapeHtml(item.label) + "</label>";
+    }
+    if (item.type === "select") {
+      return '<label class="plugin-field"><span>' + escapeHtml(item.label) + '</span><select class="inp" ' + common + ">" + item.options.map((option) => '<option value="' + escapeAttr(option.value) + '"' + (String(value) === option.value ? " selected" : "") + ">" + escapeHtml(option.label) + "</option>").join("") + "</select></label>";
+    }
+    if (item.type === "textarea") {
+      return '<label class="plugin-field"><span>' + escapeHtml(item.label) + '</span><textarea class="inp" rows="3" ' + common + ">" + escapeHtml(value) + "</textarea></label>";
+    }
+    const type = item.type === "number" ? "number" : item.type === "color" ? "color" : "text";
+    const extra = item.type === "number" ? (Number.isFinite(item.min) ? ' min="' + item.min + '"' : "") + (Number.isFinite(item.max) ? ' max="' + item.max + '"' : "") + (Number.isFinite(item.step) ? ' step="' + item.step + '"' : "") : "";
+    return '<label class="plugin-field"><span>' + escapeHtml(item.label) + '</span><input class="inp" id="' + id + '" type="' + type + '" ' + common + extra + ' value="' + escapeAttr(value == null ? "" : value) + '"></label>';
+  }
+  function renderPluginSettings(root = document) {
+    const box = $("#settings-plugins", root);
+    if (!box) return [];
+    const plugins3 = listPlugins();
+    box.hidden = !plugins3.length;
+    box.innerHTML = plugins3.map((plugin) => {
+      const controls = (plugin.settings || []).map((item) => control(item, plugin.values && plugin.values[item.key] != null ? plugin.values[item.key] : item.default)).join("");
+      const status = plugin.status === "error" ? '<div class="plugin-error">' + escapeHtml(plugin.error || "启用失败") + "</div>" : "";
+      return '<section class="plugin-settings" data-plugin-id="' + escapeAttr(plugin.id) + '"><div class="plugin-settings-head"><label class="plugin-check"><input type="checkbox" data-plugin-enabled' + (plugin.enabled ? " checked" : "") + "> <strong>" + escapeHtml(plugin.name) + '</strong></label><span class="easy-hint">' + escapeHtml(plugin.id) + " · v" + escapeHtml(plugin.version) + (plugin.builtin ? " · 内置" : "") + "</span></div>" + (plugin.description ? '<div class="easy-hint">' + escapeHtml(plugin.description) + "</div>" : "") + status + (controls ? '<div class="plugin-settings-fields">' + controls + "</div>" : "") + "</section>";
+    }).join("");
+    return plugins3;
+  }
+  function readControl(input) {
+    if (input.type === "checkbox") return input.checked;
+    if (input.type === "number") return Number(input.value);
+    return input.value;
+  }
+  function applyPluginSettingsPanel(root = document) {
+    const box = $("#settings-plugins", root);
+    if (!box) return;
+    for (const group of $$(".plugin-settings", box)) {
+      const id = group.dataset.pluginId;
+      const plugin = listPlugins().find((item) => item.id === id);
+      if (!plugin) continue;
+      const patch = {};
+      for (const input of $$("[data-plugin-setting]", group)) patch[input.dataset.pluginSetting] = readControl(input);
+      setPluginSettings(id, patch, plugin.settings);
+      const enabledInput = $("[data-plugin-enabled]", group);
+      const enabled = enabledInput ? enabledInput.checked : plugin.enabled;
+      if (enabled !== plugin.enabled) setPluginEnabled(id, enabled);
+    }
+  }
+
   // src/modules/commands/settings.js
   var THEMES = [["github-light", "GitHub Light"], ["github-dark", "GitHub Dark"], ["night", "Night"], ["newsprint", "Newsprint"], ["pixyll", "Pixyll"]];
   function setTheme(name) {
@@ -19015,15 +19839,21 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     $("#set-frontmatter").checked = s.export.frontMatter;
     $("#set-header").value = s.export.header;
     $("#set-footer").value = s.export.footer;
+    renderPluginSettings();
     $("#settings-modal").classList.add("show");
   }
   function commitSettings() {
+    const prev = State.settings || {};
     State.settings = {
+      ...prev,
       image: { mode: $("#set-img-mode").value, directory: $("#set-img-dir").value.trim() || "assets", path: $("#set-img-path").value },
-      markdown: { emoji: $("#set-emoji").checked, autoDraft: $("#set-autodraft").checked, autoSave: $("#set-autosave").checked },
+      // 保留 P1-H 等模块写入的 markdown 子项（如 eol），设置弹窗只覆盖自己负责的字段。
+      markdown: { ...prev.markdown || {}, emoji: $("#set-emoji").checked, autoDraft: $("#set-autodraft").checked, autoSave: $("#set-autosave").checked },
       appearance: { fontSize: Math.max(12, Math.min(24, +$("#set-editor-fs").value || 16)), lineHeight: Math.max(1.2, Math.min(2.4, +$("#set-editor-lh").value || 1.7)), fontFamily: $("#set-editor-font").value.trim() },
-      export: { paper: $("#set-paper").value, orientation: $("#set-orient").value, fontSize: +$("#set-font-size").value || 10.5, imageWidth: +$("#set-img-width").value || 100, margin: +$("#set-margin").value || 64, frontMatter: $("#set-frontmatter").checked, header: $("#set-header").value, footer: $("#set-footer").value }
+      export: { paper: $("#set-paper").value, orientation: $("#set-orient").value, fontSize: +$("#set-font-size").value || 10.5, imageWidth: +$("#set-img-width").value || 100, margin: +$("#set-margin").value || 64, frontMatter: $("#set-frontmatter").checked, header: $("#set-header").value, footer: $("#set-footer").value },
+      plugins: { ...prev.plugins || {} }
     };
+    applyPluginSettingsPanel();
     saveSettings();
     applyAppearance();
     if (!State.settings.markdown.autoDraft) {
@@ -19464,21 +20294,6 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     refreshTrashUi: () => refreshTrashUi,
     renderTrashList: () => renderTrashList
   });
-
-  // src/modules/commands/registry.js
-  var Cmds = [];
-  function cmd(id, title, hot, run2) {
-    const c = { id, title, hot, run: run2, _hot: null };
-    Cmds.push(c);
-    return c;
-  }
-  function hotLabel(h) {
-    return isMac ? h.replace("Ctrl", "⌘").replace("Alt", "⌥").replace("Shift", "⇧") : h;
-  }
-  var CmdMap = {};
-  function setCmdMap(v) {
-    CmdMap = v;
-  }
 
   // src/modules/commands/menus.js
   var MENUS = [
@@ -24480,6 +25295,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     closeTableEnhance: () => closeTableEnhance,
     compareCells: () => compareCells,
     filterRows: () => filterRows,
+    moveIndex: () => moveIndex,
     normalizeTable: () => normalizeTable,
     openTableEnhance: () => openTableEnhance,
     paginateRows: () => paginateRows,
@@ -24487,62 +25303,6 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     sortRows: () => sortRows,
     tableEnhance: () => tableEnhance
   });
-
-  // src/modules/table-data.js
-  function cellText2(value) {
-    return String(value == null ? "" : value);
-  }
-  function normalizeTable(headers = [], rows = []) {
-    const width = Math.max(1, headers.length, ...rows.map((row) => row.length));
-    const pad2 = (row) => Array.from({ length: width }, (_, i2) => cellText2(row[i2]));
-    return {
-      headers: pad2(headers).map((value, i2) => value || `列 ${i2 + 1}`),
-      rows: rows.map(pad2)
-    };
-  }
-  function filterRows(rows, query) {
-    const keyword = String(query == null ? "" : query).trim().toLowerCase();
-    if (!keyword) return rows.slice();
-    return rows.filter((row) => row.some((value) => cellText2(value).toLowerCase().includes(keyword)));
-  }
-  function numericValue(value) {
-    const text2 = cellText2(value).trim().replace(/,/g, "").replace(/%$/, "");
-    if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text2)) return null;
-    const number = Number(text2);
-    return Number.isFinite(number) ? number : null;
-  }
-  function compareCells(a, b) {
-    const na = numericValue(a), nb = numericValue(b);
-    if (na != null && nb != null) return na - nb;
-    return cellText2(a).localeCompare(cellText2(b), "zh-Hans-CN", { numeric: true, sensitivity: "base" });
-  }
-  function sortRows(rows, column, direction = "asc") {
-    const col = Math.max(0, Number(column) | 0);
-    const factor = direction === "desc" ? -1 : 1;
-    return rows.slice().sort((a, b) => factor * compareCells(a[col], b[col]));
-  }
-  function paginateRows(rows, page = 1, pageSize = 10) {
-    const size = Math.max(1, Number(pageSize) | 0);
-    const total = rows.length;
-    const totalPages = Math.max(1, Math.ceil(total / size));
-    const current = Math.max(1, Math.min(totalPages, Number(page) | 0 || 1));
-    return {
-      rows: rows.slice((current - 1) * size, current * size),
-      page: current,
-      totalPages,
-      total,
-      pageSize: size
-    };
-  }
-  function csvCell(value) {
-    const text2 = cellText2(value);
-    return /[",\n\r]/.test(text2) ? '"' + text2.replace(/"/g, '""') + '"' : text2;
-  }
-  function rowsToCsv(headers, rows) {
-    return [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
-  }
-
-  // src/modules/p1b.js
   var MODAL_ID = "p1b-table-modal";
   var CTX_ID = "p1b-table-ctx";
   var tableState = { block: null, headers: [], rows: [], query: "", sortCol: -1, sortDir: "asc", page: 1, pageSize: 10 };
@@ -25931,10 +26691,14 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function easyConvertEol(mode) {
     const target = String(mode).toLowerCase() === "crlf" ? "crlf" : "lf";
     if (!State.settings.markdown) State.settings.markdown = {};
-    if (State.settings.markdown.eol === target) {
+    const current = State.eol || State.settings.markdown.eol || "lf";
+    if (current === target) {
       toast("已经是 " + (target === "crlf" ? "CRLF" : "LF") + " 换行");
       return false;
     }
+    State.eol = target;
+    const doc = activeDoc();
+    if (doc) doc.eol = target;
     State.settings.markdown.eol = target;
     saveSettings();
     if (State.sourceMode) {
@@ -25946,6 +26710,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     markDirty();
     saveDraft();
     commitHistory("struct");
+    updateFileStatus();
     toast("已转为 " + (target === "crlf" ? "CRLF" : "LF") + " 换行");
     return true;
   }
@@ -25967,23 +26732,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       toast("请先把光标放到表格单元格");
       return false;
     }
-    const tr = cell.parentElement;
-    const tbody = tr && tr.parentElement;
-    if (!tbody || tbody.tagName !== "TBODY") {
-      toast("表头行不能移动");
+    const res = moveTableRowElement(cell.parentElement, delta);
+    if (!res.ok) {
+      toast(res.reason === "header" ? "表头行不能移动" : res.reason === "first" ? "已经是第一行" : "已经是最后一行");
       return false;
     }
-    const rows = Array.from(tbody.rows || []);
-    const index = rows.indexOf(tr);
-    const target = rows[index + (delta < 0 ? -1 : 1)];
-    if (index < 0 || !target) {
-      toast(delta < 0 ? "已经是第一行" : "已经是最后一行");
-      return false;
-    }
-    if (delta < 0) tbody.insertBefore(tr, target);
-    else tbody.insertBefore(tr, target.nextSibling);
-    const block2 = cell.closest(".table-block");
-    return afterTableMove(block2, delta < 0 ? "上移当前行" : "下移当前行");
+    return afterTableMove(cell.closest(".table-block"), delta < 0 ? "上移当前行" : "下移当前行");
   }
   function moveTableColumn(delta) {
     const cell = activeCell();
@@ -25991,27 +26745,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       toast("请先把光标放到表格单元格");
       return false;
     }
-    const table2 = cell.closest("table");
-    const col = cell.cellIndex;
-    if (!table2 || col < 0) {
-      toast("没有找到表格列");
+    const res = moveTableColumnElement(cell, delta);
+    if (!res.ok) {
+      toast(res.reason === "first" ? "已经是第一列" : res.reason === "last" ? "已经是最后一列" : "没有找到表格列");
       return false;
     }
-    const rows = Array.from(table2.rows || []);
-    const targetIndex = col + (delta < 0 ? -1 : 1);
-    if (targetIndex < 0 || rows.some((row) => !row.cells[targetIndex])) {
-      toast(delta < 0 ? "已经是第一列" : "已经是最后一列");
-      return false;
-    }
-    rows.forEach((row) => {
-      const moving = row.cells[col];
-      const target = row.cells[targetIndex];
-      if (!moving || !target) return;
-      if (delta < 0) row.insertBefore(moving, target);
-      else row.insertBefore(moving, target.nextSibling);
-    });
-    const block2 = cell.closest(".table-block");
-    return afterTableMove(block2, delta < 0 ? "左移当前列" : "右移当前列");
+    return afterTableMove(cell.closest(".table-block"), delta < 0 ? "左移当前列" : "右移当前列");
   }
   function styleValue(id, fallback) {
     const el = $("#" + id);
@@ -26027,7 +26766,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const mask = document.createElement("div");
     mask.className = "modal-mask";
     mask.id = "p1h-format-modal";
-    mask.innerHTML = '<div class="modal easy-modify-modal"><div class="modal-head">格式增强</div><div class="modal-body"><div class="easy-section"><div class="easy-title">换行符 <span id="p1h-eol-current" class="easy-hint"></span></div><div class="easy-row"><button class="btn" data-p1h="eol-lf">转为 LF</button><button class="btn" data-p1h="eol-crlf">转为 CRLF</button></div></div><div class="easy-section"><div class="easy-title">脚注</div><div class="easy-row"><button class="btn" data-p1h="footnote">按首次引用重编号</button><span class="easy-hint">保留定义块位置，只改标签</span></div></div><div class="easy-section"><div class="easy-title">文字颜色</div><div class="easy-row"><input id="p1h-color-picker" class="inp" type="color" value="#d93025"><input id="p1h-color" class="inp" value="#d93025" placeholder="#d93025 或 rgb(...)"><button class="btn" data-p1h="color">应用颜色</button></div></div><div class="easy-section"><div class="easy-title">背景色</div><div class="easy-row"><input id="p1h-bg-picker" class="inp" type="color" value="#fff3bf"><input id="p1h-bg" class="inp" value="#fff3bf" placeholder="#fff3bf 或 rgba(...)"><button class="btn" data-p1h="background">应用背景</button></div></div><div class="easy-section"><div class="easy-title">字体族</div><div class="easy-row"><input id="p1h-font" class="inp" value="&quot;Microsoft YaHei&quot;, sans-serif" placeholder="字体族，如 serif"><button class="btn" data-p1h="font-family">应用字体</button></div></div></div><div class="modal-foot"><button class="btn" data-p1h="close">关闭</button></div></div>';
+    mask.innerHTML = '<div class="modal easy-modify-modal"><div class="modal-head">格式增强</div><div class="modal-body"><div class="easy-section"><div class="easy-title">换行符 <span id="p1h-eol-current" class="easy-hint"></span></div><div class="easy-row"><button class="btn" data-p1h="eol-lf">转为 LF</button><button class="btn" data-p1h="eol-crlf">转为 CRLF</button></div></div><div class="easy-section"><div class="easy-title">脚注</div><div class="easy-row"><button class="btn" data-p1h="footnote">按首次引用重编号</button><span class="easy-hint">按首次引用编号并重排定义块</span></div></div><div class="easy-section"><div class="easy-title">文字颜色</div><div class="easy-row"><input id="p1h-color-picker" class="inp" type="color" value="#d93025"><input id="p1h-color" class="inp" value="#d93025" placeholder="#d93025 或 rgb(...)"><button class="btn" data-p1h="color">应用颜色</button></div></div><div class="easy-section"><div class="easy-title">背景色</div><div class="easy-row"><input id="p1h-bg-picker" class="inp" type="color" value="#fff3bf"><input id="p1h-bg" class="inp" value="#fff3bf" placeholder="#fff3bf 或 rgba(...)"><button class="btn" data-p1h="background">应用背景</button></div></div><div class="easy-section"><div class="easy-title">字体族</div><div class="easy-row"><input id="p1h-font" class="inp" value="&quot;Microsoft YaHei&quot;, sans-serif" placeholder="字体族，如 serif"><button class="btn" data-p1h="font-family">应用字体</button></div></div></div><div class="modal-foot"><button class="btn" data-p1h="close">关闭</button></div></div>';
     document.body.appendChild(mask);
     if (modalBound) return;
     modalBound = true;
@@ -26095,8 +26834,47 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     bootstrapCommands();
     setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
     ensureModal2();
+    const eolBtn = $("#st-eol");
+    if (eolBtn && !eolBtn.dataset.bound) {
+      eolBtn.dataset.bound = "1";
+      eolBtn.addEventListener("click", () => easyConvertEol(State.eol === "crlf" ? "lf" : "crlf"));
+    }
+    updateFileStatus();
     buildMenus();
   }
+
+  // src/modules/plugins/index.js
+  var plugins_exports = {};
+  __export(plugins_exports, {
+    DEFAULT_PLUGIN_PERMISSIONS: () => DEFAULT_PLUGIN_PERMISSIONS,
+    activatePlugin: () => activatePlugin,
+    applyPluginSettingsPanel: () => applyPluginSettingsPanel,
+    createPluginApi: () => createPluginApi,
+    deactivatePlugin: () => deactivatePlugin,
+    defaultPluginSettings: () => defaultPluginSettings,
+    ensurePluginSettings: () => ensurePluginSettings,
+    getFenceRenderer: () => getFenceRenderer,
+    getPlugin: () => getPlugin,
+    getPluginApi: () => getPluginApi,
+    getPluginSettings: () => getPluginSettings,
+    hasFenceRenderer: () => hasFenceRenderer,
+    isPluginEnabledState: () => isPluginEnabledState,
+    listFenceRenderers: () => listFenceRenderers,
+    listPlugins: () => listPlugins,
+    normalizeManifest: () => normalizeManifest,
+    normalizeSettingSchema: () => normalizeSettingSchema,
+    registerFenceRenderer: () => registerFenceRenderer,
+    registerPlugin: () => registerPlugin,
+    removePluginSettings: () => removePluginSettings,
+    renderPluginSettings: () => renderPluginSettings,
+    resetFenceRenderersForTest: () => resetFenceRenderersForTest,
+    resetPluginsForTest: () => resetPluginsForTest,
+    setPluginEnabled: () => setPluginEnabled,
+    setPluginEnabledState: () => setPluginEnabledState,
+    setPluginSettings: () => setPluginSettings,
+    unregisterFenceRenderer: () => unregisterFenceRenderer,
+    unregisterPlugin: () => unregisterPlugin
+  });
 
   // src/modules/public-api.js
   var ME_API = [
@@ -26760,7 +27538,36 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "easyRenumberFootnotes",
     "moveTableRow",
     "moveTableColumn",
-    "applyFormatStyle"
+    "applyFormatStyle",
+    "unregisterCmd",
+    "registerPlugin",
+    "activatePlugin",
+    "deactivatePlugin",
+    "unregisterPlugin",
+    "setPluginEnabled",
+    "getPlugin",
+    "getPluginApi",
+    "listPlugins",
+    "resetPluginsForTest",
+    "normalizeManifest",
+    "registerFenceRenderer",
+    "unregisterFenceRenderer",
+    "getFenceRenderer",
+    "hasFenceRenderer",
+    "listFenceRenderers",
+    "resetFenceRenderersForTest",
+    "normalizeSettingSchema",
+    "defaultPluginSettings",
+    "getPluginSettings",
+    "setPluginSettings",
+    "setPluginEnabledState",
+    "isPluginEnabledState",
+    "removePluginSettings",
+    "ensurePluginSettings",
+    "createPluginApi",
+    "DEFAULT_PLUGIN_PERMISSIONS",
+    "renderPluginSettings",
+    "applyPluginSettingsPanel"
   ];
   var ME_PUBLIC = [
     "$",
@@ -26977,7 +27784,14 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "easyRenumberFootnotes",
     "moveTableRow",
     "moveTableColumn",
-    "applyFormatStyle"
+    "applyFormatStyle",
+    "registerPlugin",
+    "unregisterPlugin",
+    "setPluginEnabled",
+    "listPlugins",
+    "getPlugin",
+    "registerFenceRenderer",
+    "listFenceRenderers"
   ];
   var DEBUG_RE = /^_|^(bind|bootstrap|decode|encode|parse|canonical|cell|topBlock|textNodes|editableRoot|hasUnresolved|mutateDebounce|invalidate|render|sanitize|split|countBlank|blockSig|blockSeparator|mdClass|originalImage|isEmpty|tableToMd|nodeToMd|ensureTrailing|flushBlock|restoreEditor|historyPush|typingBlock|visibleCanonical|selectionViewport|textareaCaret|selectionViewport)/;
   var ME_DEBUG = ME_API.filter((k) => !ME_PUBLIC.includes(k) && DEBUG_RE.test(k));
@@ -26986,7 +27800,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   // src/modules/persisted.js
   function persistedMd2() {
     const md = State.sourceMode ? decodeImages(sourceArea.value) : serialize();
-    const eol = State.settings && State.settings.markdown && State.settings.markdown.eol;
+    const fallback = State.settings && State.settings.markdown && State.settings.markdown.eol;
+    const eol = State.eol || fallback;
     return eol === "crlf" || eol === "lf" ? convertLineEndings(md, eol) : md;
   }
   bindPersistedMd(persistedMd2);
@@ -27050,6 +27865,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     p1e_utils_exports,
     p1g_exports,
     p1h_exports,
+    plugins_exports,
     search_query_exports
   ];
   var API = new Set(ME_API);

@@ -86,7 +86,7 @@ import { openPalette, renderPalette, execPalette, openWorkspaceSearch, paintWork
 import { MENUS, buildMenus, renderMenuItems, refreshMenuChecks, buildSelToolbar, updateSelToolbar, handleAtPath, openRecentRecord, renderRecentPanel, copyRich, showModal, closeModal, openLinkModal, openTableModal, linkTarget, linkCaret, CTX, takeLinkState } from './commands/menus.js';
 import { openVersionHistory } from './commands/version-ui.js';
 export { openVersionHistory, closeVersionHistory, refreshVersionList, createSnapshotNow, previewVersion, restoreVersion, deleteVersionById, clearVersionHistory, bindVersionUi } from './commands/version-ui.js';
-export { Cmds, cmd, hotLabel, CmdMap } from './commands/registry.js';
+export { Cmds, cmd, hotLabel, CmdMap, unregisterCmd } from './commands/registry.js';
 export { setTheme } from './commands/settings.js';
 export * from './commands/search.js';
 export * from './commands/menus.js';

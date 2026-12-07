@@ -4,7 +4,7 @@
 export const $=(s,r=document)=>r.querySelector(s);
 export const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 /* 版本号宏：发版时与 neutralino.config.json 的 version 一同修改；下载地址由版本号推导 */
-export const APP_VERSION='2.5.0';
+export const APP_VERSION='2.6.0';
 export const APP_REPO='https://github.com/YCG1995/MarkEditor',APP_SITE='https://md.ycgi.top';
 export const APP_RELEASE=APP_REPO+'/releases/tag/v'+APP_VERSION;
 /* 调试日志开关：生产环境保持 false，需要诊断时本地改为 true */
@@ -53,14 +53,16 @@ export const DEFAULT_SETTINGS={
   markdown:{emoji:true,autoDraft:true,autoSave:true,staticMarkers:false,eol:'lf'},
   sidebar:{allFiles:false,order:{}},
   appearance:{fontSize:16,lineHeight:1.7,fontFamily:'',pageWidth:null},
-  export:{paper:'A4',orientation:'portrait',fontSize:10.5,imageWidth:100,margin:64,frontMatter:false,header:'',footer:''}
+  export:{paper:'A4',orientation:'portrait',fontSize:10.5,imageWidth:100,margin:64,frontMatter:false,header:'',footer:''},
+  plugins:{}
 };
 export function loadSettings(){try{const saved=JSON.parse(lsGet('me-settings')||'null')||{};State.settings={
   image:Object.assign({},DEFAULT_SETTINGS.image,saved.image),
   markdown:Object.assign({},DEFAULT_SETTINGS.markdown,saved.markdown),
   sidebar:Object.assign({},DEFAULT_SETTINGS.sidebar,saved.sidebar),
   appearance:Object.assign({},DEFAULT_SETTINGS.appearance,saved.appearance),
-  export:Object.assign({},DEFAULT_SETTINGS.export,saved.export)};}catch(e){State.settings=JSON.parse(JSON.stringify(DEFAULT_SETTINGS));}}
+  export:Object.assign({},DEFAULT_SETTINGS.export,saved.export),
+  plugins:Object.assign({},DEFAULT_SETTINGS.plugins,saved.plugins)};}catch(e){State.settings=JSON.parse(JSON.stringify(DEFAULT_SETTINGS));}}
 // 外观设置：字号与缩放相乘，保持 Ctrl+/- 的缩放语义；行高/字体直接覆盖 CSS 变量
 export function applyAppearance(){
   const a=(State.settings&&State.settings.appearance)||{};
@@ -85,6 +87,8 @@ export function updateFileStatus(){
   const el=$('#st-file');if(!el)return;
   el.textContent=(State.dirty?'● ':'')+State.filename;
   el.title=(State.currentPath?State.currentPath+' · ':'')+(State.dirty?'有尚未写入磁盘的修改':'已保存到磁盘；点击重命名');
+  const eol=$('#st-eol');
+  if(eol){const name=State.eol==='crlf'?'CRLF':'LF';eol.textContent=name;eol.title='当前文档换行符：'+name+'；点击切换';}
   $$('#file-tree .tree-row.file.active').forEach(row=>row.classList.toggle('dirty',State.dirty));
   try{document.dispatchEvent(new CustomEvent('me:doc-status'));}catch(e){}
 }

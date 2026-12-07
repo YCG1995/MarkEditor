@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeTable, filterRows, compareCells, sortRows, paginateRows, rowsToCsv } from '../../src/modules/table-data.js';
+import { normalizeTable, filterRows, compareCells, sortRows, paginateRows, rowsToCsv, moveIndex } from '../../src/modules/table-data.js';
 
 test('normalizeTable 补齐列、生成默认表头', () => {
   const data = normalizeTable([], [[1, 2], [3]]);
@@ -62,4 +62,16 @@ test('normalizeTable 处理数组不足与超长行', () => {
   const data = normalizeTable(['H1', 'H2'], [['a'], ['b', 'c', 'd']]);
   assert.deepEqual(data.headers, ['H1', 'H2', '列 3']);
   assert.deepEqual(data.rows, [['a', '', ''], ['b', 'c', 'd']]);
+});
+
+
+test('table-data：行/列索引移动边界', () => {
+  assert.equal(moveIndex(1, 3, -1), 0);
+  assert.equal(moveIndex(1, 3, 1), 2);
+  assert.equal(moveIndex(0, 3, -1), -1);
+  assert.equal(moveIndex(2, 3, 1), -1);
+  assert.equal(moveIndex(-1, 3, 1), -1);
+  assert.equal(moveIndex(3, 3, -1), -1);
+  assert.equal(moveIndex(0, 0, 1), -1);
+  assert.equal(moveIndex('1', '3', 1), 2);
 });

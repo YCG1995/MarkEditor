@@ -31,17 +31,20 @@ async function run(){
 
   test('格式增强：弹窗打开并显示当前换行符',async()=>{
     await load('a\nb');
-    W.ME.State.settings.markdown.eol='lf';
+    W.ME.State.eol='lf';
     W.ME.openFormatEnhance();await sleep(120);
     record(q('#p1h-format-modal')?.classList.contains('show'),'格式增强弹窗打开');
     eq(q('#p1h-eol-current')?.textContent,'当前：LF','显示当前 LF');
+    eq(q('#st-eol')?.textContent,'LF','状态栏显示 LF');
   });
 
   test('格式增强：LF/CRLF 设置写入 currentMd',async()=>{
     await load('a\nb');
-    W.ME.State.settings.markdown.eol='lf';
+    W.ME.State.eol='lf';
     eq(W.ME.easyConvertEol('crlf'),true,'切换 CRLF 成功');
-    eq(W.ME.State.settings.markdown.eol,'crlf','设置保存为 CRLF');
+    eq(W.ME.State.eol,'crlf','当前文档状态为 CRLF');
+    eq(W.ME.State.settings.markdown.eol,'crlf','新文档默认值同步为 CRLF');
+    eq(q('#st-eol')?.textContent,'CRLF','状态栏显示 CRLF');
     record(W.ME.currentMd().includes('\r\n'),'currentMd 使用 CRLF',''+JSON.stringify(W.ME.currentMd()));
     eq(W.ME.serialize(),'a\nb\n','渲染态源码仍保持规范 LF');
     eq(W.ME.persistedMd().includes('\r\n'),true,'持久化/保存文本使用 CRLF');
@@ -50,11 +53,25 @@ async function run(){
     eq(W.ME.persistedMd(),'a\nb\n','持久化文本恢复 LF');
   });
 
-  test('格式增强：脚注按首次引用重编号',async()=>{
+  test('格式增强：脚注按首次引用重编号并重排定义',async()=>{
     await load('A[^b] B[^a] C[^b].\n\n[^a]: Alpha\n[^b]: Beta');
     eq(W.ME.easyRenumberFootnotes(),true,'脚注重编号命令成功');
     await sleep(220);
-    eq(W.ME.serialize(),'A[^1] B[^2] C[^1].\n\n[^2]: Alpha\n[^1]: Beta\n','引用与定义标签同步');
+    eq(W.ME.serialize(),'A[^1] B[^2] C[^1].\n\n[^1]: Beta\n[^2]: Alpha\n','引用与定义标签同步且定义按编号重排');
+  });
+
+  test('格式增强：换行符按标签隔离',async()=>{
+    await load('one');
+    W.ME.State.eol='lf';
+    eq(W.ME.easyConvertEol('crlf'),true,'第一个标签转 CRLF');
+    const first=W.ME.listTabs().find(t=>t.active);
+    W.ME.tabNew();await sleep(260);
+    eq(W.ME.State.eol,'lf','新标签默认 LF');
+    eq(W.ME.currentMd(),'','新标签正文为空');
+    W.ME.switchToDoc(first.id);await sleep(260);
+    eq(W.ME.State.eol,'crlf','切回第一个标签仍为 CRLF');
+    record(W.ME.currentMd().includes('\r\n'),'第一个标签仍输出 CRLF');
+    eq(W.ME.easyConvertEol('lf'),true,'第一个标签切回 LF');
   });
 
   test('格式增强：弹窗执行脚注重编号',async()=>{
@@ -118,6 +135,17 @@ async function run(){
     await sleep(160);
     q('#p1b-table-ctx [data-p1b-plugin="p1h-table-row-down"]')?.click();await sleep(260);
     eq(tableMd(),'| A | B |\n| --- | --- |\n| 3 | 4 |\n| 1 | 2 |','第一行移动到第二行');
+  });
+
+  test('表格：工具栏行列移动按钮',async()=>{
+    await load('| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |');
+    const cell=q('#editor tbody td');W.ME.setCaret(cell,0,1);await frame();
+    const down=q('#editor .table-tools [data-act="row-move-down"]');
+    record(!!down,'工具栏包含下移行按钮');
+    down?.click();await sleep(260);
+    eq(tableMd(),'| A | B |\n| --- | --- |\n| 3 | 4 |\n| 1 | 2 |','工具栏下移当前行');
+    const right=q('#editor .table-tools [data-act="col-move-right"]');
+    record(!!right,'工具栏包含右移列按钮');
   });
 
   test('表格：右移当前列',async()=>{

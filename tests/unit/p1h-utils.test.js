@@ -61,9 +61,9 @@ test('P1-H 换行符：LF/CRLF 转换与检测', () => {
   assert.deepEqual(lineRangeAt(null, 0, 0), [0, 0]);
 });
 
-test('P1-H 脚注：按首次引用重编号并保留定义位置', () => {
+test('P1-H 脚注：按首次引用重编号并重排定义块', () => {
   const md = '# Doc\n\nA[^b] B[^a] C[^b].\n\n[^a]: Alpha\n[^b]: Beta';
-  assert.equal(renumberFootnotes(md), '# Doc\n\nA[^1] B[^2] C[^1].\n\n[^2]: Alpha\n[^1]: Beta');
+  assert.equal(renumberFootnotes(md), '# Doc\n\nA[^1] B[^2] C[^1].\n\n[^1]: Beta\n[^2]: Alpha');
   const ordered = 'A[^a] B[^b] C[^a]\n\n[^a]: A\n[^b]: B';
   assert.equal(renumberFootnotes(ordered), 'A[^1] B[^2] C[^1]\n\n[^1]: A\n[^2]: B');
   assert.equal(renumberFootnotes('plain text'), 'plain text');
@@ -78,8 +78,12 @@ test('P1-H 脚注：未引用定义、代码围栏与行内代码', () => {
   assert.equal(renumberFootnotes(unused), '[^1]: B\n[^2]: A');
   const fenced = '```\n[^a]\n```\n\n[^a]: A';
   assert.equal(renumberFootnotes(fenced), '```\n[^a]\n```\n\n[^1]: A');
+  const separated = 'A[^b]\n\n[^a]: A\n\ntext\n\n[^b]: B';
+  assert.equal(renumberFootnotes(separated), 'A[^1]\n\ntext\n\n[^1]: B\n[^2]: A');
+  const trailing = 'A[^b]\n\n[^a]: A\n[^b]: B\n';
+  assert.equal(renumberFootnotes(trailing), 'A[^1]\n\n[^1]: B\n[^2]: A\n');
   const inline = 'Use `[^a]` and [^b].\n\n[^a]: A\n[^b]: B';
-  assert.equal(renumberFootnotes(inline), 'Use `[^a]` and [^1].\n\n[^2]: A\n[^1]: B');
+  assert.equal(renumberFootnotes(inline), 'Use `[^a]` and [^1].\n\n[^1]: B\n[^2]: A');
   assert.equal(renumberFootnotes('A[^a]'), 'A[^1]');
   const crlf = 'A[^b]\r\n\r\n[^b]: B';
   assert.equal(renumberFootnotes(crlf), 'A[^1]\r\n\r\n[^1]: B');

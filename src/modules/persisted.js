@@ -8,7 +8,8 @@ import { convertLineEndings } from './easy-modify.js';
 
 function persistedMd(){
   const md=State.sourceMode?decodeImages(sourceArea.value):serialize();
-  const eol=State.settings&&State.settings.markdown&&State.settings.markdown.eol;
+  const fallback=State.settings&&State.settings.markdown&&State.settings.markdown.eol;
+  const eol=State.eol||fallback;
   return eol==='crlf'||eol==='lf'?convertLineEndings(md,eol):md;
 }
 bindPersistedMd(persistedMd);

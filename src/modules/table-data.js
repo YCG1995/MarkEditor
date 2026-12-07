@@ -60,3 +60,12 @@ function csvCell(value) {
 export function rowsToCsv(headers, rows) {
   return [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
 }
+
+
+/** 返回行/列索引移动一步后的目标；越界或非法索引返回 -1。 */
+export function moveIndex(index, length, delta) {
+  const i = Number(index), n = Math.max(0, Number(length) || 0), step = delta < 0 ? -1 : 1;
+  if (!Number.isInteger(i) || i < 0 || i >= n) return -1;
+  const target = i + step;
+  return target >= 0 && target < n ? target : -1;
+}

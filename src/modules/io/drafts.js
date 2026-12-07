@@ -64,12 +64,14 @@ export function saveDraftNow(md){
 /* 切换标签时先把 UI 切过去，大文档草稿写入延后到下一轮事件循环。 */
 export function deferDraftForDoc(doc,md){
   if(!doc)return;
+  if(State.settings&&State.settings.markdown&&State.settings.markdown.autoDraft===false)return;
   setTimeout(()=>{try{writeDraft(doc,md==null?doc.md:md,false);}catch(e){}},0);
 }
 
 /* 保存非活动标签的草稿：使用 Doc 自身字段，不读取当前 State 的 filename/path。 */
 export function saveDraftForDoc(doc){
   if(!doc)return false;
+  if(State.settings&&State.settings.markdown&&State.settings.markdown.autoDraft===false)return false;
   return writeDraft(doc,doc.md==null?'':String(doc.md),false);
 }
 

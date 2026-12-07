@@ -661,6 +661,35 @@ export const ME_API=[
   "moveTableRow",
   "moveTableColumn",
   "applyFormatStyle",
+  "unregisterCmd",
+  "registerPlugin",
+  "activatePlugin",
+  "deactivatePlugin",
+  "unregisterPlugin",
+  "setPluginEnabled",
+  "getPlugin",
+  "getPluginApi",
+  "listPlugins",
+  "resetPluginsForTest",
+  "normalizeManifest",
+  "registerFenceRenderer",
+  "unregisterFenceRenderer",
+  "getFenceRenderer",
+  "hasFenceRenderer",
+  "listFenceRenderers",
+  "resetFenceRenderersForTest",
+  "normalizeSettingSchema",
+  "defaultPluginSettings",
+  "getPluginSettings",
+  "setPluginSettings",
+  "setPluginEnabledState",
+  "isPluginEnabledState",
+  "removePluginSettings",
+  "ensurePluginSettings",
+  "createPluginApi",
+  "DEFAULT_PLUGIN_PERMISSIONS",
+  "renderPluginSettings",
+  "applyPluginSettingsPanel"
 ];
 
 /* 分层：ME 只放稳定公共 API；测试/调试符号分别收进 ME_TEST / ME_DEBUG。 */
@@ -675,7 +704,7 @@ export const ME_PUBLIC=[
  "tabNew","tabClose","switchToDoc","listTabs",
  "exportBackup","pickBackupFile","isStandalone","canInstall","promptInstall", "activeCell","tableMove","tableOp","tableInsertRowBelow","copyCellRange","pasteCellRange","clearCellSelection","getSelectedCells",
  "expandAllFolds","toggleFold",
- "openEasyModify","easyHeadingUp","easyHeadingDown","easyFillFenceLanguage","easyReplaceFenceLanguage","easyUnwrapBlock","easyCopyPath","stylizeSelection","registerContextMenuItem","unregisterContextMenuItem","listContextMenuItems","registerMenuPlugin","unregisterMenuPlugin","listMenuPlugins","openFormatEnhance","easyConvertEol","easyRenumberFootnotes","moveTableRow","moveTableColumn","applyFormatStyle"
+ "openEasyModify","easyHeadingUp","easyHeadingDown","easyFillFenceLanguage","easyReplaceFenceLanguage","easyUnwrapBlock","easyCopyPath","stylizeSelection","registerContextMenuItem","unregisterContextMenuItem","listContextMenuItems","registerMenuPlugin","unregisterMenuPlugin","listMenuPlugins","openFormatEnhance","easyConvertEol","easyRenumberFootnotes","moveTableRow","moveTableColumn","applyFormatStyle","registerPlugin","unregisterPlugin","setPluginEnabled","listPlugins","getPlugin","registerFenceRenderer","listFenceRenderers"
 ];
 const DEBUG_RE=/^_|^(bind|bootstrap|decode|encode|parse|canonical|cell|topBlock|textNodes|editableRoot|hasUnresolved|mutateDebounce|invalidate|render|sanitize|split|countBlank|blockSig|blockSeparator|mdClass|originalImage|isEmpty|tableToMd|nodeToMd|ensureTrailing|flushBlock|restoreEditor|historyPush|typingBlock|visibleCanonical|selectionViewport|textareaCaret|selectionViewport)/;
 export const ME_DEBUG=ME_API.filter(k=>!ME_PUBLIC.includes(k)&&DEBUG_RE.test(k));

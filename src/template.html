@@ -105,6 +105,7 @@
     <span class="st-label" id="st-tasks" style="display:none" title="任务完成进度"></span>
     <span class="st-label" id="st-sel" style="display:none"></span>
     <span class="st-label" id="st-file" title="点击重命名">untitled.md</span>
+    <span class="st-btn" id="st-eol" title="当前文档换行符，点击切换">LF</span>
     <span class="st-btn" id="st-hn" title="标题自动编号起始级别，点击循环切换" style="display:none"></span>
     <span class="st-spacer"></span>
     <span class="st-btn" id="st-source">源码</span>
@@ -186,6 +187,7 @@
   <label>行高<input id="set-editor-lh" type="number" min="1.2" max="2.4" step="0.05"></label>
   <label class="full">正文字体（留空使用默认）<input id="set-editor-font" type="text" placeholder="例如：Noto Serif SC, Songti SC, serif"></label>
   <label class="full">页眉<input id="set-header" type="text"></label><label class="full">页脚<input id="set-footer" type="text"></label>
+  <div class="full plugin-settings-wrap" id="settings-plugins" hidden></div>
 </div><div class="modal-foot"><button class="btn" data-close>取消</button><button class="btn" id="settings-reset">恢复默认</button><button class="btn btn-primary" id="settings-ok">保存设置</button></div></div></div>
 
 <!-- 版本历史弹窗 -->

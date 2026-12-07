@@ -1,7 +1,8 @@
 import { blockSeparator, ensureTrailingParagraph } from './serialize.js';
 import { CurrentParseContext, setCurrentParseContext } from './inline-render.js';
 import { State, $, editor, $$ } from './core.js';
-import { buildFrontMatter, buildMermaidBlock, buildCodeblock, buildIndentedCodeblock, buildMathBlock, isSepRow, buildTable, buildTextBlock, buildFootnoteDefinition, buildCallout, buildHtmlP, buildHeadingBlock, buildHtmlBlock, buildHr, buildToc, renderMermaidBlock, loadMermaid, setCompactMode, isCompactMd, compactFragment, compactMode } from './block-build.js';
+import { buildFrontMatter, buildMermaidBlock, buildFenceBlock, buildCodeblock, buildIndentedCodeblock, buildMathBlock, isSepRow, buildTable, buildTextBlock, buildFootnoteDefinition, buildCallout, buildHtmlP, buildHeadingBlock, buildHtmlBlock, buildHr, buildToc, renderMermaidBlock, renderPendingFenceBlocks, loadMermaid, setCompactMode, isCompactMd, compactFragment, compactMode } from './block-build.js';
+import { hasFenceRenderer } from './plugins/fence-registry.js';
 import { parseBlocks } from '../md/block-parser.js';
 import { emit } from './events.js';
 import { MathEngine, loadKatex, renderMath } from './tex.js';
@@ -10,6 +11,14 @@ import { bindParseFragment } from './fragment-bridge.js';
 /* ============================================================
    完整 Markdown 解析器 -> 块的 DocumentFragment
    ============================================================ */
+
+function buildCodeOrFence(lang, code, fence='```') {
+  const clean=String(lang||'').trim().split(/\s+/)[0];
+  if(/^mermaid$/i.test(clean)) return buildMermaidBlock(code);
+  if(clean && hasFenceRenderer(clean)) return buildFenceBlock(clean,code,fence);
+  return buildCodeblock(String(lang||'').trim(),code,fence);
+}
+
 const REF_DEF_RE=/^( {0,3})\[([^\]^]+)\]:[ \t]*<?([^\s>]+)>?(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/;
 // 引用定义预扫描：只收集顶层、非代码块/非 frontmatter 的 `[id]: url`。
 // 旧实现对所有行无条件匹配，会把 fenced code / 缩进代码里的 `[x]: url` 当成定义，
@@ -78,7 +87,7 @@ function projectAstNode(n,frag){
       const code=String(n.literal||'').replace(/\n$/,'');
       if(n.fenced){
         const lang=String(n.info||'').trim().split(/\s+/)[0];
-        return add(/^mermaid$/i.test(lang)?buildMermaidBlock(code):buildCodeblock(lang,code,n.markup||'```'));
+        return add(buildCodeOrFence(lang,code,n.markup||'```'));
       }
       return add(buildIndentedCodeblock(code));
     }
@@ -220,7 +229,12 @@ function parseMarkdownLegacy(md,opts){
       const fence=m[2],lang=m[3].trim();const buf=[];i++;
       const closeRe=new RegExp('^ {0,3}'+fence[0]+'{'+fence.length+',}\\s*$');
       while(i<lines.length&&!closeRe.test(lines[i].replace(/[\uE000\uE001]/g,''))){buf.push(lines[i]);i++;}
-      i++;push(/^mermaid$/i.test(lang)?buildMermaidBlock(buf.join('\n').replace(/[\uE000\uE001]/g,'')):buildCodeblock(lang,buf.join('\n'),fence));continue;
+      i++;
+      // 普通代码块要把源码切换注入的光标标记保留到 DOM，否则 restoreCanonicalMarkers
+      // 找不到落点，切回渲染后光标丢失；渲染块/mermaid 的代码存在 dataset 里，仍剥离标记。
+      const codeRaw=buf.join('\n'),cleanLang=lang.trim().split(/\s+/)[0];
+      const keepMark=!/^mermaid$/i.test(cleanLang)&&!hasFenceRenderer(cleanLang);
+      push(buildCodeOrFence(lang,keepMark?codeRaw:codeRaw.replace(/[\uE000\uE001]/g,''),fence));continue;
     }
     // 缩进代码块：4 空格或 1 个 Tab 起首。空行可以出现在代码块内部，尾部空行不进入代码。
     if(/^(?: {4}|\t)/.test(clean)){
@@ -371,6 +385,7 @@ export function rerenderAsyncBlocks(){
     if(window.mermaid){mermaidBlocks.forEach(b=>renderMermaidBlock(b));}
     else{loadMermaid().then(()=>mermaidBlocks.forEach(b=>renderMermaidBlock(b))).catch(()=>{});}
   }
+  renderPendingFenceBlocks();
   ensureMathEngine().then(()=>{
     if(MathEngine.katex){$$('.math-inline,.math-block').forEach(mb=>{const tex=mb.dataset.tex;const out=$('.math-out',mb);if(tex&&out)out.innerHTML=renderMath(tex,mb.classList.contains('math-block')||mb.classList.contains('math-block-inline'));});}
   }).catch(()=>{});

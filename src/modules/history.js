@@ -40,7 +40,8 @@ export const History={
 };
 export function currentMd(){
   const md=State.sourceMode?decodeImages(sourceArea.value):serialize();
-  const eol=State.settings&&State.settings.markdown&&State.settings.markdown.eol;
+  const fallback=State.settings&&State.settings.markdown&&State.settings.markdown.eol;
+  const eol=State.eol||fallback;
   return eol==='crlf'||eol==='lf'?convertLineEndings(md,eol):md;
 }
 // 渲染模式光标：顶层块号 + 块内文本偏移（表格额外记录行列）；源码模式返回 null

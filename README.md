@@ -4,7 +4,7 @@
 
 一个 HTML 文件就是全部：无需安装、无需联网、无需注册，双击即用。支持数学公式、Mermaid 图表、多主题、导出 Word/HTML/PDF、本地工作区直读直写。
 
-[![version](https://img.shields.io/badge/version-2.5.0-blue)](https://github.com/YCG1995/MarkEditor/releases)
+[![version](https://img.shields.io/badge/version-2.6.0-blue)](https://github.com/YCG1995/MarkEditor/releases)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![platform](https://img.shields.io/badge/platform-cross--platform-orange)](#下载)
 [![online](https://img.shields.io/badge/在线体验-MarkEditor-brightgreen)](#在线体验)
@@ -27,16 +27,16 @@
 
 | 平台 | 下载 |
 | --- | --- |
-| 单文件 HTML（免安装） | [MarkEditor-2.5.0.html](https://github.com/YCG1995/MarkEditor/releases/download/v2.5.0/MarkEditor-2.5.0.html) |
-| Windows 10/11 x64 | [MarkEditor-2.5.0-windows-x64.zip](https://github.com/YCG1995/MarkEditor/releases/download/v2.5.0/MarkEditor-2.5.0-windows-x64.zip) |
-| macOS Intel (x64) | [MarkEditor-2.5.0-macos-x64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.5.0/MarkEditor-2.5.0-macos-x64.tar.gz) |
-| macOS Apple Silicon (M1+) | [MarkEditor-2.5.0-macos-arm64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.5.0/MarkEditor-2.5.0-macos-arm64.tar.gz) |
-| macOS 通用 (Universal) | [MarkEditor-2.5.0-macos-universal.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.5.0/MarkEditor-2.5.0-macos-universal.tar.gz) |
-| Linux x64 | [MarkEditor-2.5.0-linux-x64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.5.0/MarkEditor-2.5.0-linux-x64.tar.gz) |
-| Linux arm64 | [MarkEditor-2.5.0-linux-arm64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.5.0/MarkEditor-2.5.0-linux-arm64.tar.gz) |
-| Linux armhf | [MarkEditor-2.5.0-linux-armhf.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.5.0/MarkEditor-2.5.0-linux-armhf.tar.gz) |
+| 单文件 HTML（免安装） | [MarkEditor-2.6.0.html](https://github.com/YCG1995/MarkEditor/releases/download/v2.6.0/MarkEditor-2.6.0.html) |
+| Windows 10/11 x64 | [MarkEditor-2.6.0-windows-x64.zip](https://github.com/YCG1995/MarkEditor/releases/download/v2.6.0/MarkEditor-2.6.0-windows-x64.zip) |
+| macOS Intel (x64) | [MarkEditor-2.6.0-macos-x64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.6.0/MarkEditor-2.6.0-macos-x64.tar.gz) |
+| macOS Apple Silicon (M1+) | [MarkEditor-2.6.0-macos-arm64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.6.0/MarkEditor-2.6.0-macos-arm64.tar.gz) |
+| macOS 通用 (Universal) | [MarkEditor-2.6.0-macos-universal.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.6.0/MarkEditor-2.6.0-macos-universal.tar.gz) |
+| Linux x64 | [MarkEditor-2.6.0-linux-x64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.6.0/MarkEditor-2.6.0-linux-x64.tar.gz) |
+| Linux arm64 | [MarkEditor-2.6.0-linux-arm64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.6.0/MarkEditor-2.6.0-linux-arm64.tar.gz) |
+| Linux armhf | [MarkEditor-2.6.0-linux-armhf.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.6.0/MarkEditor-2.6.0-linux-armhf.tar.gz) |
 
-更多版本见 [Releases](https://github.com/YCG1995/MarkEditor/releases)。SHA256 校验和见 [SHA256SUMS.txt](https://github.com/YCG1995/MarkEditor/releases/download/v2.5.0/SHA256SUMS.txt)。
+更多版本见 [Releases](https://github.com/YCG1995/MarkEditor/releases)。SHA256 校验和见 [SHA256SUMS.txt](https://github.com/YCG1995/MarkEditor/releases/download/v2.6.0/SHA256SUMS.txt)。
 
 单文件 HTML 下载后直接用浏览器打开，无需安装；桌面版提供本地工作区与文件直读直写。
 
@@ -62,6 +62,7 @@
 - 文字样式：上标/下标、字号/字距增减、清除样式，样式属性白名单校验并支持源码往返
 - 文件树显示排序：同目录拖拽排序并持久化，右键也提供上移/下移；不改磁盘顺序
 - 右键菜单扩展：编辑器、文件树、表格右键统一合并插件注册项
+- 插件宿主：命令、右键菜单、围栏渲染器、设置面板与生命周期管理，见 [插件 API](docs/plugin-api.md)
 - 代码块语法高亮 + 行号/自动换行/折叠 + JSON 整理 + 一键复制
 - Mermaid 图表缩放、拖拽滚动、全屏查看与重新渲染
 - 引用块与 Callout 提示块（TIP / WARNING / INFO 等 9 种）

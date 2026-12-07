@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P1-I plugin host regression</title>
+<style>body{font:13px/1.5 monospace;margin:12px}#result{font-weight:bold;font-size:16px}li.ok{color:#2a7}li.fail{color:#c33}iframe{width:1100px;height:700px;border:1px solid #ccc;display:block;margin-top:12px}</style>
+</head>
+<body>
+<div id="result">RUNNING</div>
+<ul id="log"></ul>
+<iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script>
+const results=[];
+function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✖ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
+function eq(a,b,name){record(Object.is(a,b),name,Object.is(a,b)?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const F=document.getElementById('f');let W,D;
+const q=(sel,root=D)=>root.querySelector(sel);
+const qa=(sel,root=D)=>Array.from(root.querySelectorAll(sel));
+const T=[];const test=(name,fn)=>T.push([name,fn]);
+function frame(){return new Promise(r=>W.requestAnimationFrame(()=>r()));}
+async function load(md){W.ME.State.filename='p1i.md';W.ME.loadMarkdown(md);await sleep(260);}
+let seq=0;
+const nextId=()=>'demo-'+(++seq);
+
+async function run(){
+  W=F.contentWindow;
+  for(let i=0;i<100&&!W.ME;i++)await sleep(100);
+  if(!W.ME)throw new Error('window.ME 未就绪');
+  for(let i=0;i<100;i++){D=W.document;if(D.querySelector('#editor')&&D.contains(W.ME.editor))break;await sleep(100);}
+  D=W.document;await sleep(400);
+
+  test('插件宿主：注册命令、菜单与生命周期',async()=>{
+    W.ME_TEST.resetPluginsForTest();await load('');
+    const id=nextId();let ran=0;
+    W.ME.registerPlugin({
+      id,name:'演示插件',version:'1.0.0',permissions:['commands','menus'],
+      menus:[{id:id+'-menu',label:'演示菜单',contexts:['editor'],run:()=>{ran++;}}],
+      activate(api){api.commands.register('hello','演示命令','',()=>{ran++;});},
+    });
+    const info=W.ME.listPlugins().find(p=>p.id===id);
+    eq(info?.status,'active','插件激活');
+    const command=W.ME_TEST.Cmds.find(c=>c.id===id+'.hello');
+    record(!!command,'命令已注册',command&&command.id);
+    command?.run();eq(ran,1,'命令回调执行');
+    record(!!W.ME_TEST.getContextMenuItem(id+'-menu'),'菜单已注册');
+    eq(W.ME.getPlugin(id)?.menus,1,'菜单数量可查询');
+    eq(W.ME.setPluginEnabled(id,false),true,'禁用插件');
+    eq(W.ME.listPlugins().find(p=>p.id===id)?.status,'disabled','状态为 disabled');
+    record(!W.ME_TEST.Cmds.some(c=>c.id===id+'.hello'),'禁用后命令移除');
+    eq(W.ME.setPluginEnabled(id,true),true,'重新启用');
+    record(W.ME_TEST.Cmds.some(c=>c.id===id+'.hello'),'启用后命令恢复');
+    eq(W.ME.unregisterPlugin(id),true,'反注册插件');
+    eq(W.ME.listPlugins().some(p=>p.id===id),false,'插件列表移除');
+    record(!W.ME_TEST.getContextMenuItem(id+'-menu'),'菜单清理');
+  });
+
+  test('插件宿主：设置 schema 与面板读写',async()=>{
+    W.ME_TEST.resetPluginsForTest();await load('');
+    const id=nextId();
+    W.ME.registerPlugin({
+      id,name:'设置插件',version:'1.0.0',permissions:['settings'],
+      settings:[
+        {key:'mode',type:'select',label:'模式',options:['a','b'],default:'a'},
+        {key:'count',type:'number',label:'数量',default:2,min:1,max:5},
+        {key:'enabled',type:'boolean',label:'开关',default:false},
+      ],
+      activate(api){api.settings.set({mode:'b'});},
+    });
+    eq(W.ME.getPlugin(id)?.values?.mode,'b','activate 可写设置');
+    W.ME.openSettings();await sleep(80);
+    const group=q('#settings-plugins [data-plugin-id="'+id+'"]');
+    record(!!group,'设置面板渲染插件分组');
+    const mode=q('[data-plugin-setting="mode"]',group);if(mode)mode.value='a';
+    const count=q('[data-plugin-setting="count"]',group);if(count)count.value='9';
+    const enabled=q('[data-plugin-setting="enabled"]',group);if(enabled)enabled.checked=true;
+    W.ME_TEST.applyPluginSettingsPanel();
+    const values=W.ME.getPlugin(id)?.values||{};
+    eq(values.mode,'a','select 读回');
+    eq(values.count,5,'number 夹在 max');
+    eq(values.enabled,true,'boolean 读回');
+    W.ME.unregisterPlugin(id);
+  });
+
+  test('插件宿主：围栏渲染器与源码往返',async()=>{
+    W.ME_TEST.resetPluginsForTest();await load('');
+    const id=nextId();
+    W.ME.registerPlugin({
+      id,name:'围栏插件',version:'1.0.0',permissions:['fence'],
+      activate(api){api.fence.register('demo',(code,block,ctx)=>'<strong class="demo-fence">'+code+'</strong>',{title:'Demo'});},
+    });
+    await load('```demo\nhello fence\n```');
+    await sleep(120);
+    const block=q('#editor .fence-block');
+    record(!!block,'生成 fence-block');
+    eq(q('.fence-output',block)?.textContent,'hello fence','渲染器输出');
+    eq(W.ME.serialize(),'```demo\nhello fence\n```\n','fence 源码往返');
+    W.ME.unregisterPlugin(id);
+  });
+
+  test('插件宿主：错误隔离与权限拒绝',async()=>{
+    W.ME_TEST.resetPluginsForTest();await load('');
+    const bad=nextId();
+    let threw=false;
+    try{W.ME.registerPlugin({id:bad,name:'坏插件',activate(){throw new Error('boom');}});}catch(e){threw=true;}
+    eq(threw,false,'activate 抛错不冒泡');
+    eq(W.ME.listPlugins().find(p=>p.id===bad)?.status,'error','失败状态为 error');
+    const denied=nextId();
+    W.ME.registerPlugin({id:denied,name:'无权限插件',permissions:['settings'],activate(api){api.commands.register('x','x','',()=>{});}});
+    eq(W.ME.listPlugins().find(p=>p.id===denied)?.status,'error','缺权限时激活失败');
+    W.ME.unregisterPlugin(bad);W.ME.unregisterPlugin(denied);
+  });
+
+  test('插件宿主：onCleanup 与命令反注册',async()=>{
+    W.ME_TEST.resetPluginsForTest();await load('');
+    const id=nextId();let cleaned=0;
+    W.ME.registerPlugin({
+      id,name:'清理插件',permissions:['commands'],
+      activate(api){api.commands.register('x','X','',()=>{});api.onCleanup(()=>{cleaned++;});},
+    });
+    const full=id+'.x';
+    record(W.ME_TEST.unregisterCmd(full),'命令可反注册');
+    record(!W.ME_TEST.Cmds.some(c=>c.id===full),'反注册后命令消失');
+    W.ME.unregisterPlugin(id);
+    eq(cleaned,1,'卸载触发 onCleanup');
+  });
+
+  for(const [name,fn] of T){D=W.document;try{await fn();}catch(e){record(false,name,e.message);}}
+}
+run().then(()=>{
+  const failed=results.filter(r=>!r.ok).length;
+  document.getElementById('result').textContent=(failed?'FAIL ':'PASS ')+results.length+'/'+results.length+(failed?' | '+results.filter(r=>!r.ok).map(r=>r.name+': '+r.detail).join(' || ').slice(0,1800):'');
+  document.title=(failed?'FAIL ':'PASS ')+results.length+'/'+results.length;
+}).catch(e=>{document.getElementById('result').textContent='ERROR '+e.message;document.title='ERROR';console.error(e);});
+</script>
+</body>
+</html>

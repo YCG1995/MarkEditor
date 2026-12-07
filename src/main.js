@@ -41,6 +41,7 @@ import * as p1e from './modules/p1e.js';
 import * as p1eUtils from './modules/p1e-utils.js';
 import * as p1g from './modules/p1g.js';
 import * as p1h from './modules/p1h.js';
+import * as plugins from './modules/plugins/index.js';
 import * as searchQuery from './modules/search-query.js';
 import { ME_API, ME_PUBLIC, ME_TEST, ME_DEBUG } from './modules/public-api.js';
 // 注入 persistedMd 的实现：core 不再直接依赖 serialize / image-codec。
@@ -92,7 +93,7 @@ bootstrapPwa();
 // bootstrap 完成后再聚合命名空间：供浏览器控制台调试与 E2E 测试访问，避免向全局散落数百个符号。
 const NS = [core, lineType, inlineRender, tex, highlight, blocks, parser, history,
   serialize, caret, input, features, table, paste, commands, io, docx, fold, mobile, appInit, tabs, backup, pwa,
-  workspaceSnapshot, trash, trashUi, recovery, p0, p1, p1b, p1c, p1d, p1dUtils, p1e, p1eUtils, p1g, p1h, searchQuery];
+  workspaceSnapshot, trash, trashUi, recovery, p0, p1, p1b, p1c, p1d, p1dUtils, p1e, p1eUtils, p1g, p1h, plugins, searchQuery];
 const API = new Set(ME_API);
 const PUBLIC = new Set(ME_PUBLIC), TEST = new Set(ME_TEST), DEBUG = new Set(ME_DEBUG);
 const ME = {}, ME_TEST_NS = {}, ME_DEBUG_NS = {};

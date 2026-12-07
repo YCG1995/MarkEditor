@@ -3,6 +3,7 @@ import { $, $$, State, DEFAULT_SETTINGS, saveSettings, applyAppearance, lsRemove
 import { saveDraft } from '../io/drafts.js';
 import { renderMermaidBlock } from '../block-build.js';
 import { emit } from '../events.js';
+import { renderPluginSettings, applyPluginSettingsPanel } from '../plugins/settings-ui.js';
 
 export const THEMES=[['github-light','GitHub Light'],['github-dark','GitHub Dark'],['night','Night'],['newsprint','Newsprint'],['pixyll','Pixyll']];
 export function setTheme(name){
@@ -18,16 +19,22 @@ export function openSettings(){
   $('#set-paper').value=s.export.paper;$('#set-orient').value=s.export.orientation;$('#set-font-size').value=s.export.fontSize;
   $('#set-img-width').value=s.export.imageWidth;$('#set-margin').value=s.export.margin;$('#set-frontmatter').checked=s.export.frontMatter;
   $('#set-header').value=s.export.header;$('#set-footer').value=s.export.footer;
+  renderPluginSettings();
   $('#settings-modal').classList.add('show');
 }
 
 export function commitSettings(){
+  const prev=State.settings||{};
   State.settings={
+    ...prev,
     image:{mode:$('#set-img-mode').value,directory:$('#set-img-dir').value.trim()||'assets',path:$('#set-img-path').value},
-    markdown:{emoji:$('#set-emoji').checked,autoDraft:$('#set-autodraft').checked,autoSave:$('#set-autosave').checked},
+    // 保留 P1-H 等模块写入的 markdown 子项（如 eol），设置弹窗只覆盖自己负责的字段。
+    markdown:{...(prev.markdown||{}),emoji:$('#set-emoji').checked,autoDraft:$('#set-autodraft').checked,autoSave:$('#set-autosave').checked},
     appearance:{fontSize:Math.max(12,Math.min(24,+$('#set-editor-fs').value||16)),lineHeight:Math.max(1.2,Math.min(2.4,+$('#set-editor-lh').value||1.7)),fontFamily:$('#set-editor-font').value.trim()},
-    export:{paper:$('#set-paper').value,orientation:$('#set-orient').value,fontSize:+$('#set-font-size').value||10.5,imageWidth:+$('#set-img-width').value||100,margin:+$('#set-margin').value||64,frontMatter:$('#set-frontmatter').checked,header:$('#set-header').value,footer:$('#set-footer').value}
+    export:{paper:$('#set-paper').value,orientation:$('#set-orient').value,fontSize:+$('#set-font-size').value||10.5,imageWidth:+$('#set-img-width').value||100,margin:+$('#set-margin').value||64,frontMatter:$('#set-frontmatter').checked,header:$('#set-header').value,footer:$('#set-footer').value},
+    plugins:{...(prev.plugins||{})}
   };
+  applyPluginSettingsPanel();
   saveSettings();applyAppearance();
   if(!State.settings.markdown.autoDraft){lsRemove('me-draft');}
   if(!State.settings.markdown.autoSave){clearTimeout(State.autoSaveTimer);}

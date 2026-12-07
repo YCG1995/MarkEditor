@@ -5,6 +5,7 @@ import { inlineRender } from './inline-render.js';
 import { highlightCode } from './highlight.js';
 import { parseFragmentViaBridge } from './fragment-bridge.js';
 import { emit } from './events.js';
+import { getFenceRenderer } from './plugins/fence-registry.js';
 
 const cellRender=t=>t?inlineRender(t):'';
 /* ============================================================
@@ -291,7 +292,8 @@ export function buildCodeblock(lang,code,fence='```'){
   wrap.className='md-block codeblock';wrap.dataset.type='codeblock';
   wrap.dataset.lang=(lang||'').trim();wrap.dataset.fence=fence;wrap.id=uid();
   wrap.setAttribute('contenteditable','false');
-  wrap.innerHTML='<div class="code-actions" contenteditable="false"><span class="code-lang">'+escapeHtml(lang||'plain text')+'</span><button class="code-copy" type="button">复制</button></div><pre>'+highlightCode(code,(lang||'text').trim())+'</pre>';
+  const hlLang=String(lang||'').trim().split(/\s+/)[0]||'text';
+  wrap.innerHTML='<div class="code-actions" contenteditable="false"><span class="code-lang">'+escapeHtml(lang||'plain text')+'</span><button class="code-copy" type="button">复制</button></div><pre>'+highlightCode(code,hlLang)+'</pre>';
   return wrap;
 }
 // 缩进代码块（4 空格/Tab）与 fenced code 共用 DOM，但序列化必须写回缩进形式。
@@ -410,6 +412,83 @@ export function toggleMermaidEdit(block){
     };
   }else{block.dataset.code=ta.value;ta.hidden=true;view.hidden=false;btn.textContent='编辑';renderMermaidBlock(block);emit('history:commit','struct');}
 }
+/* ---- 通用围栏渲染块（插件注册的语言，如 markmap / wavedrom） ---- */
+export function buildFenceBlock(lang, code, fence='```'){
+  const el=document.createElement('div');
+  const cleanLang=String(lang||'').trim().toLowerCase();
+  el.className='md-block fence-block';el.dataset.type='fence';el.dataset.lang=cleanLang;el.dataset.code=String(code||'');el.dataset.fence=fence;el.id=uid();
+  el.setAttribute('contenteditable','false');
+  el.innerHTML='<div class="code-actions" contenteditable="false"><span class="code-lang">'+escapeHtml(cleanLang||'fence')+'</span>'+
+    '<button class="fence-toggle" type="button">编辑</button>'+
+    '<button class="code-copy" type="button">复制</button></div>'+
+    '<div class="fence-view" contenteditable="false"><div class="fence-output"></div><div class="fence-msg"></div></div>'+
+    '<textarea class="fence-edit" hidden spellcheck="false"></textarea>';
+  $('.fence-edit',el).value=String(code||'');
+  requestAnimationFrame(()=>renderFenceBlock(el));
+  return el;
+}
+
+export function renderFenceBlock(block){
+  const lang=String(block&&block.dataset.lang||'').toLowerCase();
+  const code=String(block&&block.dataset.code||'');
+  const renderer=getFenceRenderer(lang);
+  const output=$('.fence-output',block),msg=$('.fence-msg',block);
+  if(!output||!msg)return;
+  block.classList.remove('fallback');
+  const token=(block._fenceToken||0)+1;block._fenceToken=token;
+  if(!renderer){
+    block.classList.add('fallback');
+    output.innerHTML='<pre class="fence-fallback">'+escapeHtml(code)+'</pre>';
+    msg.textContent='（未注册的围栏渲染器：'+lang+'）';
+    return;
+  }
+  if(!code.trim()){output.innerHTML='';msg.textContent='（空内容）';return;}
+  msg.textContent='渲染中…';
+  const ctx={
+    lang, pluginId:renderer.source||'', output, message:text=>{if(block._fenceToken===token)msg.textContent=String(text||'');},
+    theme:State.theme||'', source:code,
+  };
+  let result;
+  try{result=renderer.render(code,block,ctx);}catch(error){
+    if(block._fenceToken!==token)return;
+    block.classList.add('fallback');output.innerHTML='<pre class="fence-fallback">'+escapeHtml(code)+'</pre>';
+    msg.textContent='（渲染失败：'+(error&&error.message||error)+'）';
+    return;
+  }
+  Promise.resolve(result).then(value=>{
+    if(!block.isConnected||block._fenceToken!==token)return;
+    if(typeof value==='string')output.innerHTML=value;
+    block.classList.add('rendered');
+    if(!output.innerHTML.trim())msg.textContent='（渲染器没有输出）';else msg.textContent='';
+    try{block.dispatchEvent(new CustomEvent('me:fence-rendered',{bubbles:true,detail:{lang}}));}catch(e){}
+  }).catch(error=>{
+    if(!block.isConnected||block._fenceToken!==token)return;
+    block.classList.add('fallback');output.innerHTML='<pre class="fence-fallback">'+escapeHtml(code)+'</pre>';
+    msg.textContent='（渲染失败：'+(error&&error.message||error)+'）';
+  });
+}
+
+export function renderPendingFenceBlocks(root=document){
+  if(!root||!root.querySelectorAll)return;
+  root.querySelectorAll('.fence-block:not(.rendered):not(.fallback)').forEach(b=>renderFenceBlock(b));
+}
+
+export function toggleFenceEdit(block){
+  const ta=$('.fence-edit',block),view=$('.fence-view',block),btn=$('.fence-toggle',block);
+  if(ta.hidden){
+    ta.hidden=false;view.hidden=true;btn.textContent='完成';ta.value=block.dataset.code||'';ta.focus();
+    ta.setSelectionRange(ta.value.length,ta.value.length);
+    ta.onkeydown=ev=>{
+      ev.stopPropagation();
+      if(ev.key==='Enter'&&ev.shiftKey){ev.preventDefault();toggleFenceEdit(block);}
+      else if(ev.key==='Escape'){ev.preventDefault();ta.value=block.dataset.code||'';toggleFenceEdit(block);}
+      else if(ev.key==='Tab'){ev.preventDefault();const a=ta.selectionStart,b=ta.selectionEnd;ta.value=ta.value.slice(0,a)+'  '+ta.value.slice(b);ta.selectionStart=ta.selectionEnd=a+2;}
+    };
+  }else{
+    block.dataset.code=ta.value;ta.hidden=true;view.hidden=false;btn.textContent='编辑';renderFenceBlock(block);emit('history:commit','struct');
+  }
+}
+
 export function buildFrontMatter(src){
   const raw=String(src==null?'':src),clean=raw.replace(/[\uE000\uE001]/g,'');
   const el=createBlock('frontmatter');el.className='md-block frontmatter';el.setAttribute('contenteditable','false');el.dataset.src=clean;
@@ -482,8 +561,12 @@ export function buildTable(rows){
     '<button class="tt-btn" data-act="resize" type="button" aria-label="调整表格尺寸">尺寸…</button>'+
     '<button class="tt-btn" data-act="row-add-below" type="button" aria-label="在下方插入行">+ 行</button>'+
     '<button class="tt-btn" data-act="row-del" type="button" aria-label="删除当前行">− 行</button>'+
+    '<button class="tt-btn" data-act="row-move-up" type="button" aria-label="上移当前行" title="上移当前行">↑</button>'+
+    '<button class="tt-btn" data-act="row-move-down" type="button" aria-label="下移当前行" title="下移当前行">↓</button>'+
     '<button class="tt-btn" data-act="col-add-right" type="button" aria-label="在右侧插入列">+ 列</button>'+
     '<button class="tt-btn" data-act="col-del" type="button" aria-label="删除当前列">− 列</button>'+
+    '<button class="tt-btn" data-act="col-move-left" type="button" aria-label="左移当前列" title="左移当前列">←</button>'+
+    '<button class="tt-btn" data-act="col-move-right" type="button" aria-label="右移当前列" title="右移当前列">→</button>'+
     '<button class="tt-btn" data-act="align-left" type="button" aria-label="整列左对齐">左对齐</button>'+
     '<button class="tt-btn" data-act="align-center" type="button" aria-label="整列居中">居中</button>'+
     '<button class="tt-btn" data-act="align-right" type="button" aria-label="整列右对齐">右对齐</button>'+

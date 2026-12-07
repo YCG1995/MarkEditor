@@ -1,7 +1,8 @@
 import { $, editor, State, markDirty, toast, debounce, hasUnresolvedImages, sourceArea, paperScroll } from './core.js';
 import { nodeToMd, cellText, topBlocks, ensureTrailingParagraph, serialize } from './serialize.js';
 import { detectLine, makePrefix } from './line-type.js';
-import { buildTextBlock, buildMermaidBlock, buildCodeblock, toggleMermaidEdit, buildMathBlock, buildHr, ensureCompactEditable, expandCompactBlock, copyCompactState, getBlockBlank, prefixOf } from './block-build.js';
+import { buildTextBlock, buildMermaidBlock, buildFenceBlock, buildCodeblock, toggleMermaidEdit, toggleFenceEdit, buildMathBlock, buildHr, ensureCompactEditable, expandCompactBlock, copyCompactState, getBlockBlank, prefixOf } from './block-build.js';
+import { hasFenceRenderer } from './plugins/fence-registry.js';
 import { highlightCode } from './highlight.js';
 import { inlineRender } from './inline-render.js';
 import { activeCell, tableInsertRowBelow } from './table-dom.js';
@@ -210,7 +211,7 @@ export function syncBlockData(b,info){
 }
 export function rerenderCode(block,code,cStart,cEnd){
   const pre=$('pre',block);
-  pre.innerHTML=highlightCode(code,block.dataset.lang||'text');
+  pre.innerHTML=highlightCode(code,String(block.dataset.lang||'text').trim().split(/\s+/)[0]||'text');
   invalidateTextNodes($('code',block));
   if(cStart!==undefined)setCaret($('code',block),cStart,cEnd===undefined?cStart:cEnd);
   try{block.dispatchEvent(new CustomEvent('me:code-rerendered',{bubbles:true}));}catch(e){}
@@ -490,10 +491,13 @@ export function handleEnter(shift){
   let fm=left.match(/^(\s*)(`{3,}|~{3,})(.*)$/);
   if(fm&&right===''){
     const lang=fm[3].trim();
-    const cb=/^mermaid$/i.test(lang)?buildMermaidBlock(''):buildCodeblock(lang,'');
+    const cleanLang=lang.split(/\s+/)[0];
+    const cb=/^mermaid$/i.test(cleanLang)?buildMermaidBlock(''):(cleanLang&&hasFenceRenderer(cleanLang)?buildFenceBlock(cleanLang,''):buildCodeblock(lang,''));
     block.replaceWith(cb);
     const p=buildTextBlock('');p.dataset.blank='0';cb.after(p);
-    if(cb.dataset.type==='mermaid')toggleMermaidEdit(cb);else focusBlock(cb,0);
+    if(cb.dataset.type==='mermaid')toggleMermaidEdit(cb);
+    else if(cb.dataset.type==='fence')toggleFenceEdit(cb);
+    else focusBlock(cb,0);
     reorderLists();scheduleMutate();emit('history:commit','struct');return;
   }
   // 公式块

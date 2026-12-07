@@ -241,7 +241,7 @@ function replaceFootnoteRefs(line, mapping) {
 
 /**
  * 按首次引用顺序给脚注重编号；未被引用的定义排在已引用定义之后。
- * 只改脚注标签，不移动定义块，保留原有换行符与缩进。
+ * 定义块按新编号重排到最后一个定义位置（通常位于文末），正文中的引用同步替换。
  */
 export function renumberFootnotes(md) {
   const src = String(md == null ? '' : md);
@@ -265,22 +265,34 @@ export function renumberFootnotes(md) {
   const mapping = new Map();
   refs.forEach(id => { if (!mapping.has(id)) mapping.set(id, String(mapping.size + 1)); });
   defs.forEach(def => { if (!mapping.has(def.id)) mapping.set(def.id, String(mapping.size + 1)); });
-  let changed = false;
+
+  const orderedDefs = defs.slice().sort((a, b) => Number(mapping.get(a.id)) - Number(mapping.get(b.id)));
+  const defIndexes = new Set(defs.map(def => def.index));
+  const insertDefIndex = defs.length ? Math.max(...defIndexes) : -1;
+  const labelChanged = defs.some(def => mapping.get(def.id) !== def.id);
+  const orderChanged = orderedDefs.some((def, i) => def.index !== defs[i].index);
+  let changed = labelChanged || orderChanged;
   let replaceFence = null;
-  parts.lines = parts.lines.map((line, index) => {
-    const def = defs.find(d => d.index === index);
-    if (def) {
-      const next = mapping.get(def.id) || def.id;
-      if (next !== def.id) changed = true;
-      return def.indent + '[^' + next + ']: ' + def.body;
+  const lines = [];
+  const pushLine = line => {
+    // 定义块搬走后可能留下连续空行；折叠为单个空行，避免把正文切成多段。
+    if (defs.length && line === '' && lines[lines.length - 1] === '') return;
+    lines.push(line);
+  };
+  parts.lines.forEach((line, index) => {
+    if (index === insertDefIndex) {
+      orderedDefs.forEach(def => {
+        lines.push(def.indent + '[^' + (mapping.get(def.id) || def.id) + ']: ' + def.body);
+      });
     }
+    if (defIndexes.has(index)) return;
     const f = fenceInfo(line, replaceFence);
-    if (f && !replaceFence) { replaceFence = f; return line; }
-    if (f && f.close) { replaceFence = null; return line; }
-    if (replaceFence) return line;
+    if (f && !replaceFence) { replaceFence = f; pushLine(line); return; }
+    if (f && f.close) { replaceFence = null; pushLine(line); return; }
+    if (replaceFence) { pushLine(line); return; }
     const next = replaceFootnoteRefs(line, mapping);
     if (next !== line) changed = true;
-    return next;
+    pushLine(next);
   });
-  return changed ? joinSource(parts) : src;
+  return changed ? joinSource(Object.assign({}, parts, { lines })) : src;
 }

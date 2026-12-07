@@ -1,10 +1,12 @@
 /* P1-H：格式增强与表格格式操作。
    easy_modify 负责换行符/脚注重编号，text_stylize 负责颜色/背景/字体族；
    这里只做命令、弹窗和表格右键菜单接线。 */
-import { $, sourceArea, State, toast, markDirty, saveSettings } from './core.js';
+import { $, sourceArea, State, toast, markDirty, saveSettings, updateFileStatus } from './core.js';
 import { cmd, buildMenus } from './commands.js';
 import { Cmds, setCmdMap } from './commands/registry.js';
 import { activeCell } from './table-dom.js';
+import { activeDoc } from './doc-model.js';
+import { moveTableRowElement, moveTableColumnElement } from './table-move.js';
 import { invalidateBlockMd } from './serialize.js';
 import { commitHistory, currentMd } from './history.js';
 import { saveDraft } from './io/drafts.js';
@@ -39,10 +41,15 @@ function commitMarkdown(next, label) {
 export function easyConvertEol(mode) {
   const target = String(mode).toLowerCase() === 'crlf' ? 'crlf' : 'lf';
   if (!State.settings.markdown) State.settings.markdown = {};
-  if (State.settings.markdown.eol === target) {
+  const current = State.eol || State.settings.markdown.eol || 'lf';
+  if (current === target) {
     toast('已经是 ' + (target === 'crlf' ? 'CRLF' : 'LF') + ' 换行');
     return false;
   }
+  // 换行符属于文档态：只影响当前标签；settings 里的值仅作为新文档默认值。
+  State.eol = target;
+  const doc = activeDoc();
+  if (doc) doc.eol = target;
   State.settings.markdown.eol = target;
   saveSettings();
   if (State.sourceMode) {
@@ -54,6 +61,7 @@ export function easyConvertEol(mode) {
   markDirty();
   saveDraft();
   commitHistory('struct');
+  updateFileStatus();
   toast('已转为 ' + (target === 'crlf' ? 'CRLF' : 'LF') + ' 换行');
   return true;
 }
@@ -75,40 +83,23 @@ function afterTableMove(block, label) {
 export function moveTableRow(delta) {
   const cell = activeCell();
   if (!cell) { toast('请先把光标放到表格单元格'); return false; }
-  const tr = cell.parentElement;
-  const tbody = tr && tr.parentElement;
-  if (!tbody || tbody.tagName !== 'TBODY') { toast('表头行不能移动'); return false; }
-  const rows = Array.from(tbody.rows || []);
-  const index = rows.indexOf(tr);
-  const target = rows[index + (delta < 0 ? -1 : 1)];
-  if (index < 0 || !target) { toast(delta < 0 ? '已经是第一行' : '已经是最后一行'); return false; }
-  if (delta < 0) tbody.insertBefore(tr, target);
-  else tbody.insertBefore(tr, target.nextSibling);
-  const block = cell.closest('.table-block');
-  return afterTableMove(block, delta < 0 ? '上移当前行' : '下移当前行');
+  const res = moveTableRowElement(cell.parentElement, delta);
+  if (!res.ok) {
+    toast(res.reason === 'header' ? '表头行不能移动' : (res.reason === 'first' ? '已经是第一行' : '已经是最后一行'));
+    return false;
+  }
+  return afterTableMove(cell.closest('.table-block'), delta < 0 ? '上移当前行' : '下移当前行');
 }
 
 export function moveTableColumn(delta) {
   const cell = activeCell();
   if (!cell) { toast('请先把光标放到表格单元格'); return false; }
-  const table = cell.closest('table');
-  const col = cell.cellIndex;
-  if (!table || col < 0) { toast('没有找到表格列'); return false; }
-  const rows = Array.from(table.rows || []);
-  const targetIndex = col + (delta < 0 ? -1 : 1);
-  if (targetIndex < 0 || rows.some(row => !row.cells[targetIndex])) {
-    toast(delta < 0 ? '已经是第一列' : '已经是最后一列');
+  const res = moveTableColumnElement(cell, delta);
+  if (!res.ok) {
+    toast(res.reason === 'first' ? '已经是第一列' : (res.reason === 'last' ? '已经是最后一列' : '没有找到表格列'));
     return false;
   }
-  rows.forEach(row => {
-    const moving = row.cells[col];
-    const target = row.cells[targetIndex];
-    if (!moving || !target) return;
-    if (delta < 0) row.insertBefore(moving, target);
-    else row.insertBefore(moving, target.nextSibling);
-  });
-  const block = cell.closest('.table-block');
-  return afterTableMove(block, delta < 0 ? '左移当前列' : '右移当前列');
+  return afterTableMove(cell.closest('.table-block'), delta < 0 ? '左移当前列' : '右移当前列');
 }
 
 function styleValue(id, fallback) {
@@ -129,7 +120,7 @@ function ensureModal() {
   mask.id = 'p1h-format-modal';
   mask.innerHTML = '<div class="modal easy-modify-modal"><div class="modal-head">格式增强</div><div class="modal-body">' +
     '<div class="easy-section"><div class="easy-title">换行符 <span id="p1h-eol-current" class="easy-hint"></span></div><div class="easy-row"><button class="btn" data-p1h="eol-lf">转为 LF</button><button class="btn" data-p1h="eol-crlf">转为 CRLF</button></div></div>' +
-    '<div class="easy-section"><div class="easy-title">脚注</div><div class="easy-row"><button class="btn" data-p1h="footnote">按首次引用重编号</button><span class="easy-hint">保留定义块位置，只改标签</span></div></div>' +
+    '<div class="easy-section"><div class="easy-title">脚注</div><div class="easy-row"><button class="btn" data-p1h="footnote">按首次引用重编号</button><span class="easy-hint">按首次引用编号并重排定义块</span></div></div>' +
     '<div class="easy-section"><div class="easy-title">文字颜色</div><div class="easy-row"><input id="p1h-color-picker" class="inp" type="color" value="#d93025"><input id="p1h-color" class="inp" value="#d93025" placeholder="#d93025 或 rgb(...)"><button class="btn" data-p1h="color">应用颜色</button></div></div>' +
     '<div class="easy-section"><div class="easy-title">背景色</div><div class="easy-row"><input id="p1h-bg-picker" class="inp" type="color" value="#fff3bf"><input id="p1h-bg" class="inp" value="#fff3bf" placeholder="#fff3bf 或 rgba(...)"><button class="btn" data-p1h="background">应用背景</button></div></div>' +
     '<div class="easy-section"><div class="easy-title">字体族</div><div class="easy-row"><input id="p1h-font" class="inp" value="&quot;Microsoft YaHei&quot;, sans-serif" placeholder="字体族，如 serif"><button class="btn" data-p1h="font-family">应用字体</button></div></div>' +
@@ -202,5 +193,11 @@ export function bootstrapP1H() {
   bootstrapCommands();
   setCmdMap(Object.fromEntries(Cmds.map(c => [c.id, c])));
   ensureModal();
+  const eolBtn = $('#st-eol');
+  if (eolBtn && !eolBtn.dataset.bound) {
+    eolBtn.dataset.bound = '1';
+    eolBtn.addEventListener('click', () => easyConvertEol(State.eol === 'crlf' ? 'lf' : 'crlf'));
+  }
+  updateFileStatus();
   buildMenus();
 }

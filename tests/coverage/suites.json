@@ -139,5 +139,11 @@
     "file": "tests/p1h-plugins.test.html",
     "selector": "#result",
     "timeoutMs": 120000
+  },
+  {
+    "name": "p1i-plugins",
+    "file": "tests/p1i-plugins.test.html",
+    "selector": "#result",
+    "timeoutMs": 120000
   }
 ]

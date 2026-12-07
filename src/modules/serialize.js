@@ -236,6 +236,7 @@ export function blockToMdUncached(b){
     case 'reference':return b.dataset.raw||b.textContent;
     case 'math':{const t=(b.dataset.tex||'').replace(/[\uE000\uE001]/g,'');const multi=b.dataset.mathMulti==='1'||(b.dataset.mathMulti===undefined&&/\n/.test(t));return multi?'$$\n'+t+'\n$$':'$$'+t+'$$';}
     case 'mermaid':return '```mermaid\n'+(b.dataset.code||'')+'\n```';
+    case 'fence':{const lang=b.dataset.lang||'',code=b.dataset.code||'',fence=b.dataset.fence||'```';return fence+lang+'\n'+code+(code!==''?'\n':'')+fence;}
     case 'hr':return b.dataset.src||'---';
     case 'toc':return '[TOC]';
     case 'table':return tableToMd(b);
@@ -316,7 +317,7 @@ export function ensureTrailingParagraph(){
   const last=editor.lastElementChild;
   // 文末占位段落显式记录 0，避免被 fallback 当成“普通段落前 1 个空行”
   if(last&&last.dataset.type==='paragraph'&&!nodeToMd(last).trim()&&last.dataset.blank===undefined)last.dataset.blank='0';
-  if(!last||['codeblock','math','mermaid','table','hr','toc','callout'].includes(last.dataset.type)||nodeToMd(last).trim()){
+  if(!last||['codeblock','math','mermaid','fence','table','hr','toc','callout'].includes(last.dataset.type)||nodeToMd(last).trim()){
     const p=buildTextBlock('');p.dataset.blank='0';editor.appendChild(p);
   }
 }
