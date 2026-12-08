@@ -34,11 +34,13 @@ export function highlightCode(code,lang){
   const reKey=isHashComment+'|'+lineComment;
   let re=_hlReCache.get(reKey);
   if(!re){re=new RegExp(
-    '(\\/\\*[\\s\\S]*?\\*\\/|'+(isHashComment?'#[^\\n]*':lineComment==='--'?'--[^\\n]*':'\\/\\/[^\\n]*')+')'+
+    '(\\b(?:https?|ftp):\\/\\/[^\\s<>"]+)'+
+    '|(\\/\\*[\\s\\S]*?\\*\\/|'+(isHashComment?'#[^\\n]*':lineComment==='--'?'--[^\\n]*':'\\/\\/[^\\n]*')+')'+
     '|("""[\\s\\S]*?"""|\'\'\'[\\s\\S]*?\'\'\'|"(?:[^"\\\\\\n]|\\\\.)*"|\'(?:[^\'\\\\\\n]|\\\\.)*\'|`(?:[^`\\\\]|\\\\.)*`)'+
     '|(\\b\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[A-Za-z]*\\b)'+
     '|([A-Za-z_]\\w*)','g');_hlReCache.set(reKey,re);}re.lastIndex=0;
-  const tokenize=src=>src.replace(re,(m,com,str,num,id)=>{
+  const tokenize=src=>src.replace(re,(m,url,com,str,num,id)=>{
+    if(url)return '<span class="tok-url">'+m+'</span>';
     if(com)return '<span class="tok-com">'+m+'</span>';
     if(str)return '<span class="tok-str">'+m+'</span>';
     if(num)return '<span class="tok-num">'+m+'</span>';

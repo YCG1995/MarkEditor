@@ -1,4 +1,4 @@
-import { confirmDiscard, markSaved, editor, toast, recordRecent, lsSet, lsRemove, $, lsGet, getRecent, recentPut, recentAll, updateFileStatus, escapeHtml, ensureHandlePermission, findRecentHandle, EMPTY_IMAGE_SRC, persistedMd, markDirty, escapeAttr, warnLog, log, $$, State, sourceArea, idbDraftPut, idbDraftGet, idbDraftClear } from './core.js';
+import { confirmDiscard, markSaved, markSavedContent, editor, toast, recordRecent, lsSet, lsRemove, $, lsGet, getRecent, recentPut, recentAll, updateFileStatus, escapeHtml, ensureHandlePermission, findRecentHandle, EMPTY_IMAGE_SRC, persistedMd, markDirty, escapeAttr, warnLog, log, $$, State, sourceArea, idbDraftPut, idbDraftGet, idbDraftClear } from './core.js';
 import { loadMarkdown, ensureMathEngine } from './parser.js';
 import { focusBlock, rerenderBlock, rerenderCode, rerenderCell, scheduleMutate, afterImmediate } from './caret.js';
 import { copyText } from './line-type.js';
@@ -144,7 +144,7 @@ export async function resolveSaveHandle(){
   return null;
 }
 export async function fileSave(saveAs){
-  const md=persistedMd();const rev=State.rev;
+  const md=persistedMd();
   let handle=saveAs?null:await resolveSaveHandle();
   if(window.showSaveFilePicker&&(!handle||saveAs)){
     try{
@@ -167,7 +167,7 @@ export async function fileSave(saveAs){
       State.fileHandle=handle;State.filename=handle.name||State.filename;
       State.lastSavedMtime=(await handle.getFile()).lastModified;
       State.autosavePaused=false;
-      markSaved(md,rev);saveDraft();idbDraftClear();
+      markSavedContent(md);saveDraft();idbDraftClear();
       // 版本快照不阻塞保存关键路径：IDB 写入慢时不延长用户等待，也不影响 dirty 竞态判定
       void snapshotVersion('手动保存',md);
       if(State.encoding==='gb18030')toast('已保存 '+State.filename+'（编码已转为 UTF-8）',3200);
@@ -177,7 +177,7 @@ export async function fileSave(saveAs){
   }
   let name=State.filename;
   if(saveAs&&!window.showSaveFilePicker){const v=prompt('文件名',name);if(v===null)return;name=/\.(md|markdown|txt)$/i.test(v)?v:v+'.md';State.filename=name;}
-  download(name,'text/markdown;charset=utf-8',encodeForSave(md));markSaved(md,rev);saveDraft();idbDraftClear();toast('已下载 '+name);
+  download(name,'text/markdown;charset=utf-8',encodeForSave(md));markSavedContent(md);saveDraft();idbDraftClear();toast('已下载 '+name);
   void snapshotVersion('手动保存',md);
 }
 export let imgInput=null;

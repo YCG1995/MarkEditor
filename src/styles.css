@@ -311,10 +311,10 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 .codeblock code{background:none;padding:0;font-size:0;line-height:0;display:block;counter-reset:ln;white-space:pre-wrap;tab-size:4;word-break:break-word;overflow-wrap:anywhere;outline:none}
 .codeblock code:focus,.codeblock code:focus-visible{outline:none}
 /* 行间作为分隔的 \n 文本节点在主容器 font-size:0/line-height:0 下零高度，避免每行之间多出空行；
-   行内真实内容与空行(<br>)在 .ln 恢复正常字号行高；pre-wrap 让长行自动换行 */
+   行内真实内容与空行(<br>)在 .ln 恢复正常字号行高；默认 code-nowrap 横向滚动，显式换行时才折行 */
 .codeblock code .ln{display:block;min-height:1.7em;font-size:14px;line-height:1.7;letter-spacing:.015em;white-space:pre-wrap;overflow-wrap:anywhere}
 .codeblock code.show-ln .ln{padding-left:2.8em}
-.codeblock code.show-ln .ln::before{counter-increment:ln;content:counter(ln);position:absolute;left:0;width:2em;text-align:right;color:var(--muted);font-size:12px;line-height:calc(14px * 1.7 / 12);user-select:none;opacity:.55;font-variant-numeric:tabular-nums}
+.codeblock code.show-ln .ln::before{counter-increment:ln;content:counter(ln);position:absolute;left:0;top:0;bottom:0;width:2em;box-sizing:border-box;padding-right:.35em;display:flex;align-items:center;justify-content:flex-end;line-height:1;text-align:right;color:var(--muted);font-size:12px;user-select:none;opacity:.55;font-variant-numeric:tabular-nums}
 .codeblock code .ln{position:relative}
 .code-actions{position:absolute;top:6px;right:8px;display:flex;gap:6px;align-items:center;opacity:0;transition:opacity .15s ease;z-index:3}
 .codeblock:hover .code-actions,.codeblock.active .code-actions{opacity:1}
@@ -332,7 +332,7 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 .mermaid-msg{font-size:12.5px;color:var(--muted);padding:6px 0}
 .mermaid-fallback{margin:0;width:100%;white-space:pre-wrap;font-family:var(--mono);font-size:13px;color:var(--code-text);background:var(--paper);border:1px dashed var(--border);border-radius:8px;padding:12px}
 .mermaid-edit{width:100%;min-height:160px;font-family:var(--mono);font-size:13.5px;line-height:1.6;background:var(--paper);color:var(--text);border:1px solid var(--accent);border-radius:8px;padding:10px;outline:none;resize:vertical;tab-size:2}
-.tok-kw{color:var(--kw);font-weight:600}.tok-str{color:var(--str)}.tok-com{color:var(--com);font-style:italic}.tok-num{color:var(--num)}.tok-fn{color:var(--fn)}.tok-bi{color:var(--builtin)}
+.tok-kw{color:var(--kw);font-weight:600}.tok-url{color:var(--str);text-decoration:none}.tok-str{color:var(--str)}.tok-com{color:var(--com);font-style:italic}.tok-num{color:var(--num)}.tok-fn{color:var(--fn)}.tok-bi{color:var(--builtin)}
 
 /* hr */
 .hr-block{padding:10px 0;cursor:pointer}

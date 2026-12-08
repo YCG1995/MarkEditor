@@ -63,7 +63,7 @@ function addCodeTools(block) {
       '<button type="button" class="code-tool" data-p1c-code="format" title="格式化 JSON / 去除行尾空格" aria-label="整理代码">整理</button>';
     actions.appendChild(tools);
   }
-  syncCodeTools(block);
+  applyCodePrefs(block);
 }
 
 function applyCodePrefs(block) {
@@ -71,8 +71,9 @@ function applyCodePrefs(block) {
   if (!code) return;
   if (block.dataset.p1cLn === '1') code.classList.add('show-ln');
   else if (block.dataset.p1cLn === '0') code.classList.remove('show-ln');
-  if (block.dataset.p1cWrap === 'nowrap') code.classList.add('code-nowrap');
-  else if (block.dataset.p1cWrap === 'wrap') code.classList.remove('code-nowrap');
+  // 与 Typora 一致：代码块默认横向滚动、不自动换行；显式选择“换行”的块才折行。
+  if (block.dataset.p1cWrap === 'wrap') code.classList.remove('code-nowrap');
+  else code.classList.add('code-nowrap');
   syncCodeTools(block);
 }
 

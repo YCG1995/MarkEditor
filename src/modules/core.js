@@ -4,7 +4,7 @@
 export const $=(s,r=document)=>r.querySelector(s);
 export const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 /* 版本号宏：发版时与 neutralino.config.json 的 version 一同修改；下载地址由版本号推导 */
-export const APP_VERSION='2.9.12';
+export const APP_VERSION='2.9.13';
 export const APP_REPO='https://github.com/YCG1995/MarkEditor',APP_SITE='https://md.ycgi.top';
 export const APP_RELEASE=APP_REPO+'/releases/tag/v'+APP_VERSION;
 /* 调试日志开关：生产环境保持 false，需要诊断时本地改为 true */
@@ -83,6 +83,9 @@ export function bindPersistedMd(fn){_persistedMd=fn;}
 export function persistedMd(){return _persistedMd();}
 /* rev 用于保存竞态：只有写盘期间没有新修改（rev 未变）才清除 dirty。旧调用不传 rev 时按当前值处理。 */
 export function markSaved(md=persistedMd(),rev=State.rev){State.lastSavedMd=md;if(rev===State.rev)State.dirty=false;updateFileStatus();}
+/* 写盘完成后按“当前内容是否仍等于写入内容”判定 dirty：
+   后台重排/重绘可能只增加 rev 而不改内容，不能因此误报未保存；真正的新编辑仍保持 dirty。 */
+export function markSavedContent(md=persistedMd()){State.lastSavedMd=md;State.dirty=persistedMd()!==md;updateFileStatus();}
 export function updateFileStatus(){
   const el=$('#st-file');if(!el)return;
   el.textContent=(State.dirty?'● ':'')+State.filename;

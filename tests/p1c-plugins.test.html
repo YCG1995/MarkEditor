@@ -49,18 +49,38 @@ async function run(){
     eq(blocks.length,2,'渲染两个代码块');
     eq(qa('#editor .codeblock .p1c-code-tools').length,2,'每个代码块都有 P1-C 工具条');
     eq(q('code',blocks[0]).classList.contains('show-ln'),true,'默认显示行号');
+    eq(q('code',blocks[0]).classList.contains('code-nowrap'),true,'默认横向滚动不换行');
     eq(q('[data-p1c-code="ln"]',blocks[0]).getAttribute('aria-pressed'),'true','行号按钮为按下态');
+    eq(q('[data-p1c-code="wrap"]',blocks[0]).getAttribute('aria-pressed'),'false','换行按钮默认未按下');
+  });
+
+  test('代码块 URL 高亮且长行横向滚动',async()=>{
+    W.ME.State.filename='p1c-code-url.md';
+    W.ME.loadMarkdown('```bash\npython check_internal.py --key aione_5a024abf81655399_8d06a8eb60411c0e08e78b74829fded9 --base https://nebulacoder-maas.zte.com.cn/v1 --model mm_max_yjq_01\n```');
+    await sleep(260);
+    const block=q('#editor .codeblock'),code=q('code',block),pre=q('pre',block);
+    record(!!block,'代码块已渲染');
+    record(!!q('.tok-url',code),'URL 识别为 tok-url');
+    eq(qa('.tok-com',code).length,0,'URL 不被误判为 // 注释');
+    record(code.classList.contains('code-nowrap'),'默认不换行');
+    eq(W.getComputedStyle(code).whiteSpace,'pre','默认 white-space 为 pre');
+    record(code.scrollWidth>pre.clientWidth,'超长命令行横向滚动',code.scrollWidth+'/'+pre.clientWidth);
+    const ln=q('.ln',code),ps=W.getComputedStyle(ln,'::before');
+    eq(ps.display,'flex','行号使用 flex 垂直居中');
+    eq(ps.top,'0px','行号贴合行顶');
+    eq(ps.bottom,'0px','行号贴合行底');
   });
 
   test('行号/换行/折叠状态按代码块独立保存',async()=>{
+    W.ME.loadMarkdown(CODE);await sleep(260);
     const blocks=qa('#editor .codeblock');
     q('[data-p1c-code="ln"]',blocks[0]).click();await frame();
     eq(q('code',blocks[0]).classList.contains('show-ln'),false,'关闭第一块行号');
     eq(blocks[0].dataset.p1cLn,'0','第一块记录行号关闭');
     eq(q('code',blocks[1]).classList.contains('show-ln'),true,'第二块行号不受影响 class='+q('code',blocks[1]).className);
     q('[data-p1c-code="wrap"]',blocks[0]).click();await frame();
-    eq(q('code',blocks[0]).classList.contains('code-nowrap'),true,'切换为不换行');
-    eq(blocks[0].dataset.p1cWrap,'nowrap','记录不换行状态');
+    eq(q('code',blocks[0]).classList.contains('code-nowrap'),false,'切换为自动换行');
+    eq(blocks[0].dataset.p1cWrap,'wrap','记录换行状态');
     q('[data-p1c-code="fold"]',blocks[0]).click();await frame();
     eq(blocks[0].classList.contains('p1c-code-folded'),true,'代码块可折叠');
     eq(q('[data-p1c-code="fold"]',blocks[0]).textContent,'展开','折叠按钮变为展开');

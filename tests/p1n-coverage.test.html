@@ -470,6 +470,13 @@ test('menus：路径、菜单、最近记录与富文本复制',async()=>{
   resetDoc('A');
   ME.buildMenus();
   record(qa('#menu-slot .menu-root').length>=5,'buildMenus 生成菜单');
+  const view=ME.MENUS.find(m=>m.label==='视图'),help=ME.MENUS.find(m=>m.label==='帮助');
+  record(!view.items.includes('sidebarAllFiles'),'视图菜单不再包含“文件树：显示所有文件”');
+  record(!view.items.includes('installGuide')&&!view.items.includes('hotkeys'),'视图菜单移除安装与快捷键');
+  record(view.items.some(x=>x.sub==='书签'),'书签菜单已折叠');
+  record(view.items.some(x=>x.sub==='折叠全部'),'折叠菜单已折叠');
+  record(view.items.some(x=>x.sub==='页面宽度'),'页面宽度菜单已折叠');
+  record(help.items.includes('installGuide')&&help.items.includes('hotkeys'),'安装与快捷键移入帮助菜单');
   ME.refreshMenuChecks();
   const host=D.createElement('div');
   ME.renderMenuItems(host,['bold','-']);

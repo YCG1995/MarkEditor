@@ -1,5 +1,5 @@
 /* 自动保存到磁盘：只负责防抖、权限检查与写入，不处理草稿工作区。 */
-import { State, toast, ensureHandlePermission, persistedMd, markSaved, updateFileStatus, log, warnLog, $ } from '../core.js';
+import { State, toast, ensureHandlePermission, persistedMd, markSavedContent, updateFileStatus, log, warnLog, $ } from '../core.js';
 import { activeDoc } from '../doc-model.js';
 import { encodeForSave } from './encoding.js';
 import { maybeAutoSnapshot } from './version-snapshots.js';
@@ -33,7 +33,6 @@ export async function autoSaveToDisk(expectedDocId){
       return false;
     }
     const md=persistedMd();
-    const rev=State.rev;
     if(md===State.lastSavedMd){State.dirty=false;updateFileStatus();return false;}
     const writable=await handle.createWritable();
     await writable.write(encodeForSave(md));await writable.close();
@@ -44,7 +43,7 @@ export async function autoSaveToDisk(expectedDocId){
     }
     State.lastSavedMtime=(await handle.getFile()).lastModified;
     State.lastAutoSaveAt=Date.now();
-    markSaved(md,rev);
+    markSavedContent(md);
     // 自动快照独立节流（10 分钟），不阻塞磁盘写入后的状态更新
     void maybeAutoSnapshot(md);
     // 状态栏短暂显示保存成功，让用户确认自动保存确实生效（不弹 toast 打断写作）

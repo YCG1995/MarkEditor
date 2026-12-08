@@ -1057,7 +1057,7 @@ async function run(){
     A.State.dirty=true;A.State.lastSavedMd='other';
     const p=W.ME.autoSaveToDisk();
     await sleep(20);
-    A.markDirty();
+    A.focusBlock(A.topBlocks()[0],0);A.insertTextAtCaret('新输入');
     release();
     await p;
     ok('保存竞态','自动保存期间输入保持 dirty','写盘结束后 State.dirty',A.State.dirty===true);
@@ -1076,7 +1076,7 @@ async function run(){
     A.State.fileHandle=null;A.State.filename='race.md';A.State.dirty=true;A.State.lastSavedMd='other';
     const p=W.ME.fileSave(false);
     await sleep(20);
-    A.markDirty();
+    A.focusBlock(A.topBlocks()[0],0);A.insertTextAtCaret('新输入');
     release();
     await p;
     ok('保存竞态','手动保存期间输入保持 dirty','写盘结束后 State.dirty',A.State.dirty===true);
@@ -1533,6 +1533,10 @@ async function run(){
     code.focus();
     const focusOutline=W.getComputedStyle(code).outlineStyle;
     ok('样式','编辑聚焦不显示黑色轮廓','outline-style:none',focusOutline==='none',focusOutline);
+    const numPs=W.getComputedStyle(ln,'::before');
+    eq('样式','行号使用 flex 垂直居中','display','flex',numPs.display);
+    eq('样式','行号贴合行顶','top','0px',numPs.top);
+    eq('样式','行号贴合行底','bottom','0px',numPs.bottom);
   }});
 
   for(const t of T){

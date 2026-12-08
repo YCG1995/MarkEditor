@@ -188,7 +188,7 @@ async function testAutosave(){
   w.ME.loadMarkdown('race old content');w.ME.markDirty();w.ME.State.dirty=true;w.ME.State.lastSavedMd='old disk';w.ME.State.rev=1;
   const pending=w.ME.autoSaveToDisk();
   await sleep(20);
-  w.ME.markDirty(); // 模拟写盘期间继续输入
+  w.ME.loadMarkdown('race new content');w.ME.markDirty(); // 模拟写盘期间继续输入
   release();h._state.gate=null;
   const race=await pending;
   ok('保存竞态返回成功',race===true);
@@ -296,7 +296,66 @@ async function testSaveOriginalPath(){
   await w.ME.fileSave(false);
   ok('保存按工作区路径恢复原文件句柄',w.ME.State.fileHandle===h,w.ME.State.fileHandle===h?'restored':'missing');
   ok('保存直接写回原文件而不下载',String(h._state.text).trimEnd()==='manual save content',h._state.text);
+  const active=w.ME_TEST.DocStore.docs.find(d=>d.id===w.ME_TEST.DocStore.activeId);
+  ok('保存后活动文档 dirty 清零',active&&active.dirty===false,active&&String(active.dirty));
+  const tab=d.querySelector('.tab-item.active');
+  ok('保存后标签不再显示未保存点',tab&&!tab.classList.contains('dirty'),tab&&tab.className);
+  const status=d.querySelector('#st-file');
+  ok('保存后状态栏不再显示未保存',status&&!status.textContent.includes('●'),status&&status.textContent);
   w.ME.State.workspaceRoot=null;
+}
+
+async function testSaveWithRevNoise(){
+  const h=makeFileHandle('gate.md','old disk');
+  let release;const gate=new Promise(r=>{release=r;});
+  h._state.gate=gate;
+  resetDoc('gate content','gate.md');
+  w.ME.State.fileHandle=h;w.ME.State.dirty=true;w.ME.State.lastSavedMd='old disk';
+  const beforeMd=w.ME.persistedMd();
+  const p=w.ME.fileSave(false);
+  await sleep(40);
+  w.ME.markDirty();
+  const afterMd=w.ME.persistedMd();
+  ok('markDirty 不改变内容',beforeMd===afterMd,beforeMd.length+'/'+afterMd.length+' '+JSON.stringify(beforeMd.slice(-20))+'/'+JSON.stringify(afterMd.slice(-20)));
+  release();
+  await p;await sleep(160);
+  const active=w.ME_TEST.DocStore.docs.find(d=>d.id===w.ME_TEST.DocStore.activeId);
+  ok('保存期间仅 rev 变化时 dirty 仍清零',active&&active.dirty===false,active&&String(active.dirty));
+  ok('保存期间仅 rev 变化时内容已落盘',String(h._state.text).trimEnd()==='gate content',h._state.text.slice(0,60));
+  const tab=d.querySelector('.tab-item.active');
+  ok('保存期间仅 rev 变化时标签无未保存点',tab&&!tab.classList.contains('dirty'),tab&&tab.className);
+}
+
+async function testSaveWhileTyping(){
+  const h=makeFileHandle('typing.md','old disk');
+  resetDoc('before','typing.md');
+  w.ME.State.fileHandle=h;w.ME.State.dirty=true;w.ME.State.lastSavedMd='old disk';
+  const block=w.ME.topBlocks()[0];
+  w.ME.focusBlock(block,0);
+  w.ME.insertTextAtCaret('X');
+  await w.ME.fileSave(false);
+  await sleep(350);
+  const active=w.ME_TEST.DocStore.docs.find(d=>d.id===w.ME_TEST.DocStore.activeId);
+  ok('输入后立即保存 dirty 清零',active&&active.dirty===false,active&&String(active.dirty));
+  ok('输入后立即保存已写入最新内容',String(h._state.text).includes('X'),h._state.text.slice(0,80));
+  const tab=d.querySelector('.tab-item.active');
+  ok('输入后立即保存标签无未保存点',tab&&!tab.classList.contains('dirty'),tab&&tab.className);
+}
+
+async function testSaveViaPicker(){
+  const h=makeFileHandle('picked.md','old disk');
+  resetDoc('picked save content','picked.md');
+  w.ME.State.dirty=true;w.ME.State.lastSavedMd='old disk';
+  const old=w.showSaveFilePicker;
+  w.showSaveFilePicker=async()=>h;
+  try{
+    await w.ME.fileSave(false);
+    await sleep(120);
+    const active=w.ME_TEST.DocStore.docs.find(d=>d.id===w.ME_TEST.DocStore.activeId);
+    ok('文件选择器保存后 dirty 清零',active&&active.dirty===false,active&&String(active.dirty));
+    const tab=d.querySelector('.tab-item.active');
+    ok('文件选择器保存后标签无未保存点',tab&&!tab.classList.contains('dirty'),tab&&tab.className);
+  }finally{w.showSaveFilePicker=old;}
 }
 
 let started=false;
@@ -313,6 +372,12 @@ async function run(){
     await testAutosave();
     out.textContent='RUNNING save-origin';
     await testSaveOriginalPath();
+    out.textContent='RUNNING save-noise';
+    await testSaveWithRevNoise();
+    out.textContent='RUNNING save-typing';
+    await testSaveWhileTyping();
+    out.textContent='RUNNING save-picker';
+    await testSaveViaPicker();
     out.textContent='RUNNING draft';
     await testDraftQuota();
     out.textContent='RUNNING snapshot';

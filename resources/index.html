@@ -318,10 +318,10 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 .codeblock code{background:none;padding:0;font-size:0;line-height:0;display:block;counter-reset:ln;white-space:pre-wrap;tab-size:4;word-break:break-word;overflow-wrap:anywhere;outline:none}
 .codeblock code:focus,.codeblock code:focus-visible{outline:none}
 /* 行间作为分隔的 \n 文本节点在主容器 font-size:0/line-height:0 下零高度，避免每行之间多出空行；
-   行内真实内容与空行(<br>)在 .ln 恢复正常字号行高；pre-wrap 让长行自动换行 */
+   行内真实内容与空行(<br>)在 .ln 恢复正常字号行高；默认 code-nowrap 横向滚动，显式换行时才折行 */
 .codeblock code .ln{display:block;min-height:1.7em;font-size:14px;line-height:1.7;letter-spacing:.015em;white-space:pre-wrap;overflow-wrap:anywhere}
 .codeblock code.show-ln .ln{padding-left:2.8em}
-.codeblock code.show-ln .ln::before{counter-increment:ln;content:counter(ln);position:absolute;left:0;width:2em;text-align:right;color:var(--muted);font-size:12px;line-height:calc(14px * 1.7 / 12);user-select:none;opacity:.55;font-variant-numeric:tabular-nums}
+.codeblock code.show-ln .ln::before{counter-increment:ln;content:counter(ln);position:absolute;left:0;top:0;bottom:0;width:2em;box-sizing:border-box;padding-right:.35em;display:flex;align-items:center;justify-content:flex-end;line-height:1;text-align:right;color:var(--muted);font-size:12px;user-select:none;opacity:.55;font-variant-numeric:tabular-nums}
 .codeblock code .ln{position:relative}
 .code-actions{position:absolute;top:6px;right:8px;display:flex;gap:6px;align-items:center;opacity:0;transition:opacity .15s ease;z-index:3}
 .codeblock:hover .code-actions,.codeblock.active .code-actions{opacity:1}
@@ -339,7 +339,7 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 .mermaid-msg{font-size:12.5px;color:var(--muted);padding:6px 0}
 .mermaid-fallback{margin:0;width:100%;white-space:pre-wrap;font-family:var(--mono);font-size:13px;color:var(--code-text);background:var(--paper);border:1px dashed var(--border);border-radius:8px;padding:12px}
 .mermaid-edit{width:100%;min-height:160px;font-family:var(--mono);font-size:13.5px;line-height:1.6;background:var(--paper);color:var(--text);border:1px solid var(--accent);border-radius:8px;padding:10px;outline:none;resize:vertical;tab-size:2}
-.tok-kw{color:var(--kw);font-weight:600}.tok-str{color:var(--str)}.tok-com{color:var(--com);font-style:italic}.tok-num{color:var(--num)}.tok-fn{color:var(--fn)}.tok-bi{color:var(--builtin)}
+.tok-kw{color:var(--kw);font-weight:600}.tok-url{color:var(--str);text-decoration:none}.tok-str{color:var(--str)}.tok-com{color:var(--com);font-style:italic}.tok-num{color:var(--num)}.tok-fn{color:var(--fn)}.tok-bi{color:var(--builtin)}
 
 /* hr */
 .hr-block{padding:10px 0;cursor:pointer}
@@ -1418,6 +1418,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     lsSet: () => lsSet,
     markDirty: () => markDirty,
     markSaved: () => markSaved,
+    markSavedContent: () => markSavedContent,
     openRecentDb: () => openRecentDb,
     paper: () => paper,
     paperScroll: () => paperScroll,
@@ -1438,7 +1439,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.12";
+  var APP_VERSION = "2.9.13";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -1597,6 +1598,11 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   function markSaved(md = persistedMd(), rev2 = State.rev) {
     State.lastSavedMd = md;
     if (rev2 === State.rev) State.dirty = false;
+    updateFileStatus();
+  }
+  function markSavedContent(md = persistedMd()) {
+    State.lastSavedMd = md;
+    State.dirty = persistedMd() !== md;
     updateFileStatus();
   }
   function updateFileStatus() {
@@ -2099,13 +2105,14 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     let re = _hlReCache.get(reKey);
     if (!re) {
       re = new RegExp(
-        "(\\/\\*[\\s\\S]*?\\*\\/|" + (isHashComment ? "#[^\\n]*" : lineComment === "--" ? "--[^\\n]*" : "\\/\\/[^\\n]*") + `)|("""[\\s\\S]*?"""|'''[\\s\\S]*?'''|"(?:[^"\\\\\\n]|\\\\.)*"|'(?:[^'\\\\\\n]|\\\\.)*'|\`(?:[^\`\\\\]|\\\\.)*\`)|(\\b\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[A-Za-z]*\\b)|([A-Za-z_]\\w*)`,
+        '(\\b(?:https?|ftp):\\/\\/[^\\s<>"]+)|(\\/\\*[\\s\\S]*?\\*\\/|' + (isHashComment ? "#[^\\n]*" : lineComment === "--" ? "--[^\\n]*" : "\\/\\/[^\\n]*") + `)|("""[\\s\\S]*?"""|'''[\\s\\S]*?'''|"(?:[^"\\\\\\n]|\\\\.)*"|'(?:[^'\\\\\\n]|\\\\.)*'|\`(?:[^\`\\\\]|\\\\.)*\`)|(\\b\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[A-Za-z]*\\b)|([A-Za-z_]\\w*)`,
         "g"
       );
       _hlReCache.set(reKey, re);
     }
     re.lastIndex = 0;
-    const tokenize2 = (src) => src.replace(re, (m, com, str2, num, id) => {
+    const tokenize2 = (src) => src.replace(re, (m, url, com, str2, num, id) => {
+      if (url) return '<span class="tok-url">' + m + "</span>";
       if (com) return '<span class="tok-com">' + m + "</span>";
       if (str2) return '<span class="tok-str">' + m + "</span>";
       if (num) return '<span class="tok-num">' + m + "</span>";
@@ -10896,7 +10903,6 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
         return false;
       }
       const md = persistedMd();
-      const rev2 = State.rev;
       if (md === State.lastSavedMd) {
         State.dirty = false;
         updateFileStatus();
@@ -10912,7 +10918,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
       }
       State.lastSavedMtime = (await handle.getFile()).lastModified;
       State.lastAutoSaveAt = Date.now();
-      markSaved(md, rev2);
+      markSavedContent(md);
       void maybeAutoSnapshot(md);
       const se = $("#st-file");
       if (se) {
@@ -19213,7 +19219,6 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
   async function fileSave(saveAs) {
     const md = persistedMd();
-    const rev2 = State.rev;
     let handle = saveAs ? null : await resolveSaveHandle();
     if (window.showSaveFilePicker && (!handle || saveAs)) {
       try {
@@ -19242,7 +19247,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         State.filename = handle.name || State.filename;
         State.lastSavedMtime = (await handle.getFile()).lastModified;
         State.autosavePaused = false;
-        markSaved(md, rev2);
+        markSavedContent(md);
         saveDraft();
         idbDraftClear();
         void snapshotVersion("手动保存", md);
@@ -19261,7 +19266,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       State.filename = name;
     }
     download(name, "text/markdown;charset=utf-8", encodeForSave(md));
-    markSaved(md, rev2);
+    markSavedContent(md);
     saveDraft();
     idbDraftClear();
     toast("已下载 " + name);
@@ -20763,8 +20768,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     { label: "段落", items: ["text", "h1", "h2", "h3", "h4", "h5", "h6", "-", "quote", "ul", "ol", "task", "-", "codeblock", "mathblock", "table", "hr", "toc", "-", "indent", "outdent", "easyUnwrapBlock"] },
     { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "link", "image", "-", "clearInline", "removeBlankLines", "formatEnhance", "-", { sub: "文本转换", items: [{ cmd: "textUpper", label: "转为大写" }, { cmd: "textLower", label: "转为小写" }, { cmd: "textTitle", label: "单词首字母大写" }, { cmd: "textFullWidth", label: "转为全角" }, { cmd: "textHalfWidth", label: "转为半角" }, { cmd: "textSortLines", label: "按行排序" }, { cmd: "textUniqueLines", label: "按行去重" }, { cmd: "textTrimEnds", label: "去除行尾空格" }] }, { sub: "文字样式", items: [{ cmd: "styleSuper", label: "上标" }, { cmd: "styleSub", label: "下标" }, { cmd: "styleFontUp", label: "增大字号" }, { cmd: "styleFontDown", label: "减小字号" }, { cmd: "styleSpacingUp", label: "增大字距" }, { cmd: "styleSpacingDown", label: "减小字距" }, { cmd: "styleClear", label: "清除文字样式" }] }] },
     { label: "插入", items: ["codeblock", "mathblock", "mermaidblock", "markmapblock", "wavedromblock", "chartblock", "functionplotblock", "table", "tableEnhance", "hr", "toc", "-", "link", "image", "dateTime"] },
-    { label: "视图", items: ["sidebar", "showFiles", "sidebarAllFiles", "showOutline", "source", "-", "focus", "typewriter", "fullscreen", "appWindow", "installGuide", "-", "rightOutline", "bookmarkToggle", "bookmarkList", "bookmarkPrev", "bookmarkNext", "-", "readOnly", "noImage", "staticMarkers", "blurMode", "actionDock", "hotkeys", "-", "collapseAll", "expandAll", "collapseAllLists", "expandAllLists", "-", "zoomOut", "zoomReset", "zoomIn", "-", "pageNarrow", "pageStandard", "pageWide", "pageFull", "-", "headingNumber", { sub: "编号起始级别", items: [{ cmd: "headingStart1", label: "从 H1 开始" }, { cmd: "headingStart2", label: "从 H2 开始" }, { cmd: "headingStart3", label: "从 H3 开始" }, { cmd: "headingStart4", label: "从 H4 开始" }] }, { sub: "主题", items: THEMES.map((t) => ({ theme: t[0], label: t[1] })) }] },
-    { label: "帮助", items: ["palette", "-", "settings", "about", "welcome"] }
+    { label: "视图", items: ["sidebar", "showFiles", "showOutline", "source", "-", "focus", "typewriter", "fullscreen", "appWindow", "-", "rightOutline", { sub: "书签", items: ["bookmarkToggle", "bookmarkList", "bookmarkPrev", "bookmarkNext"] }, "-", "readOnly", "noImage", "staticMarkers", "blurMode", "actionDock", "-", { sub: "折叠全部", items: ["collapseAll", "expandAll", "collapseAllLists", "expandAllLists"] }, "-", "zoomOut", "zoomReset", "zoomIn", "-", { sub: "页面宽度", items: ["pageNarrow", "pageStandard", "pageWide", "pageFull"] }, "-", "headingNumber", { sub: "编号起始级别", items: [{ cmd: "headingStart1", label: "从 H1 开始" }, { cmd: "headingStart2", label: "从 H2 开始" }, { cmd: "headingStart3", label: "从 H3 开始" }, { cmd: "headingStart4", label: "从 H4 开始" }] }, { sub: "主题", items: THEMES.map((t) => ({ theme: t[0], label: t[1] })) }] },
+    { label: "帮助", items: ["palette", "-", "settings", "installGuide", "hotkeys", "about", "welcome"] }
   ];
   function buildMenus() {
     const slot = $("#menu-slot");
@@ -26210,15 +26215,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       tools.innerHTML = '<button type="button" class="code-tool" data-p1c-code="ln" title="显示/隐藏行号" aria-label="显示或隐藏行号">行号</button><button type="button" class="code-tool" data-p1c-code="wrap" title="自动换行/横向滚动" aria-label="切换自动换行">换行</button><button type="button" class="code-tool" data-p1c-code="fold" title="折叠/展开长代码" aria-label="折叠或展开代码">折叠</button><button type="button" class="code-tool" data-p1c-code="format" title="格式化 JSON / 去除行尾空格" aria-label="整理代码">整理</button>';
       actions.appendChild(tools);
     }
-    syncCodeTools(block2);
+    applyCodePrefs(block2);
   }
   function applyCodePrefs(block2) {
     const code2 = codeOf(block2);
     if (!code2) return;
     if (block2.dataset.p1cLn === "1") code2.classList.add("show-ln");
     else if (block2.dataset.p1cLn === "0") code2.classList.remove("show-ln");
-    if (block2.dataset.p1cWrap === "nowrap") code2.classList.add("code-nowrap");
-    else if (block2.dataset.p1cWrap === "wrap") code2.classList.remove("code-nowrap");
+    if (block2.dataset.p1cWrap === "wrap") code2.classList.remove("code-nowrap");
+    else code2.classList.add("code-nowrap");
     syncCodeTools(block2);
   }
   function formatCodeBlock(block2) {
