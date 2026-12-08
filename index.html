@@ -1409,6 +1409,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     applyAppearance: () => applyAppearance,
     bindPersistedMd: () => bindPersistedMd,
     bootstrap_core: () => bootstrap_core,
+    commitSaveSeq: () => commitSaveSeq,
     confirmDiscard: () => confirmDiscard,
     countWords: () => countWords,
     debounce: () => debounce,
@@ -1434,6 +1435,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     markDirty: () => markDirty,
     markSaved: () => markSaved,
     markSavedContent: () => markSavedContent,
+    nextSaveSeq: () => nextSaveSeq,
     openRecentDb: () => openRecentDb,
     paper: () => paper,
     paperScroll: () => paperScroll,
@@ -1443,6 +1445,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     recentPut: () => recentPut,
     recordRecent: () => recordRecent,
     safeHref: () => safeHref,
+    saveSeqStillCurrent: () => saveSeqStillCurrent,
     saveSettings: () => saveSettings,
     setEditorRoot: () => setEditorRoot,
     sourceArea: () => sourceArea,
@@ -1450,11 +1453,12 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     uid: () => uid,
     unescapeHtml: () => unescapeHtml,
     updateFileStatus: () => updateFileStatus,
-    warnLog: () => warnLog
+    warnLog: () => warnLog,
+    withSaveLock: () => withSaveLock
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.15";
+  var APP_VERSION = "2.9.16";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -1511,6 +1515,9 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     draftErrorShown: false,
     imageUrls: /* @__PURE__ */ new Set(),
     imageUrlCache: /* @__PURE__ */ new Map(),
+    // P2 保存序号：并发保存时，只有最新完成的写盘可以更新 lastSavedMd/dirty
+    saveSeq: 0,
+    saveCompletedSeq: 0,
     referenceDefinitions: [],
     workspaceRoot: null,
     dirHandle: null,
@@ -1614,6 +1621,32 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     State.lastSavedMd = md;
     if (rev2 === State.rev) State.dirty = false;
     updateFileStatus();
+  }
+  function nextSaveSeq() {
+    State.saveSeq = (State.saveSeq || 0) + 1;
+    return State.saveSeq;
+  }
+  function saveSeqStillCurrent(seq3) {
+    return seq3 == null || seq3 >= (State.saveCompletedSeq || 0);
+  }
+  function commitSaveSeq(seq3) {
+    if (seq3 == null) return true;
+    if (seq3 <= (State.saveCompletedSeq || 0)) return seq3 === (State.saveCompletedSeq || 0);
+    State.saveCompletedSeq = seq3;
+    return true;
+  }
+  var _saveLocks = /* @__PURE__ */ new WeakMap();
+  function withSaveLock(handle, task) {
+    if (!handle || typeof task !== "function") return Promise.resolve().then(task);
+    const prev = _saveLocks.get(handle) || Promise.resolve();
+    const run2 = prev.catch(() => {
+    }).then(task);
+    _saveLocks.set(handle, run2);
+    run2.catch(() => {
+    }).finally(() => {
+      if (_saveLocks.get(handle) === run2) _saveLocks.delete(handle);
+    });
+    return run2;
   }
   function markSavedContent(md = persistedMd()) {
     State.lastSavedMd = md;
@@ -10908,42 +10941,55 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     if (State.settings && State.settings.markdown && State.settings.markdown.autoSave === false) return false;
     const doc = activeDoc();
     const handle = State.fileHandle;
+    const seq3 = nextSaveSeq();
     try {
-      if (!await ensureHandlePermission(handle, "readwrite", false)) return false;
-      if (activeDoc() !== doc) return false;
-      const before = await handle.getFile();
-      if (State.lastSavedMtime && before.lastModified !== State.lastSavedMtime) {
-        State.autosavePaused = true;
-        toast("检测到文件已被其他程序修改，已暂停自动保存；请手动保存并确认保留哪个版本", 6500);
-        return false;
-      }
-      const md = persistedMd();
-      if (md === State.lastSavedMd) {
-        State.dirty = false;
-        updateFileStatus();
-        return false;
-      }
-      const writable = await handle.createWritable();
-      await writable.write(encodeForSave(md));
-      await writable.close();
-      if (activeDoc() !== doc) {
-        doc.lastSavedMtime = (await handle.getFile()).lastModified;
-        doc.dirty = md !== doc.lastSavedMd;
-        return true;
-      }
-      State.lastSavedMtime = (await handle.getFile()).lastModified;
-      State.lastAutoSaveAt = Date.now();
-      markSavedContent(md);
-      void maybeAutoSnapshot(md);
-      const se = $("#st-file");
-      if (se) {
-        se.textContent = "✓ 已自动保存";
-        setTimeout(() => {
+      return await withSaveLock(handle, async () => {
+        if (!State.dirty || State.autosavePaused || State.fileHandle !== handle) return false;
+        if (!await ensureHandlePermission(handle, "readwrite", false)) return false;
+        if (activeDoc() !== doc) return false;
+        const before = await handle.getFile();
+        if (State.lastSavedMtime && before.lastModified !== State.lastSavedMtime) {
+          State.autosavePaused = true;
+          toast("检测到文件已被其他程序修改，已暂停自动保存；请手动保存并确认保留哪个版本", 6500);
+          return false;
+        }
+        const md = persistedMd();
+        if (md === State.lastSavedMd) {
+          State.dirty = false;
           updateFileStatus();
-        }, 1600);
-      }
-      log("自动保存完成:", State.filename, md.length, "字符");
-      return true;
+          return false;
+        }
+        const writable = await handle.createWritable();
+        await writable.write(encodeForSave(md));
+        if (!saveSeqStillCurrent(seq3)) {
+          try {
+            if (writable.abort) await writable.abort();
+          } catch (e) {
+          }
+          return false;
+        }
+        await writable.close();
+        const mtime = (await handle.getFile()).lastModified;
+        if (!commitSaveSeq(seq3)) return false;
+        if (activeDoc() !== doc) {
+          doc.lastSavedMtime = mtime;
+          doc.dirty = md !== doc.lastSavedMd;
+          return true;
+        }
+        State.lastSavedMtime = mtime;
+        State.lastAutoSaveAt = Date.now();
+        markSavedContent(md);
+        void maybeAutoSnapshot(md);
+        const se = $("#st-file");
+        if (se) {
+          se.textContent = "✓ 已自动保存";
+          setTimeout(() => {
+            updateFileStatus();
+          }, 1600);
+        }
+        log("自动保存完成:", State.filename, md.length, "字符");
+        return true;
+      });
     } catch (e) {
       warnLog("自动保存失败:", e);
       return false;
@@ -19234,7 +19280,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
   async function fileSave(saveAs) {
     const md = persistedMd();
-    let handle = saveAs ? null : await resolveSaveHandle();
+    let seq3 = nextSaveSeq(), handle = saveAs ? null : await resolveSaveHandle();
     if (window.showSaveFilePicker && (!handle || saveAs)) {
       try {
         handle = await window.showSaveFilePicker({ suggestedName: State.filename, types: [{ description: "Markdown", accept: { "text/markdown": [".md", ".markdown", ".txt"] } }] });
@@ -19245,31 +19291,44 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
     if (handle && handle.createWritable) {
       try {
-        if (!saveAs && State.lastSavedMtime) {
-          try {
-            const before = await handle.getFile();
-            if (before.lastModified !== State.lastSavedMtime) {
-              const same = State.lastSavedMd != null && before.text ? (await before.text()).replace(/\r\n/g, "\n") === State.lastSavedMd : false;
-              if (!same && !confirm("文件已被其他程序修改，继续保存会覆盖外部改动。\n确定覆盖吗？")) return;
+        await withSaveLock(handle, async () => {
+          if (!saveAs && State.lastSavedMtime) {
+            try {
+              const before = await handle.getFile();
+              if (before.lastModified !== State.lastSavedMtime) {
+                const same = State.lastSavedMd != null && before.text ? (await before.text()).replace(/\r\n/g, "\n") === State.lastSavedMd : false;
+                if (!same && !confirm("文件已被其他程序修改，继续保存会覆盖外部改动。\n确定覆盖吗？")) return;
+              }
+            } catch (e) {
             }
-          } catch (e) {
           }
-        }
-        const writable = await handle.createWritable();
-        await writable.write(encodeForSave(md));
-        await writable.close();
-        State.fileHandle = handle;
-        State.filename = handle.name || State.filename;
-        State.lastSavedMtime = (await handle.getFile()).lastModified;
-        State.autosavePaused = false;
-        markSavedContent(md);
-        saveDraft();
-        idbDraftClear();
-        void snapshotVersion("手动保存", md);
-        if (State.encoding === "gb18030") toast("已保存 " + State.filename + "（编码已转为 UTF-8）", 3200);
-        else toast("已写入 " + State.filename);
+          const writable = await handle.createWritable();
+          await writable.write(encodeForSave(md));
+          if (!saveSeqStillCurrent(seq3)) {
+            try {
+              if (writable.abort) await writable.abort();
+            } catch (e) {
+            }
+            return;
+          }
+          await writable.close();
+          const mtime = (await handle.getFile()).lastModified;
+          if (!commitSaveSeq(seq3)) return;
+          State.fileHandle = handle;
+          State.filename = handle.name || State.filename;
+          State.lastSavedMtime = mtime;
+          State.autosavePaused = false;
+          markSavedContent(md);
+          saveDraft();
+          idbDraftClear();
+          void snapshotVersion("手动保存", md);
+          if (State.encoding === "gb18030") toast("已保存 " + State.filename + "（编码已转为 UTF-8）", 3200);
+          else toast("已写入 " + State.filename);
+          return;
+        });
         return;
       } catch (e) {
+        if (!saveSeqStillCurrent(seq3)) return;
         toast("无法直接写入原文件，将改为下载保存", 3e3);
       }
     }
@@ -19280,6 +19339,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       name = /\.(md|markdown|txt)$/i.test(v) ? v : v + ".md";
       State.filename = name;
     }
+    if (!commitSaveSeq(seq3)) return;
     download(name, "text/markdown;charset=utf-8", encodeForSave(md));
     markSavedContent(md);
     saveDraft();

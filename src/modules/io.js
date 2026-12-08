@@ -1,4 +1,4 @@
-import { confirmDiscard, markSaved, markSavedContent, editor, toast, recordRecent, lsSet, lsRemove, $, lsGet, getRecent, recentPut, recentAll, updateFileStatus, escapeHtml, ensureHandlePermission, findRecentHandle, EMPTY_IMAGE_SRC, persistedMd, markDirty, escapeAttr, warnLog, log, $$, State, sourceArea, idbDraftPut, idbDraftGet, idbDraftClear } from './core.js';
+import { confirmDiscard, markSaved, markSavedContent, editor, toast, recordRecent, lsSet, lsRemove, $, lsGet, getRecent, recentPut, recentAll, updateFileStatus, escapeHtml, ensureHandlePermission, findRecentHandle, EMPTY_IMAGE_SRC, persistedMd, markDirty, escapeAttr, warnLog, log, $$, State, sourceArea, idbDraftPut, idbDraftGet, idbDraftClear, nextSaveSeq, saveSeqStillCurrent, commitSaveSeq, withSaveLock } from './core.js';
 import { loadMarkdown, ensureMathEngine } from './parser.js';
 import { focusBlock, rerenderBlock, rerenderCode, rerenderCell, scheduleMutate, afterImmediate } from './caret.js';
 import { copyText } from './line-type.js';
@@ -145,7 +145,8 @@ export async function resolveSaveHandle(){
 }
 export async function fileSave(saveAs){
   const md=persistedMd();
-  let handle=saveAs?null:await resolveSaveHandle();
+  // 取号放在选择器之前：并发保存按“发起顺序”判定新旧，而不是按 createWritable 返回顺序。
+  let seq=nextSaveSeq(),handle=saveAs?null:await resolveSaveHandle();
   if(window.showSaveFilePicker&&(!handle||saveAs)){
     try{
       handle=await window.showSaveFilePicker({suggestedName:State.filename,types:[{description:'Markdown',accept:{'text/markdown':['.md','.markdown','.txt']}}]});
@@ -153,30 +154,44 @@ export async function fileSave(saveAs){
   }
   if(handle&&handle.createWritable){
     try{
-      // 写入前检测外部修改，避免静默覆盖其他编辑器的改动
-      if(!saveAs&&State.lastSavedMtime){
-        try{
-          const before=await handle.getFile();
-          if(before.lastModified!==State.lastSavedMtime){
-            const same=State.lastSavedMd!=null&&before.text?((await before.text()).replace(/\r\n/g,'\n')===State.lastSavedMd):false;
-            if(!same&&!confirm('文件已被其他程序修改，继续保存会覆盖外部改动。\n确定覆盖吗？'))return;
-          }
-        }catch(e){}
-      }
-      const writable=await handle.createWritable();await writable.write(encodeForSave(md));await writable.close();
-      State.fileHandle=handle;State.filename=handle.name||State.filename;
-      State.lastSavedMtime=(await handle.getFile()).lastModified;
-      State.autosavePaused=false;
-      markSavedContent(md);saveDraft();idbDraftClear();
-      // 版本快照不阻塞保存关键路径：IDB 写入慢时不延长用户等待，也不影响 dirty 竞态判定
-      void snapshotVersion('手动保存',md);
-      if(State.encoding==='gb18030')toast('已保存 '+State.filename+'（编码已转为 UTF-8）',3200);
-      else toast('已写入 '+State.filename);
+      await withSaveLock(handle, async()=>{
+        // 写入前检测外部修改，避免静默覆盖其他编辑器的改动
+        if(!saveAs&&State.lastSavedMtime){
+          try{
+            const before=await handle.getFile();
+            if(before.lastModified!==State.lastSavedMtime){
+              const same=State.lastSavedMd!=null&&before.text?((await before.text()).replace(/\r\n/g,'\n')===State.lastSavedMd):false;
+              if(!same&&!confirm('文件已被其他程序修改，继续保存会覆盖外部改动。\n确定覆盖吗？'))return;
+            }
+          }catch(e){}
+        }
+        const writable=await handle.createWritable();
+        await writable.write(encodeForSave(md));
+        // 新保存已完成时，旧写盘即使晚返回也不能 close 覆盖新内容。
+        if(!saveSeqStillCurrent(seq)){try{if(writable.abort)await writable.abort();}catch(e){}return;}
+        await writable.close();
+        const mtime=(await handle.getFile()).lastModified;
+        if(!commitSaveSeq(seq))return;
+        State.fileHandle=handle;State.filename=handle.name||State.filename;
+        State.lastSavedMtime=mtime;
+        State.autosavePaused=false;
+        markSavedContent(md);saveDraft();idbDraftClear();
+        // 版本快照不阻塞保存关键路径：IDB 写入慢时不延长用户等待，也不影响 dirty 竞态判定
+        void snapshotVersion('手动保存',md);
+        if(State.encoding==='gb18030')toast('已保存 '+State.filename+'（编码已转为 UTF-8）',3200);
+        else toast('已写入 '+State.filename);
+        return;
+      });
       return;
-    }catch(e){toast('无法直接写入原文件，将改为下载保存',3000);}
+    }catch(e){
+      // 旧保存失败/晚返回时不能回退下载旧内容，交给最新保存处理。
+      if(!saveSeqStillCurrent(seq))return;
+      toast('无法直接写入原文件，将改为下载保存',3000);
+    }
   }
   let name=State.filename;
   if(saveAs&&!window.showSaveFilePicker){const v=prompt('文件名',name);if(v===null)return;name=/\.(md|markdown|txt)$/i.test(v)?v:v+'.md';State.filename=name;}
+  if(!commitSaveSeq(seq))return;
   download(name,'text/markdown;charset=utf-8',encodeForSave(md));markSavedContent(md);saveDraft();idbDraftClear();toast('已下载 '+name);
   void snapshotVersion('手动保存',md);
 }

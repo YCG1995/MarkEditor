@@ -4,7 +4,7 @@
 export const $=(s,r=document)=>r.querySelector(s);
 export const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 /* 版本号宏：发版时与 neutralino.config.json 的 version 一同修改；下载地址由版本号推导 */
-export const APP_VERSION='2.9.15';
+export const APP_VERSION='2.9.16';
 export const APP_REPO='https://github.com/YCG1995/MarkEditor',APP_SITE='https://md.ycgi.top';
 export const APP_RELEASE=APP_REPO+'/releases/tag/v'+APP_VERSION;
 /* 调试日志开关：生产环境保持 false，需要诊断时本地改为 true */
@@ -38,6 +38,8 @@ export const State={
   savedTimer:null, pageWidth:'standard',
   hn:{enabled:false,startLevel:1},
   dirty:false, rev:0, lastSavedMd:null, draftErrorShown:false, imageUrls:new Set(), imageUrlCache:new Map(),
+  // P2 保存序号：并发保存时，只有最新完成的写盘可以更新 lastSavedMd/dirty
+  saveSeq:0, saveCompletedSeq:0,
   referenceDefinitions:[],
   workspaceRoot:null, dirHandle:null, fileHandle:null, currentPath:'', expandedDirs:new Set(), workspaceWritable:false, workspaceFiles:[], workspaceIndexTruncated:false,
   imageClipboard:'',cellClipboard:null,spellcheck:false,outlineMaxLevel:6,outlineCollapsed:new Set(),outlineDefaultCollapsed:null,
@@ -83,6 +85,26 @@ export function bindPersistedMd(fn){_persistedMd=fn;}
 export function persistedMd(){return _persistedMd();}
 /* rev 用于保存竞态：只有写盘期间没有新修改（rev 未变）才清除 dirty。旧调用不传 rev 时按当前值处理。 */
 export function markSaved(md=persistedMd(),rev=State.rev){State.lastSavedMd=md;if(rev===State.rev)State.dirty=false;updateFileStatus();}
+/* P2 保存乱序：每次真正开始写盘前取号；写盘完成时只有序号不小于已提交序号才允许更新状态。
+   旧保存晚完成时不会覆盖新保存的 lastSavedMd，也不会把新输入误标为已保存。 */
+export function nextSaveSeq(){State.saveSeq=(State.saveSeq||0)+1;return State.saveSeq;}
+export function saveSeqStillCurrent(seq){return seq==null||seq>=(State.saveCompletedSeq||0);}
+export function commitSaveSeq(seq){
+  if(seq==null)return true;
+  if(seq<=(State.saveCompletedSeq||0))return seq===(State.saveCompletedSeq||0);
+  State.saveCompletedSeq=seq;return true;
+}
+/* 同一个文件句柄的写盘串行化：避免两个 createWritable 同时关闭时旧内容后来居上。
+   不同句柄互不阻塞，保存到不同文件仍可并行。 */
+const _saveLocks=new WeakMap();
+export function withSaveLock(handle,task){
+  if(!handle||typeof task!=='function')return Promise.resolve().then(task);
+  const prev=_saveLocks.get(handle)||Promise.resolve();
+  const run=prev.catch(()=>{}).then(task);
+  _saveLocks.set(handle,run);
+  run.catch(()=>{}).finally(()=>{if(_saveLocks.get(handle)===run)_saveLocks.delete(handle);});
+  return run;
+}
 /* 写盘完成后按“当前内容是否仍等于写入内容”判定 dirty：
    后台重排/重绘可能只增加 rev 而不改内容，不能因此误报未保存；真正的新编辑仍保持 dirty。 */
 export function markSavedContent(md=persistedMd()){State.lastSavedMd=md;State.dirty=persistedMd()!==md;updateFileStatus();}

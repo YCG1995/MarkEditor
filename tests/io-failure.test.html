@@ -40,7 +40,7 @@ function makeDir(name,entries=[]){
   return dir;
 }
 function makeFileHandle(name='test.md',text=''){
-  const state={text,lastModified:100,perm:true,failCreate:0,failWrite:0,failClose:0,gate:null};
+  const state={text,lastModified:100,perm:true,failCreate:0,failWrite:0,failClose:0,gate:null,aborted:0,writes:0};
   const handle={
     name,kind:'file',_state:state,
     async queryPermission(opt){return opt&&opt.mode==='readwrite'?(state.perm?'granted':'denied'):'granted';},
@@ -50,6 +50,7 @@ function makeFileHandle(name='test.md',text=''){
       if(state.failCreate){state.failCreate--;throw new Error('createWritable failed');}
       return {
         async write(data){
+          state.writes++;
           if(state.gate)await state.gate;
           if(state.failWrite){state.failWrite--;throw new Error('write failed');}
           state.text=String(data);
@@ -57,7 +58,8 @@ function makeFileHandle(name='test.md',text=''){
         async close(){
           if(state.failClose){state.failClose--;throw new Error('close failed');}
           state.lastModified++;
-        }
+        },
+        async abort(){state.aborted++;}
       };
     }
   };
@@ -358,6 +360,57 @@ async function testSaveViaPicker(){
   }finally{w.showSaveFilePicker=old;}
 }
 
+async function testSameHandleSerialization(){
+  const h=makeFileHandle('serial.md','old disk');
+  let release;h._state.gate=new Promise(r=>{release=r;});
+  resetDoc('serial-a content','serial.md');
+  w.ME.State.fileHandle=h;w.ME.State.dirty=true;w.ME.State.lastSavedMd='old disk';
+  const old=w.showSaveFilePicker;
+  try{
+    const pA=w.ME.fileSave(false);
+    await sleep(40);
+    w.ME.loadMarkdown('serial-b content');w.ME.markDirty();w.ME.State.dirty=true;w.ME.State.lastSavedMd='old disk';
+    const pB=w.ME.fileSave(false);
+    await sleep(40);
+    ok('同一句柄第二次保存等待第一次',h._state.writes===1,String(h._state.writes));
+    release();h._state.gate=null;
+    await pA;await pB;await sleep(100);
+    ok('同一句柄串行后写入后发内容',String(h._state.text).trimEnd()==='serial-b content',h._state.text.slice(0,80));
+    ok('同一句柄串行后 dirty 清零',w.ME.State.dirty===false,String(w.ME.State.dirty));
+    ok('同一句柄只发生两次写盘',h._state.writes===2,String(h._state.writes));
+  }finally{w.showSaveFilePicker=old;w.ME.State.fileHandle=null;w.ME.State.dirty=false;}
+}
+
+async function testOutOfOrderSaves(){
+  const hA=makeFileHandle('race-a.md','old disk'),hB=makeFileHandle('race-b.md','old disk');
+  let releaseA,releaseB;
+  hA._state.gate=new Promise(r=>{releaseA=r;});
+  hB._state.gate=new Promise(r=>{releaseB=r;});
+  resetDoc('race-a content','race-a.md');
+  w.ME.State.dirty=true;w.ME.State.lastSavedMd='old disk';
+  const old=w.showSaveFilePicker,queue=[hA,hB];
+  w.showSaveFilePicker=async()=>queue.shift();
+  try{
+    const pA=w.ME.fileSave(true);
+    await sleep(40);
+    w.ME.loadMarkdown('race-b content');w.ME.markDirty();w.ME.State.dirty=true;w.ME.State.lastSavedMd='old disk';
+    const pB=w.ME.fileSave(true);
+    await sleep(40);
+    releaseB();
+    await pB;
+    releaseA();
+    await pA;
+    await sleep(100);
+    const expected=w.ME.persistedMd();
+    ok('乱序保存后 lastSavedMd 属于后发保存',w.ME.State.lastSavedMd===expected,JSON.stringify(w.ME.State.lastSavedMd)+' / '+JSON.stringify(expected));
+    ok('乱序保存后 dirty 清零',w.ME.State.dirty===false,String(w.ME.State.dirty));
+    ok('乱序保存后文件句柄属于后发保存',w.ME.State.fileHandle===hB);
+    ok('过期保存被 abort',hA._state.aborted===1,String(hA._state.aborted));
+  }finally{
+    releaseA();releaseB();w.showSaveFilePicker=old;w.ME.State.fileHandle=null;w.ME.State.dirty=false;
+  }
+}
+
 let started=false;
 async function run(){
   if(started)return;started=true;
@@ -378,6 +431,10 @@ async function run(){
     await testSaveWhileTyping();
     out.textContent='RUNNING save-picker';
     await testSaveViaPicker();
+    out.textContent='RUNNING save-serial';
+    await testSameHandleSerialization();
+    out.textContent='RUNNING save-out-of-order';
+    await testOutOfOrderSaves();
     out.textContent='RUNNING draft';
     await testDraftQuota();
     out.textContent='RUNNING snapshot';

@@ -153,6 +153,36 @@ test('dirty / saved / confirmDiscard 状态流转', () => {
   core.State.dirty = false;
 });
 
+test('保存序号：旧保存晚完成不能覆盖新保存', () => {
+  core.State.saveSeq = 0;
+  core.State.saveCompletedSeq = 0;
+  const a = core.nextSaveSeq();
+  const b = core.nextSaveSeq();
+  assert.equal(a, 1);
+  assert.equal(b, 2);
+  assert.equal(core.saveSeqStillCurrent(a), true);
+  assert.equal(core.commitSaveSeq(b), true);
+  assert.equal(core.saveSeqStillCurrent(a), false);
+  assert.equal(core.commitSaveSeq(a), false, '旧序号不能提交');
+  assert.equal(core.commitSaveSeq(b), true, '同一最新序号可重入');
+  core.State.saveSeq = 0;
+  core.State.saveCompletedSeq = 0;
+});
+
+test('withSaveLock 同一句柄串行执行', async () => {
+  const handle = {};
+  let release;
+  const gate = new Promise(r => { release = r; });
+  const order = [];
+  const p1 = core.withSaveLock(handle, async () => { order.push('a1'); await gate; order.push('a2'); });
+  const p2 = core.withSaveLock(handle, async () => { order.push('b'); });
+  await new Promise(r => setTimeout(r, 10));
+  assert.deepEqual(order, ['a1'], '第二个任务必须等第一个完成');
+  release();
+  await Promise.all([p1, p2]);
+  assert.deepEqual(order, ['a1', 'a2', 'b']);
+});
+
 test('图片预览与未解析判断', () => {
   core.State.dirHandle = null;
   core.State.workspaceRoot = null;
