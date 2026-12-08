@@ -17,12 +17,12 @@ export function openPalette(){
   const sel=getSelection();
   paletteRange=sel&&sel.rangeCount&&editor.contains(sel.anchorNode)?sel.getRangeAt(0).cloneRange():null;
   const box=$('#cmdk');box.classList.add('show');
-  const inp=$('#cmdk-input');inp.value='';palList=Cmds.slice();palIdx=0;renderPalette();
+  const inp=$('#cmdk-input');inp.value='';palList=Cmds.filter(c=>c.palette!==false);palIdx=0;renderPalette();
   setTimeout(()=>inp.focus(),30);
 }
 export function renderPalette(){
   const q=$('#cmdk-input').value.trim().toLowerCase();
-  palList=Cmds.filter(c=>!q||c.title.toLowerCase().includes(q)||(c.hot||'').toLowerCase().includes(q));
+  palList=Cmds.filter(c=>c.palette!==false&&(!q||c.title.toLowerCase().includes(q)||(c.hot||'').toLowerCase().includes(q)));
   palIdx=Math.min(palIdx,Math.max(0,palList.length-1));
   const list=$('#cmdk-list');
   if(!palList.length){list.innerHTML='<div class="cmdk-empty">没有匹配的命令</div>';return;}

@@ -43,6 +43,8 @@ export function toggleStaticMarkers() {
 export function bootstrapP1E() {
   applyStaticMarkers(!!(State.settings.markdown && State.settings.markdown.staticMarkers));
   const sidebar = cmd('sidebarAllFiles', '文件树：显示所有文件', '', toggleSidebarAllFiles);
+  // 该动作已从视图菜单移除，也不再进入命令面板；保留导出函数供 API/高级调用。
+  sidebar.palette = false;
   const markers = cmd('staticMarkers', '显示 Markdown 标记', '', toggleStaticMarkers);
   sidebar._hot = parseHot(sidebar.hot);
   markers._hot = parseHot(markers.hot);

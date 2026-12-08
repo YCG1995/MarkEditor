@@ -20,23 +20,39 @@ export const MENUS=[
  {label:'视图',items:['sidebar','showFiles','showOutline','source','-','focus','typewriter','fullscreen','appWindow','-','rightOutline',{sub:'书签',items:['bookmarkToggle','bookmarkList','bookmarkPrev','bookmarkNext']},'-','readOnly','noImage','staticMarkers','blurMode','actionDock','-',{sub:'折叠全部',items:['collapseAll','expandAll','collapseAllLists','expandAllLists']},'-','zoomOut','zoomReset','zoomIn','-',{sub:'页面宽度',items:['pageNarrow','pageStandard','pageWide','pageFull']},'-','headingNumber',{sub:'编号起始级别',items:[{cmd:'headingStart1',label:'从 H1 开始'},{cmd:'headingStart2',label:'从 H2 开始'},{cmd:'headingStart3',label:'从 H3 开始'},{cmd:'headingStart4',label:'从 H4 开始'}]},{sub:'主题',items:THEMES.map(t=>({theme:t[0],label:t[1]}))}]},
  {label:'帮助',items:['palette','-','settings','installGuide','hotkeys','about','welcome']},
 ];
+/* 子菜单统一关闭入口：同步 aria-expanded，避免顶层菜单关闭/点击外部后残留 aria 状态。 */
+export function closeSubmenus(except){
+  $$('#menu-slot .mi-sub').forEach(sub=>{
+    if(except&&sub===except)return;
+    sub.classList.remove('open');
+    sub.setAttribute('aria-expanded','false');
+  });
+}
+export function closeMenus(){
+  closeSubmenus();
+  $$('#menu-slot .menu-root').forEach(root=>{
+    root.classList.remove('open');
+    const trig=$('.menu-trigger',root);if(trig)trig.setAttribute('aria-expanded','false');
+  });
+}
 export function buildMenus(){
   const slot=$('#menu-slot');slot.innerHTML='';
   MENUS.forEach(m=>{
     const root=document.createElement('div');root.className='menu-root';
     const trig=document.createElement('button');trig.className='menu-trigger';trig.textContent=m.label;
-    const dd=document.createElement('div');dd.className='menu-dropdown';
+    trig.setAttribute('aria-haspopup','true');trig.setAttribute('aria-expanded','false');
+    const dd=document.createElement('div');dd.className='menu-dropdown';dd.setAttribute('role','menu');
     renderMenuItems(dd,m.items);
     root.append(trig,dd);slot.appendChild(root);
     trig.addEventListener('mousedown',ev=>{
       ev.preventDefault();
       const wasOpen=root.classList.contains('open');
-      $$('.menu-root.open').forEach(x=>x.classList.remove('open'));
-      if(!wasOpen){root.classList.add('open');refreshMenuChecks();}
+      closeMenus();
+      if(!wasOpen){root.classList.add('open');trig.setAttribute('aria-expanded','true');refreshMenuChecks();}
     });
     root.addEventListener('mouseenter',()=>{
       if($$('.menu-root.open').length&&!root.classList.contains('open')){
-        $$('.menu-root.open').forEach(x=>x.classList.remove('open'));root.classList.add('open');refreshMenuChecks();
+        closeMenus();root.classList.add('open');trig.setAttribute('aria-expanded','true');refreshMenuChecks();
       }
     });
   });
@@ -70,7 +86,7 @@ export async function renderRecentPanel(panel,kind,force=false){
   const items=await recentAll(kind);panel.innerHTML='';panel.dataset.loading='0';panel.dataset.loaded='1';
   log('最近记录数量:',kind,items.length);
   if(!items.length){panel.innerHTML='<button class="mi" disabled>暂无最近记录</button>';return;}
-  items.forEach(item=>{const b=document.createElement('button');b.className='mi';b.textContent=item.path||item.name;b.title=item.name;b.onclick=async()=>{log('点击最近记录:',item.kind,item.name,item.path||'');try{await openRecentRecord(item,true);}catch(e){console.error('[MarkEditor] 打开历史记录失败:',e);toast('打开历史记录失败: '+(e.message||e),4000);}finally{$$('.menu-root.open').forEach(x=>x.classList.remove('open'));}};panel.appendChild(b);});
+  items.forEach(item=>{const b=document.createElement('button');b.className='mi';b.textContent=item.path||item.name;b.title=item.name;b.onclick=async()=>{log('点击最近记录:',item.kind,item.name,item.path||'');try{await openRecentRecord(item,true);}catch(e){console.error('[MarkEditor] 打开历史记录失败:',e);toast('打开历史记录失败: '+(e.message||e),4000);}finally{closeMenus();}};panel.appendChild(b);});
   const sep=document.createElement('div');sep.className='mi-sep';panel.appendChild(sep);
   const clear=document.createElement('button');clear.className='mi';clear.textContent='清除最近记录';clear.onclick=async()=>{log('清除最近记录:',kind);for(const item of items)await recentDelete(item.id);panel.dataset.loaded='0';panel.innerHTML='<button class="mi" disabled>暂无最近记录</button>';};panel.appendChild(clear);
 }
@@ -80,16 +96,46 @@ export function renderMenuItems(container,items){
     if(it==='-'){const s=document.createElement('div');s.className='mi-sep';container.appendChild(s);return;}
     if(typeof it==='object'&&it.sub){
       const wrap=document.createElement('div');wrap.className='mi mi-sub';wrap.tabIndex=0;
+      wrap.setAttribute('role','menuitem');wrap.setAttribute('aria-haspopup','true');wrap.setAttribute('aria-expanded','false');
       wrap.innerHTML='<span class="mi-check"></span><span>'+escapeHtml(it.sub)+'</span><span class="mi-caret">▸</span>';
-      const panel=document.createElement('div');panel.className='mi-sub-panel';
+      const panel=document.createElement('div');panel.className='mi-sub-panel';panel.setAttribute('role','menu');
       const placePanel=()=>{const r=wrap.getBoundingClientRect();
         panel.style.top=r.top+'px';
         let left=r.right+2;
         if(left+200>window.innerWidth)left=r.left-202;
         panel.style.left=left+'px';};
+      const setOpen=open=>{
+        if(open)closeSubmenus(wrap);
+        wrap.classList.toggle('open',open);
+        wrap.setAttribute('aria-expanded',open?'true':'false');
+        if(open){placePanel();if(it.recent){log('展开最近记录菜单:',it.recent);renderRecentPanel(panel,it.recent,true);}}
+      };
+      const firstItem=()=>panel.querySelector('button:not([disabled])');
       wrap.addEventListener('mouseenter',()=>{placePanel();if(it.recent)renderRecentPanel(panel,it.recent);});
       wrap.addEventListener('focusin',e=>{placePanel();if(it.recent&&e.target===wrap)renderRecentPanel(panel,it.recent);});
-      wrap.addEventListener('click',e=>{if(e.target.closest('.mi-sub-panel'))return;e.stopPropagation();$$('.mi-sub.open').forEach(x=>{if(x!==wrap)x.classList.remove('open');});wrap.classList.toggle('open');placePanel();if(it.recent){log('展开最近记录菜单:',it.recent);renderRecentPanel(panel,it.recent,true);}});
+      wrap.addEventListener('click',e=>{if(e.target.closest('.mi-sub-panel'))return;e.stopPropagation();setOpen(!wrap.classList.contains('open'));});
+      wrap.addEventListener('keydown',e=>{
+        const key=e.key;
+        if(key==='Enter'||key===' '||key==='Spacebar'){
+          e.preventDefault();e.stopPropagation();
+          const open=!wrap.classList.contains('open');setOpen(open);
+          if(open){const first=firstItem();if(first)requestAnimationFrame(()=>first.focus());}
+          return;
+        }
+        if(key==='ArrowRight'){
+          e.preventDefault();e.stopPropagation();setOpen(true);
+          const first=firstItem();if(first)requestAnimationFrame(()=>first.focus());
+          return;
+        }
+        if(key==='ArrowLeft'&&wrap.classList.contains('open')){
+          e.preventDefault();e.stopPropagation();setOpen(false);wrap.focus();
+        }
+      });
+      panel.addEventListener('keydown',e=>{
+        if(e.key==='ArrowLeft'||e.key==='Escape'){
+          e.preventDefault();e.stopPropagation();setOpen(false);wrap.focus();
+        }
+      });
       if(it.recent)panel.innerHTML='<button class="mi" disabled>正在读取…</button>';
       else it.items.forEach(ti=>{
         // 子菜单既支持 {cmd,label}，也支持直接写命令 id 字符串（书签/折叠/页面宽度使用这种写法）。
@@ -100,9 +146,9 @@ export function renderMenuItems(container,items){
         b.innerHTML='<span class="mi-check"></span><span>'+escapeHtml(label||'')+'</span>'+(cmd&&cmd.hot?'<span class="mi-k">'+escapeHtml(hotLabel(cmd.hot))+'</span>':'');
         if(cmd){
           b.dataset.cmd=cmdId;
-          b.addEventListener('click',()=>{cmd.run();$$('.menu-root.open').forEach(x=>x.classList.remove('open'));$$('.mi-sub.open').forEach(x=>x.classList.remove('open'));});
+          b.addEventListener('click',()=>{cmd.run();closeMenus();});
         }else{
-          b.addEventListener('click',()=>{setTheme(ti.theme);$$('.menu-root.open').forEach(x=>x.classList.remove('open'));});
+          b.addEventListener('click',()=>{setTheme(ti.theme);closeMenus();});
         }
         panel.appendChild(b);
       });
@@ -111,7 +157,7 @@ export function renderMenuItems(container,items){
     const c=CmdMap[it];if(!c)return;
     const b=document.createElement('button');b.className='mi';b.dataset.cmd=c.id;b.addEventListener('mousedown',e=>e.preventDefault());
     b.innerHTML='<span class="mi-check"></span><span>'+escapeHtml(c.title)+'</span>'+(c.hot?'<span class="mi-k">'+escapeHtml(hotLabel(c.hot))+'</span>':'');
-    b.addEventListener('click',()=>{$$('.menu-root.open').forEach(x=>x.classList.remove('open'));emit('history:update-view');c.run();if(c.id!=='undo'&&c.id!=='redo')emit('history:commit','struct');});
+    b.addEventListener('click',()=>{closeMenus();emit('history:update-view');c.run();if(c.id!=='undo'&&c.id!=='redo')emit('history:commit','struct');});
     container.appendChild(b);
   });
 }
@@ -127,10 +173,6 @@ export function refreshMenuChecks(){
     }
     const v=State.view||{};
     const viewChecks={readOnly:v.readOnly,noImage:v.noImage,staticMarkers:v.staticMarkers,blurMode:v.blur,rightOutline:v.rightOutline,actionDock:v.actionDock};
-    if(cmdId==='sidebarAllFiles'){
-      check.textContent=(State.settings&&State.settings.sidebar&&State.settings.sidebar.allFiles)?'✓':'';
-      return;
-    }
     if(cmdId&&Object.prototype.hasOwnProperty.call(viewChecks,cmdId)){
       check.textContent=viewChecks[cmdId]?'✓':'';
       return;

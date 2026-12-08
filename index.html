@@ -95,6 +95,7 @@ input,textarea{font-family:inherit;color:inherit}
 @keyframes menuIn{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 .mi{display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px;border-radius:6px;text-align:left;white-space:nowrap;color:var(--ui-text);transition:var(--transition)}
 .mi:hover{background:var(--ui-hover)}
+.mi:focus-visible,.mi-sub:focus-visible,.menu-trigger:focus-visible{background:var(--ui-hover);outline:2px solid var(--accent);outline-offset:-2px}
 .mi:disabled,.mi.disabled{opacity:.4;pointer-events:none}
 .mi .mi-k{margin-left:auto;color:var(--ui-muted);font-size:12px;font-family:var(--mono)}
 .mi .mi-check{width:14px;color:var(--accent);font-weight:700}
@@ -1458,7 +1459,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.16";
+  var APP_VERSION = "2.9.17";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -13651,7 +13652,9 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     clearVersionHistory: () => clearVersionHistory,
     closeAllPopups: () => closeAllPopups,
     closeFind: () => closeFind,
+    closeMenus: () => closeMenus,
     closeModal: () => closeModal,
+    closeSubmenus: () => closeSubmenus,
     closeVersionHistory: () => closeVersionHistory,
     cmd: () => cmd,
     commitSettings: () => commitSettings,
@@ -20846,6 +20849,21 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     { label: "视图", items: ["sidebar", "showFiles", "showOutline", "source", "-", "focus", "typewriter", "fullscreen", "appWindow", "-", "rightOutline", { sub: "书签", items: ["bookmarkToggle", "bookmarkList", "bookmarkPrev", "bookmarkNext"] }, "-", "readOnly", "noImage", "staticMarkers", "blurMode", "actionDock", "-", { sub: "折叠全部", items: ["collapseAll", "expandAll", "collapseAllLists", "expandAllLists"] }, "-", "zoomOut", "zoomReset", "zoomIn", "-", { sub: "页面宽度", items: ["pageNarrow", "pageStandard", "pageWide", "pageFull"] }, "-", "headingNumber", { sub: "编号起始级别", items: [{ cmd: "headingStart1", label: "从 H1 开始" }, { cmd: "headingStart2", label: "从 H2 开始" }, { cmd: "headingStart3", label: "从 H3 开始" }, { cmd: "headingStart4", label: "从 H4 开始" }] }, { sub: "主题", items: THEMES.map((t) => ({ theme: t[0], label: t[1] })) }] },
     { label: "帮助", items: ["palette", "-", "settings", "installGuide", "hotkeys", "about", "welcome"] }
   ];
+  function closeSubmenus(except) {
+    $$("#menu-slot .mi-sub").forEach((sub) => {
+      if (except && sub === except) return;
+      sub.classList.remove("open");
+      sub.setAttribute("aria-expanded", "false");
+    });
+  }
+  function closeMenus() {
+    closeSubmenus();
+    $$("#menu-slot .menu-root").forEach((root) => {
+      root.classList.remove("open");
+      const trig = $(".menu-trigger", root);
+      if (trig) trig.setAttribute("aria-expanded", "false");
+    });
+  }
   function buildMenus() {
     const slot = $("#menu-slot");
     slot.innerHTML = "";
@@ -20855,24 +20873,29 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       const trig = document.createElement("button");
       trig.className = "menu-trigger";
       trig.textContent = m.label;
+      trig.setAttribute("aria-haspopup", "true");
+      trig.setAttribute("aria-expanded", "false");
       const dd = document.createElement("div");
       dd.className = "menu-dropdown";
+      dd.setAttribute("role", "menu");
       renderMenuItems(dd, m.items);
       root.append(trig, dd);
       slot.appendChild(root);
       trig.addEventListener("mousedown", (ev) => {
         ev.preventDefault();
         const wasOpen = root.classList.contains("open");
-        $$(".menu-root.open").forEach((x2) => x2.classList.remove("open"));
+        closeMenus();
         if (!wasOpen) {
           root.classList.add("open");
+          trig.setAttribute("aria-expanded", "true");
           refreshMenuChecks();
         }
       });
       root.addEventListener("mouseenter", () => {
         if ($$(".menu-root.open").length && !root.classList.contains("open")) {
-          $$(".menu-root.open").forEach((x2) => x2.classList.remove("open"));
+          closeMenus();
           root.classList.add("open");
+          trig.setAttribute("aria-expanded", "true");
           refreshMenuChecks();
         }
       });
@@ -20963,7 +20986,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
           console.error("[MarkEditor] 打开历史记录失败:", e);
           toast("打开历史记录失败: " + (e.message || e), 4e3);
         } finally {
-          $$(".menu-root.open").forEach((x2) => x2.classList.remove("open"));
+          closeMenus();
         }
       };
       panel.appendChild(b);
@@ -20995,9 +21018,13 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         const wrap = document.createElement("div");
         wrap.className = "mi mi-sub";
         wrap.tabIndex = 0;
+        wrap.setAttribute("role", "menuitem");
+        wrap.setAttribute("aria-haspopup", "true");
+        wrap.setAttribute("aria-expanded", "false");
         wrap.innerHTML = '<span class="mi-check"></span><span>' + escapeHtml(it.sub) + '</span><span class="mi-caret">▸</span>';
         const panel = document.createElement("div");
         panel.className = "mi-sub-panel";
+        panel.setAttribute("role", "menu");
         const placePanel = () => {
           const r = wrap.getBoundingClientRect();
           panel.style.top = r.top + "px";
@@ -21005,6 +21032,19 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
           if (left + 200 > window.innerWidth) left = r.left - 202;
           panel.style.left = left + "px";
         };
+        const setOpen = (open) => {
+          if (open) closeSubmenus(wrap);
+          wrap.classList.toggle("open", open);
+          wrap.setAttribute("aria-expanded", open ? "true" : "false");
+          if (open) {
+            placePanel();
+            if (it.recent) {
+              log("展开最近记录菜单:", it.recent);
+              renderRecentPanel(panel, it.recent, true);
+            }
+          }
+        };
+        const firstItem = () => panel.querySelector("button:not([disabled])");
         wrap.addEventListener("mouseenter", () => {
           placePanel();
           if (it.recent) renderRecentPanel(panel, it.recent);
@@ -21016,14 +21056,42 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         wrap.addEventListener("click", (e) => {
           if (e.target.closest(".mi-sub-panel")) return;
           e.stopPropagation();
-          $$(".mi-sub.open").forEach((x2) => {
-            if (x2 !== wrap) x2.classList.remove("open");
-          });
-          wrap.classList.toggle("open");
-          placePanel();
-          if (it.recent) {
-            log("展开最近记录菜单:", it.recent);
-            renderRecentPanel(panel, it.recent, true);
+          setOpen(!wrap.classList.contains("open"));
+        });
+        wrap.addEventListener("keydown", (e) => {
+          const key = e.key;
+          if (key === "Enter" || key === " " || key === "Spacebar") {
+            e.preventDefault();
+            e.stopPropagation();
+            const open = !wrap.classList.contains("open");
+            setOpen(open);
+            if (open) {
+              const first = firstItem();
+              if (first) requestAnimationFrame(() => first.focus());
+            }
+            return;
+          }
+          if (key === "ArrowRight") {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(true);
+            const first = firstItem();
+            if (first) requestAnimationFrame(() => first.focus());
+            return;
+          }
+          if (key === "ArrowLeft" && wrap.classList.contains("open")) {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(false);
+            wrap.focus();
+          }
+        });
+        panel.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowLeft" || e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(false);
+            wrap.focus();
           }
         });
         if (it.recent) panel.innerHTML = '<button class="mi" disabled>正在读取…</button>';
@@ -21038,13 +21106,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
             b2.dataset.cmd = cmdId;
             b2.addEventListener("click", () => {
               cmd2.run();
-              $$(".menu-root.open").forEach((x2) => x2.classList.remove("open"));
-              $$(".mi-sub.open").forEach((x2) => x2.classList.remove("open"));
+              closeMenus();
             });
           } else {
             b2.addEventListener("click", () => {
               setTheme(ti.theme);
-              $$(".menu-root.open").forEach((x2) => x2.classList.remove("open"));
+              closeMenus();
             });
           }
           panel.appendChild(b2);
@@ -21061,7 +21128,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       b.addEventListener("mousedown", (e) => e.preventDefault());
       b.innerHTML = '<span class="mi-check"></span><span>' + escapeHtml(c.title) + "</span>" + (c.hot ? '<span class="mi-k">' + escapeHtml(hotLabel(c.hot)) + "</span>" : "");
       b.addEventListener("click", () => {
-        $$(".menu-root.open").forEach((x2) => x2.classList.remove("open"));
+        closeMenus();
         emit("history:update-view");
         c.run();
         if (c.id !== "undo" && c.id !== "redo") emit("history:commit", "struct");
@@ -21081,10 +21148,6 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }
       const v = State.view || {};
       const viewChecks = { readOnly: v.readOnly, noImage: v.noImage, staticMarkers: v.staticMarkers, blurMode: v.blur, rightOutline: v.rightOutline, actionDock: v.actionDock };
-      if (cmdId === "sidebarAllFiles") {
-        check.textContent = State.settings && State.settings.sidebar && State.settings.sidebar.allFiles ? "✓" : "";
-        return;
-      }
       if (cmdId && Object.prototype.hasOwnProperty.call(viewChecks, cmdId)) {
         check.textContent = viewChecks[cmdId] ? "✓" : "";
         return;
@@ -21687,14 +21750,14 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     box.classList.add("show");
     const inp = $("#cmdk-input");
     inp.value = "";
-    palList = Cmds.slice();
+    palList = Cmds.filter((c) => c.palette !== false);
     palIdx = 0;
     renderPalette();
     setTimeout(() => inp.focus(), 30);
   }
   function renderPalette() {
     const q = $("#cmdk-input").value.trim().toLowerCase();
-    palList = Cmds.filter((c) => !q || c.title.toLowerCase().includes(q) || (c.hot || "").toLowerCase().includes(q));
+    palList = Cmds.filter((c) => c.palette !== false && (!q || c.title.toLowerCase().includes(q) || (c.hot || "").toLowerCase().includes(q)));
     palIdx = Math.min(palIdx, Math.max(0, palList.length - 1));
     const list2 = $("#cmdk-list");
     if (!palList.length) {
@@ -22242,7 +22305,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     $("#img-ctx-menu").classList.remove("show");
     const tabMenu = $("#tab-ctx-menu");
     if (tabMenu) tabMenu.classList.remove("show");
-    $$(".menu-root.open,.mi-sub.open").forEach((m) => m.classList.remove("open"));
+    closeMenus();
     hideFileContextMenu();
     if ($("#lightbox").classList.contains("show")) closeLightbox();
   }
@@ -22666,8 +22729,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     });
     document.addEventListener("mousedown", (e) => {
       const t = e.target;
-      if (!t.closest(".menu-root")) $$(".menu-root.open").forEach((x2) => x2.classList.remove("open"));
-      if (!t.closest(".mi-sub")) $$(".mi-sub.open").forEach((x2) => x2.classList.remove("open"));
+      if (!t.closest(".menu-root")) closeMenus();
+      if (!t.closest(".mi-sub")) closeSubmenus();
       if (!t.closest("#ctx-menu")) $("#ctx-menu").classList.remove("show");
       if (!t.closest("#img-ctx-menu")) $("#img-ctx-menu").classList.remove("show");
       if (!t.closest("#file-ctx-menu") && !t.closest("#file-tree .tree-row")) hideFileContextMenu();
@@ -26911,6 +26974,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function bootstrapP1E() {
     applyStaticMarkers(!!(State.settings.markdown && State.settings.markdown.staticMarkers));
     const sidebar = cmd("sidebarAllFiles", "文件树：显示所有文件", "", toggleSidebarAllFiles);
+    sidebar.palette = false;
     const markers = cmd("staticMarkers", "显示 Markdown 标记", "", toggleStaticMarkers);
     sidebar._hot = parseHot(sidebar.hot);
     markers._hot = parseHot(markers.hot);

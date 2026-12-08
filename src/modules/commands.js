@@ -121,7 +121,7 @@ export function insertDate(){editSource(new Date().toLocaleString('zh-CN',{hour1
 // 关于弹窗内容由版本号宏填充，版本只在 APP_VERSION 一处维护
 import { Cmds, cmd, hotLabel, CmdMap, setCmdMap } from './commands/registry.js';
 import { openPalette, renderPalette, execPalette, openWorkspaceSearch, paintWorkspaceSearch, quickSearchInput, globalSearchInput, paletteReset, paletteMove, fileSearchReset, fileSearchMove, currentFileSearchMode, openWorkspaceSelected } from './commands/search.js';
-import { MENUS, buildMenus, renderMenuItems, refreshMenuChecks, buildSelToolbar, updateSelToolbar, handleAtPath, openRecentRecord, renderRecentPanel, copyRich, showModal, closeModal, openLinkModal, openTableModal, linkTarget, linkCaret, CTX, takeLinkState } from './commands/menus.js';
+import { MENUS, buildMenus, renderMenuItems, refreshMenuChecks, closeMenus, closeSubmenus, buildSelToolbar, updateSelToolbar, handleAtPath, openRecentRecord, renderRecentPanel, copyRich, showModal, closeModal, openLinkModal, openTableModal, linkTarget, linkCaret, CTX, takeLinkState } from './commands/menus.js';
 import { openVersionHistory } from './commands/version-ui.js';
 export { openVersionHistory, closeVersionHistory, refreshVersionList, createSnapshotNow, previewVersion, restoreVersion, deleteVersionById, clearVersionHistory, bindVersionUi } from './commands/version-ui.js';
 export { Cmds, cmd, hotLabel, CmdMap, unregisterCmd } from './commands/registry.js';
@@ -191,7 +191,7 @@ export function closeAllPopups(){
   closeFind();$('#sel-toolbar').classList.remove('show');
   $('#ctx-menu').classList.remove('show');$('#img-ctx-menu').classList.remove('show');
   const tabMenu=$('#tab-ctx-menu');if(tabMenu)tabMenu.classList.remove('show');
-  $$('.menu-root.open,.mi-sub.open').forEach(m=>m.classList.remove('open'));
+  closeMenus();
   hideFileContextMenu();
   if($('#lightbox').classList.contains('show'))closeLightbox();
 }
@@ -482,8 +482,8 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeAllPopups();}});
 document.addEventListener('mousedown',e=>{
   const t=e.target;
-  if(!t.closest('.menu-root'))$$('.menu-root.open').forEach(x=>x.classList.remove('open'));
-  if(!t.closest('.mi-sub'))$$('.mi-sub.open').forEach(x=>x.classList.remove('open'));
+  if(!t.closest('.menu-root'))closeMenus();
+  if(!t.closest('.mi-sub'))closeSubmenus();
   if(!t.closest('#ctx-menu'))$('#ctx-menu').classList.remove('show');
   if(!t.closest('#img-ctx-menu'))$('#img-ctx-menu').classList.remove('show');
   if(!t.closest('#file-ctx-menu')&&!t.closest('#file-tree .tree-row'))hideFileContextMenu();

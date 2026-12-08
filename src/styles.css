@@ -88,6 +88,7 @@ input,textarea{font-family:inherit;color:inherit}
 @keyframes menuIn{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 .mi{display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px;border-radius:6px;text-align:left;white-space:nowrap;color:var(--ui-text);transition:var(--transition)}
 .mi:hover{background:var(--ui-hover)}
+.mi:focus-visible,.mi-sub:focus-visible,.menu-trigger:focus-visible{background:var(--ui-hover);outline:2px solid var(--accent);outline-offset:-2px}
 .mi:disabled,.mi.disabled{opacity:.4;pointer-events:none}
 .mi .mi-k{margin-left:auto;color:var(--ui-muted);font-size:12px;font-family:var(--mono)}
 .mi .mi-check{width:14px;color:var(--accent);font-weight:700}
