@@ -56,7 +56,7 @@ async function run(){
 
   test('代码块 URL 高亮且长行横向滚动',async()=>{
     W.ME.State.filename='p1c-code-url.md';
-    W.ME.loadMarkdown('```bash\npython check_internal.py --key aione_5a024abf81655399_8d06a8eb60411c0e08e78b74829fded9 --base https://nebulacoder-maas.zte.com.cn/v1 --model mm_max_yjq_01\n```');
+    W.ME.loadMarkdown('```bash\npython check_internal.py --key aione_5a024abf81655399_8d06a8eb60411c0e08e78b74829fded9 --base https://nebulacoder-maas.zte.com.cn/v1 --model mm_max_yjq_01\npython second_command --base https://example.com/v1/very/long/path/for/scroll/testing\n```');
     await sleep(260);
     const block=q('#editor .codeblock'),code=q('code',block),pre=q('pre',block);
     record(!!block,'代码块已渲染');
@@ -66,9 +66,20 @@ async function run(){
     eq(W.getComputedStyle(code).whiteSpace,'pre','默认 white-space 为 pre');
     record(code.scrollWidth>pre.clientWidth,'超长命令行横向滚动',code.scrollWidth+'/'+pre.clientWidth);
     const ln=q('.ln',code),ps=W.getComputedStyle(ln,'::before');
-    eq(ps.display,'flex','行号使用 flex 垂直居中');
-    eq(ps.top,'0px','行号贴合行顶');
-    eq(ps.bottom,'0px','行号贴合行底');
+    const gutter=q('.ln-gutter',block);
+    if(gutter)eq(ps.display,'none','gutter 模式隐藏旧伪元素行号');
+    else{
+      eq(ps.display,'flex','行号使用 flex 垂直居中');
+      eq(ps.top,'0px','行号贴合行顶');
+      eq(ps.bottom,'0px','行号贴合行底');
+    }
+    const nums=qa('span',gutter),lines=qa('.ln',code);
+    eq(nums.length,lines.length,'gutter 行号数量与逻辑行一致');
+    const numBefore=nums[1].getBoundingClientRect().left;
+    pre.scrollLeft=220;await frame();
+    const numAfter=nums[1].getBoundingClientRect().left;
+    record(Math.abs(numBefore-numAfter)<1,'横向滚动后行号保持固定');
+    record(Math.abs(nums[1].getBoundingClientRect().top-lines[1].getBoundingClientRect().top)<2,'gutter 行号与代码行垂直对齐');
   });
 
   test('行号/换行/折叠状态按代码块独立保存',async()=>{
@@ -81,6 +92,7 @@ async function run(){
     q('[data-p1c-code="wrap"]',blocks[0]).click();await frame();
     eq(q('code',blocks[0]).classList.contains('code-nowrap'),false,'切换为自动换行');
     eq(blocks[0].dataset.p1cWrap,'wrap','记录换行状态');
+    record(!q('.ln-gutter',blocks[0]),'换行模式移除固定行号 gutter');
     q('[data-p1c-code="fold"]',blocks[0]).click();await frame();
     eq(blocks[0].classList.contains('p1c-code-folded'),true,'代码块可折叠');
     eq(q('[data-p1c-code="fold"]',blocks[0]).textContent,'展开','折叠按钮变为展开');

@@ -323,6 +323,13 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 .codeblock code.show-ln .ln{padding-left:2.8em}
 .codeblock code.show-ln .ln::before{counter-increment:ln;content:counter(ln);position:absolute;left:0;top:0;bottom:0;width:2em;box-sizing:border-box;padding-right:.35em;display:flex;align-items:center;justify-content:flex-end;line-height:1;text-align:right;color:var(--muted);font-size:12px;user-select:none;opacity:.55;font-variant-numeric:tabular-nums}
 .codeblock code .ln{position:relative}
+/* 不换行时行号固定在左侧 gutter，不随 pre 横向滚动；换行模式回退到 .ln::before。 */
+.codeblock .ln-gutter{position:absolute;left:0;top:16px;width:49px;display:flex;flex-direction:column;box-sizing:border-box;background:var(--code-bg);border-radius:8px 0 0 8px;color:var(--muted);font-variant-numeric:tabular-nums;pointer-events:none;user-select:none;z-index:2;overflow:hidden}
+.codeblock .ln-gutter span{display:block;height:23.8px;line-height:23.8px;padding-right:.55em;box-sizing:border-box;text-align:right;font-size:12px;opacity:.55}
+.codeblock.has-ln-gutter pre{padding-left:49px}
+.codeblock.has-ln-gutter code.show-ln .ln{padding-left:0}
+.codeblock.has-ln-gutter code.show-ln .ln::before{display:none}
+.codeblock.p1c-code-folded .ln-gutter{max-height:12em}
 .code-actions{position:absolute;top:6px;right:8px;display:flex;gap:6px;align-items:center;opacity:0;transition:opacity .15s ease;z-index:3}
 .codeblock:hover .code-actions,.codeblock.active .code-actions{opacity:1}
 .code-lang{font-family:var(--mono);font-size:11px;color:var(--muted);padding:2px 7px;background:var(--ui-bg);border:1px solid var(--border);border-radius:20px;text-transform:lowercase}
@@ -618,6 +625,9 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   .codeblock{overflow:visible}
   .codeblock pre{padding:16px 18px}
   .codeblock code .ln{font-size:14px;line-height:1.65}
+  .codeblock .ln-gutter span{height:23.1px;line-height:23.1px}
+  .codeblock .ln-gutter{width:47px}
+  .codeblock.has-ln-gutter pre{padding-left:47px}
   .table-block{overflow:visible;max-width:100%;min-width:0}
   .table-block table{min-width:100%}
   .md-img.img-missing::after{max-width:60vw}
@@ -685,6 +695,11 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   #paper{display:block!important;max-width:none!important;width:auto!important;height:auto!important;min-height:0!important;margin:0!important;border:none!important;border-radius:0!important;box-shadow:none!important;padding:0!important;overflow:visible!important}
   #editor{display:block!important;height:auto!important;min-height:0!important;overflow:visible!important}
   .md-hidden,.md-marker,.math-src{display:none!important}
+  /* 打印时 gutter 的绝对定位不可靠，回退到行内伪元素行号，保证 PDF 行号仍对齐。 */
+  .codeblock .ln-gutter{display:none!important}
+  .codeblock.has-ln-gutter pre{padding-left:20px!important}
+  .codeblock.has-ln-gutter code.show-ln .ln{padding-left:2.8em!important}
+  .codeblock.has-ln-gutter code.show-ln .ln::before{display:flex!important}
   .fold-hidden{display:revert!important}.heading-fold{display:none!important}
   .md-block,.table-block,.codeblock{break-inside:auto;page-break-inside:auto}.heading{break-after:avoid-page;page-break-after:avoid}
   /* 浏览器不支持 @page 边距框（页码需在系统打印对话框里开启页眉页脚），此处不再声明无效页码 */
@@ -1439,7 +1454,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.14";
+  var APP_VERSION = "2.9.15";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -26227,6 +26242,54 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (block2.dataset.p1cWrap === "wrap") code2.classList.remove("code-nowrap");
     else code2.classList.add("code-nowrap");
     syncCodeTools(block2);
+    syncLineGutter(block2);
+  }
+  function syncLineGutter(block2) {
+    const code2 = codeOf(block2);
+    if (!code2) return;
+    const useGutter = code2.classList.contains("show-ln") && code2.classList.contains("code-nowrap");
+    let gutter = $(".ln-gutter", block2);
+    if (!useGutter) {
+      if (gutter) gutter.remove();
+      block2.classList.remove("has-ln-gutter");
+      return;
+    }
+    if (!gutter) {
+      gutter = document.createElement("div");
+      gutter.className = "ln-gutter";
+      gutter.setAttribute("aria-hidden", "true");
+      block2.insertBefore(gutter, block2.firstChild);
+    }
+    const pre = $("pre", block2);
+    if (pre) {
+      const top = Math.max(0, pre.getBoundingClientRect().top - block2.getBoundingClientRect().top) + 16;
+      gutter.style.top = top + "px";
+    }
+    const lines = Array.from(code2.children).filter((el) => el.classList && el.classList.contains("ln"));
+    if (gutter.dataset.count !== String(lines.length)) {
+      const frag = document.createDocumentFragment();
+      for (let i2 = 1; i2 <= lines.length; i2++) {
+        const num = document.createElement("span");
+        num.textContent = String(i2);
+        frag.appendChild(num);
+      }
+      gutter.replaceChildren(frag);
+      gutter.dataset.count = String(lines.length);
+    }
+    block2.classList.add("has-ln-gutter");
+  }
+  var gutterFrame = 0;
+  var gutterPending = /* @__PURE__ */ new Set();
+  function scheduleLineGutter(block2) {
+    if (!block2) return;
+    gutterPending.add(block2);
+    if (gutterFrame) return;
+    gutterFrame = requestAnimationFrame(() => {
+      gutterFrame = 0;
+      const blocks = Array.from(gutterPending);
+      gutterPending.clear();
+      blocks.forEach(syncLineGutter);
+    });
   }
   function formatCodeBlock(block2) {
     const code2 = codeOf(block2);
@@ -26257,16 +26320,16 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       const on2 = !code2.classList.contains("show-ln");
       code2.classList.toggle("show-ln", on2);
       block2.dataset.p1cLn = on2 ? "1" : "0";
-      syncCodeTools(block2);
+      applyCodePrefs(block2);
     } else if (action === "wrap") {
       const nowrap = !code2.classList.contains("code-nowrap");
       code2.classList.toggle("code-nowrap", nowrap);
       block2.dataset.p1cWrap = nowrap ? "nowrap" : "wrap";
-      syncCodeTools(block2);
+      applyCodePrefs(block2);
     } else if (action === "fold") {
       const folded2 = block2.classList.toggle("p1c-code-folded");
       block2.dataset.p1cFold = folded2 ? "1" : "0";
-      syncCodeTools(block2);
+      applyCodePrefs(block2);
     } else if (action === "format") {
       formatCodeBlock(block2);
     }
@@ -26383,6 +26446,10 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     });
   }
   function bindCodeEvents() {
+    editorHost.addEventListener("input", (e) => {
+      const block2 = e.target && e.target.closest && e.target.closest(".codeblock");
+      if (block2) scheduleLineGutter(block2);
+    });
     editorHost.addEventListener("click", (e) => {
       const button = e.target.closest && e.target.closest("[data-p1c-code]");
       if (!button) return;

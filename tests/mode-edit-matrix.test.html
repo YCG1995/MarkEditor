@@ -1533,10 +1533,17 @@ async function run(){
     code.focus();
     const focusOutline=W.getComputedStyle(code).outlineStyle;
     ok('样式','编辑聚焦不显示黑色轮廓','outline-style:none',focusOutline==='none',focusOutline);
-    const numPs=W.getComputedStyle(ln,'::before');
-    eq('样式','行号使用 flex 垂直居中','display','flex',numPs.display);
-    eq('样式','行号贴合行顶','top','0px',numPs.top);
-    eq('样式','行号贴合行底','bottom','0px',numPs.bottom);
+    const gutter=b.querySelector('.ln-gutter');
+    if(gutter){
+      const num=gutter.querySelector('span'),nr=num.getBoundingClientRect(),lr=ln.getBoundingClientRect();
+      eq('样式','固定行号 gutter 已启用','.ln-gutter',true,true);
+      ok('样式','gutter 行号与代码行垂直对齐','top 差',Math.abs(nr.top-lr.top)<2,nr.top+'/'+lr.top);
+    }else{
+      const numPs=W.getComputedStyle(ln,'::before');
+      eq('样式','行号使用 flex 垂直居中','display','flex',numPs.display);
+      eq('样式','行号贴合行顶','top','0px',numPs.top);
+      eq('样式','行号贴合行底','bottom','0px',numPs.bottom);
+    }
   }});
 
   for(const t of T){
