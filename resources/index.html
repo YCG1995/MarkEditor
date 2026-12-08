@@ -1459,7 +1459,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.18";
+  var APP_VERSION = "2.9.19";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -22106,7 +22106,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   // src/modules/commands.js
   var spyT = null;
   var _spyActive = null;
+  function readOnlyBlocked() {
+    if (State.view && State.view.readOnly) {
+      toast("只读模式下不能修改文档");
+      return true;
+    }
+    return false;
+  }
   function setBlockType(kind, arg) {
+    if (readOnlyBlocked()) return;
     if (State.sourceMode) {
       setBlockTypeSource(kind, arg);
       return;
@@ -22236,6 +22244,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
   var WRAP_PAIRS = { bold: ["**", "**"], italic: ["*", "*"], underline: ["<u>", "</u>"], strike: ["~~", "~~"], mark: ["==", "=="], code: ["`", "`"] };
   function doWrap(kind) {
+    if (readOnlyBlocked()) return;
     const m = WRAP_PAIRS[kind];
     if (!m) return;
     if (State.sourceMode) wrapTextarea(m);
@@ -22593,6 +22602,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     commitHistory("struct");
   }
   function setBlockTypeSource(kind, arg) {
+    if (readOnlyBlocked()) return;
     const ta = sourceArea;
     const lines = ta.value.split("\n");
     const sl = ta.value.slice(0, ta.selectionStart).split("\n").length - 1;

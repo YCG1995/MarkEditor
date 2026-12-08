@@ -26,9 +26,10 @@ iframe{width:100%;height:500px;border:1px solid #d0d7de;border-radius:8px;margin
 </div>
 <script>
 const results=[];
+let currentTest='';
 const journey={name:'MarkEditor 用户操作旅程', startedAt:new Date().toISOString(), checks:[]};
 function add(category,name,steps,expected,actual,ok,detail){
-  const r={category,name,steps,expected,actual,ok:!!ok,detail:detail||'',
+  const r={category,name,testName:currentTest,categoryName:category,steps,expected,actual,ok:!!ok,detail:detail||'',
     at:performance.now()};
   results.push(r);journey.checks.push(r);
   const li=document.createElement('li');li.className=ok?'ok':'fail';
@@ -138,8 +139,8 @@ function addSavedTab(name,text){
   return id;
 }
 function makeFileHandle(name,text){
-  const st={text:String(text),lastModified:1};
-  const handle={kind:'file',name,async getFile(){return new W.File([st.text],name,{lastModified:st.lastModified});},async createWritable(){return{async write(v){st.text=String(v);},async close(){st.lastModified++;}};},async queryPermission(){return 'granted';},async requestPermission(){return 'granted';}};
+  const st={text:String(text),lastModified:1,writes:0};
+  const handle={kind:'file',name,async getFile(){return new W.File([st.text],name,{lastModified:st.lastModified});},async createWritable(){return{async write(v){st.writes++;st.text=String(v);},async close(){st.lastModified++;}};},async queryPermission(){return 'granted';},async requestPermission(){return 'granted';}};
   return {handle,state:st};
 }
 function makeDir(name){
@@ -678,9 +679,152 @@ async function run(){
     }
   });
 
+  test('异常操作','取消关闭有未保存修改的标签','标签 × → 确认框取消',async()=>{
+    resetOne('cancel-close.md','# 保留内容\n\n正文');
+    A.markDirty();A.captureActiveDoc();
+    const before=A.listTabs().length;
+    W.confirm=()=>false;
+    const close=q('#tab-list .tab-item.active .tab-close');
+    ok('异常操作','脏标签关闭按钮存在','.tab-close',!!close);
+    if(close){close.click();await settle();}
+    eq('异常操作','取消关闭后标签仍存在','标签数',before,A.listTabs().length);
+    ok('异常操作','取消关闭后正文未丢失','正文包含“保留内容”',md().includes('保留内容'),md());
+    W.confirm=()=>true;resetOne('flow.md','# flow');
+  });
+
+  test('异常操作','取消打开文件不改变当前文档','文件 → 打开文件 → 选择器 AbortError',async()=>{
+    resetOne('open-cancel.md','# 原文');
+    const beforeTabs=A.listTabs().length, beforeName=S().filename;
+    W.showOpenFilePicker=async()=>{throw new W.DOMException('cancel','AbortError');};
+    try{
+      await A.fileOpenFile();await settle();
+      eq('异常操作','取消打开文件保持文件名','filename',beforeName,S().filename);
+      eq('异常操作','取消打开文件不新增标签','标签数',beforeTabs,A.listTabs().length);
+      ok('异常操作','取消打开文件保留原正文','正文包含“原文”',md().includes('原文'),md());
+    }finally{delete W.showOpenFilePicker;}
+  });
+
+  test('异常操作','取消另存为不改变文件名和脏状态','另存为 → 选择器 AbortError',async()=>{
+    resetOne('cancel-save.md','# 保留内容');
+    S().dirty=true;A.captureActiveDoc();
+    const beforeName=S().filename;
+    W.showSaveFilePicker=async()=>{throw new W.DOMException('cancel','AbortError');};
+    try{
+      await A.fileSave(true);await settle();
+      eq('异常操作','取消另存为保持文件名','filename',beforeName,S().filename);
+      ok('异常操作','取消另存为保持脏状态','dirty=true',S().dirty===true,String(S().dirty));
+    }finally{delete W.showSaveFilePicker;S().dirty=false;}
+  });
+
+  test('异常操作','外部修改后取消覆盖','保存 → 检测到外部修改 → 确认取消',async()=>{
+    resetOne('external.md','# 本地版本');
+    const made=makeFileHandle('external.md','# 外部版本\n');
+    made.state.lastModified=200;
+    S().fileHandle=made.handle;S().lastSavedMtime=100;S().lastSavedMd='# 本地版本';
+    S().dirty=true;A.captureActiveDoc();
+    W.confirm=()=>false;
+    try{
+      await A.fileSave(false);await settle();
+      eq('异常操作','取消覆盖后没有写盘','writes',0,made.state.writes);
+      ok('异常操作','取消覆盖后保留外部文件内容','外部版本',made.state.text.includes('外部版本'),made.state.text);
+      ok('异常操作','取消覆盖后本地仍为脏','dirty=true',S().dirty===true,String(S().dirty));
+    }finally{S().fileHandle=null;S().lastSavedMtime=0;S().dirty=false;W.confirm=()=>true;}
+  });
+
+  test('异常操作','损坏与超量备份被拒绝且不改变标签','备份导入 → 非法 JSON/schema/草稿超限/取消',async()=>{
+    resetOne('backup-abnormal.md','# 原文档');
+    const beforeTabs=A.listTabs().length;
+    const badJson=await A.importBackupText('{');
+    ok('异常操作','非法 JSON 备份被拒绝','ok=false',badJson&&badJson.ok===false,JSON.stringify(badJson&&badJson.errors));
+    const badSchema=await A.importBackupText(JSON.stringify({schema:'other',schemaVersion:2,session:null,drafts:[],versions:[]}));
+    ok('异常操作','schema 不匹配被拒绝','errors 包含 schema',badSchema&&badSchema.ok===false&&(badSchema.errors||[]).some(x=>/schema/i.test(x)),JSON.stringify(badSchema&&badSchema.errors));
+    const drafts=Array.from({length:51},(_,i)=>({key:'k'+i,record:{md:'x'}}));
+    const tooMany=await A.importBackupText(JSON.stringify({schema:'markeditor-backup',schemaVersion:2,session:null,drafts,versions:[]}));
+    ok('异常操作','草稿超限被拒绝','errors 包含数量',tooMany&&tooMany.ok===false&&(tooMany.errors||[]).some(x=>/草稿数量/.test(x)),JSON.stringify(tooMany&&tooMany.errors));
+    const valid={schema:'markeditor-backup',schemaVersion:2,appVersion:'test',session:{version:2,activeId:'a',tabs:[{id:'a',filename:'a.md',currentPath:'',draftKey:'me-draft:a',mode:'render'}]},drafts:[],versions:[]};
+    W.confirm=()=>false;
+    const cancelled=await A.importBackupText(JSON.stringify(valid));
+    ok('异常操作','取消导入返回 cancelled','cancelled=true',!!(cancelled&&cancelled.cancelled),JSON.stringify(cancelled));
+    eq('异常操作','取消导入不新增标签','标签数',beforeTabs,A.listTabs().length);
+    ok('异常操作','取消导入不改变正文','正文包含“原文档”',md().includes('原文档'),md());
+    W.confirm=()=>true;
+  });
+
+  test('异常操作','Mermaid 语法错误降级显示源码并可恢复','错误图表 → 编辑 → 修正 → Shift+Enter',async()=>{
+    resetOne('bad-mermaid.md','```mermaid\nflowchart LR\n  A-->\n```');
+    const block=q('#editor .mermaid-block');
+    ok('异常操作','错误 Mermaid 仍生成图表块','.mermaid-block',!!block);
+    if(!block){return;}
+    await waitFor(()=>block.classList.contains('fallback')||!!block.querySelector('.mermaid-fallback'),8000);
+    ok('异常操作','错误 Mermaid 降级显示源码','fallback 或 .mermaid-fallback',block.classList.contains('fallback')||!!block.querySelector('.mermaid-fallback'),block.className+' | '+(block.querySelector('.mermaid-msg')&&block.querySelector('.mermaid-msg').textContent));
+    const toggle=block.querySelector('.mermaid-toggle');clickEl(toggle);await settle();
+    const area=block.querySelector('.mermaid-edit');
+    area.value='flowchart LR\n  A-->B';
+    area.dispatchEvent(new W.KeyboardEvent('keydown',{key:'Enter',shiftKey:true,bubbles:true,cancelable:true}));
+    const recovered=await waitFor(()=>!!block.querySelector('.mermaid-svg svg'),8000);
+    ok('异常操作','修正语法后 SVG 重新渲染','svg 存在',recovered);
+    ok('异常操作','修正后图表代码已更新','dataset.code 包含 A-->B',String(block.dataset.code||'').includes('A-->B'),block.dataset.code);
+  });
+
+  test('异常操作','只读模式阻止格式化和粘贴','只读 → 加粗菜单 / paste',async()=>{
+    resetOne('readonly-block.md','# 只读标题\n\n正文');
+    A.toggleReadOnly(true);await settle();
+    selectBlock(0,0,4);
+    qa('#toast-wrap .toast').forEach(x=>x.remove());
+    runMenu('格式','bold');await settle();
+    ok('异常操作','只读模式阻止加粗','正文不含 **',!md().includes('**'),md());
+    ok('异常操作','只读模式给出可见提示','toast 包含只读',qa('#toast-wrap .toast').some(x=>x.textContent.includes('只读')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+    const before=md();
+    const inputEv=new W.InputEvent('beforeinput',{bubbles:true,cancelable:true,composed:true,inputType:'insertText',data:'X'});
+    const allowed=editor.dispatchEvent(inputEv);
+    eq('异常操作','只读模式取消 beforeinput','dispatchEvent=false','false',String(allowed));
+    eq('异常操作','只读模式正文不变','正文不变',before,md());
+    A.toggleReadOnly(false);await settle();
+  });
+
+  test('异常操作','未闭合代码围栏不崩溃且可继续编辑','加载未闭合 ``` 块',async()=>{
+    resetOne('unclosed.md','# 标题\n\n```js\nconst a = 1;');
+    await settle();
+    const block=q('#editor .codeblock');
+    ok('异常操作','未闭合围栏生成代码块','.codeblock',!!block);
+    ok('异常操作','未闭合围栏不显示裸反引号','正文不含 ```',!q('#editor').textContent.includes('```'),q('#editor').textContent.slice(0,120));
+    if(block){
+      const code=block.querySelector('code');
+      ok('异常操作','代码内容保留','code 包含 const',!!code&&code.textContent.includes('const'),code&&code.textContent);
+    }
+  });
+
+  test('异常操作','列数不一致表格可加载且不崩溃','加载 ragged table',async()=>{
+    resetOne('ragged.md','| A | B |\n| --- | --- |\n| 1 |\n| 2 | 3 | 4 |');
+    await settle();
+    const table=q('#editor .table-block');
+    ok('异常操作','列数不一致仍渲染表格','.table-block',!!table);
+    if(table){
+      const rows=qa('tr',table);
+      ok('异常操作','表格至少保留三行','tr 数量 >= 3',rows.length>=3,String(rows.length));
+      ok('异常操作','表格序列化不抛异常','serialize 返回文本',typeof md()==='string'&&md().length>0,md().slice(0,120));
+    }
+  });
+
+  test('异常操作','取消模板应用保持原文档','模板卡片 → 确认取消',async()=>{
+    resetOne('template-cancel.md','# 原内容');
+    A.markDirty();A.captureActiveDoc();
+    const before=A.listTabs().length;
+    W.confirm=()=>false;
+    A.openTemplateModal();await settle();
+    const card=qa('#p0-template-modal .p0-tpl-card').find(x=>x.textContent.includes('会议记录'))||qa('#p0-template-modal .p0-tpl-card')[1];
+    ok('异常操作','模板卡片存在','.p0-tpl-card',!!card);
+    if(card){card.dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));await sleep(500);await settle();}
+    eq('异常操作','取消模板不新增标签','标签数',before,A.listTabs().length);
+    ok('异常操作','取消模板保留原正文','正文包含“原内容”',md().includes('原内容'),md());
+    const modal=q('#p0-template-modal');if(modal)modal.classList.remove('show');
+    W.confirm=()=>true;S().dirty=false;
+  });
+
   // 运行全部测试
   for(const t of T){
     progress(t.category+' / '+t.name);
+    currentTest=t.category+' / '+t.name;
     const before=results.length;
     try{await t.fn();}
     catch(e){add(t.category,t.name,t.steps,'测试执行完成','异常：'+(e&&e.message||e),false,String(e&&e.stack||e));}

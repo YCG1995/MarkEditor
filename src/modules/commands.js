@@ -36,7 +36,12 @@ let spyT=null,_spyActive=null;
    ============================================================ */
 
 /* ---------- 块级命令 ---------- */
+function readOnlyBlocked(){
+  if(State.view&&State.view.readOnly){toast('只读模式下不能修改文档');return true;}
+  return false;
+}
 export function setBlockType(kind,arg){
+  if(readOnlyBlocked())return;
   if(State.sourceMode){setBlockTypeSource(kind,arg);return;}
   const b=activeBlock();if(!b||!isTextBlock(b))return;
   const c=getCaret(b)||{s:0,e:0},old=detectLine(nodeToMd(b));
@@ -139,6 +144,7 @@ export function fillAboutModal(){
 // 延迟到 bootstrap_commands 中、所有 cmd() 注册完成后再构建，避免在空 Cmds 上固化为空映射
 export const WRAP_PAIRS={bold:['**','**'],italic:['*','*'],underline:['<u>','</u>'],strike:['~~','~~'],mark:['==','=='],code:['`','`']};
 export function doWrap(kind){
+  if(readOnlyBlocked())return;
   const m=WRAP_PAIRS[kind];if(!m)return;
   if(State.sourceMode)wrapTextarea(m);else wrapSelection(m[0],m[1]);
 }
@@ -368,6 +374,7 @@ export function wrapTextareaSel(l,r){
   markDirty();saveDraft();commitHistory('struct');
 }
 export function setBlockTypeSource(kind,arg){
+  if(readOnlyBlocked())return;
   const ta=sourceArea;const lines=ta.value.split('\n');
   const sl=ta.value.slice(0,ta.selectionStart).split('\n').length-1;
   const strip=l=>l.replace(/^(#{1,6}\s|>\s?|[-*+]\s(\[[ x]\]\s)?|\d+[.)]\s)/,'');
