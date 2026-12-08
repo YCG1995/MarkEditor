@@ -667,9 +667,10 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   .h1{font-size:1.6em}.h2{font-size:1.35em}.h3{font-size:1.18em}
 }
 @media print{
+  html[data-theme]{--app-bg:#fff!important;--paper:#fff!important;--text:#1f2328!important;--muted:#57606a!important;--border:#d8dee4!important;--code-bg:#f6f8fa!important;--code-text:#1f2328!important;--quote-bg:transparent!important;--quote-border:#d0d7de!important;--mark-bg:#fff8c5!important;--ui-bg:#fff!important;--ui-bg2:#fff!important;--ui-text:#1f2328!important;--ui-muted:#57606a!important;--ui-border:#d8dee4!important}
   html,body{height:auto!important;min-height:0!important;overflow:visible!important}
   #app{display:block!important;height:auto!important;min-height:0!important;overflow:visible!important}
-  #menubar,#sidebar,#sb-resize,#statusbar,#tabbar,#mobile-bar,#sel-toolbar,#findbar,.code-actions,.table-tools,.math-hint{display:none!important}
+  #menubar,#sidebar,#sb-resize,#sb-backdrop,#statusbar,#tabbar,#mobile-bar,#sel-toolbar,#findbar,#lightbox,.modal-mask,#cmdk,#file-search,#drop-overlay,.code-actions,.table-tools,.math-hint{display:none!important}
   #body-row,#main,#paper-scroll{display:block!important;height:auto!important;min-height:0!important;overflow:visible!important}
   #paper{display:block!important;max-width:none!important;width:auto!important;height:auto!important;min-height:0!important;margin:0!important;border:none!important;border-radius:0!important;box-shadow:none!important;padding:0!important;overflow:visible!important}
   #editor{display:block!important;height:auto!important;min-height:0!important;overflow:visible!important}
@@ -1427,7 +1428,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.9";
+  var APP_VERSION = "2.9.10";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;

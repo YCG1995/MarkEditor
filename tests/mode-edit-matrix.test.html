@@ -1207,6 +1207,7 @@ async function run(){
     ok('打印','标签栏不打印','#tabbar hidden',printSelectors.includes('#tabbar'));
     ok('打印','移动快捷栏不打印','#mobile-bar hidden',printSelectors.includes('#mobile-bar'));
     ok('打印','快捷动作按钮不打印','.p0-actions hidden',printSelectors.includes('.p0-actions'));
+    ok('打印','侧栏遮罩不打印','#sb-backdrop hidden',printSelectors.includes('#sb-backdrop'));
     const st=D.getElementById('temp-print-settings');if(st)st.remove();
     W.print=old;
   });
