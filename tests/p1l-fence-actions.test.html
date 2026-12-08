@@ -54,6 +54,20 @@ async function run(){
     ok(q('.code-copy',block),'复制按钮');
   });
 
+  test('编辑：fence-toggle 打开编辑器并回写源码',async()=>{
+    const block=q('#editor .fence-block[data-lang="chart"]');
+    const button=q('.fence-toggle',block),editor=q('.fence-edit',block);
+    button.click();await sleep(60);
+    ok(!editor.hidden,'点击编辑后 textarea 可见');
+    eq(button.textContent,'完成','按钮变为完成');
+    editor.value='```chart\n{"type":"line","data":{"labels":["A"],"datasets":[{"label":"L","data":[1]}]}}\n```';
+    editor.dispatchEvent(new W.Event('input',{bubbles:true}));
+    button.click();await sleep(80);
+    ok(editor.hidden,'完成后 textarea 隐藏');
+    eq(button.textContent,'编辑','按钮恢复编辑');
+    ok((block.dataset.code||'').includes('"type":"line"'),'源码已回写到 dataset.code');
+  });
+
   test('复制：fence-block 不再空引用并复制源码',async()=>{
     installClipboard();
     W.__lastErr='';

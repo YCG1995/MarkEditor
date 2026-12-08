@@ -154,7 +154,11 @@ async function run(){
     await sleep(300);await frame();
     const scroll=d.querySelector('.table-block .table-scroll');
     ok('宽表格有内部滚动容器',!!scroll&&scroll.scrollWidth>=scroll.clientWidth,scroll&&`${scroll.scrollWidth}/${scroll.clientWidth}`);
+    ok('宽表格确实触发横向滚动',!!scroll&&scroll.scrollWidth>scroll.clientWidth+1,scroll&&`${scroll.scrollWidth}/${scroll.clientWidth}`);
     ok('表格块不超出编辑区',d.querySelector('.table-block').getBoundingClientRect().width<=d.querySelector('#editor').clientWidth+2);
+    ok('滚动容器不超出编辑区',!!scroll&&scroll.getBoundingClientRect().right<=d.querySelector('#editor').getBoundingClientRect().right+2,scroll&&Math.round(scroll.getBoundingClientRect().right));
+    ok('滚动容器使用横向滚动而非裁切',!!scroll&&w.getComputedStyle(scroll).overflowX==='auto',scroll&&w.getComputedStyle(scroll).overflowX);
+    ok('表格自然宽度大于容器',!!table()&&table().getBoundingClientRect().width>scroll.clientWidth+1,table()&&`${Math.round(table().getBoundingClientRect().width)}/${scroll.clientWidth}`);
 
     // 嵌套引用中的表格仍可操作
     w.ME.loadMarkdown(MD);await sleep(300);await frame();

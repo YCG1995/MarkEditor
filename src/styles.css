@@ -303,6 +303,10 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 .frontmatter::before{content:'YAML';position:absolute;right:10px;top:6px;font:11px var(--mono);opacity:.65}.frontmatter pre{margin:0;font:13px/1.55 var(--mono);white-space:pre-wrap}
 .footnote-def{font-size:.92em;color:var(--muted);padding-left:1.5em}.footnote-label{font-family:var(--mono);color:var(--accent);margin-left:-1.5em}.footnote-ref{font-size:.75em;vertical-align:super}
 .codeblock{position:relative;background:var(--code-bg);border:1px solid var(--border);border-radius:10px;margin:.5em 0 .8em;overflow:visible}
+/* 列表/引用容器内的围栏块：视觉上保留层级，序列化时由 containerPrefix 还原缩进/引用前缀 */
+.md-block.container-list{margin-left:calc(var(--container-indent,2) * 1ch)}
+.md-block.container-quote{border-left:3px solid var(--border);border-top-left-radius:4px;border-bottom-left-radius:4px;padding-left:10px}
+.md-block.container-quote .code-actions{padding-left:4px}
 .codeblock pre{margin:0;padding:14px 16px 12px;overflow-x:auto;border-radius:10px}
 .codeblock code{background:none;padding:0;font-size:0;line-height:0;display:block;counter-reset:ln;white-space:pre-wrap;tab-size:4;word-break:break-word;overflow-wrap:anywhere}
 /* 行间作为分隔的 \n 文本节点在主容器 font-size:0/line-height:0 下零高度，避免每行之间多出空行；
@@ -337,11 +341,13 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 /* 列数很多时表格在块内横向滚动而不是被 #paper-scroll 裁掉；contain:layout 让单元格内容变化只重排表格自身，
    不再牵动整篇文档的布局（大表格逐键输入卡顿的主因之一） */
 .table-block{margin:.6em 0 .9em;overflow:visible;position:relative;padding:2px 0 4px;contain:layout;max-width:100%;min-width:0}
-.table-scroll{width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
+.table-scroll{display:block;width:100%;max-width:100%;overflow-x:auto;overflow-y:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 .table-scroll::-webkit-scrollbar{height:6px}
 .table-scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
-.table-block table{border-collapse:collapse;width:100%;max-width:none;font-size:.95em}
-.table-block th,.table-block td{border:1px solid var(--border);padding:7px 12px;min-width:48px;outline:none;vertical-align:middle;text-align:left;caret-color:var(--text)}
+/* width:max-content 让列按内容取自然宽度，列多时由 .table-scroll 横向滚动；
+   min-width:100% 保证少列时仍铺满正文宽度。 */
+.table-block table{border-collapse:collapse;width:max-content;min-width:100%;max-width:none;font-size:.95em;table-layout:auto}
+.table-block th,.table-block td{border:1px solid var(--border);padding:7px 12px;min-width:48px;outline:none;vertical-align:middle;text-align:left;caret-color:var(--text);overflow-wrap:anywhere;word-break:break-word}
 .table-block th{background:var(--code-bg);font-weight:600;position:relative}.col-resizer{position:absolute;right:-3px;top:0;bottom:0;width:6px;cursor:col-resize;z-index:2}.col-resizer:hover{background:var(--accent)}
 /* 最后一列的拖柄不超出表格，避免滚动容器出现多余的 3px 横向滚动 */
 .table-block th:last-child .col-resizer{right:0}
@@ -499,8 +505,11 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .cmdk-empty{padding:22px;text-align:center;color:var(--muted)}
 
 /* context menu */
-#ctx-menu{position:fixed;z-index:150;min-width:200px;background:var(--ui-bg);border:1px solid var(--ui-border);border-radius:8px;box-shadow:var(--menu-shadow);padding:5px;display:none}
+#ctx-menu{position:fixed;z-index:150;min-width:200px;max-height:calc(100vh - 16px);overflow-y:auto;background:var(--ui-bg);border:1px solid var(--ui-border);border-radius:8px;box-shadow:var(--menu-shadow);padding:5px;display:none}
 #ctx-menu.show{display:block;animation:menuIn .1s ease}
+#ctx-menu.two-col{min-width:340px;grid-template-columns:1fr 1fr;column-gap:2px}
+#ctx-menu.two-col.show{display:grid}
+#ctx-menu.two-col .mi-sep{grid-column:1/-1}
 
 /* lightbox */
 #lightbox{position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:300;display:none;align-items:center;justify-content:center;cursor:zoom-out;padding:40px;overflow:hidden;touch-action:none}

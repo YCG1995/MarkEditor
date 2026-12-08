@@ -67,6 +67,73 @@ export function countBlankLines(lines,start){
 // 非空块用 data-blank 记录其前置空行数（0 表示软换行/紧凑列表）；文末用占位段落记录尾随空行数。
 // fragment 模式（粘贴、callout 正文）不生成文末占位，末尾空行用空段落保留。
 function addEmpty(frag){frag.appendChild(buildTextBlock(''));}
+
+/* 容器（列表/引用）里的围栏代码块：AST 的 list/blockquote 目前按 raw 逐行投影为文本块，
+   这会把 ``` 围栏拆成普通段落，导致代码块不渲染、页面残留反引号。这里在投影时识别
+   容器内的围栏，剥掉容器前缀后生成真正的 codeblock，并记录前缀供序列化还原。 */
+function containerFenceOpen(line,kind){
+  let prefix='',rest=String(line||'');
+  if(kind==='quote'){
+    const q=/^( {0,3}> ?)+/.exec(rest);
+    if(q){prefix=q[0];rest=rest.slice(prefix.length);}
+  }
+  const m=/^( {0,3})(`{3,}|~{3,})(.*)$/.exec(rest);
+  if(!m)return null;
+  return {prefix:prefix+m[1],fence:m[2],info:m[3].trim()};
+}
+function stripContainerPrefix(line,open,kind){
+  const raw=String(line||'');
+  if(raw.startsWith(open.prefix))return raw.slice(open.prefix.length);
+  // 引用里的空行常写成单独的 ">"，去掉引用标记后按空代码行处理。
+  if(kind==='quote'&&/^\s{0,3}>\s*$/.test(raw))return '';
+  if(kind==='list'&&raw.trim()==='')return '';
+  return null;
+}
+function projectContainerRaw(raw,kind,add,frag){
+  const lines=String(raw||'').replace(/\n+$/,'').split('\n');
+  const buf=[];
+  const flush=()=>{
+    if(!buf.length)return;
+    for(const line of buf){
+      if(line.trim()==='')addEmpty(frag);
+      else add(buildTextBlock(line));
+    }
+    buf.length=0;
+  };
+  for(let i=0;i<lines.length;i++){
+    const open=containerFenceOpen(lines[i],kind);
+    if(!open){buf.push(lines[i]);continue;}
+    const code=[];
+    let j=i+1,closed=false;
+    for(;j<lines.length;j++){
+      const stripped=stripContainerPrefix(lines[j],open,kind);
+      if(stripped==null){
+        // 某些编辑器会在代码内容行保留比围栏更深的缩进；按原样保留，交给序列化器。
+        code.push(lines[j]);
+        continue;
+      }
+      if(new RegExp('^ {0,3}'+open.fence[0]+'{'+open.fence.length+',}\\s*$').test(stripped)){
+        closed=true;break;
+      }
+      code.push(stripped);
+    }
+    if(!closed)j=lines.length;
+    flush();
+    const cleanLang=open.info.split(/\s+/)[0];
+    const cb=/^mermaid$/i.test(cleanLang)?buildMermaidBlock(code.join('\n')):buildCodeOrFence(open.info,code.join('\n'),open.fence);
+    cb.dataset.blank='0';
+    if(open.prefix){
+      cb.dataset.containerPrefix=open.prefix;
+      cb.dataset.containerKind=kind;
+      if(kind==='quote')cb.classList.add('container-quote');
+      else{cb.classList.add('container-list');cb.style.setProperty('--container-indent',String(open.prefix.length||2));}
+    }
+    add(cb);
+    i=j;
+  }
+  flush();
+}
+
 function projectAstNode(n,frag){
   const add=(el)=>{if(el){el.dataset.blank='0';frag.appendChild(el);}return el;};
   switch(n.type){
@@ -96,14 +163,9 @@ function projectAstNode(n,frag){
     case 'table':return add(buildTable(String(n.raw||'').split('\n')));
     case 'blockquote':
     case 'list':{
-      // 容器目前仍投影为可编辑的扁平行（列表缩进/引用前缀由 buildTextBlock 识别）。
-      const lines=String(n.raw||'').replace(/\n+$/,'').split('\n');
-      let pushed=false;
-      for(const line of lines){
-        if(line.trim()===''){addEmpty(frag);continue;}
-        add(buildTextBlock(line));pushed=true;
-      }
-      if(!pushed)add(buildTextBlock(''));
+      // 容器目前仍投影为可编辑的扁平行（列表缩进/引用前缀由 buildTextBlock 识别）；
+      // 但容器内的围栏代码块必须保留为 codeblock，否则 ``` 会变成普通段落。
+      projectContainerRaw(n.raw||'',n.type==='blockquote'?'quote':'list',add,frag);
       return;
     }
     case 'item':{
@@ -346,6 +408,18 @@ export function parseFragment(md){
   setCompactMode(wasCompact);
   // 片段是独立投影，不能让调用方误以为整篇仍处于 AST 导出模式。
   State._astSource=null;State._astExport=false;State._astSection='';
+  const newDefs=State.referenceDefinitions||[],newRefs=CurrentParseContext.references||{};
+  State.referenceDefinitions=savedDefs.concat(newDefs.filter(d=>!savedDefs.includes(d)));
+  setCurrentParseContext({references:Object.assign({},newRefs,savedCtx&&savedCtx.references||{})});
+  return frag;
+}
+/* 块级粘贴：首行已经是标题/列表/引用/围栏等块语法，走 AST 投影以保留容器里的
+   代码块、表格等结构；普通多行文本仍走 parseFragment 的“每行一段”模型。 */
+export function parseBlockFragment(md){
+  const savedDefs=State.referenceDefinitions||[],savedCtx=CurrentParseContext;
+  const wasCompact=compactMode;setCompactMode(false);
+  const frag=parseMarkdown(md,{fragment:true});
+  setCompactMode(wasCompact);
   const newDefs=State.referenceDefinitions||[],newRefs=CurrentParseContext.references||{};
   State.referenceDefinitions=savedDefs.concat(newDefs.filter(d=>!savedDefs.includes(d)));
   setCurrentParseContext({references:Object.assign({},newRefs,savedCtx&&savedCtx.references||{})});

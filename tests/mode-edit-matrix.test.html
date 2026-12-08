@@ -1491,6 +1491,34 @@ async function run(){
     A.cancelPendingWorkspaceRestore();
     A.State.workspaceRoot=null;A.State.dirHandle=null;A.State.workspaceWritable=false;
   });
+  T.push({category:'块解析',name:'列表/引用内的围栏代码块',steps:'loadMarkdown 容器内 ``` 后检查块类型与源码往返',fn:async()=>{
+    load('- item\n  ```js\n  const a=1;\n  ```');
+    await settle();
+    const cb=q('#editor .codeblock');
+    ok('块解析','列表内代码块渲染为 codeblock','codeblock',!!cb,cb&&cb.className);
+    ok('块解析','列表内代码块保留容器前缀','data-container-prefix',!!cb&&cb.dataset.containerPrefix==='  ',cb&&cb.dataset.containerPrefix);
+    eq('块解析','列表内代码块源码往返','保留 2 空格缩进','- item\n  ```js\n  const a=1;\n  ```',mdTail());
+    load('> quote\n>\n> ```js\n> const b=2;\n> ```');
+    await settle();
+    const qb=q('#editor .codeblock');
+    ok('块解析','引用内代码块渲染为 codeblock','codeblock',!!qb,qb&&qb.className);
+    ok('块解析','引用内代码块保留引用前缀','data-container-prefix',!!qb&&qb.dataset.containerPrefix==='> ',qb&&qb.dataset.containerPrefix);
+    eq('块解析','引用内代码块源码往返','保留 > 前缀','> quote\n>\n> ```js\n> const b=2;\n> ```',mdTail());
+  }});
+
+  T.push({category:'交互',name:'编辑器右键菜单底部夹取',steps:'在视口底部触发 contextmenu 后检查双列与边界',fn:async()=>{
+    load('右键菜单边界');
+    await settle();
+    const host=q('#editor');
+    host.dispatchEvent(new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:120,clientY:W.innerHeight-4,button:2}));
+    await sleep(80);
+    const menu=q('#ctx-menu'),r=menu.getBoundingClientRect();
+    ok('交互','菜单打开','#ctx-menu.show',menu.classList.contains('show'),menu.className);
+    ok('交互','菜单项较多时双列压缩','#ctx-menu.two-col',menu.classList.contains('two-col'),menu.className);
+    ok('交互','菜单底部不超出视口','bottom <= innerHeight - 8',r.bottom<=W.innerHeight-8+1,Math.round(r.bottom)+'/'+W.innerHeight);
+    ok('交互','菜单顶部不超出视口','top >= 8',r.top>=7,Math.round(r.top));
+  }});
+
   for(const t of T){
     progress(t.category+' / '+t.name);
     const before=results.length;

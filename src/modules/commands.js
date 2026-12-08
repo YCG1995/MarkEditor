@@ -538,8 +538,13 @@ editorHost.addEventListener('contextmenu',e=>{
       if(c)c.run();else if(plugin&&plugin.run)await plugin.run({editor,context:'editor'});
       if(!c||(c.id!=='undo'&&c.id!=='redo'))commitHistory('struct');};m.appendChild(b);});
   m.classList.add('show');
-  m.style.left=Math.min(e.clientX,window.innerWidth-220)+'px';
-  m.style.top=Math.min(e.clientY,window.innerHeight-360)+'px';
+  // 菜单项较多时用双列压缩高度；再按真实尺寸夹取到视口内，避免在屏幕下方右键时越界。
+  m.classList.toggle('two-col',m.querySelectorAll('.mi').length>=10);
+  m.style.left='0px';m.style.top='0px';
+  const mr=m.getBoundingClientRect();
+  const left=Math.max(8,Math.min(e.clientX,window.innerWidth-mr.width-8));
+  const top=Math.max(8,Math.min(e.clientY,window.innerHeight-mr.height-8));
+  m.style.left=left+'px';m.style.top=top+'px';
 });
 $('#outline-filter').addEventListener('input',refreshOutline);
 $('#outline-level').addEventListener('click',()=>{State.outlineMaxLevel=State.outlineMaxLevel===6?3:State.outlineMaxLevel===3?2:6;$('#outline-level').textContent='H'+State.outlineMaxLevel;refreshOutline();});

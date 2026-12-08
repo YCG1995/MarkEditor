@@ -269,10 +269,13 @@ function showTableCtx(block, x, y) {
   const del = menu.querySelector('[data-p1b-act="delete"]');
   if (del) del.classList.toggle('disabled', isReadOnly());
   menu.classList.add('show');
-  const left = Math.min(x, window.innerWidth - 220);
-  const top = Math.min(y, window.innerHeight - 190);
-  menu.style.left = Math.max(8, left) + 'px';
-  menu.style.top = Math.max(8, top) + 'px';
+  menu.style.left='0px';
+  menu.style.top='0px';
+  const rect = menu.getBoundingClientRect();
+  const left = Math.max(8, Math.min(x, window.innerWidth - rect.width - 8));
+  const top = Math.max(8, Math.min(y, window.innerHeight - rect.height - 8));
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
 }
 
 function hideTableCtx() {

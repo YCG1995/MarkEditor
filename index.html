@@ -310,6 +310,10 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 .frontmatter::before{content:'YAML';position:absolute;right:10px;top:6px;font:11px var(--mono);opacity:.65}.frontmatter pre{margin:0;font:13px/1.55 var(--mono);white-space:pre-wrap}
 .footnote-def{font-size:.92em;color:var(--muted);padding-left:1.5em}.footnote-label{font-family:var(--mono);color:var(--accent);margin-left:-1.5em}.footnote-ref{font-size:.75em;vertical-align:super}
 .codeblock{position:relative;background:var(--code-bg);border:1px solid var(--border);border-radius:10px;margin:.5em 0 .8em;overflow:visible}
+/* 列表/引用容器内的围栏块：视觉上保留层级，序列化时由 containerPrefix 还原缩进/引用前缀 */
+.md-block.container-list{margin-left:calc(var(--container-indent,2) * 1ch)}
+.md-block.container-quote{border-left:3px solid var(--border);border-top-left-radius:4px;border-bottom-left-radius:4px;padding-left:10px}
+.md-block.container-quote .code-actions{padding-left:4px}
 .codeblock pre{margin:0;padding:14px 16px 12px;overflow-x:auto;border-radius:10px}
 .codeblock code{background:none;padding:0;font-size:0;line-height:0;display:block;counter-reset:ln;white-space:pre-wrap;tab-size:4;word-break:break-word;overflow-wrap:anywhere}
 /* 行间作为分隔的 \n 文本节点在主容器 font-size:0/line-height:0 下零高度，避免每行之间多出空行；
@@ -344,11 +348,13 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 /* 列数很多时表格在块内横向滚动而不是被 #paper-scroll 裁掉；contain:layout 让单元格内容变化只重排表格自身，
    不再牵动整篇文档的布局（大表格逐键输入卡顿的主因之一） */
 .table-block{margin:.6em 0 .9em;overflow:visible;position:relative;padding:2px 0 4px;contain:layout;max-width:100%;min-width:0}
-.table-scroll{width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
+.table-scroll{display:block;width:100%;max-width:100%;overflow-x:auto;overflow-y:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 .table-scroll::-webkit-scrollbar{height:6px}
 .table-scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
-.table-block table{border-collapse:collapse;width:100%;max-width:none;font-size:.95em}
-.table-block th,.table-block td{border:1px solid var(--border);padding:7px 12px;min-width:48px;outline:none;vertical-align:middle;text-align:left;caret-color:var(--text)}
+/* width:max-content 让列按内容取自然宽度，列多时由 .table-scroll 横向滚动；
+   min-width:100% 保证少列时仍铺满正文宽度。 */
+.table-block table{border-collapse:collapse;width:max-content;min-width:100%;max-width:none;font-size:.95em;table-layout:auto}
+.table-block th,.table-block td{border:1px solid var(--border);padding:7px 12px;min-width:48px;outline:none;vertical-align:middle;text-align:left;caret-color:var(--text);overflow-wrap:anywhere;word-break:break-word}
 .table-block th{background:var(--code-bg);font-weight:600;position:relative}.col-resizer{position:absolute;right:-3px;top:0;bottom:0;width:6px;cursor:col-resize;z-index:2}.col-resizer:hover{background:var(--accent)}
 /* 最后一列的拖柄不超出表格，避免滚动容器出现多余的 3px 横向滚动 */
 .table-block th:last-child .col-resizer{right:0}
@@ -506,8 +512,11 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .cmdk-empty{padding:22px;text-align:center;color:var(--muted)}
 
 /* context menu */
-#ctx-menu{position:fixed;z-index:150;min-width:200px;background:var(--ui-bg);border:1px solid var(--ui-border);border-radius:8px;box-shadow:var(--menu-shadow);padding:5px;display:none}
+#ctx-menu{position:fixed;z-index:150;min-width:200px;max-height:calc(100vh - 16px);overflow-y:auto;background:var(--ui-bg);border:1px solid var(--ui-border);border-radius:8px;box-shadow:var(--menu-shadow);padding:5px;display:none}
 #ctx-menu.show{display:block;animation:menuIn .1s ease}
+#ctx-menu.two-col{min-width:340px;grid-template-columns:1fr 1fr;column-gap:2px}
+#ctx-menu.two-col.show{display:grid}
+#ctx-menu.two-col .mi-sep{grid-column:1/-1}
 
 /* lightbox */
 #lightbox{position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:300;display:none;align-items:center;justify-content:center;cursor:zoom-out;padding:40px;overflow:hidden;touch-action:none}
@@ -1428,7 +1437,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.10";
+  var APP_VERSION = "2.9.11";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -8842,6 +8851,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     countBlankLines: () => countBlankLines,
     ensureMathEngine: () => ensureMathEngine,
     loadMarkdown: () => loadMarkdown,
+    parseBlockFragment: () => parseBlockFragment,
     parseFragment: () => parseFragment,
     parseMarkdown: () => parseMarkdown,
     rerenderAsyncBlocks: () => rerenderAsyncBlocks
@@ -8861,6 +8871,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     blockToMdUncached: () => blockToMdUncached,
     bootstrap_serialize: () => bootstrap_serialize,
     cellText: () => cellText,
+    containerPrefix: () => containerPrefix,
     ensureTrailingParagraph: () => ensureTrailingParagraph,
     escapeCellSource: () => escapeCellSource,
     flushBlockMutations: () => flushBlockMutations,
@@ -8875,6 +8886,11 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     topBlockLayout: () => topBlockLayout,
     topBlocks: () => topBlocks
   });
+  function containerPrefix(b, text2) {
+    const prefix = b && b.dataset ? b.dataset.containerPrefix || "" : "";
+    if (!prefix) return String(text2 == null ? "" : text2);
+    return String(text2 == null ? "" : text2).split("\n").map((line) => line ? prefix + line : prefix.replace(/\s+$/, "")).join("\n");
+  }
   var INLINE_HTML_TAGS = { KBD: "kbd", SUB: "sub", SUP: "sup", SMALL: "small", ABBR: "abbr", MARK: "mark", U: "u" };
   function originalImageSrc(wrap, fallback) {
     const md = wrap.dataset.md || "";
@@ -9089,7 +9105,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
         let out = fence2 + lang + "\n" + code2 + (code2 !== "" ? "\n" : "") + fence2;
         const indent = Math.max(0, Number(b.dataset.indent || 0) || 0);
         if (indent) out = out.split("\n").map((l) => l ? " ".repeat(indent) + l : "").join("\n");
-        return out;
+        return containerPrefix(b, out);
       }
       case "frontmatter":
         return "---\n" + (b.dataset.src || "") + "\n---";
@@ -9105,10 +9121,10 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
         return multi ? "$$\n" + t + "\n$$" : "$$" + t + "$$";
       }
       case "mermaid":
-        return "```mermaid\n" + (b.dataset.code || "") + "\n```";
+        return containerPrefix(b, "```mermaid\n" + (b.dataset.code || "") + "\n```");
       case "fence": {
         const lang = b.dataset.lang || "", code2 = b.dataset.code || "", fence2 = b.dataset.fence || "```";
-        return fence2 + lang + "\n" + code2 + (code2 !== "" ? "\n" : "") + fence2;
+        return containerPrefix(b, fence2 + lang + "\n" + code2 + (code2 !== "" ? "\n" : "") + fence2);
       }
       case "hr":
         return b.dataset.src || "---";
@@ -9456,6 +9472,76 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   function addEmpty(frag) {
     frag.appendChild(buildTextBlock(""));
   }
+  function containerFenceOpen(line, kind) {
+    let prefix = "", rest = String(line || "");
+    if (kind === "quote") {
+      const q = /^( {0,3}> ?)+/.exec(rest);
+      if (q) {
+        prefix = q[0];
+        rest = rest.slice(prefix.length);
+      }
+    }
+    const m = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(rest);
+    if (!m) return null;
+    return { prefix: prefix + m[1], fence: m[2], info: m[3].trim() };
+  }
+  function stripContainerPrefix(line, open, kind) {
+    const raw = String(line || "");
+    if (raw.startsWith(open.prefix)) return raw.slice(open.prefix.length);
+    if (kind === "quote" && /^\s{0,3}>\s*$/.test(raw)) return "";
+    if (kind === "list" && raw.trim() === "") return "";
+    return null;
+  }
+  function projectContainerRaw(raw, kind, add2, frag) {
+    const lines = String(raw || "").replace(/\n+$/, "").split("\n");
+    const buf = [];
+    const flush = () => {
+      if (!buf.length) return;
+      for (const line of buf) {
+        if (line.trim() === "") addEmpty(frag);
+        else add2(buildTextBlock(line));
+      }
+      buf.length = 0;
+    };
+    for (let i2 = 0; i2 < lines.length; i2++) {
+      const open = containerFenceOpen(lines[i2], kind);
+      if (!open) {
+        buf.push(lines[i2]);
+        continue;
+      }
+      const code2 = [];
+      let j = i2 + 1, closed = false;
+      for (; j < lines.length; j++) {
+        const stripped = stripContainerPrefix(lines[j], open, kind);
+        if (stripped == null) {
+          code2.push(lines[j]);
+          continue;
+        }
+        if (new RegExp("^ {0,3}" + open.fence[0] + "{" + open.fence.length + ",}\\s*$").test(stripped)) {
+          closed = true;
+          break;
+        }
+        code2.push(stripped);
+      }
+      if (!closed) j = lines.length;
+      flush();
+      const cleanLang = open.info.split(/\s+/)[0];
+      const cb = /^mermaid$/i.test(cleanLang) ? buildMermaidBlock(code2.join("\n")) : buildCodeOrFence(open.info, code2.join("\n"), open.fence);
+      cb.dataset.blank = "0";
+      if (open.prefix) {
+        cb.dataset.containerPrefix = open.prefix;
+        cb.dataset.containerKind = kind;
+        if (kind === "quote") cb.classList.add("container-quote");
+        else {
+          cb.classList.add("container-list");
+          cb.style.setProperty("--container-indent", String(open.prefix.length || 2));
+        }
+      }
+      add2(cb);
+      i2 = j;
+    }
+    flush();
+  }
   function projectAstNode(n, frag) {
     const add2 = (el) => {
       if (el) {
@@ -9495,17 +9581,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
         return add2(buildTable(String(n.raw || "").split("\n")));
       case "blockquote":
       case "list": {
-        const lines = String(n.raw || "").replace(/\n+$/, "").split("\n");
-        let pushed = false;
-        for (const line of lines) {
-          if (line.trim() === "") {
-            addEmpty(frag);
-            continue;
-          }
-          add2(buildTextBlock(line));
-          pushed = true;
-        }
-        if (!pushed) add2(buildTextBlock(""));
+        projectContainerRaw(n.raw || "", n.type === "blockquote" ? "quote" : "list", add2, frag);
         return;
       }
       case "item": {
@@ -9806,6 +9882,17 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     State._astSource = null;
     State._astExport = false;
     State._astSection = "";
+    const newDefs = State.referenceDefinitions || [], newRefs = CurrentParseContext.references || {};
+    State.referenceDefinitions = savedDefs.concat(newDefs.filter((d) => !savedDefs.includes(d)));
+    setCurrentParseContext({ references: Object.assign({}, newRefs, savedCtx && savedCtx.references || {}) });
+    return frag;
+  }
+  function parseBlockFragment(md) {
+    const savedDefs = State.referenceDefinitions || [], savedCtx = CurrentParseContext;
+    const wasCompact = compactMode;
+    setCompactMode(false);
+    const frag = parseMarkdown(md, { fragment: true });
+    setCompactMode(wasCompact);
     const newDefs = State.referenceDefinitions || [], newRefs = CurrentParseContext.references || {};
     State.referenceDefinitions = savedDefs.concat(newDefs.filter((d) => !savedDefs.includes(d)));
     setCurrentParseContext({ references: Object.assign({}, newRefs, savedCtx && savedCtx.references || {}) });
@@ -16044,7 +16131,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     let block2 = activeBlock();
     updateCurrentHistoryView();
     if (!block2) {
-      const frag2 = parseFragment(text2.replace(/\r\n?/g, "\n"));
+      const frag2 = (looksLikeBlockPaste(text2) ? parseBlockFragment : parseFragment)(text2.replace(/\r\n?/g, "\n"));
       separatePastedParagraphs(frag2);
       const first = frag2.firstElementChild;
       editor.appendChild(frag2);
@@ -16071,7 +16158,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     if (looksLikeBlockPaste(text2)) {
       const c2 = getCaret(block2), src2 = nodeToMd(block2);
       if (c2 && c2.e > c2.s) block2 = rerenderBlock(block2, src2.slice(0, c2.s) + src2.slice(c2.e), c2.s, c2.s) || block2;
-      const frag2 = parseFragment(lines.join("\n"));
+      const frag2 = parseBlockFragment(lines.join("\n"));
       separatePastedParagraphs(frag2, block2);
       const first = frag2.firstElementChild;
       if (first && block2.textContent.trim() && first.dataset.blank === "0" && first.dataset.type !== "paragraph") first.dataset.blank = "1";
@@ -17069,6 +17156,13 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
         toggleMermaidEdit(mt.closest(".mermaid-block"));
         return;
       }
+      const ft = e.target.closest(".fence-toggle");
+      if (ft) {
+        e.preventDefault();
+        const fb = ft.closest(".fence-block");
+        if (fb) toggleFenceEdit(fb);
+        return;
+      }
       const zoomOut = e.target.closest(".fence-zoom-out");
       if (zoomOut) {
         e.preventDefault();
@@ -17146,11 +17240,15 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
       ctxImgWrap = wrap;
       const menu = $("#img-ctx-menu");
       $("#ctx-zoom-parent").classList.remove("sub-open");
-      const ml = Math.min(e.clientX, window.innerWidth - 190);
-      $("#ctx-zoom-parent").classList.toggle("sub-left", ml + 170 + 135 > window.innerWidth);
       menu.classList.add("show");
+      menu.style.left = "0px";
+      menu.style.top = "0px";
+      const r = menu.getBoundingClientRect();
+      const ml = Math.max(8, Math.min(e.clientX, window.innerWidth - r.width - 8));
+      const mt = Math.max(8, Math.min(e.clientY, window.innerHeight - r.height - 8));
+      $("#ctx-zoom-parent").classList.toggle("sub-left", ml + r.width + 135 > window.innerWidth);
       menu.style.left = ml + "px";
-      menu.style.top = Math.min(e.clientY, window.innerHeight - 340) + "px";
+      menu.style.top = mt + "px";
     });
     $("#img-ctx-menu").addEventListener("mousedown", (e) => e.preventDefault());
     $("#img-ctx-menu").addEventListener("click", async (e) => {
@@ -17354,6 +17452,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     resetVersionDb: () => resetVersionDb,
     resolveRelativeFile: () => resolveRelativeFile,
     resolveRelativeImages: () => resolveRelativeImages,
+    resolveSaveHandle: () => resolveSaveHandle,
     restoreExportImages: () => restoreExportImages,
     restoreLastWorkspace: () => restoreLastWorkspace,
     restoreWordExportState: () => restoreWordExportState,
@@ -19078,10 +19177,43 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     fileInput.value = "";
     fileInput.click();
   }
+  async function resolveSaveHandle() {
+    if (State.fileHandle) return State.fileHandle;
+    if (State.workspaceRoot && State.currentPath) {
+      try {
+        const parts = String(State.currentPath).split("/").filter(Boolean);
+        const name2 = parts.pop();
+        let dir = State.workspaceRoot;
+        for (const part of parts) dir = await dir.getDirectoryHandle(part);
+        const fh = await dir.getFileHandle(name2);
+        if (await ensureHandlePermission(fh, "readwrite", true)) {
+          State.fileHandle = fh;
+          return fh;
+        }
+      } catch (e) {
+      }
+    }
+    const name = State.filename || "";
+    if (!name) return null;
+    const records = await recentAll("file");
+    for (const rec of records) {
+      if (!rec.handle) continue;
+      if (rec.name !== name && rec.path !== State.currentPath) continue;
+      try {
+        if (await ensureHandlePermission(rec.handle, "readwrite", true)) {
+          State.fileHandle = rec.handle;
+          State.lastSavedMtime = 0;
+          return rec.handle;
+        }
+      } catch (e) {
+      }
+    }
+    return null;
+  }
   async function fileSave(saveAs) {
     const md = persistedMd();
     const rev2 = State.rev;
-    let handle = !saveAs && State.fileHandle ? State.fileHandle : null;
+    let handle = saveAs ? null : await resolveSaveHandle();
     if (window.showSaveFilePicker && (!handle || saveAs)) {
       try {
         handle = await window.showSaveFilePicker({ suggestedName: State.filename, types: [{ description: "Markdown", accept: { "text/markdown": [".md", ".markdown", ".txt"] } }] });
@@ -22573,8 +22705,14 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         m.appendChild(b);
       });
       m.classList.add("show");
-      m.style.left = Math.min(e.clientX, window.innerWidth - 220) + "px";
-      m.style.top = Math.min(e.clientY, window.innerHeight - 360) + "px";
+      m.classList.toggle("two-col", m.querySelectorAll(".mi").length >= 10);
+      m.style.left = "0px";
+      m.style.top = "0px";
+      const mr = m.getBoundingClientRect();
+      const left = Math.max(8, Math.min(e.clientX, window.innerWidth - mr.width - 8));
+      const top = Math.max(8, Math.min(e.clientY, window.innerHeight - mr.height - 8));
+      m.style.left = left + "px";
+      m.style.top = top + "px";
     });
     $("#outline-filter").addEventListener("input", refreshOutline);
     $("#outline-level").addEventListener("click", () => {
@@ -25915,10 +26053,13 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const del = menu.querySelector('[data-p1b-act="delete"]');
     if (del) del.classList.toggle("disabled", isReadOnly());
     menu.classList.add("show");
-    const left = Math.min(x2, window.innerWidth - 220);
-    const top = Math.min(y, window.innerHeight - 190);
-    menu.style.left = Math.max(8, left) + "px";
-    menu.style.top = Math.max(8, top) + "px";
+    menu.style.left = "0px";
+    menu.style.top = "0px";
+    const rect = menu.getBoundingClientRect();
+    const left = Math.max(8, Math.min(x2, window.innerWidth - rect.width - 8));
+    const top = Math.max(8, Math.min(y, window.innerHeight - rect.height - 8));
+    menu.style.left = left + "px";
+    menu.style.top = top + "px";
   }
   function hideTableCtx() {
     $("#" + CTX_ID)?.classList.remove("show");
@@ -28675,6 +28816,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "ensureMathEngine",
     "loadMarkdown",
     "parseFragment",
+    "parseBlockFragment",
     "parseMarkdown",
     "rerenderAsyncBlocks",
     "History",
@@ -29049,6 +29191,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "parentDirHandle",
     "pickImage",
     "readTextFile",
+    "resolveSaveHandle",
     "refreshFileTree",
     "refreshFileTreeActive",
     "refreshWorkspaceIndex",
@@ -29301,6 +29444,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "blockToMdUncached",
     "parseMarkdown",
     "parseFragment",
+    "parseBlockFragment",
     "activeBlock",
     "focusBlock",
     "getCaret",

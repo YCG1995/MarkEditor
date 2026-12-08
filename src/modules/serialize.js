@@ -6,6 +6,12 @@ import { filterStyle } from './line-type.js';
 /* ============================================================
    序列化 DOM -> Markdown
    ============================================================ */
+// 容器（列表/引用）内围栏块的每行前缀；空行只保留引用标记（">"），避免出现尾随空格。
+export function containerPrefix(b,text){
+  const prefix=b&&b.dataset?b.dataset.containerPrefix||'':'';
+  if(!prefix)return String(text==null?'':text);
+  return String(text==null?'':text).split('\n').map(line=>line?prefix+line:prefix.replace(/\s+$/,'')).join('\n');
+}
 // 允许原样回写的行内 HTML 标签（与 inlineRender 白名单对应）；
 // 带 .md-marker 子节点的同名元素是 Markdown 语法生成的（如 ==高亮== -> <mark>），
 // 交由 marker 正常序列化为语法，不按 HTML 标签回写。
@@ -225,18 +231,17 @@ export function blockToMdUncached(b){
       const ch=(b.dataset.fence||'```')[0];
       const runs=code.match(new RegExp(ch==='`'?'`+':'~+','g'))||[],len=Math.max(3,...runs.map(x=>x.length+1),(b.dataset.fence||'').length),fence=ch.repeat(len);
       let out=fence+lang+'\n'+code+(code!==''?'\n':'')+fence;
-      // 列表/引用容器里的 fenced code 在 DOM 投影为顶层块，但序列化必须恢复缩进，
-      // 否则源码切换会把代码块提到容器外，改变 Markdown 语义。
+      // 列表/引用容器里的 fenced code 在 DOM 投影为顶层块，但序列化必须恢复缩进/引用前缀。
       const indent=Math.max(0,Number(b.dataset.indent||0)||0);
       if(indent)out=out.split('\n').map(l=>l?' '.repeat(indent)+l:'').join('\n');
-      return out;
+      return containerPrefix(b,out);
     }
     case 'frontmatter':return '---\n'+(b.dataset.src||'')+'\n---';
     case 'footnote':{const body=nodeToMd($('.block-content',b)).split('\n');return '[^'+(b.dataset.footnote||'')+']: '+body[0]+(body.length>1?'\n'+body.slice(1).map(x=>'    '+x).join('\n'):'');}
     case 'reference':return b.dataset.raw||b.textContent;
     case 'math':{const t=(b.dataset.tex||'').replace(/[\uE000\uE001]/g,'');const multi=b.dataset.mathMulti==='1'||(b.dataset.mathMulti===undefined&&/\n/.test(t));return multi?'$$\n'+t+'\n$$':'$$'+t+'$$';}
-    case 'mermaid':return '```mermaid\n'+(b.dataset.code||'')+'\n```';
-    case 'fence':{const lang=b.dataset.lang||'',code=b.dataset.code||'',fence=b.dataset.fence||'```';return fence+lang+'\n'+code+(code!==''?'\n':'')+fence;}
+    case 'mermaid':return containerPrefix(b,'```mermaid\n'+(b.dataset.code||'')+'\n```');
+    case 'fence':{const lang=b.dataset.lang||'',code=b.dataset.code||'',fence=b.dataset.fence||'```';return containerPrefix(b,fence+lang+'\n'+code+(code!==''?'\n':'')+fence);}
     case 'hr':return b.dataset.src||'---';
     case 'toc':return '[TOC]';
     case 'table':return tableToMd(b);

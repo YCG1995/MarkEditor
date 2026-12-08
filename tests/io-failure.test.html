@@ -286,6 +286,19 @@ async function testVersionRestore(){
   ok('恢复前备份存在',list.some(v=>v.label==='恢复前备份'),list.map(v=>v.label).join(','));
 }
 
+async function testSaveOriginalPath(){
+  const h=makeFileHandle('manual.md','old disk');
+  const root=makeDir('工作区保存');
+  root.getFileHandle=async name=>{if(name==='manual.md')return h;throw new Error('not found');};
+  resetDoc('manual save content','manual.md');
+  w.ME.State.workspaceRoot=root;w.ME.State.currentPath='manual.md';
+  w.ME.State.fileHandle=null;w.ME.State.dirty=true;w.ME.State.lastSavedMd='old disk';
+  await w.ME.fileSave(false);
+  ok('保存按工作区路径恢复原文件句柄',w.ME.State.fileHandle===h,w.ME.State.fileHandle===h?'restored':'missing');
+  ok('保存直接写回原文件而不下载',String(h._state.text).trimEnd()==='manual save content',h._state.text);
+  w.ME.State.workspaceRoot=null;
+}
+
 let started=false;
 async function run(){
   if(started)return;started=true;
@@ -298,6 +311,8 @@ async function run(){
     await testWorkspaceTree();
     out.textContent='RUNNING autosave';
     await testAutosave();
+    out.textContent='RUNNING save-origin';
+    await testSaveOriginalPath();
     out.textContent='RUNNING draft';
     await testDraftQuota();
     out.textContent='RUNNING snapshot';

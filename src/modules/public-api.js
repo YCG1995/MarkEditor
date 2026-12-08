@@ -119,6 +119,7 @@ export const ME_API=[
   "ensureMathEngine",
   "loadMarkdown",
   "parseFragment",
+  "parseBlockFragment",
   "parseMarkdown",
   "rerenderAsyncBlocks",
   "History",
@@ -489,6 +490,7 @@ export const ME_API=[
   "parentDirHandle",
   "pickImage",
   "readTextFile",
+  "resolveSaveHandle",
   "refreshFileTree",
   "refreshFileTreeActive",
   "refreshWorkspaceIndex",
@@ -705,7 +707,7 @@ export const ME_API=[
 /* 分层：ME 只放稳定公共 API；测试/调试符号分别收进 ME_TEST / ME_DEBUG。 */
 export const ME_PUBLIC=[
  "$","$$","APP_RELEASE","APP_REPO","APP_SITE","APP_VERSION","DEFAULT_SETTINGS","State","applyAppearance","confirmDiscard","countWords","editor","ensureHandlePermission","escapeAttr","escapeHtml","getRecent","imagePreviewSrc","isMac","loadSettings","markDirty","markSaved","paper","paperScroll","persistedMd","safeHref","saveSettings","sourceArea","toast","updateFileStatus","warnLog",
- "loadMarkdown","serialize","currentMd","topBlocks","topBlockLayout","blockToMd","blockToMdUncached","parseMarkdown","parseFragment","activeBlock","focusBlock","getCaret","setCaret","editableRoot","textNodes","blockSource","currentViewSnapshot","anchorFromCanonicalPos","captureAnchor","captureCanonicalPos","captureFrame","applyFrame",
+ "loadMarkdown","serialize","currentMd","topBlocks","topBlockLayout","blockToMd","blockToMdUncached","parseMarkdown","parseFragment","parseBlockFragment","activeBlock","focusBlock","getCaret","setCaret","editableRoot","textNodes","blockSource","currentViewSnapshot","anchorFromCanonicalPos","captureAnchor","captureCanonicalPos","captureFrame","applyFrame",
  "History","commitHistory","undo","redo","historyReset","updateCurrentHistoryView","ensureCaretVisible","CurrentParseContext",
  "setBlockType","doWrap","insertCodeblock","insertMath","insertMermaid","insertMarkmap","insertWavedrom","insertChart","insertFunctionPlot","insertHr","insertToc","insertDate","toggleSource","toggleFocus","toggleTypewriter","toggleFullscreen","toggleSidebar","toggleSpellcheck","toggleHeadingNumber","setHeadingStartLevel","setTheme","setZoom","setPageWidth","setPageWidthPx","formatDocument","toggleReadOnly","toggleNoImage","toggleBlur","toggleRightOutline","openTemplateModal","saveCurrentTemplate","openHotkeyModal","setCommandHotkey","syncModeButtons","openSettings","commitSettings","openFind","runFind","gotoMatch","replaceOne","replaceAll","findMatches","openPalette","execPalette","openWorkspaceSearch","openWorkspaceResult","openLinkModal","openTableModal","copyRich","configuredPrint","buildMenus","fillAboutModal","updateStatus",
  "ensureListCollapseControls","toggleListCollapse","collapseAllLists","toggleBookmark","applyBookmarkMarks","openBookmarkList","nextBookmark","clearBookmarks","navBack","navForward","transformTextSelection","openMarkdownLint","lintMarkdown","fixMarkdown","isLintFixable","fixLintIssue","fixLintAll","openTableEnhance","closeTableEnhance","tableEnhance","formatCodeBlock",

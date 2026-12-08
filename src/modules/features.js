@@ -4,7 +4,7 @@ import { relativePathParts, resolveRelativeFile, resolveRelativeImages } from '.
 import { openMdFile } from './io/workspace.js';
 import { commitHistory, updateCurrentHistoryView } from './history.js';
 import { headingPlainText } from './heading-text.js';
-import { toggleMermaidEdit, buildMathInlineChildren, buildTextBlock, ensureCompactEditable, expandCompactBlock, isStrippedCompact } from './block-build.js';
+import { toggleMermaidEdit, toggleFenceEdit, buildMathInlineChildren, buildTextBlock, ensureCompactEditable, expandCompactBlock, isStrippedCompact } from './block-build.js';
 import { toggleFenceFullscreen, closeFenceFullscreen, exportFenceSvg, adjustFenceZoom, resetFenceView, initFenceViewport } from './fence-actions.js';
 import { copyText, filterStyle } from './line-type.js';
 import { rerenderCode, scheduleMutate, editSource, focusBlock } from './caret.js';
@@ -256,6 +256,8 @@ editorHost.addEventListener('click',e=>{
   }
   const mt=e.target.closest('.mermaid-toggle');
   if(mt){e.preventDefault();toggleMermaidEdit(mt.closest('.mermaid-block'));return;}
+  const ft=e.target.closest('.fence-toggle');
+  if(ft){e.preventDefault();const fb=ft.closest('.fence-block');if(fb)toggleFenceEdit(fb);return;}
   const zoomOut=e.target.closest('.fence-zoom-out');
   if(zoomOut){e.preventDefault();adjustFenceZoom(zoomOut.closest('.fence-block'),-0.25);return;}
   const zoomIn=e.target.closest('.fence-zoom-in');
@@ -292,12 +294,16 @@ editorHost.addEventListener('contextmenu',e=>{
   ctxImgWrap=wrap;
   const menu=$('#img-ctx-menu');
   $('#ctx-zoom-parent').classList.remove('sub-open');
-  const ml=Math.min(e.clientX,window.innerWidth-190);
-  // 右侧空间不足时子菜单向左展开
-  $('#ctx-zoom-parent').classList.toggle('sub-left',ml+170+135>window.innerWidth);
   menu.classList.add('show');
+  menu.style.left='0px';menu.style.top='0px';
+  const r=menu.getBoundingClientRect();
+  const ml=Math.max(8,Math.min(e.clientX,window.innerWidth-r.width-8));
+  // 下方空间不足时整体上移，保证菜单和子菜单都在视口内。
+  const mt=Math.max(8,Math.min(e.clientY,window.innerHeight-r.height-8));
+  // 右侧空间不足时子菜单向左展开
+  $('#ctx-zoom-parent').classList.toggle('sub-left',ml+r.width+135>window.innerWidth);
   menu.style.left=ml+'px';
-  menu.style.top=Math.min(e.clientY,window.innerHeight-340)+'px';
+  menu.style.top=mt+'px';
 });
 $('#img-ctx-menu').addEventListener('mousedown',e=>e.preventDefault());
 $('#img-ctx-menu').addEventListener('click',async e=>{

@@ -1,4 +1,4 @@
-import { confirmDiscard, markSaved, editor, toast, recordRecent, lsSet, lsRemove, $, lsGet, getRecent, recentPut, updateFileStatus, escapeHtml, ensureHandlePermission, findRecentHandle, EMPTY_IMAGE_SRC, persistedMd, markDirty, escapeAttr, warnLog, log, $$, State, sourceArea, idbDraftPut, idbDraftGet, idbDraftClear } from './core.js';
+import { confirmDiscard, markSaved, editor, toast, recordRecent, lsSet, lsRemove, $, lsGet, getRecent, recentPut, recentAll, updateFileStatus, escapeHtml, ensureHandlePermission, findRecentHandle, EMPTY_IMAGE_SRC, persistedMd, markDirty, escapeAttr, warnLog, log, $$, State, sourceArea, idbDraftPut, idbDraftGet, idbDraftClear } from './core.js';
 import { loadMarkdown, ensureMathEngine } from './parser.js';
 import { focusBlock, rerenderBlock, rerenderCode, rerenderCell, scheduleMutate, afterImmediate } from './caret.js';
 import { copyText } from './line-type.js';
@@ -113,8 +113,39 @@ export async function fileOpenFile(){
   }
   ensureFileInput();fileInput.value='';fileInput.click();
 }
+/* 保存前恢复原文件句柄：刷新/会话恢复后 State.fileHandle 可能丢失，但 IndexedDB
+   里仍保留最近文件句柄；按文件名/路径找回，避免 Ctrl+S 退化成下载。 */
+export async function resolveSaveHandle(){
+  if(State.fileHandle)return State.fileHandle;
+  if(State.workspaceRoot&&State.currentPath){
+    try{
+      const parts=String(State.currentPath).split('/').filter(Boolean);
+      const name=parts.pop();
+      let dir=State.workspaceRoot;
+      for(const part of parts)dir=await dir.getDirectoryHandle(part);
+      const fh=await dir.getFileHandle(name);
+      if(await ensureHandlePermission(fh,'readwrite',true)){State.fileHandle=fh;return fh;}
+    }catch(e){/* 路径失效时继续尝试最近文件句柄 */}
+  }
+  const name=State.filename||'';
+  if(!name)return null;
+  const records=await recentAll('file');
+  for(const rec of records){
+    if(!rec.handle)continue;
+    if(rec.name!==name&&rec.path!==State.currentPath)continue;
+    try{
+      if(await ensureHandlePermission(rec.handle,'readwrite',true)){
+        State.fileHandle=rec.handle;
+        State.lastSavedMtime=0;
+        return rec.handle;
+      }
+    }catch(e){}
+  }
+  return null;
+}
 export async function fileSave(saveAs){
-  const md=persistedMd();const rev=State.rev;let handle=!saveAs&&State.fileHandle?State.fileHandle:null;
+  const md=persistedMd();const rev=State.rev;
+  let handle=saveAs?null:await resolveSaveHandle();
   if(window.showSaveFilePicker&&(!handle||saveAs)){
     try{
       handle=await window.showSaveFilePicker({suggestedName:State.filename,types:[{description:'Markdown',accept:{'text/markdown':['.md','.markdown','.txt']}}]});

@@ -1,7 +1,7 @@
 import { $$, editor, editorHost, State, confirmDiscard, toast, markSaved, isUnresolvedImageWrap, $ } from './core.js';
 import { activeBlock, reorderLists, focusBlock, afterImmediate, scheduleMutate, editSource, isTextBlock, getCaret, rerenderBlock } from './caret.js';
 import { updateCurrentHistoryView, commitHistory } from './history.js';
-import { parseFragment, loadMarkdown } from './parser.js';
+import { parseFragment, parseBlockFragment, loadMarkdown } from './parser.js';
 import { topBlocks, nodeToMd, ensureTrailingParagraph } from './serialize.js';
 import { resolveRelativeImages, releaseImageUrls } from './io/images.js';
 import { readTextFile } from './io/encoding.js';
@@ -50,7 +50,7 @@ export function insertTextAtCaret(text){
   let block=activeBlock();
   updateCurrentHistoryView();
   // 无活动块：把文本作为块追加到文档末尾（而不是整篇重载并清空撤销历史）
-  if(!block){const frag=parseFragment(text.replace(/\r\n?/g,'\n'));separatePastedParagraphs(frag);const first=frag.firstElementChild;editor.appendChild(frag);reorderLists();if(first){const last=topBlocks().pop();if(last)focusBlock(last);}afterImmediate();scheduleMutate();commitHistory('struct');return;}
+  if(!block){const frag=(looksLikeBlockPaste(text)?parseBlockFragment:parseFragment)(text.replace(/\r\n?/g,'\n'));separatePastedParagraphs(frag);const first=frag.firstElementChild;editor.appendChild(frag);reorderLists();if(first){const last=topBlocks().pop();if(last)focusBlock(last);}afterImmediate();scheduleMutate();commitHistory('struct');return;}
   if(block.dataset.type==='codeblock'){editSource(text);return;}
   if(!isTextBlock(block))return;
   const lines=text.replace(/\r\n?/g,'\n').split('\n');
@@ -58,7 +58,7 @@ export function insertTextAtCaret(text){
   if(looksLikeBlockPaste(text)){
     const c=getCaret(block),src=nodeToMd(block);
     if(c&&c.e>c.s)block=rerenderBlock(block,src.slice(0,c.s)+src.slice(c.e),c.s,c.s)||block;
-    const frag=parseFragment(lines.join('\n'));
+    const frag=parseBlockFragment(lines.join('\n'));
     separatePastedParagraphs(frag,block);
     const first=frag.firstElementChild;
     if(first&&block.textContent.trim()&&first.dataset.blank==='0'&&first.dataset.type!=='paragraph')first.dataset.blank='1';
