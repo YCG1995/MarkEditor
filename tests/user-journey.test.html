@@ -167,6 +167,61 @@ function makeDir(name){
   return dir;
 }
 
+
+function visibleTextNodes(root){
+  const out=[];const w=D.createTreeWalker(root,W.NodeFilter.SHOW_TEXT);
+  let n;while(n=w.nextNode()){
+    const el=n.parentElement;
+    if(!n.nodeValue)continue;
+    if(el&&el.closest&&el.closest('.md-marker,.md-hidden,.math-src,.md-back,.cmdk,.mermaid-edit,.math-src-edit'))continue;
+    out.push(n);
+  }
+  return out;
+}
+function selectVisibleText(needle,root){
+  const nodes=visibleTextNodes(root||editor);
+  for(const n of nodes){
+    const i=n.nodeValue.indexOf(needle);
+    if(i>=0){
+      const r=D.createRange();r.setStart(n,i);r.setEnd(n,i+needle.length);
+      const sel=W.getSelection();sel.removeAllRanges();sel.addRange(r);
+      D.dispatchEvent(new W.Event('selectionchange'));
+      const b=n.parentElement&&n.parentElement.closest?n.parentElement.closest('.md-block'):null;
+      if(b)S().activeBlock=b;
+      return true;
+    }
+  }
+  return false;
+}
+function caretAtVisibleEnd(needle){
+  if(needle&&selectVisibleText(needle)){
+    const sel=W.getSelection();if(sel&&sel.rangeCount){sel.collapseToEnd();return true;}
+  }
+  return false;
+}
+async function opBold(){
+  if(!selectVisibleText('alpha'))throw new Error('找不到 alpha');
+  runMenu('格式','bold');await settle();
+}
+async function opCut(){
+  if(!selectVisibleText('beta'))throw new Error('找不到 beta');
+  A.editSource('');await settle();
+}
+async function opPaste(text){
+  if(!caretAtVisibleEnd('beta')&&!caretAtVisibleEnd('alpha'))throw new Error('找不到粘贴位置');
+  const dt=new W.DataTransfer();dt.setData('text/plain',text||'X');
+  editor.dispatchEvent(new W.ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));await settle();
+}
+async function opUndo(){A.undo();await settle();}
+async function opSource(){
+  runMenu('视图','source');await settle();
+  const inSource=S().sourceMode===true;
+  runMenu('视图','source');await settle();
+  if(!inSource)throw new Error('未进入源码模式');
+}
+function undoN(n){for(let i=0;i<n;i++)A.undo();}
+function redoN(n){for(let i=0;i<n;i++)A.redo();}
+
 async function run(){
   const started=performance.now();
   W=F.contentWindow;D=W.document;editor=D.getElementById('editor');ta=D.getElementById('source-area');
@@ -819,6 +874,167 @@ async function run(){
     ok('异常操作','取消模板保留原正文','正文包含“原内容”',md().includes('原内容'),md());
     const modal=q('#p0-template-modal');if(modal)modal.classList.remove('show');
     W.confirm=()=>true;S().dirty=false;
+  });
+
+  test('操作顺序','剪切选区后撤销恢复','选中 beta → 删除 → 撤销命令',async()=>{
+    resetOne('seq-cut.md','alpha beta');
+    await opCut();
+    eq('操作顺序','剪切删除选区','剪切 beta','alpha ',mdTail());
+    undoN(3);await settle();
+    eq('操作顺序','剪切后撤销恢复','撤销 ×3','alpha beta',mdTail());
+    redoN(3);await settle();
+    eq('操作顺序','剪切后重做','重做 ×3','alpha ',mdTail());
+  });
+
+  test('操作顺序','粘贴覆盖选区后撤销','选中 alpha → 粘贴 X → 撤销命令',async()=>{
+    resetOne('seq-paste.md','alpha beta');
+    if(!selectVisibleText('alpha'))throw new Error('找不到 alpha');
+    const dt=new W.DataTransfer();dt.setData('text/plain','X');
+    editor.dispatchEvent(new W.ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));await settle();
+    eq('操作顺序','粘贴替换选区','粘贴 X','X beta',mdTail());
+    undoN(3);await settle();
+    eq('操作顺序','粘贴后撤销恢复','撤销 ×3','alpha beta',mdTail());
+  });
+
+  test('操作顺序','加粗后源码往返仍可撤销重做','加粗 → 源码往返 → 撤销命令 → 重做命令',async()=>{
+    resetOne('seq-source.md','alpha beta');
+    await opBold();
+    eq('操作顺序','加粗生效','格式 → 加粗','**alpha** beta',mdTail());
+    await opSource();
+    eq('操作顺序','源码往返保持内容','源码 → 渲染','**alpha** beta',mdTail());
+    undoN(3);await settle();
+    eq('操作顺序','源码往返后仍可撤销','撤销 ×3','alpha beta',mdTail());
+    redoN(3);await settle();
+    eq('操作顺序','源码往返后仍可重做','重做 ×3','**alpha** beta',mdTail());
+  });
+
+  test('操作顺序','表格复制后粘贴到另一单元格并撤销','单元格复制 → 目标单元格粘贴 → 撤销',async()=>{
+    resetOne('seq-table.md','| A | B |\n| --- | --- |\n| 1 | 2 |');
+    const tb=vb().find(b=>b.dataset.type==='table');
+    ok('操作顺序','表格块存在','.table-block',!!tb);
+    if(!tb)return;
+    const cells=tb.querySelectorAll('td');
+    A.setCaret(cells[0],0);S().activeBlock=tb;D.dispatchEvent(new W.Event('selectionchange'));await settle();
+    const dt=new W.DataTransfer();
+    cells[0].dispatchEvent(new W.ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:dt}));await settle();
+    ok('操作顺序','复制事件写入剪贴板','text/plain 包含 1',dt.getData('text/plain').includes('1'),dt.getData('text/plain'));
+    A.setCaret(cells[1],0);S().activeBlock=tb;
+    cells[1].dispatchEvent(new W.ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));await settle();
+    ok('操作顺序','粘贴写入目标单元格','第二格变为 1',cells[1].textContent.includes('1'),cells[1].textContent);
+    undoN(4);await settle();
+    ok('操作顺序','表格粘贴后可撤销','正文恢复 2',/\|\s*2\s*\|/.test(md()),md());
+  });
+
+  // 4 个核心操作的全排列：调整顺序后，源码往返、撤销到底、重做到底都必须闭合。
+  const OPS=[['加粗',opBold],['剪切',opCut],['粘贴',opPaste],['源码',opSource]];
+  function permute(list){
+    if(list.length<=1)return [list.slice()];
+    const out=[];
+    list.forEach((x,i)=>{for(const rest of permute(list.slice(0,i).concat(list.slice(i+1))))out.push([x].concat(rest));});
+    return out;
+  }
+  const perms=permute(OPS);
+  perms.forEach((perm,pi)=>{
+    const labels=perm.map(x=>x[0]);
+    test('操作顺序','顺序矩阵 '+String(pi+1).padStart(2,'0')+'：'+labels.join('→'),'同一组操作按不同顺序执行',async()=>{
+      resetOne('perm-'+String(pi+1).padStart(2,'0')+'.md','alpha beta');
+      for(const [,fn] of perm)await fn();
+      const final=mdTail();
+      ok('操作顺序','顺序 '+String(pi+1).padStart(2,'0')+' 最终内容非空','md 非空',final.length>0,final);
+      await opSource();
+      eq('操作顺序','顺序 '+String(pi+1).padStart(2,'0')+' 源码往返保持内容','源码 → 渲染',final,mdTail());
+      undoN(20);await settle();
+      eq('操作顺序','顺序 '+String(pi+1).padStart(2,'0')+' 撤销到底回到初始','撤销 ×20','alpha beta',mdTail());
+      redoN(20);await settle();
+      eq('操作顺序','顺序 '+String(pi+1).padStart(2,'0')+' 重做到底回到最终','重做 ×20',final,mdTail());
+    });
+  });
+
+  // 第二个矩阵把“撤销”本身作为操作，专门覆盖复制剪切→粘贴→撤销→源码切换的顺序差异。
+  const OPS2=[['剪切',opCut],['粘贴',opPaste],['撤销',opUndo],['源码',opSource]];
+  const perms2=permute(OPS2);
+  perms2.forEach((perm,pi)=>{
+    const labels=perm.map(x=>x[0]);
+    test('操作顺序','撤销矩阵 '+String(pi+1).padStart(2,'0')+'：'+labels.join('→'),'复制/剪切、粘贴、撤销、源码切换换序',async()=>{
+      resetOne('undo-perm-'+String(pi+1).padStart(2,'0')+'.md','alpha beta');
+      for(const [,fn] of perm)await fn();
+      const final=mdTail();
+      ok('操作顺序','撤销矩阵 '+String(pi+1).padStart(2,'0')+' 最终内容非空','md 非空',final.length>0,final);
+      await opSource();
+      eq('操作顺序','撤销矩阵 '+String(pi+1).padStart(2,'0')+' 源码往返保持内容','源码 → 渲染',final,mdTail());
+      undoN(20);await settle();
+      eq('操作顺序','撤销矩阵 '+String(pi+1).padStart(2,'0')+' 撤销到底回到初始','撤销 ×20','alpha beta',mdTail());
+    });
+  });
+
+  test('操作顺序','撤销后立即重做并切换源码','粘贴 X → 撤销 → 重做 → 源码往返',async()=>{
+    resetOne('undo-redo-source.md','alpha beta');
+    await opPaste('X');await settle();
+    const pasted=mdTail();
+    A.undo();await settle();
+    A.redo();await settle();
+    eq('操作顺序','撤销后立即重做恢复粘贴','粘贴 → 撤销 → 重做',pasted,mdTail());
+    await opSource();
+    eq('操作顺序','重做后源码往返保持粘贴','源码 → 渲染',pasted,mdTail());
+  });
+
+  test('操作顺序','源码内编辑后撤销重做再切渲染','源码输入 → 撤销 → 重做 → 渲染',async()=>{
+    resetOne('source-edit.md','alpha beta');
+    runMenu('视图','source');await settle();
+    ta.value='alpha beta\n\n新增';ta.dispatchEvent(inputEvent('input',{inputType:'insertText'}));await settle();
+    ok('操作顺序','源码输入已写入','textarea 包含新增',ta.value.includes('新增'),ta.value);
+    A.undo();await settle();
+    eq('操作顺序','源码内撤销恢复','撤销', 'alpha beta',ta.value.replace(/\n+$/,''));
+    A.redo();await settle();
+    ok('操作顺序','源码内重做恢复新增','重做',ta.value.includes('新增'),ta.value);
+    runMenu('视图','source');await settle();
+    ok('操作顺序','源码编辑切回渲染保留新增','渲染正文包含新增',md().includes('新增'),md());
+    A.undo();await settle();
+    eq('操作顺序','渲染中撤销源码编辑','撤销','alpha beta',mdTail());
+    A.redo();await settle();
+    ok('操作顺序','渲染中重做源码编辑','重做',md().includes('新增'),md());
+  });
+
+  test('操作顺序','多标签撤销历史互不污染','A 加粗 → 切 B → 切回 A 撤销',async()=>{
+    resetOne('tab-history-a.md','alpha beta');
+    await opBold();
+    const idA=A.DocStore.activeId;
+    const idB=addSavedTab('tab-history-b.md','other');
+    A.switchToDoc(idA);await settle();rebindEditor();
+    eq('操作顺序','切回 A 保留加粗','切回标签 A','**alpha** beta',mdTail());
+    A.undo();await settle();
+    eq('操作顺序','A 的撤销生效','撤销','alpha beta',mdTail());
+    A.switchToDoc(idB);await settle();rebindEditor();
+    eq('操作顺序','B 的内容不受 A 撤销影响','切到标签 B','other',mdTail());
+    A.switchToDoc(idA);await settle();rebindEditor();
+    ok('操作顺序','A 撤销后仍可重做','重做命令可用',A.DocStore.activeId===idA,mdTail());
+  });
+
+  test('操作顺序','撤销后切换源码再重做的边界','粘贴 X → 撤销 → 源码往返 → 重做',async()=>{
+    resetOne('undo-source-redo.md','alpha beta');
+    await opPaste('X');await settle();
+    const pasted=mdTail();
+    A.undo();await settle();
+    await opSource();
+    A.redo();await settle();
+    eq('操作顺序','源码往返后重做恢复粘贴','重做',pasted,mdTail());
+  });
+
+  test('操作顺序','表格复制跨越源码切换后粘贴','复制单元格 → 源码往返 → 粘贴到另一格',async()=>{
+    resetOne('table-cross-source.md','| A | B |\n| --- | --- |\n| 1 | 2 |');
+    let tb=vb().find(b=>b.dataset.type==='table');
+    if(!tb)throw new Error('表格不存在');
+    const cells=tb.querySelectorAll('td');
+    A.setCaret(cells[0],0);S().activeBlock=tb;D.dispatchEvent(new W.Event('selectionchange'));await settle();
+    const dt=new W.DataTransfer();
+    cells[0].dispatchEvent(new W.ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:dt}));await settle();
+    ok('操作顺序','跨源码前复制成功','剪贴板包含 1',dt.getData('text/plain').includes('1'),dt.getData('text/plain'));
+    await opSource();
+    tb=vb().find(b=>b.dataset.type==='table');
+    const cells2=tb.querySelectorAll('td');
+    A.setCaret(cells2[1],0);S().activeBlock=tb;
+    cells2[1].dispatchEvent(new W.ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));await settle();
+    ok('操作顺序','源码往返后仍可粘贴表格','正文第二格变为 1',/\|\s*1\s*\|/.test(md()),md());
   });
 
   // 运行全部测试

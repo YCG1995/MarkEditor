@@ -1459,7 +1459,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.19";
+  var APP_VERSION = "2.9.20";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -21131,7 +21131,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         closeMenus();
         emit("history:update-view");
         c.run();
-        if (c.id !== "undo" && c.id !== "redo") emit("history:commit", "struct");
+        if (!["undo", "redo", "source"].includes(c.id)) emit("history:commit", "struct");
       });
       container.appendChild(b);
     });
@@ -22300,7 +22300,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     e.preventDefault();
     if (c.id === "undo" || c.id === "redo") markUndoKeyHandled();
     c.run();
-    if (!["undo", "redo", "tabNew", "tabClose", "tabNext", "tabPrev"].includes(c.id)) commitHistory("struct");
+    if (!["undo", "redo", "tabNew", "tabClose", "tabNext", "tabPrev", "source"].includes(c.id)) commitHistory("struct");
     e.__meHandled = true;
     return true;
   }

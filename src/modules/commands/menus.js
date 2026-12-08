@@ -157,7 +157,7 @@ export function renderMenuItems(container,items){
     const c=CmdMap[it];if(!c)return;
     const b=document.createElement('button');b.className='mi';b.dataset.cmd=c.id;b.addEventListener('mousedown',e=>e.preventDefault());
     b.innerHTML='<span class="mi-check"></span><span>'+escapeHtml(c.title)+'</span>'+(c.hot?'<span class="mi-k">'+escapeHtml(hotLabel(c.hot))+'</span>':'');
-    b.addEventListener('click',()=>{closeMenus();emit('history:update-view');c.run();if(c.id!=='undo'&&c.id!=='redo')emit('history:commit','struct');});
+    b.addEventListener('click',()=>{closeMenus();emit('history:update-view');c.run();if(!['undo','redo','source'].includes(c.id))emit('history:commit','struct');});
     container.appendChild(b);
   });
 }

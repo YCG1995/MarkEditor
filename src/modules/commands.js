@@ -187,7 +187,7 @@ export function globalKeydown(e){
   e.preventDefault();
   if(c.id==='undo'||c.id==='redo')markUndoKeyHandled();
   c.run();
-  if(!['undo','redo','tabNew','tabClose','tabNext','tabPrev'].includes(c.id))commitHistory('struct');
+  if(!['undo','redo','tabNew','tabClose','tabNext','tabPrev','source'].includes(c.id))commitHistory('struct');
   e.__meHandled=true;return true;
 }
 // 唯一的 document 级 Escape 处理：关闭所有弹层（命令面板 / 弹窗 / 查找栏 / 各类右键菜单 / 灯箱）
