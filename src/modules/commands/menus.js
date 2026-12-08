@@ -92,11 +92,15 @@ export function renderMenuItems(container,items){
       wrap.addEventListener('click',e=>{if(e.target.closest('.mi-sub-panel'))return;e.stopPropagation();$$('.mi-sub.open').forEach(x=>{if(x!==wrap)x.classList.remove('open');});wrap.classList.toggle('open');placePanel();if(it.recent){log('展开最近记录菜单:',it.recent);renderRecentPanel(panel,it.recent,true);}});
       if(it.recent)panel.innerHTML='<button class="mi" disabled>正在读取…</button>';
       else it.items.forEach(ti=>{
+        // 子菜单既支持 {cmd,label}，也支持直接写命令 id 字符串（书签/折叠/页面宽度使用这种写法）。
+        const cmdId=typeof ti==='string'?ti:ti.cmd;
+        const cmd=cmdId?CmdMap[cmdId]:null;
+        const label=typeof ti==='string'?(cmd?cmd.title:ti):ti.label;
         const b=document.createElement('button');b.className='mi';
-        b.innerHTML='<span class="mi-check"></span><span>'+escapeHtml(ti.label)+'</span>';
-        if(ti.cmd){
-          const cc=CmdMap[ti.cmd];b.dataset.cmd=ti.cmd;
-          b.addEventListener('click',()=>{if(cc)cc.run();$$('.menu-root.open').forEach(x=>x.classList.remove('open'));$$('.mi-sub.open').forEach(x=>x.classList.remove('open'));});
+        b.innerHTML='<span class="mi-check"></span><span>'+escapeHtml(label||'')+'</span>'+(cmd&&cmd.hot?'<span class="mi-k">'+escapeHtml(hotLabel(cmd.hot))+'</span>':'');
+        if(cmd){
+          b.dataset.cmd=cmdId;
+          b.addEventListener('click',()=>{cmd.run();$$('.menu-root.open').forEach(x=>x.classList.remove('open'));$$('.mi-sub.open').forEach(x=>x.classList.remove('open'));});
         }else{
           b.addEventListener('click',()=>{setTheme(ti.theme);$$('.menu-root.open').forEach(x=>x.classList.remove('open'));});
         }
@@ -112,8 +116,9 @@ export function renderMenuItems(container,items){
   });
 }
 export function refreshMenuChecks(){
-  $$('.mi-sub-panel').forEach(p=>p.querySelectorAll('.mi').forEach(b=>{
-    const label=b.querySelector('span:last-child'),check=b.querySelector('.mi-check');if(!label||!check)return;
+  // 顶层菜单和子菜单都可能带勾选项；不能只遍历 .mi-sub-panel，否则只读/隐藏图片等顶层开关永远没有 ✓。
+  $$('#menu-slot .mi[data-cmd]').forEach(b=>{
+    const label=b.querySelector('span:not(.mi-check):not(.mi-k)'),check=b.querySelector('.mi-check');if(!label||!check)return;
     const cmdId=b.dataset.cmd;
     if(cmdId&&cmdId.indexOf('headingStart')===0){
       const lv=+cmdId.slice(-1);
@@ -137,7 +142,7 @@ export function refreshMenuChecks(){
     }
     const themeName=THEMES.find(t=>t[1]===label.textContent);
     check.textContent=themeName&&themeName[0]===State.theme?'✓':'';
-  }));
+  });
 }
 
 /* ---------- 选区浮动工具栏 ---------- */

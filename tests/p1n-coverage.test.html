@@ -477,7 +477,14 @@ test('menus：路径、菜单、最近记录与富文本复制',async()=>{
   record(view.items.some(x=>x.sub==='折叠全部'),'折叠菜单已折叠');
   record(view.items.some(x=>x.sub==='页面宽度'),'页面宽度菜单已折叠');
   record(help.items.includes('installGuide')&&help.items.includes('hotkeys'),'安装与快捷键移入帮助菜单');
-  ME.refreshMenuChecks();
+  ME.State.view=Object.assign({},ME.State.view,{readOnly:true});ME.refreshMenuChecks();
+  eq(q('#menu-slot [data-cmd="readOnly"] .mi-check').textContent,'✓','顶层菜单勾选状态可刷新');
+  ME.State.view.readOnly=false;ME.State.pageWidth='wide';ME.refreshMenuChecks();
+  eq(q('#menu-slot [data-cmd="pageWide"] .mi-check').textContent,'✓','子菜单页面宽度勾选状态可刷新');
+  record(q('#menu-slot [data-cmd="bookmarkToggle"]').textContent.includes('书签'),'书签子菜单命令已渲染');
+  q('#menu-slot [data-cmd="pageWide"]').click();
+  eq(ME.State.pageWidth,'wide','子菜单页面宽度命令可执行');
+  ME.State.pageWidth='standard';ME.refreshMenuChecks();
   const host=D.createElement('div');
   ME.renderMenuItems(host,['bold','-']);
   record(host.querySelectorAll('button.mi').length>=1,'renderMenuItems 渲染命令');

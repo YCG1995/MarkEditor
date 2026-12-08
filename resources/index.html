@@ -1439,7 +1439,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.13";
+  var APP_VERSION = "2.9.14";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -20953,14 +20953,16 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         });
         if (it.recent) panel.innerHTML = '<button class="mi" disabled>正在读取…</button>';
         else it.items.forEach((ti) => {
+          const cmdId = typeof ti === "string" ? ti : ti.cmd;
+          const cmd2 = cmdId ? CmdMap[cmdId] : null;
+          const label = typeof ti === "string" ? cmd2 ? cmd2.title : ti : ti.label;
           const b2 = document.createElement("button");
           b2.className = "mi";
-          b2.innerHTML = '<span class="mi-check"></span><span>' + escapeHtml(ti.label) + "</span>";
-          if (ti.cmd) {
-            const cc = CmdMap[ti.cmd];
-            b2.dataset.cmd = ti.cmd;
+          b2.innerHTML = '<span class="mi-check"></span><span>' + escapeHtml(label || "") + "</span>" + (cmd2 && cmd2.hot ? '<span class="mi-k">' + escapeHtml(hotLabel(cmd2.hot)) + "</span>" : "");
+          if (cmd2) {
+            b2.dataset.cmd = cmdId;
             b2.addEventListener("click", () => {
-              if (cc) cc.run();
+              cmd2.run();
               $$(".menu-root.open").forEach((x2) => x2.classList.remove("open"));
               $$(".mi-sub.open").forEach((x2) => x2.classList.remove("open"));
             });
@@ -20993,8 +20995,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     });
   }
   function refreshMenuChecks() {
-    $$(".mi-sub-panel").forEach((p) => p.querySelectorAll(".mi").forEach((b) => {
-      const label = b.querySelector("span:last-child"), check = b.querySelector(".mi-check");
+    $$("#menu-slot .mi[data-cmd]").forEach((b) => {
+      const label = b.querySelector("span:not(.mi-check):not(.mi-k)"), check = b.querySelector(".mi-check");
       if (!label || !check) return;
       const cmdId = b.dataset.cmd;
       if (cmdId && cmdId.indexOf("headingStart") === 0) {
@@ -21019,7 +21021,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }
       const themeName = THEMES.find((t) => t[1] === label.textContent);
       check.textContent = themeName && themeName[0] === State.theme ? "✓" : "";
-    }));
+    });
   }
   function buildSelToolbar() {
     const tb = $("#sel-toolbar");
