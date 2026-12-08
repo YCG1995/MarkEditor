@@ -202,7 +202,7 @@ details.cat summary::-webkit-details-marker{display:none}
     <div class="kpi"><div class="num blue">${categories.length}</div><div class="label">用户操作域</div></div>
     <div class="kpi"><div class="num ${fail ? 'amber' : 'green'}">${fail}</div><div class="label">失败项</div></div>
     <div class="kpi"><div class="num blue">${ESC(data.duration)}s</div><div class="label">用户旅程执行耗时</div></div>
-    <div class="kpi"><div class="num green">${regressionTotal.toLocaleString()}</div><div class="label">全量回归检查通过</div></div>
+    <div class="kpi"><div class="num green">${regressionTotal.toLocaleString()}</div><div class="label">既有回归参考项</div></div>
   </section>
 
   <div class="verdict">
