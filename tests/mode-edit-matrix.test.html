@@ -1203,6 +1203,10 @@ async function run(){
     A.configuredPrint();
     await sleep(20);
     ok('打印','window.print 被调用','print 调用次数','1',seen);
+    const printSelectors=(()=>{const out=[];for(const sheet of Array.from(D.styleSheets)){let rules;try{rules=Array.from(sheet.cssRules||[])}catch(e){continue}for(const r of rules){if(r.media&&/print/i.test(r.media.mediaText)){for(const rr of Array.from(r.cssRules||[]))out.push(rr.selectorText||'');}}}return out.join(',');})();
+    ok('打印','标签栏不打印','#tabbar hidden',printSelectors.includes('#tabbar'));
+    ok('打印','移动快捷栏不打印','#mobile-bar hidden',printSelectors.includes('#mobile-bar'));
+    ok('打印','快捷动作按钮不打印','.p0-actions hidden',printSelectors.includes('.p0-actions'));
     const st=D.getElementById('temp-print-settings');if(st)st.remove();
     W.print=old;
   });

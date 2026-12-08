@@ -662,7 +662,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 @media print{
   html,body{height:auto!important;min-height:0!important;overflow:visible!important}
   #app{display:block!important;height:auto!important;min-height:0!important;overflow:visible!important}
-  #menubar,#sidebar,#sb-resize,#statusbar,#sel-toolbar,#findbar,.code-actions,.table-tools,.math-hint{display:none!important}
+  #menubar,#sidebar,#sb-resize,#statusbar,#tabbar,#mobile-bar,#sel-toolbar,#findbar,.code-actions,.table-tools,.math-hint{display:none!important}
   #body-row,#main,#paper-scroll{display:block!important;height:auto!important;min-height:0!important;overflow:visible!important}
   #paper{display:block!important;max-width:none!important;width:auto!important;height:auto!important;min-height:0!important;margin:0!important;border:none!important;border-radius:0!important;box-shadow:none!important;padding:0!important;overflow:visible!important}
   #editor{display:block!important;height:auto!important;min-height:0!important;overflow:visible!important}
