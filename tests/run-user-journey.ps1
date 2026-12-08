@@ -11,7 +11,7 @@ $out=Join-Path $tmp "user-journey-dump.html"; $err=Join-Path $tmp "user-journey-
 $jsonFile=Join-Path $tmp "user-journey-report.json"
 $url="file:///"+(($root -replace '\\','/') | ForEach-Object { [uri]::EscapeUriString($_) })+"/tests/user-journey.test.html"
 $args=@("--headless=new","--disable-gpu","--no-first-run","--no-default-browser-check","--allow-file-access-from-files",
-  "--user-data-dir=$(Join-Path $tmp 'edge-profile-user-journey')","--virtual-time-budget=60000","--dump-dom",$url)
+  "--user-data-dir=$(Join-Path $tmp 'edge-profile-user-journey')","--virtual-time-budget=180000","--dump-dom",$url)
 $p=Start-Process -FilePath $edge -ArgumentList $args -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -Wait -NoNewWindow
 $html=Get-Content -Raw -Encoding UTF8 $out
 $m=[regex]::Match($html,'<div id="report-data">(.*?)</div>',[System.Text.RegularExpressions.RegexOptions]::Singleline)

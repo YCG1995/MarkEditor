@@ -52,6 +52,7 @@ const q=sel=>D.querySelector(sel);
 const qa=(sel,root=D)=>Array.from((root||D).querySelectorAll(sel));
 const raf=()=>Promise.race([new Promise(r=>W.requestAnimationFrame(()=>W.requestAnimationFrame(()=>r()))),sleep(120)]);
 const settle=async()=>{await raf();await sleep(30);await raf();};
+async function waitFor(fn,timeout=6000){const end=Date.now()+timeout;while(Date.now()<end){try{if(fn())return true;}catch(e){}await sleep(200);}return false;}
 const load=text=>{closeUI();editor=D.getElementById('editor');A.loadMarkdown(text);};
 const progress=t=>{document.getElementById('summary').textContent='RUNNING: '+t;};
 
@@ -100,6 +101,69 @@ function themeMenu(label){
   const item=qa('.mi-sub-panel .mi',sub).find(x=>x.textContent.includes(label));
   if(!item)throw new Error('主题不存在: '+label);
   item.click();
+}
+function contextmenuEvent(){
+  return new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:240,clientY:240});
+}
+function syncActiveDoc(name,text){
+  const doc=A.DocStore.docs.find(d=>d.id===A.DocStore.activeId);
+  if(!doc)return;
+  doc.filename=name;doc.currentPath='';doc.md=text;doc.lastSavedMd=text;
+  doc.dirty=false;doc.editorRoot=null;doc.history.stack=[];doc.history.idx=-1;
+}
+function rebindEditor(){editor=D.getElementById('editor');ta=D.getElementById('source-area');}
+function resetOne(name,text){
+  W.confirm=()=>true;
+  const tabs=A.listTabs();
+  for(let i=tabs.length-1;i>0;i--){try{A.tabClose(tabs[i].id);}catch(e){}}
+  syncActiveDoc(name,text);
+  W.ME.State.filename=name;
+  W.ME.State.fileHandle=null;W.ME.State.lastSavedMtime=0;
+  W.ME.loadMarkdown(text);
+  W.ME.markSaved(W.ME.serialize());
+  A.captureActiveDoc();
+  W.ME.State.filename=name;
+  W.ME.updateStatus();A.renderTabbar();rebindEditor();
+}
+function addSavedTab(name,text){
+  const id=W.ME.tabNew();
+  syncActiveDoc(name,text);
+  W.ME.State.filename=name;
+  W.ME.State.fileHandle=null;W.ME.State.lastSavedMtime=0;
+  W.ME.loadMarkdown(text);
+  W.ME.markSaved(W.ME.serialize());
+  A.captureActiveDoc();
+  W.ME.State.filename=name;
+  W.ME.updateStatus();A.renderTabbar();rebindEditor();
+  return id;
+}
+function makeFileHandle(name,text){
+  const st={text:String(text),lastModified:1};
+  const handle={kind:'file',name,async getFile(){return new W.File([st.text],name,{lastModified:st.lastModified});},async createWritable(){return{async write(v){st.text=String(v);},async close(){st.lastModified++;}};},async queryPermission(){return 'granted';},async requestPermission(){return 'granted';}};
+  return {handle,state:st};
+}
+function makeDir(name){
+  const dir={kind:'directory',name:name||'workspace',children:new Map()};
+  dir.values=async function*(){for(const child of dir.children.values())yield child;};
+  dir.getFileHandle=async function(n,opt){
+    const item=dir.children.get(n);
+    if(item&&item.kind==='file')return item;
+    if(item)throw new W.DOMException('Not a file','TypeMismatchError');
+    if(!opt||!opt.create)throw new W.DOMException('Not found','NotFoundError');
+    const made=makeFileHandle(n,'').handle;dir.children.set(n,made);return made;
+  };
+  dir.getDirectoryHandle=async function(n,opt){
+    const item=dir.children.get(n);
+    if(item&&item.kind==='directory')return item;
+    if(item)throw new W.DOMException('Not a directory','TypeMismatchError');
+    if(!opt||!opt.create)throw new W.DOMException('Not found','NotFoundError');
+    const made=makeDir(n);dir.children.set(n,made);return made;
+  };
+  dir.addFile=(n,text)=>{const made=makeFileHandle(n,text).handle;dir.children.set(n,made);return made;};
+  dir.addDir=n=>{const made=makeDir(n);dir.children.set(n,made);return made;};
+  dir.queryPermission=async()=> 'granted';
+  dir.requestPermission=async()=> 'granted';
+  return dir;
 }
 
 async function run(){
@@ -289,7 +353,7 @@ async function run(){
     const handle={name:'user-test.md',createWritable:async()=>({write:async c=>{written=String(c);},close:async()=>{}}),getFile:async()=>({lastModified:123})};
     W.showSaveFilePicker=async()=>handle;
     load('save me\n');
-    runMenu('文件','save');await sleep(150);await settle();
+    runMenu('文件','save');await sleep(900);await settle();
     eq('文件操作','保存内容写入','文件 → 保存','save me\n',written);
     eq('文件操作','保存文件名更新','文件 → 保存','user-test.md',S().filename);
     delete W.showSaveFilePicker;S().fileHandle=null;S().lastSavedMtime=0;
@@ -313,6 +377,305 @@ async function run(){
     ok('命令面板','命令过滤','输入 加粗',qa('#cmdk-list .cmdk-item').some(x=>x.textContent.includes('加粗')),qa('#cmdk-list .cmdk-item').map(x=>x.textContent).join('|'));
     q('#cmdk-list .cmdk-item').dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));await settle();
     eq('命令面板','命令执行加粗','点击结果','**hello**',mdTail());
+  });
+
+  test('命令面板','命令面板键盘 Enter 执行','命令面板 → 方向键 → Enter',async()=>{
+    resetOne('palette-key.md','hello');selectBlock(0,0,5);
+    A.openPalette();await settle();
+    q('#cmdk-input').value='加粗';q('#cmdk-input').dispatchEvent(inputEvent('input',{inputType:'insertText'}));await settle();
+    keydown(q('#cmdk-input'),'ArrowDown');
+    keydown(q('#cmdk-input'),'Enter');await settle();
+    eq('命令面板','方向键与 Enter 执行加粗','ArrowDown + Enter','**hello**',mdTail());
+  });
+
+  test('多标签流程','标签右键关闭右侧/其他/全部','标签右键 → 关闭右侧 → 关闭其他 → 关闭全部',async()=>{
+    resetOne('tab-0.md','# 0');
+    for(let i=1;i<=3;i++)addSavedTab('tab-'+i+'.md','# '+i);
+    await settle();
+    eq('多标签流程','准备四个标签','新建 3 个标签',4,A.listTabs().length);
+    qa('#tab-list .tab-item')[1].dispatchEvent(contextmenuEvent());
+    await settle();
+    ok('多标签流程','标签右键菜单打开','右键第 2 个标签',q('#tab-ctx-menu').classList.contains('show'));
+    q('#tab-ctx-menu [data-act="close-right"]').click();await settle();
+    eq('多标签流程','关闭右侧标签','close-right',2,A.listTabs().length);
+    qa('#tab-list .tab-item')[0].dispatchEvent(contextmenuEvent());
+    await settle();
+    q('#tab-ctx-menu [data-act="close-others"]').click();await settle();
+    eq('多标签流程','关闭其他标签','close-others',1,A.listTabs().length);
+    addSavedTab('tab-x.md','# x');await settle();
+    eq('多标签流程','重新准备两个标签','新建一个标签',2,A.listTabs().length);
+    qa('#tab-list .tab-item')[0].dispatchEvent(contextmenuEvent());
+    await settle();
+    q('#tab-ctx-menu [data-act="close-all"]').click();await settle();
+    eq('多标签流程','关闭全部标签后保留空白文档','close-all',1,A.listTabs().length);
+    ok('多标签流程','关闭全部后为未命名文档','文件名以 untitled 开头',/^untitled/i.test(S().filename),S().filename);
+    resetOne('flow.md','# flow');
+  });
+
+  test('多标签流程','Ctrl+T / Ctrl+W / Ctrl+S','标签快捷键与保存快捷键',async()=>{
+    resetOne('shortcut.md','# 快捷键');
+    const base=A.listTabs().length;
+    keydown(editor,'t',{ctrlKey:true});await settle();rebindEditor();
+    eq('多标签流程','Ctrl+T 新建标签','Ctrl+T',base+1,A.listTabs().length);
+    keydown(editor,'w',{ctrlKey:true});await settle();rebindEditor();
+    eq('多标签流程','Ctrl+W 关闭标签','Ctrl+W',base,A.listTabs().length);
+    const target=makeFileHandle('shortcut-saved.md','');
+    S().fileHandle=target.handle;S().filename='shortcut-saved.md';
+    A.loadMarkdown('# 快捷键保存');A.markDirty();rebindEditor();
+    keydown(editor,'s',{ctrlKey:true});await sleep(700);
+    ok('多标签流程','Ctrl+S 写入句柄','Ctrl+S',target.state.text.includes('# 快捷键保存'),target.state.text);
+    S().fileHandle=null;S().lastSavedMtime=0;
+  });
+
+  test('文件与保存','打开文件选择器加载 Markdown','文件 → 打开文件 → 选择文件',async()=>{
+    resetOne('open-before.md','# 打开前');
+    const made=makeFileHandle('opened.md','# 打开文件\n\n来自磁盘');
+    W.showOpenFilePicker=async()=>[made.handle];
+    try{
+      await A.fileOpenFile();await sleep(800);await settle();
+      eq('文件与保存','打开后文件名','opened.md','opened.md',S().filename);
+      ok('文件与保存','打开后加载正文','正文包含“来自磁盘”',md().includes('来自磁盘'),md());
+      ok('文件与保存','打开后绑定文件句柄','State.fileHandle 已设置',S().fileHandle===made.handle);
+      ok('文件与保存','打开后不是脏状态','dirty=false',S().dirty===false,String(S().dirty));
+    }finally{delete W.showOpenFilePicker;S().fileHandle=null;S().lastSavedMtime=0;}
+  });
+
+  test('文件与保存','另存为选择新句柄并写入','文件 → 另存为 → 选择新文件',async()=>{
+    resetOne('save-as.md','# 另存为\n\n内容');
+    const made=makeFileHandle('saved-target.md','');
+    W.showSaveFilePicker=async()=>made.handle;
+    try{
+      await A.fileSave(true);await sleep(700);await settle();
+      eq('文件与保存','另存为更新文件名','saved-target.md','saved-target.md',S().filename);
+      ok('文件与保存','另存为写入新句柄','写入内容包含标题',made.state.text.includes('# 另存为'),made.state.text);
+      ok('文件与保存','另存为后绑定新句柄','State.fileHandle 指向新句柄',S().fileHandle===made.handle);
+      ok('文件与保存','另存为后清除脏状态','dirty=false',S().dirty===false,String(S().dirty));
+    }finally{delete W.showSaveFilePicker;S().fileHandle=null;S().lastSavedMtime=0;}
+  });
+
+  test('文件与保存','自动保存到原文件','已有句柄 + 修改 → autoSaveToDisk',async()=>{
+    resetOne('auto.md','# 自动保存\n\n旧内容');
+    const made=makeFileHandle('auto-target.md','# 自动保存\n\n旧内容');
+    S().fileHandle=made.handle;S().filename='auto-target.md';
+    A.loadMarkdown('# 自动保存\n\n新内容');A.markDirty();
+    const saved=await A.autoSaveToDisk();await sleep(200);
+    ok('文件与保存','自动保存返回成功','autoSaveToDisk=true',saved===true,String(saved));
+    ok('文件与保存','自动保存写入原句柄','目标文本包含新内容',made.state.text.includes('新内容'),made.state.text);
+    ok('文件与保存','自动保存清除脏状态','dirty=false',S().dirty===false,String(S().dirty));
+    S().fileHandle=null;S().lastSavedMtime=0;
+  });
+
+  test('工作区','打开工作区并点击文件树打开文档','文件 → 打开工作区 → 点击 a.md',async()=>{
+    resetOne('workspace-before.md','# 工作区前');
+    const root=makeDir('flow-workspace');
+    root.addFile('a.md','# A\n\n来自工作区');
+    root.addFile('b.md','# B');
+    const docs=root.addDir('docs');docs.addFile('c.md','# C');
+    W.showDirectoryPicker=async()=>root;
+    try{
+      await A.fileOpen();await sleep(1000);await settle();
+      ok('工作区','工作区根目录已绑定','State.workspaceRoot',S().workspaceRoot===root);
+      eq('工作区','工作区名称显示','#workspace-name','flow-workspace',q('#workspace-name').textContent.trim());
+      const names=qa('#file-tree .tree-row.file').map(x=>x.dataset.path);
+      ok('工作区','文件树列出根目录 Markdown','包含 a.md 与 b.md',names.includes('a.md')&&names.includes('b.md'),names.join('|'));
+      qa('#file-tree .tree-row.file').find(x=>x.dataset.path==='a.md').dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));
+      await sleep(800);await settle();
+      eq('工作区','点击文件树更新文件名','a.md','a.md',S().filename);
+      ok('工作区','点击文件树加载正文','正文包含“来自工作区”',md().includes('来自工作区'),md());
+    }finally{
+      delete W.showDirectoryPicker;
+      S().workspaceRoot=null;S().dirHandle=null;S().workspaceWritable=false;S().fileHandle=null;S().lastSavedMtime=0;
+      await A.refreshFileTree();await settle();
+    }
+  });
+
+  test('版本与备份','创建快照、预览并恢复旧版本','版本历史 → 预览 → 恢复',async()=>{
+    const name='flow-version-'+Date.now()+'.md';
+    resetOne(name,'# V1\n\n旧内容');
+    const snap=await A.snapshotVersion('流程测试快照','# V1\n\n旧内容');
+    ok('版本与备份','创建快照成功','snapshotVersion',!!(snap&&snap.ok&&!snap.skipped),JSON.stringify(snap));
+    A.loadMarkdown('# V2\n\n新内容');A.markSaved(A.serialize());S().filename=name;
+    await A.openVersionHistory();await sleep(500);await settle();
+    ok('版本与备份','版本历史面板打开','#version-modal',q('#version-modal').classList.contains('show'));
+    const row=qa('#version-list .version-item').find(x=>x.textContent.includes('流程测试快照'));
+    ok('版本与备份','列表包含新建快照','快照标签',!!row,qa('#version-list .version-item').map(x=>x.textContent).join('|'));
+    if(row){
+      await A.previewVersion(row.dataset.id);await settle();
+      ok('版本与备份','预览显示旧版本内容','预览包含 V1',q('#version-preview').textContent.includes('V1'),q('#version-preview').textContent);
+      W.confirm=()=>true;
+      const restored=await A.restoreVersion(row.dataset.id);await sleep(300);await settle();
+      ok('版本与备份','恢复版本返回成功','restoreVersion=true',restored===true,String(restored));
+      ok('版本与备份','恢复后正文回到旧版本','正文包含旧内容',md().includes('旧内容'),md());
+      ok('版本与备份','恢复后关闭版本面板','modal 隐藏',!q('#version-modal').classList.contains('show'));
+    }
+    A.closeVersionHistory();
+  });
+
+  test('版本与备份','导出本地备份包含标签与草稿','文件 → 导出本地备份',async()=>{
+    resetOne('backup.md','# 备份\n\n正文');
+    const oldCreate=W.URL.createObjectURL,oldRevoke=W.URL.revokeObjectURL;
+    const oldClick=W.HTMLAnchorElement.prototype.click;
+    let blob=null;
+    W.URL.createObjectURL=b=>{blob=b;return 'blob:flow-backup';};
+    W.URL.revokeObjectURL=()=>{};
+    W.HTMLAnchorElement.prototype.click=function(){};
+    try{
+      runMenu('文件','backupExport');await sleep(1000);await settle();
+      ok('版本与备份','备份导出已触发','生成 Blob',!!blob);
+      const payload=blob?JSON.parse(await blob.text()):null;
+      eq('版本与备份','备份 schema 正确','markeditor-backup','markeditor-backup',payload&&payload.schema);
+      ok('版本与备份','备份包含会话标签','session.tabs 非空',!!(payload&&payload.session&&Array.isArray(payload.session.tabs)&&payload.session.tabs.length),JSON.stringify(payload&&payload.session).slice(0,160));
+      ok('版本与备份','备份包含正文草稿','drafts 非空',!!(payload&&payload.drafts&&Object.keys(payload.drafts).length),JSON.stringify(payload&&payload.drafts).slice(0,160));
+      ok('版本与备份','导出后提示成功','toast 包含已导出备份',qa('#toast-wrap .toast').some(x=>x.textContent.includes('已导出备份')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+    }finally{
+      W.URL.createObjectURL=oldCreate;W.URL.revokeObjectURL=oldRevoke;W.HTMLAnchorElement.prototype.click=oldClick;
+    }
+  });
+
+  test('书签与折叠','添加块书签、列表、下一个与清空','块书签 → 书签列表 → 下一个 → 清空',async()=>{
+    const name='flow-bookmark-'+Date.now()+'.md';
+    resetOne(name,'# 一\n\n正文\n\n## 二\n\n内容');
+    focusAt(0,0);
+    ok('书签与折叠','添加第一个书签','toggleBookmark',A.toggleBookmark()===true);
+    eq('书签与折叠','第一个书签已标记','.p1-bookmarked 数量',1,qa('#editor .p1-bookmarked').length);
+    focusAt(2,0);A.toggleBookmark();await settle();
+    eq('书签与折叠','添加第二个书签','.p1-bookmarked 数量',2,qa('#editor .p1-bookmarked').length);
+    A.openBookmarkList();await settle();
+    ok('书签与折叠','书签列表面板打开','#p1-bookmark-modal',q('#p1-bookmark-modal').classList.contains('show'));
+    eq('书签与折叠','书签列表显示两行','.p1-bookmark-row',2,qa('#p1-bookmark-list .p1-bookmark-row').length);
+    qa('#toast-wrap .toast').forEach(x=>x.remove());
+    ok('书签与折叠','下一个书签可跳转','nextBookmark',A.nextBookmark(1)===true);
+    ok('书签与折叠','跳转后提示书签','toast 包含书签',qa('#toast-wrap .toast').some(x=>x.textContent.includes('书签')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+    W.confirm=()=>true;A.clearBookmarks();await settle();
+    eq('书签与折叠','清空书签标记','.p1-bookmarked 数量',0,qa('#editor .p1-bookmarked').length);
+    const modal=q('#p1-bookmark-modal');if(modal)modal.classList.remove('show');
+  });
+
+  test('书签与折叠','标题折叠与全部展开','点击 heading-fold → expandAllFolds',async()=>{
+    resetOne('fold.md','# 一\n\n正文\n\n## 二\n\n内容');await sleep(300);
+    const heading=qa('#editor .md-block[data-type="heading"]')[0];
+    const btn=heading&&heading.querySelector('.heading-fold');
+    ok('书签与折叠','标题折叠按钮存在','.heading-fold',!!btn);
+    if(btn){
+      clickEl(btn);await settle();
+      ok('书签与折叠','点击后出现折叠隐藏块','.fold-hidden',qa('#editor .md-block.fold-hidden').length>=1,String(qa('#editor .md-block.fold-hidden').length));
+      clickEl(btn);await settle();
+      eq('书签与折叠','再次点击展开','.fold-hidden',0,qa('#editor .md-block.fold-hidden').length);
+      A.expandAllFolds();await settle();
+      eq('书签与折叠','全部展开保持无隐藏块','expandAllFolds',0,qa('#editor .md-block.fold-hidden').length);
+    }
+  });
+
+  test('视图与大纲','专注、打字机、只读、页宽、缩放、右侧大纲','视图菜单连续切换',async()=>{
+    resetOne('view.md','# 视图\n\n正文');
+    runMenu('视图','focus');await settle();
+    ok('视图与大纲','专注模式开启','#app.focus-mode',q('#app').classList.contains('focus-mode'));
+    runMenu('视图','focus');await settle();
+    ok('视图与大纲','专注模式关闭','#app 不含 focus-mode',!q('#app').classList.contains('focus-mode'));
+    runMenu('视图','typewriter');await settle();
+    ok('视图与大纲','打字机模式开启','State.typewriter',S().typewriter===true,String(S().typewriter));
+    runMenu('视图','typewriter');await settle();
+    runMenu('视图','readOnly');await settle();
+    ok('视图与大纲','只读状态已写入 State.view','readOnly=true',S().view&&S().view.readOnly===true,JSON.stringify(S().view));
+    eq('视图与大纲','只读模式关闭编辑','contentEditable','false',editor.contentEditable);
+    runMenu('视图','readOnly');await settle();
+    eq('视图与大纲','退出只读恢复编辑','contentEditable','true',editor.contentEditable);
+    runMenu('视图','pageWide');await settle();
+    eq('视图与大纲','宽页模式设置 --paper-max','1100px','1100px',D.documentElement.style.getPropertyValue('--paper-max'));
+    runMenu('视图','pageStandard');await settle();
+    const beforeZoom=S().zoom;
+    runMenu('视图','zoomIn');await settle();
+    ok('视图与大纲','放大后 zoom 增加','zoom > before',S().zoom>beforeZoom,beforeZoom+' -> '+S().zoom);
+    A.setZoom(1);await settle();
+    runMenu('视图','rightOutline');await settle();
+    ok('视图与大纲','右侧大纲显示','#right-outline.show',q('#right-outline').classList.contains('show'));
+    ok('视图与大纲','右侧大纲包含标题项','.p0-ro-item',qa('#right-outline .p0-ro-item').length>=1,String(qa('#right-outline .p0-ro-item').length));
+    runMenu('视图','rightOutline');await settle();
+    const beforeSpell=S().spellcheck;
+    runMenu('编辑','spellcheck');await settle();
+    ok('视图与大纲','拼写检查切换生效','State.spellcheck 改变',S().spellcheck!==beforeSpell,String(beforeSpell)+' -> '+String(S().spellcheck));
+    ok('视图与大纲','拼写检查同步到编辑器','editor.spellcheck 等于 State',editor.spellcheck===S().spellcheck,String(editor.spellcheck));
+    runMenu('编辑','spellcheck');await settle();
+  });
+
+  test('检查与组件','Markdown 检查与全部修复','Markdown 检查 → 全部修复',async()=>{
+    resetOne('lint.md','# A\n\n### C\n\n正文 \n\n[文本] (https://a.com)');await sleep(400);
+    A.openMarkdownLint();await sleep(300);await settle();
+    ok('检查与组件','Markdown 检查面板打开','#p1-lint-modal',q('#p1-lint-modal').classList.contains('show'));
+    ok('检查与组件','检查列出可修复问题','.p1-lint-fix',qa('#p1-lint-list .p1-lint-fix').length>=2,String(qa('#p1-lint-list .p1-lint-fix').length));
+    q('[data-p1-lint-fixall]').click();await sleep(500);await settle();
+    ok('检查与组件','全部修复标题层级','### C -> ## C',md().includes('## C'),md());
+    ok('检查与组件','全部修复链接空格','[文本](https://a.com)',md().includes('[文本](https://a.com)'),md());
+    const close=q('[data-p1-lint-close]');if(close)close.click();
+  });
+
+  test('检查与组件','表格右键菜单与增强面板','表格右键 → 表格增强',async()=>{
+    resetOne('table.md','| A | B |\n| --- | --- |\n| 1 | 2 |');await sleep(300);
+    const cell=q('#editor table td');
+    ok('检查与组件','表格已渲染','td 存在',!!cell);
+    if(cell){
+      cell.dispatchEvent(contextmenuEvent());await settle();
+      ok('检查与组件','表格右键菜单打开','#p1b-table-ctx',q('#p1b-table-ctx').classList.contains('show'));
+      ok('检查与组件','右键菜单包含增强项','[data-p1b-act="enhance"]',!!q('#p1b-table-ctx [data-p1b-act="enhance"]'));
+      q('#p1b-table-ctx [data-p1b-act="enhance"]').click();await sleep(300);await settle();
+      ok('检查与组件','表格增强面板打开','#p1b-table-modal',q('#p1b-table-modal').classList.contains('show'));
+      A.closeTableEnhance();await settle();
+      cell.dispatchEvent(contextmenuEvent());await settle();
+      W.confirm=()=>true;
+      q('#p1b-table-ctx [data-p1b-act="delete"]').click();await sleep(300);await settle();
+      ok('检查与组件','右键删除表格生效','正文不再有 table-block',!q('#editor .table-block'));
+    }
+  });
+
+  test('检查与组件','Mermaid 切换编辑并提交','Mermaid 操作栏 → 编辑 → Shift+Enter',async()=>{
+    resetOne('mermaid.md','```mermaid\nflowchart LR\n  A-->B\n```');
+    await sleep(1400);
+    const block=q('#editor .mermaid-block');
+    ok('检查与组件','Mermaid 图表已渲染','.mermaid-block',!!block);
+    if(block){
+      const toggle=block.querySelector('.mermaid-toggle');
+      ok('检查与组件','Mermaid 操作栏存在','.mermaid-toggle',!!toggle);
+      if(toggle){
+        clickEl(toggle);await settle();
+        const area=block.querySelector('.mermaid-edit');
+        ok('检查与组件','Mermaid 编辑框可见','.mermaid-edit 非 hidden',!!area&&!area.hidden,String(area&&area.hidden));
+        if(area){
+          area.value='flowchart LR\n  A-->C';
+          area.dispatchEvent(new W.KeyboardEvent('keydown',{key:'Enter',shiftKey:true,bubbles:true,cancelable:true}));
+          await sleep(1400);await settle();
+          const code=block.dataset.code||'';
+          ok('检查与组件','Shift+Enter 提交 Mermaid 代码','dataset.code 包含 A-->C',code.includes('A-->C'),code);
+          ok('检查与组件','提交后 SVG 重绘','.mermaid-svg svg',await waitFor(()=>!!block.querySelector('.mermaid-svg svg'),8000));
+        }
+      }
+    }
+  });
+
+  test('模板与打印','打开模板面板并应用模板','文件 → 模板 → 应用模板',async()=>{
+    W.confirm=()=>true;A.openTemplateModal();await settle();
+    ok('模板与打印','模板面板打开','#p0-template-modal',q('#p0-template-modal').classList.contains('show'));
+    const cards=qa('#p0-template-modal .p0-tpl-card');
+    ok('模板与打印','模板面板包含模板卡片','.p0-tpl-card',cards.length>=1,String(cards.length));
+    const card=cards.find(x=>x.textContent.includes('会议记录'))||cards[1]||cards[0];
+    if(card){
+      card.dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));await sleep(900);await settle();
+      ok('模板与打印','应用模板后生成正文','正文非空',md().length>0,md().slice(0,80));
+      ok('模板与打印','应用模板后关闭面板','modal 隐藏',!q('#p0-template-modal').classList.contains('show'));
+    }
+  });
+
+  test('模板与打印','打印命令注入打印设置并调用打印','文件 → 打印',async()=>{
+    resetOne('print.md','# 打印\n\n正文');
+    let called=false;const oldPrint=W.print;W.print=()=>{called=true;};
+    try{
+      A.configuredPrint();await settle();
+      ok('模板与打印','打印命令调用 window.print','window.print 被调用',called===true);
+      ok('模板与打印','打印设置样式已注入','#temp-print-settings',!!q('#temp-print-settings'));
+      const css=q('#temp-print-settings')?q('#temp-print-settings').textContent:'';
+      ok('模板与打印','打印样式包含纸张设置','@page',css.includes('@page'),css.slice(0,80));
+    }finally{
+      W.print=oldPrint;q('#temp-print-settings')?.remove();
+    }
   });
 
   // 运行全部测试

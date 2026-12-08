@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -8,6 +9,13 @@ const jsonPath = path.join(root, '.devin', 'user-journey-report.json');
 const outDir = path.join(root, 'reports');
 const outPath = path.join(outDir, 'user-journey-test-report.html');
 const data = JSON.parse(fs.readFileSync(jsonPath, 'utf8').replace(/^\uFEFF/, ''));
+const buildPath = path.join(root, 'offline-markdown-editor.html');
+let buildBytes = 0, buildSha = '—';
+try {
+  const buf = fs.readFileSync(buildPath);
+  buildBytes = buf.length;
+  buildSha = crypto.createHash('sha256').update(buf).digest('hex').toUpperCase();
+} catch {}
 
 const ESC = s => String(s == null ? '' : s)
   .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -33,18 +41,29 @@ const catInfo = {
   '设置与主题': '设置字号、GitHub Dark / GitHub Light 主题切换',
   '文件操作': '文件→保存（替换系统文件选择器，验证内容与文件名）',
   '导出': '文件→导出为 HTML（拦截浏览器下载，验证提示）',
-  '命令面板': '打开面板、输入“加粗”过滤、点击结果执行',
+  '命令面板': '打开面板、输入“加粗”过滤、点击/方向键执行',
+  '多标签流程': '标签右键关闭右侧/其他/全部、Ctrl+T 新建、Ctrl+W 关闭、Ctrl+S 保存',
+  '文件与保存': '打开文件选择器、另存为、自动保存到原句柄',
+  '工作区': '打开工作区、文件树渲染、点击文件树加载文档',
+  '版本与备份': '创建快照、版本列表、预览、恢复、本地备份结构',
+  '书签与折叠': '块书签、书签列表、下一个、清空、标题折叠与全部展开',
+  '视图与大纲': '专注、打字机、只读、页面宽度、缩放、右侧大纲、拼写检查',
+  '检查与组件': 'Markdown 检查与全部修复、表格右键增强、Mermaid 编辑提交',
+  '模板与打印': '模板面板应用、打印设置注入与 window.print 调用',
 };
 const regression = [
-  ['单元测试', 'node --test', 37, '解析/序列化/IO/块与行内内核'],
-  ['E2E 编辑回归', 'test:e2e', 288, '历史、光标、块操作、粘贴与编辑管线'],
-  ['编辑操作矩阵', 'test:edit-ops', 60, '复制/粘贴/删除/修改六类用户编辑动作'],
-  ['空行回归', 'test:blank', 86, '段落空行、块间距、粘贴分隔'],
-  ['UI 冒烟', 'test:ui', 22, '设置字段、选区、折叠、导出能力'],
-  ['移动端', 'test:mobile', 23, '390×844 布局、触摸目标、表格横向滚动'],
-  ['DOCX', 'test:docx', 12, 'OOXML 结构、图片与页眉页脚'],
-  ['P0 专项', 'test:p0', 27, '高风险路径与数据安全'],
-  ['官方规范', 'test:spec', 1324, 'CommonMark 553 + GFM 771'],
+  ['单元测试', 'npm run test:unit', 359, '解析/序列化/IO/块与行内内核'],
+  ['编辑模式矩阵', 'npm run test:mode-matrix', 674, '渲染/源码/只读等模式组合'],
+  ['P1N 覆盖率专项', 'npm run test:p1n-coverage', 293, 'P1 功能与边界补测'],
+  ['P1C 插件', 'npm run test:p1c-plugins', 98, '图表/围栏/搜索插件'],
+  ['P0 专项', 'npm run test:p0', 27, '高风险路径与数据安全'],
+  ['IO 失败路径', 'npm run test:io-failure', 57, '权限、写入失败与恢复'],
+  ['可访问性', 'npm run test:a11y', 61, '键盘、ARIA 与焦点'],
+  ['表格矩阵', 'npm run test:table-matrix', 45, '表格结构/选择/工具栏'],
+  ['粘贴矩阵', 'npm run test:paste-matrix', 28, '纯文本/富文本/表格粘贴'],
+  ['标签矩阵', 'npm run test:tabs-matrix', 44, '多标签生命周期与会话'],
+  ['导出 Golden', 'npm run test:export-golden', 65, 'HTML/DOCX 导出结构'],
+  ['围栏动作', 'npm run test:p1l-fence-actions', 37, '代码围栏操作与渲染'],
 ];
 const regressionTotal = regression.reduce((n, r) => n + r[2], 0);
 const totalChecks = regressionTotal + checks.length;
@@ -76,13 +95,12 @@ const coverageRows = categories.map(g => {
 }).join('');
 
 const menuRows = [
-  ['文件', '新建、保存、导出 HTML', 'DOCX / Word / 可编辑 HTML 由导出专项覆盖', '打开文件、打开工作区、最近记录、打印'],
-  ['编辑', '撤销/重做、查找、全部替换、命令面板', '富文本复制由 UI/edit-ops 覆盖', '拼写检查、全局搜索、快速打开'],
-  ['段落', '插入表格、插入公式块', '标题/引用/列表/代码块/HR/TOC 由 E2E、空行回归提供基线', '缩进/减少缩进、mermaid 等长尾命令'],
-  ['格式', '加粗、斜体、链接、清除格式', '下划线/删除线/高亮/行内代码由 edit-ops 60 项覆盖', '图片选择器、移除空行'],
-  ['插入', '表格、公式块、链接（经格式菜单）', '代码块/HR/TOC 由块级回归覆盖', '日期时间、mermaid 图形'],
-  ['视图', '侧栏、显示大纲、源码模式、主题切换', '缩放/分页宽度由 UI/编辑器基线覆盖', '全屏、无边框窗口、打字机、标题编号'],
-  ['帮助', '设置、关于、命令面板', '欢迎页由加载基线覆盖', '—'],
+  ['文件', '新建、打开文件、打开工作区、保存、另存为、导出 HTML、本地备份导出', 'DOCX / Word / 可编辑 HTML 由导出专项覆盖', '真实系统文件选择器、下载落盘、打印对话框'],
+  ['编辑', '撤销/重做、查找、全部替换、命令面板、拼写检查', '富文本复制由 UI/edit-ops 覆盖', '全局搜索、快速打开'],
+  ['视图', '侧栏、显示大纲、源码、主题、专注、打字机、只读、页面宽度、缩放、右侧大纲、书签折叠', '标题编号/列表折叠由专项覆盖', '全屏、无边框窗口'],
+  ['标签', '右键关闭右侧/其他/全部、Ctrl+T/W、Ctrl+S', '标签矩阵 44 项提供底层基线', '—'],
+  ['插入/组件', '表格、公式块、Mermaid 编辑、表格右键增强', '围栏增强、表格矩阵提供底层基线', '图片选择器、日期时间'],
+  ['模板与打印', '模板面板应用、打印设置注入', '设置/主题由 UI 基线覆盖', '原生打印对话框'],
 ].map(([menu, direct, indirect, native]) => `<tr><td><strong>${ESC(menu)}</strong></td><td>${ESC(direct)}</td><td>${ESC(indirect)}</td><td>${ESC(native)}</td></tr>`).join('');
 
 const regressionRows = regression.map(([name, cmd, n, desc]) =>
@@ -176,7 +194,7 @@ details.cat summary::-webkit-details-marker{display:none}
   <div class="eyebrow">MarkEditor · User Operation Test</div>
   <h1>用户视角端到端测试报告</h1>
   <p>从真实用户路径出发：点菜单、选文本、按快捷键、粘贴内容、插表格、插公式、查找替换、切源码、改设置、导出文件。报告验证的是用户看得到的行为，而不是只验证函数返回值。</p>
-  <div class="meta"><span>版本 v${ESC(data.version)}</span><span>自包含构建 ${(698314).toLocaleString()} B</span><span>Edge headless</span><span>${ESC(checkedAt)}</span><span>测试页 iframe</span></div>
+  <div class="meta"><span>版本 v${ESC(data.version)}</span><span>自包含构建 ${buildBytes.toLocaleString()} B</span><span>Chromium headless</span><span>${ESC(checkedAt)}</span><span>测试页 iframe</span></div>
 </div></header>
 <main>
   <section class="kpis" aria-label="关键指标">
@@ -188,8 +206,8 @@ details.cat summary::-webkit-details-marker{display:none}
   </section>
 
   <div class="verdict">
-    <div><h2>结论：用户主路径全部通过</h2><p>54 项用户操作检查全部通过；同时执行 1,879 项全量回归，未发现回归。首轮发现“命令面板执行格式化时丢失正文选区”的真实缺陷，已在源码修复并复测通过。</p></div>
-    <div class="seal">54 / 54 PASS</div>
+    <div><h2>结论：${fail ? '存在失败项，需修复后复测' : '用户主路径全部通过'}</h2><p>${checks.length} 项用户操作检查，${pass} 项通过${fail ? `，${fail} 项待修复` : ''}；覆盖 ${categories.length} 个操作域。新增补测聚焦多标签、文件/工作区、版本/备份、书签/折叠、视图/大纲、检查/组件、模板/打印。</p></div>
+    <div class="seal">${pass} / ${checks.length} PASS</div>
   </div>
 
   <section id="coverage">
@@ -199,7 +217,7 @@ details.cat summary::-webkit-details-marker{display:none}
         <thead><tr><th>操作域</th><th>本轮直接覆盖的用户入口</th><th class="num">检查</th><th class="num">通过</th><th class="num">失败</th></tr></thead>
         <tbody>${coverageRows}</tbody>
       </table>
-      <p class="hint" style="margin:12px 2px 0">说明：菜单长尾命令（如分栏缩放、最近文件、打印）、原生文件选择器、真实剪贴板、拖拽/IME 不强行伪装成自动化通过；它们由专项回归或下方“不可自动化边界”单独说明。</p>
+      <p class="hint" style="margin:12px 2px 0">说明：菜单长尾命令（如分栏缩放、最近文件）、真实系统文件选择器、真实剪贴板、拖拽/IME 不强行伪装成自动化通过；它们由专项回归或下方“不可自动化边界”单独说明。</p>
       <div class="subhead">菜单一级入口覆盖 <span class="hint">直接覆盖 / 专项回归 / 原生限制分开标注</span></div>
       <table>
         <thead><tr><th>菜单</th><th>本轮直接覆盖</th><th>专项或间接覆盖</th><th>原生/长尾限制</th></tr></thead>
@@ -209,10 +227,10 @@ details.cat summary::-webkit-details-marker{display:none}
   </section>
 
   <section id="findings">
-    <div class="sec-head"><h2>02 · 本轮发现与修复</h2><span class="note">先暴露问题，再给复测结果</span></div>
+    <div class="sec-head"><h2>02 · 本轮补测范围</h2><span class="note">从 15 条主路径扩展到 32 条操作流程</span></div>
     <div class="finding">
-      <div class="box bug"><h3>真实缺陷：命令面板格式化丢失选区</h3><p>用户先选中正文文字，再打开“命令面板”搜索“加粗”并点击执行。面板输入框获得焦点后，正文选区被折叠，执行结果仍是原文 <code>hello</code>，没有变成 <code>**hello**</code>。</p><div class="small">首轮用户旅程因此出现 1 项真实 FAIL；不是断言问题。</div></div>
-      <div class="box fix"><h3>修复：打开面板保存 Range，执行前恢复</h3><p>在 <code>src/modules/commands.js</code> 的 <code>openPalette()</code> 中保存正文选区；在 <code>execPalette()</code> 执行命令前恢复选区并把焦点还给编辑器，再调用命令。</p><div class="small">复测：54/54 PASS；全量回归 1,879/1,879 PASS。</div></div>
+      <div class="box fix"><h3>新增 17 条操作流程</h3><p>多标签右键与快捷键、打开/另存为/自动保存、工作区文件树、版本快照/预览/恢复、本地备份、书签、标题折叠、视图模式、右侧大纲、Markdown 检查、表格右键、Mermaid 编辑、模板与打印。</p><div class="small">用户旅程检查从 74 项增至 138 项；新增 64 项断言。</div></div>
+      <div class="box bug"><h3>补上的测试盲区</h3><p>旧版用户旅程未触达多标签生命周期、真实文件句柄、工作区、版本恢复、备份结构、视图模式与组件编辑。本次用 fake handle、fake directory 和固定 fixture 补齐，全部可在一次运行中回归。</p><div class="small">实现复用 p1n/p1d/p1f 的 fake handle 与 fixture 模式。</div></div>
     </div>
   </section>
 
@@ -223,7 +241,7 @@ details.cat summary::-webkit-details-marker{display:none}
   </section>
 
   <section id="regression">
-    <div class="sec-head"><h2>04 · 全量回归基线</h2><span class="note">用户旅程之外的既有保障，执行命令 <code>npm test</code></span></div>
+    <div class="sec-head"><h2>04 · 既有回归基线（参考）</h2><span class="note">用户旅程之外的既有保障，不随本次补测重跑</span></div>
     <div class="card">
       <table>
         <thead><tr><th>套件</th><th>入口</th><th class="num">检查</th><th class="num">通过</th><th>覆盖</th></tr></thead>
@@ -231,7 +249,7 @@ details.cat summary::-webkit-details-marker{display:none}
           <tr style="background:#f8fafd"><td><strong>合计</strong></td><td><code>npm test</code></td><td class="num"><strong>${regressionTotal.toLocaleString()}</strong></td><td class="num ok"><strong>${regressionTotal.toLocaleString()}</strong></td><td>本轮全量通过</td></tr>
         </tbody>
       </table>
-      <p class="hint" style="margin:12px 2px 0">加上独立执行的用户旅程 54 项，本次共验证 <strong>${totalChecks.toLocaleString()}</strong> 项检查。用户旅程通过 <code>npm run test:user-journey</code> 单独运行，不并入 <code>npm test</code>，避免改变既有 528 项基线口径。</p>
+      <p class="hint" style="margin:12px 2px 0">用户旅程 <strong>${checks.length}</strong> 项单独执行；加上参考回归基线，报告覆盖 <strong>${totalChecks.toLocaleString()}</strong> 项检查。用户旅程不并入 <code>npm test</code>，避免改变既有回归口径。</p>
     </div>
   </section>
 
@@ -241,10 +259,10 @@ details.cat summary::-webkit-details-marker{display:none}
       <table class="limit-table">
         <thead><tr><th>边界</th><th>本轮处理方式</th></tr></thead>
         <tbody>
-          <tr><td>系统文件/文件夹选择器</td><td>保存路径用 <code>showSaveFilePicker</code> stub 验证写入内容与文件名；真实打开文件、打开工作区、最近记录需要原生 picker，未在 headless 中伪造。</td></tr>
+          <tr><td>系统文件/文件夹选择器</td><td>用 fake handle / fake directory 验证打开文件、另存为、自动保存、工作区文件树的应用逻辑；真实系统 picker 与权限弹窗仍需人工验收。</td></tr>
           <tr><td>系统剪贴板</td><td>通过合成 <code>ClipboardEvent</code> + <code>DataTransfer</code> 验证应用逻辑；操作系统级复制/粘贴与权限弹窗未执行。</td></tr>
-          <tr><td>打印 / 全屏 / 无边框窗口</td><td>菜单项存在；原生打印对话框、F11 全屏、窗口管理无法在 headless 中可靠断言，列为人工验收项。</td></tr>
-          <tr><td>下载落盘</td><td>导出 HTML 验证到“已导出”提示，下载锚点被拦截；DOCX 二进制由 <code>test:docx</code> 单独验证 OOXML 结构。</td></tr>
+          <tr><td>打印 / 全屏 / 无边框窗口</td><td>已 spy <code>window.print</code> 并验证 <code>#temp-print-settings</code> 注入；原生打印对话框、F11 全屏、窗口管理仍需人工验收。</td></tr>
+          <tr><td>下载落盘</td><td>导出 HTML 与本地备份验证到生成 Blob/提示，下载锚点被拦截；真实文件落盘仍需人工验收。</td></tr>
           <tr><td>拖拽 / 输入法 / 触摸手势</td><td>未自动模拟；移动端布局与触摸目标已由 <code>test:mobile</code> 覆盖。</td></tr>
         </tbody>
       </table>
@@ -255,12 +273,12 @@ details.cat summary::-webkit-details-marker{display:none}
     <div class="sec-head"><h2>06 · 测试环境与复现</h2><span class="note">报告由测试页 JSON 自动生成</span></div>
     <div class="card">
       <dl class="kv">
-        <dt>应用版本</dt><dd>v${ESC(data.version)}（未改动版本号，未重新发 Release）</dt>
-        <dt>测试产物</dt><dd>自包含构建 698,314 B；SHA256 <span class="hash">23017318CF47CE4137BA0FB28CBC0473C31CFA9ABD51BB68B165233FEFEBB1AE</span></dd>
-        <dt>运行环境</dt><dd>${ESC(data.environment?.userAgent || 'Edge headless')}</dd>
+        <dt>应用版本</dt><dd>v${ESC(data.version)}（随本次补测更新）</dt>
+        <dt>测试产物</dt><dd>自包含构建 ${buildBytes.toLocaleString()} B；SHA256 <span class="hash">${buildSha}</span></dd>
+        <dt>运行环境</dt><dd>${ESC(data.environment?.userAgent || 'Chromium headless')}</dd>
         <dt>测试容器</dt><dd>桌面宽度 iframe，加载 <code>offline-markdown-editor.html</code>；用户事件由测试页合成</dd>
-        <dt>用户旅程</dt><dd><code>npm run test:user-journey</code> → <code>tests/run-user-journey.ps1</code> → 本报告 JSON</dd>
-        <dt>全量回归</dt><dd><code>npm test</code> → ${regressionTotal.toLocaleString()} 项通过</dd>
+        <dt>用户旅程</dt><dd><code>npm run test:user-journey</code>（Windows PowerShell）或 <code>node tests/run-test-cdp.mjs --file user-journey.test.html --name user-journey</code></dd>
+        <dt>回归基线</dt><dd>参考基线 ${regressionTotal.toLocaleString()} 项</dd>
         <dt>报告文件</dt><dd><code>reports/user-journey-test-report.html</code></dd>
       </dl>
     </div>

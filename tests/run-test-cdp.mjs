@@ -119,6 +119,13 @@ async function main() {
       if (/^(PASS|FAIL)\b/.test(last)) break;
     }
     console.log(last);
+    const reportPath = args.get('--report');
+    if (reportPath) {
+      try {
+        const raw = await evaluate(cdp, `(document.querySelector('#report-data')||{}).textContent||''`);
+        if (raw) fs.writeFileSync(reportPath, raw, 'utf8');
+      } catch (e) { console.error(`报告导出失败：${e.message}`); }
+    }
     if (!/^(PASS|FAIL)\b/.test(last)) {
       console.error(`测试超时（${timeoutMs}ms），最后阶段：${last || '(empty)'}`);
       process.exitCode = 1;
