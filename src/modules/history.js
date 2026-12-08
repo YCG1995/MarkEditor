@@ -116,7 +116,8 @@ export function applyFrame(f){
   State.dirty=State.lastSavedMd!==persistedMd();updateFileStatus();saveDraft();
   if((State.dirHandle||State.workspaceRoot||State.fileHandle)&&hasUnresolvedImages())resolveRelativeImages();
 }
-export function applyFrameSource(f){
+export function applyFrameSource(f,opts={}){
+  const preserveScroll=!!(opts&&opts.preserveScroll);
   sourceArea.value=encodeImages(f.md);
   const L=sourceArea.value.length;
   let p=0,q=0;
@@ -127,7 +128,7 @@ export function applyFrameSource(f){
   requestAnimationFrame(()=>{
     sourceArea.focus({preventScroll:true});try{sourceArea.setSelectionRange(p,q);}catch(e){}
     if(sameMode){sourceArea.scrollTop=f.sourceScroll||0;paperScroll.scrollTop=f.scroll||0;}
-    ensureTextareaCaretVisible(p);
+    if(!preserveScroll)ensureTextareaCaretVisible(p);
   });
 }
 export function ensureTextareaCaretVisible(pos){
@@ -195,7 +196,9 @@ export function ensureCaretVisible(){
 }
 export function restoreEditorView(f,opts={}){
   const fast=!!(opts&&opts.fast);
+  const preserveScroll=!!(opts&&opts.preserveScroll);
   const sameMode=f.mode==='render';
+  const savedScroll=sameMode&&Number.isFinite(f.scroll);
   const anchor=(sameMode&&f.anchor)||(fast?null:anchorFromCanonicalPos(f.pos))||f.anchor||{i:0,off:0};
   const apply=()=>{
     const all=topBlocks();if(!all.length)return false;
@@ -223,7 +226,7 @@ export function restoreEditorView(f,opts={}){
       const sel=getSelection(),ok=!!(sel&&sel.rangeCount&&focusRoot.contains(sel.anchorNode));log('恢复撤销光标:',{index,start,end,table:!!(anchor&&anchor.table),ok});return ok;
     }catch(e){console.error('[MarkEditor] 恢复撤销光标失败:',e);return false;}
   };
-  if(!fast&&sameMode&&Number.isFinite(f.scroll))paperScroll.scrollTop=f.scroll;
+  if(!fast&&savedScroll)paperScroll.scrollTop=f.scroll;
   if(fast){
     // 大文档切换只恢复滚动；不查 topBlocks、不设 Selection，避免首屏强制排版。
     State.activeBlock=null;
@@ -231,7 +234,12 @@ export function restoreEditorView(f,opts={}){
     return;
   }
   apply();
-  requestAnimationFrame(()=>{if(sameMode&&Number.isFinite(f.scroll))paperScroll.scrollTop=f.scroll;apply();ensureCaretVisible();});
+  if(savedScroll)paperScroll.scrollTop=f.scroll;
+  requestAnimationFrame(()=>{
+    if(savedScroll)paperScroll.scrollTop=f.scroll;
+    if(preserveScroll&&savedScroll)return;
+    apply();ensureCaretVisible();
+  });
 }
 export function undo(){
   if(History.idx<=0)return;

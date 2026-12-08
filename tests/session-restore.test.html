@@ -41,7 +41,7 @@ app.onload=async()=>{
       ok('restored active body', w.ME.serialize().includes('Tab B content'), w.ME.serialize().slice(0,80));
       ok('restored dirty flag', tabs.find(t=>t.id==='doc-2')?.dirty===true);
       ok('restored first tab body', (()=>{w.ME.switchToDoc('doc-1');return w.ME.serialize().includes('Tab A content');})());
-      out.textContent+=(fails?'FAIL':'PASS')+' fails='+fails+'\n';
+      out.textContent=(fails?'FAIL':'PASS')+' fails='+fails+'\n'+out.textContent;
       document.title=fails?'FAIL':'PASS';
     }
   }catch(e){out.textContent+='ERROR '+(e&&e.stack||e)+'\n';document.title='FAIL';}

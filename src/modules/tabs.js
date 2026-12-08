@@ -243,11 +243,11 @@ function applyAndLoad(doc,opts={}){
     sourceArea.value=display;
     paper.classList.add('source');
     State.sourceMode=true;
-    applyFrameSource(Object.assign({},doc.view||{},{md:doc.md,mode:'source'}));
+    applyFrameSource(Object.assign({},doc.view||{},{md:doc.md,mode:'source'}),{preserveScroll:true});
   }else{
     paper.classList.remove('source');
     State.sourceMode=false;
-    restoreEditorView(Object.assign({},doc.view||{},{md:doc.md,mode:'render'}),{fast:!!opts.fastView});
+    restoreEditorView(Object.assign({},doc.view||{},{md:doc.md,mode:'render'}),{fast:!!opts.fastView,preserveScroll:true});
   }
   syncTabModeButtons();
   updateFileStatus();

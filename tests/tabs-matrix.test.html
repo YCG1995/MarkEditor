@@ -168,6 +168,29 @@ async function run(){
     w.ME.switchToDoc(last.id);await frame();
     ok('LRU 后切到末标签',w.ME_TEST.DocStore.activeId===last.id);
     ok('LRU 文档数量保持 22',w.ME.listTabs().length===22,w.ME.listTabs().length);
+
+    // 标签切回：光标在文首时也要保留用户滚动到的位置
+    const longLines=Array.from({length:80},(_,i)=>'- scroll line '+i).join('\n');
+    const scrollA=await newTab('scroll-a.md','# Scroll A\n\n'+longLines);
+    const scrollB=await newTab('scroll-b.md','# Scroll B\n\nshort body');
+    w.ME.switchToDoc(scrollA);await frame();await frame();
+    const ps=d.querySelector('#paper-scroll');
+    ps.scrollTop=320;await frame();
+    const renderBefore=ps.scrollTop;
+    w.ME.switchToDoc(scrollB);await frame();await frame();
+    w.ME.switchToDoc(scrollA);await frame();await frame();await frame();
+    const renderAfter=ps.scrollTop;
+    ok('切回标签保留渲染滚动',Math.abs(renderAfter-renderBefore)<=4,`${renderBefore} -> ${renderAfter}`);
+
+    w.ME.toggleSource();await frame();await frame();
+    const sa=d.querySelector('#source-area');
+    sa.scrollTop=260;await frame();
+    const sourceBefore=sa.scrollTop;
+    w.ME.switchToDoc(scrollB);await frame();await frame();
+    w.ME.switchToDoc(scrollA);await frame();await frame();await frame();
+    const sourceAfter=sa.scrollTop;
+    ok('切回标签保留源码滚动',d.querySelector('#paper').classList.contains('source')&&Math.abs(sourceAfter-sourceBefore)<=4,`${sourceBefore} -> ${sourceAfter}`);
+    w.ME.toggleSource();await frame();
   }catch(e){
     ok('exception',false,e&&(e.stack||e.message||String(e)));
   }finally{

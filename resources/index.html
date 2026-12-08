@@ -1427,7 +1427,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.7";
+  var APP_VERSION = "2.9.8";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -12271,7 +12271,8 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     saveDraft();
     if ((State.dirHandle || State.workspaceRoot || State.fileHandle) && hasUnresolvedImages()) resolveRelativeImages();
   }
-  function applyFrameSource(f) {
+  function applyFrameSource(f, opts = {}) {
+    const preserveScroll = !!(opts && opts.preserveScroll);
     sourceArea.value = encodeImages(f.md);
     const L = sourceArea.value.length;
     let p = 0, q = 0;
@@ -12294,7 +12295,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
         sourceArea.scrollTop = f.sourceScroll || 0;
         paperScroll.scrollTop = f.scroll || 0;
       }
-      ensureTextareaCaretVisible(p);
+      if (!preserveScroll) ensureTextareaCaretVisible(p);
     });
   }
   function ensureTextareaCaretVisible(pos) {
@@ -12392,7 +12393,9 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   }
   function restoreEditorView(f, opts = {}) {
     const fast = !!(opts && opts.fast);
+    const preserveScroll = !!(opts && opts.preserveScroll);
     const sameMode = f.mode === "render";
+    const savedScroll = sameMode && Number.isFinite(f.scroll);
     const anchor = sameMode && f.anchor || (fast ? null : anchorFromCanonicalPos(f.pos)) || f.anchor || { i: 0, off: 0 };
     const apply = () => {
       const all = topBlocks();
@@ -12445,7 +12448,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
         return false;
       }
     };
-    if (!fast && sameMode && Number.isFinite(f.scroll)) paperScroll.scrollTop = f.scroll;
+    if (!fast && savedScroll) paperScroll.scrollTop = f.scroll;
     if (fast) {
       State.activeBlock = null;
       if (sameMode && Number.isFinite(f.scroll)) requestAnimationFrame(() => {
@@ -12454,8 +12457,10 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
       return;
     }
     apply();
+    if (savedScroll) paperScroll.scrollTop = f.scroll;
     requestAnimationFrame(() => {
-      if (sameMode && Number.isFinite(f.scroll)) paperScroll.scrollTop = f.scroll;
+      if (savedScroll) paperScroll.scrollTop = f.scroll;
+      if (preserveScroll && savedScroll) return;
       apply();
       ensureCaretVisible();
     });
@@ -14003,11 +14008,11 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
       sourceArea.value = display;
       paper.classList.add("source");
       State.sourceMode = true;
-      applyFrameSource(Object.assign({}, doc.view || {}, { md: doc.md, mode: "source" }));
+      applyFrameSource(Object.assign({}, doc.view || {}, { md: doc.md, mode: "source" }), { preserveScroll: true });
     } else {
       paper.classList.remove("source");
       State.sourceMode = false;
-      restoreEditorView(Object.assign({}, doc.view || {}, { md: doc.md, mode: "render" }), { fast: !!opts.fastView });
+      restoreEditorView(Object.assign({}, doc.view || {}, { md: doc.md, mode: "render" }), { fast: !!opts.fastView, preserveScroll: true });
     }
     syncTabModeButtons();
     updateFileStatus();
