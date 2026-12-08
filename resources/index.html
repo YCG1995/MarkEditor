@@ -309,18 +309,19 @@ img.broken{min-width:42px;min-height:28px;outline:2px dashed var(--border);outli
 .frontmatter{position:relative;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;margin:.4em 0 .8em;padding:10px 14px;color:var(--muted)}
 .frontmatter::before{content:'YAML';position:absolute;right:10px;top:6px;font:11px var(--mono);opacity:.65}.frontmatter pre{margin:0;font:13px/1.55 var(--mono);white-space:pre-wrap}
 .footnote-def{font-size:.92em;color:var(--muted);padding-left:1.5em}.footnote-label{font-family:var(--mono);color:var(--accent);margin-left:-1.5em}.footnote-ref{font-size:.75em;vertical-align:super}
-.codeblock{position:relative;background:var(--code-bg);border:1px solid var(--border);border-radius:10px;margin:.5em 0 .8em;overflow:visible}
+.codeblock{position:relative;background:var(--code-bg);border:none;border-radius:8px;margin:.7em 0 1em;overflow:visible}
 /* 列表/引用容器内的围栏块：视觉上保留层级，序列化时由 containerPrefix 还原缩进/引用前缀 */
 .md-block.container-list{margin-left:calc(var(--container-indent,2) * 1ch)}
 .md-block.container-quote{border-left:3px solid var(--border);border-top-left-radius:4px;border-bottom-left-radius:4px;padding-left:10px}
 .md-block.container-quote .code-actions{padding-left:4px}
-.codeblock pre{margin:0;padding:14px 16px 12px;overflow-x:auto;border-radius:10px}
-.codeblock code{background:none;padding:0;font-size:0;line-height:0;display:block;counter-reset:ln;white-space:pre-wrap;tab-size:4;word-break:break-word;overflow-wrap:anywhere}
+.codeblock pre{margin:0;padding:16px 20px;overflow-x:auto;border-radius:8px}
+.codeblock code{background:none;padding:0;font-size:0;line-height:0;display:block;counter-reset:ln;white-space:pre-wrap;tab-size:4;word-break:break-word;overflow-wrap:anywhere;outline:none}
+.codeblock code:focus,.codeblock code:focus-visible{outline:none}
 /* 行间作为分隔的 \n 文本节点在主容器 font-size:0/line-height:0 下零高度，避免每行之间多出空行；
    行内真实内容与空行(<br>)在 .ln 恢复正常字号行高；pre-wrap 让长行自动换行 */
-.codeblock code .ln{display:block;min-height:1.45em;font-size:13.5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
-.codeblock code.show-ln .ln{padding-left:3.2em}
-.codeblock code.show-ln .ln::before{counter-increment:ln;content:counter(ln);position:absolute;left:0;width:2.4em;text-align:right;color:var(--com);user-select:none;opacity:.65}
+.codeblock code .ln{display:block;min-height:1.7em;font-size:14px;line-height:1.7;letter-spacing:.015em;white-space:pre-wrap;overflow-wrap:anywhere}
+.codeblock code.show-ln .ln{padding-left:2.8em}
+.codeblock code.show-ln .ln::before{counter-increment:ln;content:counter(ln);position:absolute;left:0;width:2em;text-align:right;color:var(--muted);font-size:12px;line-height:calc(14px * 1.7 / 12);user-select:none;opacity:.55;font-variant-numeric:tabular-nums}
 .codeblock code .ln{position:relative}
 .code-actions{position:absolute;top:6px;right:8px;display:flex;gap:6px;align-items:center;opacity:0;transition:opacity .15s ease;z-index:3}
 .codeblock:hover .code-actions,.codeblock.active .code-actions{opacity:1}
@@ -615,8 +616,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   .table-tools::-webkit-scrollbar{display:none}
   .table-block.has-focus{overflow:visible}
   .codeblock{overflow:visible}
-  .codeblock pre{padding:12px 12px 10px}
-  .codeblock code{font-size:14.5px}
+  .codeblock pre{padding:16px 18px}
+  .codeblock code .ln{font-size:14px;line-height:1.65}
   .table-block{overflow:visible;max-width:100%;min-width:0}
   .table-block table{min-width:100%}
   .md-img.img-missing::after{max-width:60vw}
@@ -1437,7 +1438,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.11";
+  var APP_VERSION = "2.9.12";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;

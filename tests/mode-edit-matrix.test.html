@@ -1519,6 +1519,22 @@ async function run(){
     ok('交互','菜单顶部不超出视口','top >= 8',r.top>=7,Math.round(r.top));
   }});
 
+  T.push({category:'样式',name:'代码块排版与编辑焦点',steps:'加载代码块后检查无外框、字号、行高、内边距与聚焦轮廓',fn:async()=>{
+    load('```js\nconst a=1;\nconst b=2;\n```');
+    await settle();
+    const b=q('#editor .codeblock'),pre=b&&b.querySelector('pre'),code=b&&b.querySelector('code'),ln=b&&b.querySelector('.ln');
+    ok('样式','代码块已渲染','.codeblock',!!b,b&&b.className);
+    if(!b)return;
+    const cs=W.getComputedStyle(b),ps=W.getComputedStyle(pre),ls=W.getComputedStyle(ln);
+    eq('样式','代码块无可见外框','border-top-width','0px',cs.borderTopWidth);
+    ok('样式','代码字号 14px','font-size',Math.abs(parseFloat(ls.fontSize)-14)<.1,ls.fontSize);
+    ok('样式','代码行高不低于 22px','line-height',parseFloat(ls.lineHeight)>=22,ls.lineHeight);
+    ok('样式','代码内边距不低于 16px','padding-top',parseFloat(ps.paddingTop)>=16,ps.paddingTop);
+    code.focus();
+    const focusOutline=W.getComputedStyle(code).outlineStyle;
+    ok('样式','编辑聚焦不显示黑色轮廓','outline-style:none',focusOutline==='none',focusOutline);
+  }});
+
   for(const t of T){
     progress(t.category+' / '+t.name);
     const before=results.length;
@@ -1530,7 +1546,9 @@ async function run(){
   if(S().sourceMode){A.toggleSource();await settle();}
   const fails=results.filter(r=>!r.ok);
   const duration=((performance.now()-started)/1000).toFixed(2);
-  const summary=(fails.length?'FAIL ':'PASS ')+(results.length-fails.length)+'/'+results.length+' ('+duration+'s)';
+  const firstFail=fails[0];
+  const summary=(fails.length?'FAIL ':'PASS ')+(results.length-fails.length)+'/'+results.length+' ('+duration+'s)'
+    +(firstFail?' | '+firstFail.category+' / '+firstFail.name+' — '+firstFail.actual+(firstFail.detail?' ('+firstFail.detail+')':''):'');
   document.getElementById('summary').textContent=summary;
   journey.version=ev('APP_VERSION');
   journey.summary=summary;journey.passed=results.length-fails.length;journey.failed=fails.length;
