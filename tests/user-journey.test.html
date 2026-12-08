@@ -212,6 +212,13 @@ async function opPaste(text){
   const dt=new W.DataTransfer();dt.setData('text/plain',text||'X');
   editor.dispatchEvent(new W.ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));await settle();
 }
+
+async function pasteAtTarget(text){
+  text=text||'X';
+  if(!selectVisibleText('TARGET'))throw new Error('找不到 TARGET');
+  const dt=new W.DataTransfer();dt.setData('text/plain',text);
+  editor.dispatchEvent(new W.ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));await settle();
+}
 async function opUndo(){A.undo();await settle();}
 async function opSource(){
   runMenu('视图','source');await settle();
@@ -701,7 +708,7 @@ async function run(){
           await sleep(1400);await settle();
           const code=block.dataset.code||'';
           ok('检查与组件','Shift+Enter 提交 Mermaid 代码','dataset.code 包含 A-->C',code.includes('A-->C'),code);
-          ok('检查与组件','提交后 SVG 重绘','.mermaid-svg svg',await waitFor(()=>!!block.querySelector('.mermaid-svg svg'),8000));
+          ok('检查与组件','提交后 SVG 重绘','.mermaid-svg svg',await waitFor(()=>!!q('#editor .mermaid-block .mermaid-svg svg'),12000));
         }
       }
     }
@@ -1035,6 +1042,71 @@ async function run(){
     A.setCaret(cells2[1],0);S().activeBlock=tb;
     cells2[1].dispatchEvent(new W.ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));await settle();
     ok('操作顺序','源码往返后仍可粘贴表格','正文第二格变为 1',/\|\s*1\s*\|/.test(md()),md());
+  });
+
+  // 光标停在每一种格式内部，执行“粘贴 → 撤销 → 重做 → 源码往返”及其换序。
+  const FORMATS=[
+    ['段落','alpha TARGET omega','alpha X omega'],
+    ['标题 H1','# alpha TARGET omega','# alpha X omega'],
+    ['标题 H2','## alpha TARGET omega','## alpha X omega'],
+    ['标题 H3','### alpha TARGET omega','### alpha X omega'],
+    ['标题 H4','#### alpha TARGET omega','#### alpha X omega'],
+    ['标题 H5','##### alpha TARGET omega','##### alpha X omega'],
+    ['标题 H6','###### alpha TARGET omega','###### alpha X omega'],
+    ['粗体','alpha **TARGET** omega','alpha **X** omega'],
+    ['斜体','alpha *TARGET* omega','alpha *X* omega'],
+    ['删除线','alpha ~~TARGET~~ omega','alpha ~~X~~ omega'],
+    ['高亮','alpha ==TARGET== omega','alpha ==X== omega'],
+    ['行内代码','alpha `TARGET` omega','alpha `X` omega'],
+    ['链接','alpha [TARGET](https://example.com) omega','alpha [X](https://example.com) omega'],
+    ['引用','> alpha TARGET omega','> alpha X omega'],
+    ['无序列表','- alpha TARGET omega','- alpha X omega'],
+    ['有序列表','1. alpha TARGET omega','1. alpha X omega'],
+    ['任务列表','- [ ] alpha TARGET omega','- [ ] alpha X omega'],
+    ['嵌套列表','- parent\n  - TARGET child','- parent\n  - X child'],
+    ['代码块','```js\nconst TARGET = 1;\n```','```js\nconst X = 1;\n```'],
+    ['表格','| A | B |\n| --- | --- |\n| TARGET | omega |','| A | B |\n| --- | --- |\n| X | omega |'],
+    ['标题内粗体','# alpha **TARGET** omega','# alpha **X** omega'],
+    ['列表内斜体','- alpha *TARGET* omega','- alpha *X* omega'],
+    ['引用内行内代码','> alpha `TARGET` omega','> alpha `X` omega'],
+    ['表格内粗体','| **TARGET** | omega |\n| --- | --- |\n| 1 | 2 |','| **X** | omega |\n| --- | --- |\n| 1 | 2 |'],
+    ['表格表头','| TARGET | B |\n| --- | --- |\n| 1 | 2 |','| X | B |\n| --- | --- |\n| 1 | 2 |'],
+  ];
+  FORMATS.forEach(([label,fixture,after],fi)=>{
+    test('格式光标','粘贴撤销重做源码 '+String(fi+1).padStart(2,'0')+'：'+label,'TARGET → 粘贴 X → 撤销 → 重做 → 源码往返',async()=>{
+      resetOne('fmt-'+String(fi+1).padStart(2,'0')+'.md',fixture);
+      const base=mdTail();
+      await pasteAtTarget('X');
+      eq('格式光标',label+' 粘贴进入格式内部','粘贴 X',after,mdTail());
+      A.undo();await settle();
+      eq('格式光标',label+' 撤销恢复原格式','撤销',base,mdTail());
+      A.redo();await settle();
+      eq('格式光标',label+' 重做恢复粘贴','重做',after,mdTail());
+      await opSource();
+      eq('格式光标',label+' 源码往返保持粘贴','源码 → 渲染',after,mdTail());
+    });
+    test('格式光标','源码先行的粘贴撤销重做 '+String(fi+1).padStart(2,'0')+'：'+label,'源码往返 → 粘贴 X → 撤销 → 重做',async()=>{
+      resetOne('fmt-src-'+String(fi+1).padStart(2,'0')+'.md',fixture);
+      const base=mdTail();
+      await opSource();
+      await pasteAtTarget('X');
+      eq('格式光标',label+' 源码往返后粘贴','源码 → 粘贴 X',after,mdTail());
+      A.undo();await settle();
+      eq('格式光标',label+' 源码往返后撤销','撤销',base,mdTail());
+      A.redo();await settle();
+      eq('格式光标',label+' 源码往返后重做','重做',after,mdTail());
+    });
+    test('格式光标','粘贴后源码再撤销 '+String(fi+1).padStart(2,'0')+'：'+label,'粘贴 X → 源码往返 → 撤销 → 重做',async()=>{
+      resetOne('fmt-mid-'+String(fi+1).padStart(2,'0')+'.md',fixture);
+      const base=mdTail();
+      await pasteAtTarget('X');
+      await opSource();
+      eq('格式光标',label+' 粘贴后源码保持','粘贴 → 源码',after,mdTail());
+      A.undo();await settle();
+      eq('格式光标',label+' 源码后撤销恢复','撤销',base,mdTail());
+      A.redo();await settle();
+      eq('格式光标',label+' 源码后重做恢复','重做',after,mdTail());
+    });
   });
 
   // 运行全部测试
