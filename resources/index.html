@@ -1459,7 +1459,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.21";
+  var APP_VERSION = "2.9.22";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -22330,6 +22330,21 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     invalidateHeadingOffsets();
   }
   function restoreCanonicalMarkers(canonical, start, end, oldY) {
+    const codeSensitive = /(^|\n)( {4}|\t)/.test(canonical) || /(^|\n)[ \t]+(`{3,}|~{3,})/.test(canonical);
+    if (codeSensitive) {
+      loadMarkdown(canonical, true);
+      State._serDirty = true;
+      paper.classList.remove("source");
+      State.sourceMode = false;
+      ensureTrailingParagraph();
+      const pos = { start: Math.max(0, start), end: Math.max(0, end) };
+      try {
+        restoreEditorView({ mode: "render", pos, anchor: anchorFromCanonicalPos(pos), scroll: oldY }, { preserveScroll: true });
+      } catch (err2) {
+        warnLog("代码块光标恢复失败:", err2);
+      }
+      return;
+    }
     const A = "", B = "", collapsed = start === end, marked = canonical.slice(0, end) + (collapsed ? "" : B) + canonical.slice(end);
     const withStart = marked.slice(0, start) + A + marked.slice(start);
     loadMarkdown(withStart, true);

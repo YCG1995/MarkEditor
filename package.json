@@ -1,6 +1,6 @@
 {
   "name": "markeditor-desktop",
-  "version": "2.9.21",
+  "version": "2.9.22",
   "description": "MarkEditor — 单文件离线 Markdown 编辑器的 Neutralinojs 桌面打包工程",
   "scripts": {
     "dev": "npm run build:web && neu run",

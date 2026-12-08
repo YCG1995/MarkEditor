@@ -1109,6 +1109,98 @@ async function run(){
     });
   });
 
+  // 代码块不是一种格式：无语言、常见语言、波浪线、缩进、引用/列表内、空行和反引号内容
+  // 都走同一套光标操作，但解析/序列化/高亮路径不同。
+  const CODE_BLOCKS=[
+    ['无语言围栏','```\nTARGET\n```','```\nX\n```'],
+    ['Python','```python\nTARGET = 1\n```','```python\nX = 1\n```'],
+    ['Bash','```bash\necho TARGET\n```','```bash\necho X\n```'],
+    ['JSON','```json\n{"key":"TARGET"}\n```','```json\n{"key":"X"}\n```'],
+    ['HTML','```html\n<div>TARGET</div>\n```','```html\n<div>X</div>\n```'],
+    ['CSS','```css\n.TARGET{color:red}\n```','```css\n.X{color:red}\n```'],
+    ['SQL','```sql\nSELECT TARGET FROM t;\n```','```sql\nSELECT X FROM t;\n```'],
+    ['YAML','```yaml\nkey: TARGET\n```','```yaml\nkey: X\n```'],
+    ['TypeScript','```ts\nconst TARGET: number = 1;\n```','```ts\nconst X: number = 1;\n```'],
+    ['波浪线围栏','~~~js\nconst TARGET = 1;\n~~~','~~~js\nconst X = 1;\n~~~'],
+    ['缩进代码块','    const TARGET = 1;','    const X = 1;'],
+    ['引用内代码块','> ```js\n> const TARGET = 1;\n> ```','> ```js\n> const X = 1;\n> ```'],
+    ['列表内代码块','- item\n  ```js\n  const TARGET = 1;\n  ```','- item\n  ```js\n  const X = 1;\n  ```'],
+    ['含空行代码块','```js\nconst a = 1;\n\nconst TARGET = 2;\n```','```js\nconst a = 1;\n\nconst X = 2;\n```'],
+    ['含反引号代码块','```md\n`TARGET` and `code`\n```','```md\n`X` and `code`\n```'],
+    ['制表符代码块','```js\n\tconst TARGET = 1;\n```','```js\n\tconst X = 1;\n```'],
+  ];
+  CODE_BLOCKS.forEach(([label,fixture,after],fi)=>{
+    test('代码块变体','粘贴撤销重做源码 '+String(fi+1).padStart(2,'0')+'：'+label,'TARGET → 粘贴 X → 撤销 → 重做 → 源码往返',async()=>{
+      resetOne('code-'+String(fi+1).padStart(2,'0')+'.md',fixture);
+      const base=mdTail();
+      await pasteAtTarget('X');
+      eq('代码块变体',label+' 粘贴进入代码块','粘贴 X',after,mdTail());
+      A.undo();await settle();
+      eq('代码块变体',label+' 撤销恢复原代码','撤销',base,mdTail());
+      A.redo();await settle();
+      eq('代码块变体',label+' 重做恢复粘贴','重做',after,mdTail());
+      selectVisibleText('X');await sleep(80);
+      await opSource();
+      eq('代码块变体',label+' 源码往返保持围栏','源码 → 渲染',after,mdTail());
+    });
+    test('代码块变体','源码先行的粘贴撤销重做 '+String(fi+1).padStart(2,'0')+'：'+label,'源码往返 → 粘贴 X → 撤销 → 重做',async()=>{
+      resetOne('code-src-'+String(fi+1).padStart(2,'0')+'.md',fixture);
+      const base=mdTail();
+      selectVisibleText('TARGET');await sleep(80);
+      await opSource();
+      await pasteAtTarget('X');
+      eq('代码块变体',label+' 源码往返后粘贴','源码 → 粘贴 X',after,mdTail());
+      A.undo();await settle();
+      eq('代码块变体',label+' 源码往返后撤销','撤销',base,mdTail());
+      A.redo();await settle();
+      eq('代码块变体',label+' 源码往返后重做','重做',after,mdTail());
+    });
+    test('代码块变体','粘贴后源码再撤销 '+String(fi+1).padStart(2,'0')+'：'+label,'粘贴 X → 源码往返 → 撤销 → 重做',async()=>{
+      resetOne('code-mid-'+String(fi+1).padStart(2,'0')+'.md',fixture);
+      const base=mdTail();
+      await pasteAtTarget('X');
+      selectVisibleText('X');await sleep(80);
+      await opSource();
+      eq('代码块变体',label+' 粘贴后源码保持','粘贴 → 源码',after,mdTail());
+      A.undo();await settle();
+      eq('代码块变体',label+' 源码后撤销恢复','撤销',base,mdTail());
+      A.redo();await settle();
+      eq('代码块变体',label+' 源码后重做恢复','重做',after,mdTail());
+    });
+  });
+
+  // 特殊围栏组件：编辑框提交、源码往返、撤销后恢复原代码
+  const SPECIAL_FENCES=[
+    ['markmap','```markmap\n# 根节点\n## 子节点\n```','# 新根节点\n## 子节点','# 新根节点'],
+    ['wavedrom','```wavedrom\n{"signal":[{"name":"a","wave":"01"}]}\n```','{"signal":[{"name":"a","wave":"10"}]}','"wave":"10"'],
+    ['chart','```chart\n{"type":"bar","data":{"labels":["A"],"datasets":[{"label":"L","data":[1]}]}}\n```','{"type":"bar","data":{"labels":["A"],"datasets":[{"label":"L","data":[2]}]}}','"data":[2]'],
+    ['function_plot','```function_plot\n{"data":[{"fn":"sin(x)"}]}\n```','{"data":[{"fn":"cos(x)"}]}','cos(x)'],
+  ];
+  SPECIAL_FENCES.forEach(([lang,fixture,changed,needle],fi)=>{
+    test('特殊围栏','编辑源码往返撤销 '+String(fi+1).padStart(2,'0')+'：'+lang,'编辑框提交 → 源码往返 → 撤销',async()=>{
+      resetOne('fence-'+lang+'.md',fixture);
+      await sleep(700);
+      let block=q('#editor .fence-block[data-lang="'+lang+'"]');
+      ok('特殊围栏',lang+' 生成围栏块','.fence-block',!!block);
+      if(!block)return;
+      const toggle=block.querySelector('.fence-toggle');
+      ok('特殊围栏',lang+' 操作栏存在','.fence-toggle',!!toggle);
+      if(!toggle)return;
+      clickEl(toggle);await settle();
+      const area=block.querySelector('.fence-edit');
+      ok('特殊围栏',lang+' 编辑框可见','.fence-edit 非 hidden',!!area&&!area.hidden);
+      if(!area)return;
+      area.value=changed;
+      area.dispatchEvent(new W.KeyboardEvent('keydown',{key:'Enter',shiftKey:true,bubbles:true,cancelable:true}));
+      await sleep(500);await settle();
+      ok('特殊围栏',lang+' 提交写入 dataset.code','dataset.code 包含新内容',String(block.dataset.code||'').includes(needle),String(block.dataset.code||''));
+      await opSource();
+      ok('特殊围栏',lang+' 源码往返保留新内容','正文包含新内容',mdTail().includes(needle),mdTail());
+      A.undo();await settle();
+      ok('特殊围栏',lang+' 撤销恢复原内容','正文不再包含新内容',!mdTail().includes(needle),mdTail());
+    });
+  });
+
   // 运行全部测试
   for(const t of T){
     progress(t.category+' / '+t.name);

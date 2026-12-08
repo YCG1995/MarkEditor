@@ -4,7 +4,7 @@ import { nodeToMd, serialize, topBlockLayout, cellText, escapeCellSource, ensure
 import { editor, editorHost, persistedMd, toast, APP_VERSION, $, APP_REPO, APP_RELEASE, $$, warnLog, log, confirmDiscard, ensureHandlePermission, recentPut, lsSet, recentAll, escapeHtml, isMac, saveSettings, lsRemove, DEFAULT_SETTINGS, countWords, updateFileStatus, markDirty, State, APP_SITE, recentDelete, debounce, paperScroll, paper, sourceArea, applyAppearance } from './core.js';
 import { buildTextBlock, buildCodeblock, buildMathBlock, buildMermaidBlock, toggleMermaidEdit, buildHr, buildToc, buildTable, renderMermaidBlock, buildFenceBlock } from './blocks.js';
 import { openMathEditor, closeLightbox } from './features.js';
-import { commitHistory, undo, redo, History, updateCurrentHistoryView } from './history.js';
+import { commitHistory, undo, redo, History, updateCurrentHistoryView, restoreEditorView, anchorFromCanonicalPos } from './history.js';
 import { fileNew, fileOpen, fileOpenFile, refreshFileTree, switchSidebarPane, fileSave, exportHtml, exportWord, exportDocx, exportEditableHtml, pickImage, loadWelcome, hideFileContextMenu, openMdFile, refreshWorkspaceIndex, saveDraft } from './io.js';
 import { download, cleanInlineHtml } from './export/shared.js';
 import { buildExportBody } from './export/html.js';
@@ -214,6 +214,16 @@ export function toggleSidebar(){
   invalidateHeadingOffsets();
 }
 export function restoreCanonicalMarkers(canonical,start,end,oldY){
+  // 光标标记是私有区字符；落在缩进代码或列表内围栏中时会破坏 Markdown 的缩进/容器判定，
+  // 解析后再序列化会多出 4 空格或丢掉列表缩进。此类结构改用无标记重建，再按 canonical
+  // 偏移恢复块级光标；视觉光标位置可能有少量偏差，但内容与围栏结构不被改写。
+  const codeSensitive=/(^|\n)( {4}|\t)/.test(canonical)||/(^|\n)[ \t]+(`{3,}|~{3,})/.test(canonical);
+  if(codeSensitive){
+    loadMarkdown(canonical,true);State._serDirty=true;paper.classList.remove('source');State.sourceMode=false;ensureTrailingParagraph();
+    const pos={start:Math.max(0,start),end:Math.max(0,end)};
+    try{restoreEditorView({mode:'render',pos,anchor:anchorFromCanonicalPos(pos),scroll:oldY},{preserveScroll:true});}catch(err){warnLog('代码块光标恢复失败:',err);}
+    return;
+  }
   const A='\uE000',B='\uE001',collapsed=start===end,marked=canonical.slice(0,end)+(collapsed?'':B)+canonical.slice(end);const withStart=marked.slice(0,start)+A+marked.slice(start);
   loadMarkdown(withStart,true);State._serDirty=true;paper.classList.remove('source');State.sourceMode=false;ensureTrailingParagraph();
   requestAnimationFrame(()=>placeCanonicalMarkers(collapsed,oldY));
