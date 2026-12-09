@@ -187,13 +187,17 @@ export async function importBackupText(text,opts={}){
 export function pickBackupFile(){
   const input=document.createElement('input');
   input.type='file';input.accept='.json,application/json';input.style.display='none';
+  let settled=false;
+  const cleanup=()=>{if(settled)return;settled=true;input.remove();};
+  // 用户取消系统文件选择器时浏览器不会触发 change；监听 cancel 清理隐藏 input，避免反复取消后 DOM 泄漏。
+  input.addEventListener('cancel',cleanup,{once:true});
   input.onchange=async()=>{
     const file=input.files&&input.files[0];
     try{
       if(file)await importBackupText(await file.text());
     }catch(e){
       warnLog('读取备份失败:',e);toast('读取备份失败，请重试',5000);
-    }finally{input.remove();}
+    }finally{cleanup();}
   };
   document.body.appendChild(input);input.click();
 }

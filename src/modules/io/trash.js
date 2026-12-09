@@ -122,6 +122,10 @@ export async function moveToTrash(handle,path,kind='file'){
 export async function restoreTrashRecord(root,rec,mode='overwrite'){
   if(!root)throw new Error('请先打开工作区');
   if(!rec||!Array.isArray(rec.files))throw new Error('回收站记录损坏');
+  // 回收站是跨工作区共享存储；禁止把 A 工作区的删除记录恢复到 B 工作区，避免同名文件被静默覆盖。
+  if(rec.workspace&&root.name&&rec.workspace!==root.name){
+    throw new Error(`该记录来自工作区“${rec.workspace}”，请打开原工作区后恢复`);
+  }
   if(rec.kind==='directory'){
     await createDirectoryPath(root,rec.path);
     if(!rec.files.length)return {written:0,skipped:0,conflict:0,failed:0};
