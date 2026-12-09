@@ -174,6 +174,22 @@ function makeDir(name){
 }
 
 
+
+async function setupSearchWorkspace(){
+  const root=makeDir('search-ws');
+  root.addFile('alpha.md','Alpha beta line\nGamma alpha');
+  root.addFile('beta.md','alpha gamma\nbeta');
+  const docs=root.addDir('docs');docs.addFile('Alpha.md','ALPHA BETA');
+  S().workspaceRoot=root;S().dirHandle=root;S().workspaceWritable=false;
+  await A.refreshWorkspaceIndex();await settle();
+  return root;
+}
+function setSearchInput(value){const el=q('#file-search-input');el.value=value;el.dispatchEvent(new W.Event('input',{bubbles:true}));}
+function searchPaths(){return qa('#file-search-list .fs-result .fs-path').map(el=>el.textContent.trim());}
+async function teardownSearchWorkspace(){
+  q('#file-search').classList.remove('show');
+  S().workspaceRoot=null;S().dirHandle=null;S().workspaceFiles=[];
+}
 function visibleTextNodes(root){
   const out=[];const w=D.createTreeWalker(root,W.NodeFilter.SHOW_TEXT);
   let n;while(n=w.nextNode()){
@@ -742,6 +758,89 @@ async function run(){
       S().workspaceRoot=null;S().dirHandle=null;S().workspaceWritable=false;S().fileHandle=null;S().lastSavedMtime=0;
       await A.refreshFileTree();await settle();
     }
+  });
+
+  test('搜索入口','Ctrl+P 快速打开文件并回车打开','编辑器聚焦 → Ctrl+P → 输入 → Enter',async()=>{
+    resetOne('search-before.md','# Before');
+    const root=await setupSearchWorkspace();
+    try{
+      editor.focus();
+      keydown(editor,'p',{ctrlKey:true});await sleep(160);await settle();
+      ok('搜索入口','Ctrl+P 打开快速打开','#file-search.show',q('#file-search').classList.contains('show'));
+      eq('搜索入口','默认按文件名搜索','quick aria-pressed','true',q('#file-search-scope-quick').getAttribute('aria-pressed'));
+      ok('搜索入口','文件名占位提示','placeholder 含 文件名',q('#file-search-input').placeholder.includes('文件名'),q('#file-search-input').placeholder);
+      setSearchInput('beta');await sleep(240);await settle();
+      ok('搜索入口','文件名搜索命中 beta.md','结果含 beta.md',searchPaths().some(p=>p.includes('beta.md')),searchPaths().join('|'));
+      ok('搜索入口','文件名命中高亮','mark',!!q('#file-search-list .fs-path mark'));
+      keydown(q('#file-search-input'),'Enter');await sleep(700);await settle();
+      ok('搜索入口','Enter 打开结果并关闭面板','#file-search 关闭',!q('#file-search').classList.contains('show'));
+      eq('搜索入口','打开结果的文件名','beta.md','beta.md',S().filename);
+      ok('搜索入口','打开结果加载正文','正文含 beta',md().includes('beta'),md().slice(0,80));
+    }finally{await teardownSearchWorkspace();}
+  });
+
+  test('搜索入口','Ctrl+Shift+F 全局内容搜索','编辑器聚焦 → Ctrl+Shift+F → 多关键词',async()=>{
+    resetOne('search-global.md','# Before');
+    const root=await setupSearchWorkspace();
+    try{
+      editor.focus();
+      keydown(editor,'F',{ctrlKey:true,shiftKey:true});await sleep(160);await settle();
+      ok('搜索入口','Ctrl+Shift+F 打开内容搜索','#file-search.show',q('#file-search').classList.contains('show'));
+      eq('搜索入口','默认按内容搜索','global aria-pressed','true',q('#file-search-scope-global').getAttribute('aria-pressed'));
+      ok('搜索入口','内容占位提示','placeholder 含 内容',q('#file-search-input').placeholder.includes('内容'),q('#file-search-input').placeholder);
+      setSearchInput('alpha beta');await sleep(600);await settle();
+      eq('搜索入口','AND 语义命中三个文件','结果数','3',String(searchPaths().length));
+      ok('搜索入口','内容搜索显示预览高亮','preview mark',!!q('#file-search-list .fs-preview mark'));
+      setSearchInput('alpha missing');await sleep(600);await settle();
+      eq('搜索入口','缺一个关键词不命中','结果数','0',String(searchPaths().length));
+      ok('搜索入口','无结果提示','cmdk-empty',q('#file-search-list .cmdk-empty')?.textContent.includes('0 个文件')||q('#file-search-list .cmdk-empty')?.textContent.includes('没有'),q('#file-search-list').textContent.slice(0,80));
+    }finally{await teardownSearchWorkspace();}
+  });
+
+  test('搜索入口','搜索 scope/大小写/键盘上下选择','scope + Aa + ArrowDown/Up',async()=>{
+    resetOne('search-scope.md','# Before');
+    const root=await setupSearchWorkspace();
+    try{
+      A.openWorkspaceSearch('quick');await sleep(160);await settle();
+      setSearchInput('alpha');await sleep(260);await settle();
+      const all=searchPaths().length;
+      ok('搜索入口','快速打开命中多个 Alpha','>=2',all>=2,String(all));
+      q('#file-search-scope-global').click();await sleep(500);await settle();
+      eq('搜索入口','切换到内容搜索','global aria-pressed','true',q('#file-search-scope-global').getAttribute('aria-pressed'));
+      ok('搜索入口','内容搜索出现预览','preview',!!q('#file-search-list .fs-preview'));
+      setSearchInput('Alpha');await sleep(500);await settle();
+      const insensitive=searchPaths().length;
+      q('#file-search-case').click();await sleep(500);await settle();
+      eq('搜索入口','区分大小写后只保留精确大小写','结果数','1',String(searchPaths().length));
+      ok('搜索入口','区分大小写排除 docs/Alpha.md','路径不含 docs/Alpha.md',!searchPaths().some(p=>p.includes('docs/Alpha.md')),searchPaths().join('|'));
+      q('#file-search-case').click();await sleep(500);await settle();
+      ok('搜索入口','取消区分大小写恢复','结果数 >=2',searchPaths().length>=2,`${insensitive}->${searchPaths().length}`);
+      q('#file-search-scope-quick').click();await sleep(500);await settle();
+      eq('搜索入口','切回文件名搜索','quick aria-pressed','true',q('#file-search-scope-quick').getAttribute('aria-pressed'));
+      const results=qa('#file-search-list .fs-result');
+      ok('搜索入口','搜索结果有首项 active','active',!!results[0]?.classList.contains('active'));
+      if(results.length>1){
+        keydown(q('#file-search-input'),'ArrowDown');await settle();
+        eq('搜索入口','ArrowDown 移动选中项','activeIndex','1',String(qa('#file-search-list .fs-result').findIndex(x=>x.classList.contains('active'))));
+        keydown(q('#file-search-input'),'ArrowUp');await settle();
+        eq('搜索入口','ArrowUp 回到首项','activeIndex','0',String(qa('#file-search-list .fs-result').findIndex(x=>x.classList.contains('active'))));
+      }
+    }finally{await teardownSearchWorkspace();}
+  });
+
+  test('搜索入口','无工作区提示与 Escape 关闭','无 workspace → Ctrl+P / Esc',async()=>{
+    resetOne('search-none.md','# Before');
+    S().workspaceRoot=null;S().workspaceFiles=[];
+    editor.focus();
+    keydown(editor,'p',{ctrlKey:true});await sleep(120);await settle();
+    ok('搜索入口','无工作区不打开搜索面板','#file-search 关闭',!q('#file-search').classList.contains('show'));
+    ok('搜索入口','无工作区提示','toast 含 请先打开工作区',qa('#toast-wrap .toast').some(x=>x.textContent.includes('请先打开工作区')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+    await setupSearchWorkspace();
+    A.openWorkspaceSearch('quick');await sleep(160);await settle();
+    ok('搜索入口','有工作区可打开搜索','#file-search.show',q('#file-search').classList.contains('show'));
+    q('#file-search-input').dispatchEvent(new W.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await settle();
+    ok('搜索入口','Escape 关闭搜索','#file-search 关闭',!q('#file-search').classList.contains('show'));
+    await teardownSearchWorkspace();
   });
 
   test('版本与备份','创建快照、预览并恢复旧版本','版本历史 → 预览 → 恢复',async()=>{
