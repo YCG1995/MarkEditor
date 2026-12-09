@@ -1407,6 +1407,67 @@ async function run(){
     }
   });
 
+  test('插入入口','菜单插入日期时间','插入 → 插入日期时间',async()=>{
+    resetOne('insert-date.md','日期：');
+    focusAt(0,3);
+    const before=md();
+    runMenu('插入','dateTime');await settle();
+    const after=md();
+    ok('插入入口','日期时间插入正文','正文长度增加',after.length>before.length,before.length+' -> '+after.length);
+    ok('插入入口','日期时间包含四位年份','\d{4}',/\d{4}/.test(after),after.slice(0,80));
+    ok('插入入口','日期时间保留原前缀','以 日期： 开头',after.trimStart().startsWith('日期：'),after.slice(0,80));
+  });
+
+  test('插入入口','菜单插入分割线与目录','插入 → 分割线 / 目录',async()=>{
+    resetOne('insert-hr.md','第一段');
+    focusAt(0,3);
+    runMenu('插入','hr');await settle();
+    ok('插入入口','分割线块已插入','.hr-block',!!q('#editor .hr-block'));
+    ok('插入入口','正文包含分割线源码','---',md().includes('---'),md().slice(0,80));
+    resetOne('insert-toc.md','# 第一章\n\n正文\n\n## 1.1\n\n内容');
+    focusAt(1,0);
+    runMenu('插入','toc');await sleep(300);await settle();
+    ok('插入入口','目录块已插入','.toc-block',!!q('#editor .toc-block'));
+    ok('插入入口','目录列出文档标题','.toc-list a >= 2',qa('#editor .toc-block .toc-list a').length>=2,String(qa('#editor .toc-block .toc-list a').length));
+    ok('插入入口','正文包含目录源码','[TOC]',md().includes('[TOC]'),md().slice(0,80));
+  });
+
+  test('插入入口','菜单插入 Mermaid 图表','插入 → 流程图 / 图表',async()=>{
+    resetOne('insert-mermaid-menu.md','正文');
+    focusAt(0,2);
+    runMenu('插入','mermaidblock');
+    const ready=await waitFor(()=>!!q('#editor .mermaid-block'),5000);await settle();
+    ok('插入入口','Mermaid 块已插入','.mermaid-block',ready);
+    const block=q('#editor .mermaid-block');
+    ok('插入入口','Mermaid 使用默认模板','dataset.code 含 flowchart',!!block&&String(block.dataset.code||'').includes('flowchart'),block&&block.dataset.code);
+    ok('插入入口','正文包含 Mermaid 围栏','```mermaid',md().includes('```mermaid'),md().slice(0,100));
+  });
+
+  test('插入入口','菜单减少列表缩进','段落 → 减少缩进',async()=>{
+    resetOne('insert-outdent.md','- 父项\n  - 子项\n    - 孙项');await sleep(250);
+    ok('插入入口','初始子项有缩进','  - 子项',md().includes('  - 子项'),md().slice(0,120));
+    focusAt(1,0);
+    runMenu('段落','outdent');await settle();
+    const after=md();
+    ok('插入入口','减少缩进后子项顶格','\\n- 子项',/\n- 子项/.test(after),after.slice(0,120));
+    ok('插入入口','减少缩进不丢孙项','含 孙项',after.includes('孙项'),after.slice(0,120));
+  });
+
+  test('视图与大纲','标题自动编号与起始级别','视图 → 标题自动编号 / 起始级别',async()=>{
+    resetOne('heading-number.md','# 一\n\n## 1.1\n\n### 1.1.1');
+    runMenu('视图','headingNumber');await settle();
+    ok('视图与大纲','标题自动编号开启','State.hn.enabled',S().hn.enabled===true,String(S().hn.enabled));
+    const style=()=>q('#heading-number-style');
+    ok('视图与大纲','编号样式注入 h1 计数器','counter(h1)',!!style()&&style().textContent.includes('counter(h1)'),style()&&style().textContent.slice(0,100));
+    ok('视图与大纲','状态栏显示编号 H1','#st-hn',q('#st-hn').style.display!=='none'&&q('#st-hn').textContent.includes('H1'),q('#st-hn').style.display+'|'+q('#st-hn').textContent);
+    runMenu('视图','headingStart2');await settle();
+    eq('视图与大纲','编号起始级别切换为 H2','State.hn.startLevel','2',String(S().hn.startLevel));
+    ok('视图与大纲','编号样式切换到 h2','counter(h2)',!!style()&&style().textContent.includes('counter(h2)'),style()&&style().textContent.slice(0,120));
+    ok('视图与大纲','状态栏显示编号 H2','#st-hn',q('#st-hn').textContent.includes('H2'),q('#st-hn').textContent);
+    runMenu('视图','headingNumber');await settle();
+    ok('视图与大纲','关闭编号清空样式','#heading-number-style 为空',!!style()&&style().textContent==='',style()&&style().textContent.slice(0,80));
+  });
+
   test('视图与大纲','专注、打字机、只读、页宽、缩放、右侧大纲','视图菜单连续切换',async()=>{
     resetOne('view.md','# 视图\n\n正文');
     runMenu('视图','focus');await settle();
@@ -1423,10 +1484,18 @@ async function run(){
     eq('视图与大纲','退出只读恢复编辑','contentEditable','true',editor.contentEditable);
     runMenu('视图','pageWide');await settle();
     eq('视图与大纲','宽页模式设置 --paper-max','1100px','1100px',D.documentElement.style.getPropertyValue('--paper-max'));
+    runMenu('视图','pageNarrow');await settle();
+    eq('视图与大纲','窄页模式设置 --paper-max','680px','680px',D.documentElement.style.getPropertyValue('--paper-max'));
+    runMenu('视图','pageFull');await settle();
+    eq('视图与大纲','全屏页宽清除 --paper-max','none','none',D.documentElement.style.getPropertyValue('--paper-max'));
     runMenu('视图','pageStandard');await settle();
+    eq('视图与大纲','标准页宽恢复 --paper-max','860px','860px',D.documentElement.style.getPropertyValue('--paper-max'));
     const beforeZoom=S().zoom;
     runMenu('视图','zoomIn');await settle();
     ok('视图与大纲','放大后 zoom 增加','zoom > before',S().zoom>beforeZoom,beforeZoom+' -> '+S().zoom);
+    A.setZoom(1);await settle();
+    runMenu('视图','zoomOut');await settle();
+    eq('视图与大纲','缩小后 zoom 为 90%','zoom','90',String(Math.round(S().zoom*100)));
     A.setZoom(1);await settle();
     runMenu('视图','rightOutline');await settle();
     ok('视图与大纲','右侧大纲显示','#right-outline.show',q('#right-outline').classList.contains('show'));
@@ -1509,14 +1578,53 @@ async function run(){
     resetOne('print.md','# 打印\n\n正文');
     let called=false;const oldPrint=W.print;W.print=()=>{called=true;};
     try{
-      A.configuredPrint();await settle();
-      ok('模板与打印','打印命令调用 window.print','window.print 被调用',called===true);
+      runMenu('文件','print');await settle();
+      ok('模板与打印','文件菜单打印调用 window.print','window.print 被调用',called===true);
       ok('模板与打印','打印设置样式已注入','#temp-print-settings',!!q('#temp-print-settings'));
       const css=q('#temp-print-settings')?q('#temp-print-settings').textContent:'';
       ok('模板与打印','打印样式包含纸张设置','@page',css.includes('@page'),css.slice(0,80));
     }finally{
       W.print=oldPrint;q('#temp-print-settings')?.remove();
     }
+  });
+
+  test('系统入口','F11 触发全屏请求','编辑器 → F11',async()=>{
+    resetOne('fullscreen.md','# 全屏');
+    let calls=0;const el=D.documentElement,old=el.requestFullscreen,oldWebkit=el.webkitRequestFullscreen;
+    try{
+      el.requestFullscreen=function(){calls++;return Promise.resolve();};
+      try{el.webkitRequestFullscreen=undefined;}catch(e){}
+      editor.focus();
+      keydown(editor,'F11');await sleep(120);await settle();
+      ok('系统入口','F11 调用 requestFullscreen','calls=1',calls===1,String(calls));
+    }finally{
+      if(old)el.requestFullscreen=old;else try{delete el.requestFullscreen;}catch(e){}
+      if(oldWebkit)el.webkitRequestFullscreen=oldWebkit;else try{delete el.webkitRequestFullscreen;}catch(e){}
+    }
+  });
+
+  test('系统入口','无边框窗口调用 window.open','视图 → 无边框应用窗口',async()=>{
+    let args=null;const old=W.open;
+    W.open=(url,name,features)=>{args={url,name,features};return {};};
+    try{
+      runMenu('视图','appWindow');await sleep(120);await settle();
+      ok('系统入口','无边框窗口已发起','window.open 被调用',!!args,JSON.stringify(args));
+      eq('系统入口','无边框窗口名称','MarkEditorApp','MarkEditorApp',args&&args.name);
+      ok('系统入口','无边框窗口尺寸','features 含 width=1280',!!args&&String(args.features).includes('width=1280'),args&&args.features);
+    }finally{W.open=old;}
+  });
+
+  test('系统入口','安装引导与不支持时降级','帮助 → 安装为应用',async()=>{
+    clearToasts();
+    runMenu('帮助','installGuide');await settle();
+    ok('系统入口','安装引导弹窗打开','#install-modal.show',q('#install-modal').classList.contains('show'));
+    ok('系统入口','安装状态说明当前浏览器','#install-status',q('#install-status').textContent.includes('当前浏览器'),q('#install-status').textContent);
+    ok('系统入口','无安装事件时一键安装隐藏','#install-native hidden',q('#install-native').hidden===true,String(q('#install-native').hidden));
+    const installed=await A.promptInstall();await settle();
+    eq('系统入口','无安装事件时安装返回 false','false','false',String(installed));
+    ok('系统入口','无安装事件时提示手动安装','toast 含未提供自动安装入口',qa('#toast-wrap .toast').some(x=>x.textContent.includes('未提供自动安装入口')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+    clickEl(q('#install-modal [data-close]'));await settle();
+    ok('系统入口','关闭安装引导','modal 隐藏',!q('#install-modal').classList.contains('show'));
   });
 
   test('异常操作','取消关闭有未保存修改的标签','标签 × → 确认框取消',async()=>{
@@ -2124,6 +2232,28 @@ async function run(){
     ok('表格操作','CSV 生成表格','.table-block table',!!tableEl());
     ok('表格操作','CSV 引号逗号合并','cell(1,1) 含 x,y',String(tableCell(1,1)?.textContent||'').includes('x,y'),tableCell(1,1)?.textContent);
     ok('表格操作','CSV 引号换行合并','cell(2,1) 含 line1/line2',String(tableCell(2,1)?.textContent||'').includes('line1')&&String(tableCell(2,1)?.textContent||'').includes('line2'),tableCell(2,1)?.textContent);
+  });
+
+  test('表格操作','表格工具栏导入 CSV 文件','表格工具栏 → 导入CSV → 选择文件',async()=>{
+    resetOne('table-csv-toolbar.md','| 旧 | 表 |\n| --- | --- |\n| 1 | 2 |');await sleep(280);
+    const cell=await focusTableCell(1,0);
+    ok('表格操作','CSV 导入前表格已聚焦','td 存在',!!cell);
+    const btn=q('.table-block .tt-btn[data-act="import-csv"]');
+    ok('表格操作','表格工具栏包含导入CSV','[data-act=import-csv]',!!btn);
+    const proto=W.HTMLInputElement.prototype,oldClick=proto.click;let input=null;
+    proto.click=function(){if(this.type==='file'&&String(this.accept||'').includes('.csv')){input=this;return;}return oldClick.apply(this,arguments);};
+    try{
+      clickEl(btn);const opened=await waitFor(()=>!!input,2500);
+      ok('表格操作','导入CSV打开文件选择器','accept 含 .csv',opened&&String(input.accept).includes('.csv'),input&&input.accept);
+      const file=new W.File(['name,note\nA,"x,y"\nB,"line1\nline2"'],'menu.csv',{type:'text/csv'});
+      Object.defineProperty(input,'files',{configurable:true,value:[file]});
+      input.dispatchEvent(new W.Event('change',{bubbles:true}));
+      const done=await waitFor(()=>qa('#toast-wrap .toast').some(x=>x.textContent.includes('已导入')),8000);await settle();
+      ok('表格操作','CSV 文件导入完成提示','toast 含已导入',done,qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+      eq('表格操作','CSV 导入不重复追加表格','.table-block 数量','1',String(qa('#editor .table-block').length));
+      ok('表格操作','CSV 表头替换为 name','第一格 name',String(q('.table-block th')&&q('.table-block th').textContent||'').includes('name'),q('.table-block th')&&q('.table-block th').textContent);
+      ok('表格操作','CSV 引号换行仍合并','cell(2,1) 含 line1/line2',String(tableCell(2,1)?.textContent||'').includes('line1')&&String(tableCell(2,1)?.textContent||'').includes('line2'),tableCell(2,1)?.textContent);
+    }finally{proto.click=oldClick;}
   });
 
   test('表格操作','宽表格在容器内横向滚动','18 列宽表',async()=>{
