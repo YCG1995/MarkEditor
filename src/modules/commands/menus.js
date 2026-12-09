@@ -61,6 +61,17 @@ export async function handleAtPath(root,path){
   const parts=String(path||'').split('/').filter(Boolean);if(!root||!parts.length)return null;let dir=root;
   for(let i=0;i<parts.length-1;i++)dir=await dir.getDirectoryHandle(parts[i]);return dir.getFileHandle(parts[parts.length-1]);
 }
+async function recentRecordAlive(record){
+  if(!record||!record.handle)return false;
+  try{
+    if(record.kind==='file'){await record.handle.getFile();return true;}
+    if(record.kind==='workspace'){
+      // 目录被移动/删除时，迭代器会立即抛 NotFoundError；空目录也能正常结束。
+      const it=record.handle.values();await it.next();return true;
+    }
+  }catch(e){return false;}
+  return true;
+}
 export async function openRecentRecord(record,ask=true){
   if(!record){warnLog('历史记录为空');return;}
   cancelPendingWorkspaceRestore();
@@ -68,6 +79,12 @@ export async function openRecentRecord(record,ask=true){
   if(!confirmDiscard()){log('用户取消切换历史记录');return;}
   const mode=record.kind==='workspace'?'readwrite':'read';
   if(!await ensureHandlePermission(record.handle,mode,ask)){warnLog('历史记录权限被拒绝:',record.name);toast('未获得访问权限');return;}
+  if(!await recentRecordAlive(record)){
+    warnLog('历史记录已失效:',record.name);
+    toast('最近记录已失效：'+(record.name||'未知位置')+'，请重新打开');
+    await recentDelete(record.id);
+    return;
+  }
   if(record.kind==='workspace'){
     State.workspaceRoot=record.handle;State.dirHandle=record.handle;State.workspaceWritable=true;
     State.expandedDirs=new Set(record.expanded||['']);State.currentPath=record.currentPath||'';

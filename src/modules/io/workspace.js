@@ -10,6 +10,7 @@ import { moveToTrash } from './trash.js';
 import { isMarkdownName, workspaceFileKind, workspaceFileIcon } from '../p1e-utils.js';
 import { sidebarOrderFor, sortSidebarEntries, moveSidebarEntry, sidebarOrderKey } from '../sidebar-order.js';
 import { contextMenuItems, getContextMenuItem } from '../menu-registry.js';
+import { DocStore } from '../doc-model.js';
 let pendingRestore=null;
 let pendingRestoreMode='full';
 let pendingRestoreCleanup=null;
@@ -123,15 +124,61 @@ async function ctxOpenNew({entry}){
   window.open(url,'_blank');setTimeout(()=>URL.revokeObjectURL(url),60000);
   hideFileContextMenu();
 }
+async function resolveEntryAt(dir,path,kind){
+  const parts=String(path||'').split('/').filter(Boolean);
+  if(!parts.length)return null;
+  let parent=dir;
+  for(let i=0;i<parts.length-1;i++)parent=await parent.getDirectoryHandle(parts[i]);
+  const name=parts[parts.length-1];
+  return kind==='directory'?parent.getDirectoryHandle(name):parent.getFileHandle(name);
+}
+async function remapRenamedEntry(path,newName,kind,newHandle){
+  const parent=String(path||'').split('/').filter(Boolean).slice(0,-1).join('/');
+  const nextPath=parent?parent+'/'+newName:newName;
+  const isDir=kind==='directory';
+  const remap=(doc)=>{
+    const old=String(doc.currentPath||'');
+    if(!old)return;
+    if(!isDir&&old!==path)return;
+    if(isDir&&old!==path&&!old.startsWith(path+'/'))return;
+    const suffix=isDir?old.slice(path.length):'';
+    doc.currentPath=nextPath+suffix;
+    doc.filename=doc.currentPath.split('/').filter(Boolean).pop()||newName;
+    if(newHandle){
+      if(isDir&&suffix)resolveEntryAt(newHandle,suffix.replace(/^\//,''),'file').then(h=>{doc.fileHandle=h;}).catch(()=>{});
+      else if(!isDir)doc.fileHandle=newHandle;
+    }
+  };
+  for(const doc of (DocStore.docs||[]))remap(doc);
+  const active=DocStore.docs&&DocStore.docs.find(d=>d.id===DocStore.activeId);
+  const oldStatePath=String(State.currentPath||'');
+  const activeChanged=!isDir?oldStatePath===path:(oldStatePath===path||oldStatePath.startsWith(path+'/'));
+  if(activeChanged){
+    const suffix=isDir?oldStatePath.slice(path.length):'';
+    State.currentPath=nextPath+suffix;
+    State.filename=State.currentPath.split('/').filter(Boolean).pop()||newName;
+    if(newHandle){
+      if(isDir&&suffix){try{State.fileHandle=await resolveEntryAt(newHandle,suffix.replace(/^\//,''),'file');}catch(e){State.fileHandle=null;}}
+      else if(!isDir)State.fileHandle=newHandle;
+      State.lastSavedMtime=0;
+    }
+  }
+  if(active){
+    // 活动文档可能尚未 capture；显式同步，避免下一次标签切换用旧路径覆盖。
+    if(activeChanged){active.currentPath=State.currentPath;active.filename=State.filename;active.fileHandle=State.fileHandle;}
+  }
+  updateFileStatus();
+}
 async function ctxRename({entry,path,kind}){
   const oldName=entry.name;
   const newName=prompt('重命名为：',oldName);
   if(!newName||newName===oldName){hideFileContextMenu();return;}
   if(!/^[\w\u4e00-\u9fa5.\- ]+$/.test(newName)||newName.startsWith('.')){toast('文件名包含非法字符');return;}
-  if(kind==='file'&&!/\.(md|markdown|txt)$/i.test(newName)){toast('仅支持 .md / .markdown / .txt 文件');return;}
-  if(entry.move){try{await entry.move(newName);}catch(e){await renameViaCopy(entry,path,newName,kind);}}
-  else await renameViaCopy(entry,path,newName,kind);
-  if(State.currentPath===path){State.currentPath=path.replace(/[^/]+$/,newName);State.filename=newName;updateFileStatus();}
+  if(kind!=='directory'&&!/\.(md|markdown|txt)$/i.test(newName)){toast('仅支持 .md / .markdown / .txt 文件');return;}
+  let newHandle=null;
+  if(entry.move){try{await entry.move(newName);const dir=await parentDirHandle(path);if(dir)newHandle=kind==='directory'?await dir.getDirectoryHandle(newName):await dir.getFileHandle(newName);}catch(e){newHandle=await renameViaCopy(entry,path,newName,kind);}}
+  else newHandle=await renameViaCopy(entry,path,newName,kind);
+  await remapRenamedEntry(path,newName,kind,newHandle);
   toast('已重命名为 '+newName);await refreshFileTree();hideFileContextMenu();
 }
 async function ctxDuplicate({entry,path}){
@@ -194,7 +241,7 @@ async function ctxProperties({entry,path,kind}){
 async function ctxMoveEntry({path,kind},dir){
   hideFileContextMenu();
   const parent=sidebarParent(path);
-  const rows=$$('#file-tree .tree-row').filter(row=>sidebarParent(row.dataset.path)===parent&&row.dataset.kind===kind);
+  const rows=$$('#file-tree .tree-row').filter(row=>sidebarParent(row.dataset.path)===parent&&(row.dataset.kind===kind||(kind==='file'&&row.dataset.kind==='markdown')));
   const names=rows.map(row=>row.dataset.path.split('/').pop());
   const source=String(path||'').split('/').pop();
   const index=names.indexOf(source);
@@ -231,19 +278,30 @@ export async function fileCtxAction(act){
   const handler=FILE_CTX_ACTIONS[act];if(!handler)return;
   try{await handler(info);}
   catch(e){toast('操作失败：'+(e.message||e));hideFileContextMenu();}
-}export async function renameViaCopy(entry,path,newName,kind){
+}async function copyDirectoryContents(source,target){
+  for await(const child of source.values()){
+    if(child.kind==='file'){
+      const f=await child.getFile();
+      const nfh=await target.getFileHandle(child.name,{create:true});
+      const w=await nfh.createWritable();await w.write(f);await w.close();
+    }else{
+      const nd=await target.getDirectoryHandle(child.name,{create:true});
+      await copyDirectoryContents(child,nd);
+    }
+  }
+}
+export async function renameViaCopy(entry,path,newName,kind){
   const dir=await parentDirHandle(path);if(!dir)throw new Error('无法定位父目录');
-  if(kind==='file'){
+  if(kind!=='directory'){
     const file=await entry.getFile();
     const fh=await dir.getFileHandle(newName,{create:true});const w=await fh.createWritable();await w.write(file);await w.close();
     await entry.remove();
-  }else{
-    const nd=await dir.getDirectoryHandle(newName,{create:true});
-    for await(const child of entry.values()){
-      if(child.kind==='file'){const f=await child.getFile();const t=await f.text();const nfh=await nd.getFileHandle(child.name,{create:true});const w=await nfh.createWritable();await w.write(t);await w.close();}
-    }
-    await entry.remove({recursive:true});
+    return fh;
   }
+  const nd=await dir.getDirectoryHandle(newName,{create:true});
+  await copyDirectoryContents(entry,nd);
+  await entry.remove({recursive:true});
+  return nd;
 }
 function sidebarParent(path){return String(path||'').split('/').slice(0,-1).join('/');}
 function saveTreeOrder(parent,names){

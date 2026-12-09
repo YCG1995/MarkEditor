@@ -218,6 +218,62 @@ async function deleteViaFileContext(path){
   if(!item)throw new Error('右键菜单没有删除: '+path);
   clickEl(item);
 }
+function fileContextMenu(path){
+  const row=treeRow(path);
+  if(!row)throw new Error('文件树行不存在: '+path);
+  row.dispatchEvent(new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:200,clientY:200}));
+  const menu=q('#file-ctx-menu');
+  if(!menu||!menu.classList.contains('show'))throw new Error('右键菜单未打开: '+path);
+  return menu;
+}
+async function clickFileContext(path,act){
+  const menu=fileContextMenu(path);
+  const item=menu.querySelector('[data-act="'+act+'"]');
+  if(!item)throw new Error('右键菜单没有 '+act+': '+path);
+  clickEl(item);await settle();
+}
+async function withPrompt(value,fn){
+  const old=W.prompt;W.prompt=()=>value;
+  try{return await fn();}finally{W.prompt=old;}
+}
+async function withAlert(fn){
+  const old=W.alert;const seen=[];
+  W.alert=msg=>seen.push(String(msg));
+  try{await fn();}finally{W.alert=old;}
+  return seen;
+}
+async function withWindowOpen(fn){
+  const old=W.open;const calls=[];
+  W.open=(...args)=>{calls.push(args);return {};};
+  try{await fn();}finally{W.open=old;}
+  return calls;
+}
+async function opfsWorkspace(name){
+  const root=await W.navigator.storage.getDirectory();
+  return root.getDirectoryHandle(name,{create:true});
+}
+async function writeOpfsFile(dir,name,text){
+  const fh=await dir.getFileHandle(name,{create:true});
+  const w=await fh.createWritable();await w.write(text);await w.close();
+  return fh;
+}
+async function openRecentSub(kind){
+  const root=menuRoot('文件');
+  const label=kind==='workspace'?'最近工作区':'最近文件';
+  const sub=qa('.mi-sub',root).find(x=>x.textContent.includes(label));
+  if(!sub)throw new Error('最近记录子菜单不存在: '+label);
+  sub.dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));
+  const panel=sub.querySelector('.mi-sub-panel');
+  await waitFor(()=>!!panel&&(panel.textContent.includes('暂无最近记录')||panel.querySelector('button:not([disabled])')),5000);
+  return {sub,panel};
+}
+function recentMenuButton(panel){
+  return qa('button.mi',panel).find(b=>!b.disabled&&!b.textContent.includes('清除最近记录'))||null;
+}
+async function clearRecentRecords(){
+  const all=[...(await A.recentAll('workspace')),...(await A.recentAll('file'))];
+  for(const rec of all)await A.recentDelete(rec.id);
+}
 async function setupSearchWorkspace(){
   const root=makeDir('search-ws');
   root.addFile('alpha.md','Alpha beta line\nGamma alpha');
@@ -2274,6 +2330,215 @@ async function run(){
     const before=tableRows().length;
     A.tableOp('row-add-below');await settle();
     ok('表格操作','引用内表格加行生效','行数 +1',tableRows().length===before+1,`${before}->${tableRows().length}`);
+  });
+
+  test('P0 数据安全','异常退出恢复：摘要、版本历史与保留当前内容','异常退出标记 → 启动恢复提示 → 查看版本历史 → 保留',async()=>{
+    resetOne('crash.md','# 崩溃草稿\n\n未保存内容');
+    S().currentPath='docs/crash.md';
+    const doc=A.DocStore.docs.find(d=>d.id===A.DocStore.activeId);
+    if(doc){doc.currentPath='docs/crash.md';doc.dirty=true;}
+    S().dirty=true;
+    W.localStorage.setItem('me-running','1');
+    const suspected=A.beginSession();
+    ok('P0 数据安全','异常退出标记被识别','localStorage me-running=1 → beginSession',suspected===true,String(suspected));
+    const offered=A.offerCrashRecovery();await settle();
+    const modal=q('#recovery-modal');
+    ok('P0 数据安全','启动后弹出恢复入口','offerCrashRecovery',offered===true&&modal.classList.contains('show'),offered+' '+(modal&&modal.className));
+    const summary=q('#recovery-summary').textContent;
+    ok('P0 数据安全','恢复摘要显示文件名','摘要含 crash.md',summary.includes('crash.md'),summary.slice(0,160));
+    ok('P0 数据安全','恢复摘要显示路径','摘要含 docs/crash.md',summary.includes('docs/crash.md'),summary.slice(0,160));
+    ok('P0 数据安全','恢复摘要显示字符数','摘要含 字符',summary.includes('字符'),summary.slice(0,160));
+    clickEl(q('#recovery-history'));await sleep(500);await settle();
+    ok('P0 数据安全','查看版本历史按钮打开面板','#recovery-history → #version-modal.show',q('#version-modal').classList.contains('show'),q('#version-modal').className);
+    clickEl(q('#version-modal [data-close]'));await settle();
+    ok('P0 数据安全','版本历史可关闭','点击关闭',!q('#version-modal').classList.contains('show'));
+    clickEl(q('#recovery-keep'));await settle();
+    ok('P0 数据安全','保留当前内容关闭恢复提示','#recovery-keep',!q('#recovery-modal').classList.contains('show'));
+    ok('P0 数据安全','保留后仍保持未保存状态','State.dirty=true',S().dirty===true,String(S().dirty));
+    ok('P0 数据安全','保留当前内容给出保存提醒','toast 含尽快保存',qa('#toast-wrap .toast').some(x=>x.textContent.includes('尽快保存')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+    A.endSession();
+  });
+
+  test('P0 数据安全','工作区右键：文件重命名后仍能保存到新文件','右键 a.md → 重命名 → 编辑 → 保存',async()=>{
+    resetOne('ctx-before.md','# Before');
+    const root=makeDir('ctx-file-ws');
+    root.addFile('a.md','# A');
+    root.addFile('b.md','# B');root.addFile('c.md','# C');
+    await bindWorkspaceRoot(root);
+    try{
+      clickEl(treeRow('a.md'));await sleep(500);await settle();rebindEditor();
+      eq('P0 数据安全','打开待重命名文件','点击 a.md','a.md',S().filename);
+      await withPrompt('renamed.md',()=>clickFileContext('a.md','rename'));
+      const renamed=await waitFor(()=>!!treeRow('renamed.md'),6000);await settle();
+      ok('P0 数据安全','重命名后文件树出现新名称','右键 → 重命名 → renamed.md',renamed&&!treeRow('a.md'),qa('#file-tree .tree-row').map(x=>x.dataset.path).join('|'));
+      eq('P0 数据安全','重命名更新当前文件名','State.filename','renamed.md',S().filename);
+      eq('P0 数据安全','重命名更新当前路径','State.currentPath','renamed.md',S().currentPath);
+      const active=A.DocStore.docs.find(d=>d.id===A.DocStore.activeId);
+      eq('P0 数据安全','活动文档路径同步','doc.currentPath','renamed.md',active&&active.currentPath);
+      eq('P0 数据安全','活动文档文件名同步','doc.filename','renamed.md',active&&active.filename);
+      selectBlock(0,1,1);typeText(' 追加');await settle();
+      ok('P0 数据安全','重命名后编辑进入正文','正文含“追加”',md().includes('追加'),md().slice(0,80));
+      const saved=await A.fileSave(false);await settle();
+      const text=root.children.get('renamed.md')&&await root.children.get('renamed.md').getFile().then(f=>f.text());
+      ok('P0 数据安全','重命名后保存写入新文件','保存内容含“追加”',!!text&&text.includes('追加'),String(text));
+      ok('P0 数据安全','旧文件句柄不再是保存目标','旧 a.md 已从目录移除',!root.children.has('a.md'),Array.from(root.children.keys()).join('|'));
+      ok('P0 数据安全','保存后状态回到已保存','dirty=false',S().dirty===false,String(S().dirty));
+      ok('P0 数据安全','保存返回值完成','fileSave 无异常',saved===undefined||saved===true,String(saved));
+    }finally{
+      S().workspaceRoot=null;S().dirHandle=null;S().workspaceWritable=false;
+      await A.refreshFileTree();await settle();
+    }
+  });
+
+  test('P0 数据安全','工作区右键：目录重命名保留嵌套内容','右键 docs → 重命名 → 检查子文件与深层目录',async()=>{
+    resetOne('ctx-dir-before.md','# Before');
+    const root=makeDir('ctx-dir-ws');
+    const docs=root.addDir('docs');
+    docs.addFile('child.md','# Child');
+    docs.addDir('deep').addFile('grand.md','# Grand');
+    await bindWorkspaceRoot(root);
+    try{
+      clickEl(treeRow('docs'));await sleep(300);await settle();
+      clickEl(treeRow('docs/child.md'));await waitFor(()=>S().filename==='child.md',5000);await settle();rebindEditor();
+      eq('P0 数据安全','打开目录内子文件','点击 docs/child.md','docs/child.md',S().currentPath);
+      await withPrompt('renamed-docs',()=>clickFileContext('docs','rename'));
+      const renamed=await waitFor(()=>!!treeRow('renamed-docs'),6000);await settle();
+      ok('P0 数据安全','目录重命名后旧目录消失','docs 不存在',renamed&&!treeRow('docs'),qa('#file-tree .tree-row').map(x=>x.dataset.path).join('|'));
+      const newDir=root.children.get('renamed-docs');
+      ok('P0 数据安全','目录重命名保留直接子文件','renamed-docs/child.md',!!newDir&&!!newDir.children.get('child.md'),newDir?Array.from(newDir.children.keys()).join('|'):'missing');
+      ok('P0 数据安全','目录重命名保留深层目录','renamed-docs/deep/grand.md',!!newDir&&!!newDir.children.get('deep')&&!!newDir.children.get('deep').children.get('grand.md'),newDir?Array.from(newDir.children.keys()).join('|'):'missing');
+      eq('P0 数据安全','目录重命名更新活动文件路径','renamed-docs/child.md','renamed-docs/child.md',S().currentPath);
+      eq('P0 数据安全','目录重命名更新活动文件名','child.md','child.md',S().filename);
+      const active=A.DocStore.docs.find(d=>d.id===A.DocStore.activeId);
+      eq('P0 数据安全','目录重命名同步活动文档路径','doc.currentPath','renamed-docs/child.md',active&&active.currentPath);
+      selectBlock(0,1,1);typeText(' 深层保存');await settle();
+      ok('P0 数据安全','目录重命名后编辑进入正文','正文含“深层保存”',md().includes('深层保存'),md().slice(0,80));
+      await A.fileSave(false);await settle();
+      const text=newDir&&newDir.children.get('child.md')&&await newDir.children.get('child.md').getFile().then(f=>f.text());
+      ok('P0 数据安全','目录重命名后保存写入新位置','新 child.md 含“深层保存”',!!text&&text.includes('深层保存'),String(text));
+    }finally{
+      S().workspaceRoot=null;S().dirHandle=null;S().workspaceWritable=false;
+      await A.refreshFileTree();await settle();
+    }
+  });
+
+  test('P0 数据安全','工作区右键：新建、复制、属性、排序与新窗口','右键菜单完整动作',async()=>{
+    resetOne('ctx-actions-before.md','# Before');
+    const root=makeDir('ctx-actions');
+    root.addFile('a.md','# A');root.addFile('b.md','# B');root.addFile('c.md','# C');
+    const docs=root.addDir('docs');docs.addFile('inside.md','# Inside');
+    await bindWorkspaceRoot(root);
+    try{
+      const fileMenu=fileContextMenu('a.md');
+      for(const act of ['open-new','rename','duplicate','copy-path','open-location','move-up','move-down','properties']){
+        ok('P0 数据安全','文件右键包含 '+act,'[data-act="'+act+'"]',!!fileMenu.querySelector('[data-act="'+act+'"]'));
+      }
+      const dirMenu=fileContextMenu('docs');
+      for(const act of ['new-file','new-folder','rename','delete','copy-path','properties']){
+        ok('P0 数据安全','目录右键包含 '+act,'[data-act="'+act+'"]',!!dirMenu.querySelector('[data-act="'+act+'"]'));
+      }
+      await withPrompt('new.md',()=>clickFileContext('docs','new-file'));
+      const madeFile=await waitFor(()=>!!root.children.get('docs')?.children.get('new.md'),5000);
+      ok('P0 数据安全','目录右键新建文件','docs/new.md 写入',madeFile,String(root.children.get('docs')?.children.size));
+      await withPrompt('sub',()=>clickFileContext('docs','new-folder'));
+      const madeDir=await waitFor(()=>!!root.children.get('docs')?.children.get('sub'),5000);
+      ok('P0 数据安全','目录右键新建文件夹','docs/sub 创建',madeDir,String(root.children.get('docs')?.children.size));
+      await withPrompt('bad.exe',()=>clickFileContext('a.md','rename'));
+      ok('P0 数据安全','非法扩展名重命名被拒绝','toast 含仅支持',qa('#toast-wrap .toast').some(x=>x.textContent.includes('仅支持')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+      ok('P0 数据安全','非法重命名不改动原文件','a.md 仍存在',!!root.children.get('a.md')&&!root.children.get('bad.exe'));
+      await clickFileContext('a.md','duplicate');
+      const duplicated=await waitFor(()=>!!root.children.get('a 副本.md'),5000);
+      ok('P0 数据安全','文件右键创建副本','a 副本.md 存在',duplicated,Array.from(root.children.keys()).join('|'));
+      // 副本会参与同一目录的显示顺序，先移除，避免污染后续上移/下移断言。
+      root.children.delete('a 副本.md');await A.refreshFileTree();await settle();
+      await withClipboard(async state=>{
+        await clickFileContext('a.md','copy-path');
+        eq('P0 数据安全','文件右键复制路径','ctx-actions/a.md','ctx-actions/a.md',state.text);
+      });
+      await withClipboard(async state=>{
+        await clickFileContext('a.md','open-location');
+        eq('P0 数据安全','文件右键复制所在目录','ctx-actions','ctx-actions',state.text);
+      });
+      const alerts=await withAlert(()=>clickFileContext('a.md','properties'));
+      ok('P0 数据安全','文件右键属性显示名称与路径','alert 含名称/a.md',alerts.some(x=>x.includes('名称：a.md')&&x.includes('ctx-actions/a.md')),alerts.join('|'));
+      const openCalls=await withWindowOpen(()=>clickFileContext('a.md','open-new'));
+      ok('P0 数据安全','文件右键在新窗口打开','window.open 被调用',openCalls.length===1&&openCalls[0][0].startsWith('blob:'),JSON.stringify(openCalls.map(x=>x[0])));
+      await clickFileContext('b.md','move-up');await settle();
+      eq('P0 数据安全','文件右键上移显示顺序','b.md,a.md,c.md','b.md,a.md,c.md',qa('#file-tree .tree-row.file').filter(r=>!r.dataset.path.includes('/')).map(r=>r.dataset.path).join(','));
+      await clickFileContext('b.md','move-down');await settle();
+      eq('P0 数据安全','文件右键下移显示顺序','a.md,b.md,c.md','a.md,b.md,c.md',qa('#file-tree .tree-row.file').filter(r=>!r.dataset.path.includes('/')).map(r=>r.dataset.path).join(','));
+      const openDir=treeRow('docs');
+      if(openDir){clickEl(openDir);await settle();}
+      ok('P0 数据安全','目录右键打开展开子项','docs/new.md 可见',!!treeRow('docs/new.md'),qa('#file-tree .tree-row').map(x=>x.dataset.path).join('|'));
+    }finally{
+      S().workspaceRoot=null;S().dirHandle=null;S().workspaceWritable=false;
+      await A.refreshFileTree();await settle();
+    }
+  });
+
+  test('P0 数据安全','最近工作区/文件：菜单打开、丢弃确认、权限拒绝与清除','文件 → 最近工作区 / 最近文件',async()=>{
+    await clearRecentRecords();
+    const rootName='me-recent-'+Date.now();
+    const dir=await opfsWorkspace(rootName);
+    await writeOpfsFile(dir,'recent.md','# Recent\n\n初始内容');
+    const oldPicker=W.showDirectoryPicker;
+    W.showDirectoryPicker=async()=>dir;
+    try{
+      await A.fileOpen();await sleep(900);await settle();
+      ok('P0 数据安全','最近工作区记录已写入','recordRecent workspace',(await A.recentAll('workspace')).some(r=>r.name===rootName),JSON.stringify((await A.recentAll('workspace')).map(r=>r.name)));
+      ok('P0 数据安全','打开工作区后文件树可见','recent.md',!!treeRow('recent.md'),qa('#file-tree .tree-row').map(x=>x.dataset.path).join('|'));
+      S().workspaceRoot=null;S().dirHandle=null;S().currentPath='';await A.refreshFileTree();await settle();
+      const wp=await openRecentSub('workspace');
+      ok('P0 数据安全','最近工作区菜单列出记录','菜单含 '+rootName,wp.panel.textContent.includes(rootName),wp.panel.textContent.slice(0,160));
+      recentMenuButton(wp.panel).click();await sleep(1000);await settle();
+      ok('P0 数据安全','最近工作区重新打开','State.workspaceRoot.name === rootName',!!S().workspaceRoot&&S().workspaceRoot.name===rootName,S().workspaceRoot&&S().workspaceRoot.name);
+      eq('P0 数据安全','最近工作区名称显示','#workspace-name',rootName,q('#workspace-name').textContent.trim());
+      clickEl(treeRow('recent.md'));await waitFor(()=>S().filename==='recent.md',6000);await settle();
+      ok('P0 数据安全','最近文件已记录','recentAll(file) 含 recent.md',(await A.recentAll('file')).some(r=>r.name==='recent.md'),JSON.stringify((await A.recentAll('file')).map(r=>r.name)));
+      A.fileNew();await settle();
+      const fp=await openRecentSub('file');
+      ok('P0 数据安全','最近文件菜单列出记录','菜单含 recent.md',fp.panel.textContent.includes('recent.md'),fp.panel.textContent.slice(0,160));
+      recentMenuButton(fp.panel).click();await sleep(900);await settle();
+      eq('P0 数据安全','最近文件重新打开','filename=recent.md','recent.md',S().filename);
+      ok('P0 数据安全','最近文件恢复正文','正文含 初始内容',md().includes('初始内容'),md().slice(0,80));
+      const oldConfirm=W.confirm;W.confirm=()=>false;S().dirty=true;
+      const discard=await openRecentSub('file');
+      const beforeDiscard=S().filename;
+      recentMenuButton(discard.panel).click();await sleep(400);await settle();
+      eq('P0 数据安全','未保存时取消切换保留当前文件','confirm=false',beforeDiscard,S().filename);
+      W.confirm=oldConfirm;S().dirty=false;
+      const proto=W.FileSystemHandle&&W.FileSystemHandle.prototype;
+      const oldQ=proto&&proto.queryPermission,oldR=proto&&proto.requestPermission;
+      if(proto){
+        proto.queryPermission=async()=> 'denied';
+        proto.requestPermission=async()=> 'denied';
+      }
+      const denied=await openRecentSub('file');
+      const beforeDenied=S().filename;
+      recentMenuButton(denied.panel).click();await sleep(500);await settle();
+      ok('P0 数据安全','最近记录权限拒绝不切换文件','filename 不变',S().filename===beforeDenied,S().filename);
+      ok('P0 数据安全','最近记录权限拒绝提示','toast 含未获得访问权限',qa('#toast-wrap .toast').some(x=>x.textContent.includes('未获得访问权限')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+      if(proto){proto.queryPermission=oldQ;proto.requestPermission=oldR;}
+      const clearFile=await openRecentSub('file');
+      const clearBtn=qa('button.mi',clearFile.panel).find(b=>b.textContent.includes('清除最近记录'));
+      ok('P0 数据安全','最近文件菜单提供清除','清除最近记录',!!clearBtn);
+      if(clearBtn){clearBtn.click();await sleep(500);await settle();}
+      ok('P0 数据安全','清除最近文件后列表为空','recentAll(file)=0',(await A.recentAll('file')).length===0,String((await A.recentAll('file')).length));
+      S().workspaceRoot=null;S().dirHandle=null;await A.refreshFileTree();await settle();
+      const opfsRoot=await W.navigator.storage.getDirectory();
+      try{await opfsRoot.removeEntry(rootName,{recursive:true});}catch(e){}
+      const invalid=await openRecentSub('workspace');
+      const beforeInvalid=S().workspaceRoot;
+      if(recentMenuButton(invalid.panel)){recentMenuButton(invalid.panel).click();await sleep(600);await settle();}
+      ok('P0 数据安全','失效最近工作区不绑定空目录','workspaceRoot 不变',S().workspaceRoot===beforeInvalid,String(S().workspaceRoot));
+      ok('P0 数据安全','失效最近工作区提示失败或失效','toast 含失效/未获得访问权限',qa('#toast-wrap .toast').some(x=>x.textContent.includes('最近记录已失效')||x.textContent.includes('未获得访问权限')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+    }finally{
+      W.showDirectoryPicker=oldPicker;
+      S().workspaceRoot=null;S().dirHandle=null;S().workspaceWritable=false;S().dirty=false;
+      await A.refreshFileTree();await settle();
+      await clearRecentRecords();
+      try{const r=await W.navigator.storage.getDirectory();await r.removeEntry(rootName,{recursive:true});}catch(e){}
+    }
   });
 
   // 运行全部测试
