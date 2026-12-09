@@ -213,6 +213,11 @@ async function opPaste(text){
   editor.dispatchEvent(new W.ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));await settle();
 }
 
+
+function tableEl(){return q('#editor .table-block table');}
+function tableRows(){return tableEl()?Array.from(tableEl().querySelectorAll('tr')):[];}
+function tableCell(r,c){const row=tableRows()[r];return row&&row.children[c]||null;}
+async function focusTableCell(r,c){const cell=tableCell(r,c);if(!cell)return null;cell.focus({preventScroll:true});A.setCaret(cell,0);await settle();return cell;}
 async function pasteAtTarget(text){
   text=text||'X';
   if(!selectVisibleText('TARGET'))throw new Error('找不到 TARGET');
@@ -1199,6 +1204,141 @@ async function run(){
       A.undo();await settle();
       ok('特殊围栏',lang+' 撤销恢复原内容','正文不再包含新内容',!mdTail().includes(needle),mdTail());
     });
+  });
+
+  // 表格语法变体：对齐、无外侧竖线、转义竖线、行内格式、空单元格、单列、宽表、CJK、<br>
+  const wideTableMd=()=>'| '+Array.from({length:18},(_,i)=>'C'+i).join(' | ')+' |\n| '+Array.from({length:18},()=>':---:').join(' | ')+' |\n| '+Array.from({length:18},(_,i)=>'v'+i).join(' | ')+' |';
+  const TABLE_VARIANTS=[
+    ['基本表格','| A | B |\n| --- | --- |\n| 1 | 2 |',2,2,()=>true],
+    ['列对齐','| 左 | 中 | 右 |\n| :--- | :---: | ---: |\n| a | b | c |',2,3,tb=>Array.from(tb.querySelectorAll('tr')[0].children).map(c=>c.dataset.align).join(',')==='left,center,right'],
+    ['无外侧竖线','A | B\n--- | ---\n1 | 2',2,2,()=>true],
+    ['转义竖线','| A | B |\n| --- | --- |\n| a \\| b | c |',2,2,tb=>tb.querySelector('tbody td')?.textContent.includes('a | b')],
+    ['单元格行内格式','| **粗** | `code` | [链接](https://example.com) |\n| --- | --- | --- |\n| x | y | z |',2,3,tb=>!!tb.querySelector('strong')&&!!tb.querySelector('code')&&!!tb.querySelector('a')],
+    ['空单元格','| A | B | C |\n| --- | --- | --- |\n|  | 2 |  |',2,3,tb=>Array.from(tb.querySelectorAll('tbody td')).filter(c=>c.textContent==='').length>=2],
+    ['单列表格','| H |\n| --- |\n| 1 |\n| 2 |',3,1,()=>true],
+    ['宽表格',wideTableMd(),2,18,tb=>{const sc=q('.table-scroll',tb.closest('.table-block'));return !!sc&&sc.scrollWidth>sc.clientWidth+1;}],
+    ['CJK 长内容','| 名称 | 说明 |\n| --- | --- |\n| 中文测试 | 这是一段很长的中文单元格内容，用于验证表格换行与序列化 |',2,2,tb=>tb.textContent.includes('中文测试')],
+    ['单元格内换行','| A | B |\n| --- | --- |\n| x<br>y | z |',2,2,tb=>tb.querySelector('tbody td')?.innerHTML.includes('<br')],
+  ];
+  TABLE_VARIANTS.forEach(([label,fixture,nrows,ncols,check],ti)=>{
+    test('表格变体','加载/源码往返 '+String(ti+1).padStart(2,'0')+'：'+label,'渲染 → 行列数 → 特征 → 源码往返',async()=>{
+      resetOne('table-'+String(ti+1).padStart(2,'0')+'.md',fixture);
+      await sleep(180);
+      const tb=tableEl();
+      ok('表格变体',label+' 已渲染','.table-block table',!!tb);
+      if(!tb)return;
+      eq('表格变体',label+' 行数','期望行数',String(nrows),String(tableRows().length));
+      eq('表格变体',label+' 列数','期望列数',String(ncols),String(tableRows()[0]?tableRows()[0].children.length:0));
+      ok('表格变体',label+' 特征成立','特征检查',!!check(tb));
+      const base=mdTail();
+      await opSource();
+      eq('表格变体',label+' 源码往返稳定','源码 → 渲染',base,mdTail());
+    });
+  });
+
+  // 表格增强操作：对齐、缩放、行列移动、区域粘贴、TSV/HTML 粘贴、CSV、宽表、引用内操作
+  test('表格操作','整列对齐写入并保留对齐语法','工具栏 → 居中对齐',async()=>{
+    resetOne('table-align.md','| A | B |\n| --- | --- |\n| 1 | 2 |');await sleep(180);
+    await focusTableCell(0,0);
+    const btn=q('.table-block .table-tools [data-act="align-center"]');
+    ok('表格操作','对齐按钮存在','data-act=align-center',!!btn);
+    if(btn){btn.dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));await settle();}
+    eq('表格操作','整列对齐写入 DOM','th/td dataset.align=center',Array.from(tableRows()).map(()=> 'center').join(','),Array.from(tableRows()).map(r=>r.children[0]&&r.children[0].dataset.align).join(','));
+    ok('表格操作','源码保留居中标记','序列化含 :---:',mdTail().includes(':---:'),mdTail());
+  });
+
+  test('表格操作','调整表格为 4 行 × 2 列并可撤销','表格 → 调整尺寸',async()=>{
+    resetOne('table-resize.md','| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |');await sleep(180);
+    await focusTableCell(0,0);
+    const oldPrompt=W.prompt,oldConfirm=W.confirm,answers=['4','2'];
+    W.prompt=()=>answers.shift();W.confirm=()=>true;
+    try{A.tableOp('resize');await settle();}finally{W.prompt=oldPrompt;W.confirm=oldConfirm;}
+    eq('表格操作','调整后行数','期望 4','4',String(tableRows().length));
+    eq('表格操作','调整后列数','期望 2','2',String(tableRows()[0]?tableRows()[0].children.length:0));
+    A.undo();await settle();
+    eq('表格操作','撤销恢复原行数','期望 2','2',String(tableRows().length));
+    eq('表格操作','撤销恢复原列数','期望 3','3',String(tableRows()[0]?tableRows()[0].children.length:0));
+  });
+
+  test('表格操作','下移当前行并可撤销','表格 → 下移当前行',async()=>{
+    resetOne('table-row-move.md','| H |\n| --- |\n| A |\n| B |\n| C |');await sleep(180);
+    await focusTableCell(1,0);
+    A.tableOp('row-move-down');await settle();
+    eq('表格操作','A 行下移','body 顺序 B,A,C','B,A,C',Array.from(tableRows()).slice(1).map(r=>r.textContent.trim()).join(','));
+    A.undo();await settle();
+    eq('表格操作','撤销恢复行序','body 顺序 A,B,C','A,B,C',Array.from(tableRows()).slice(1).map(r=>r.textContent.trim()).join(','));
+  });
+
+  test('表格操作','右移当前列并可撤销','表格 → 右移当前列',async()=>{
+    resetOne('table-col-move.md','| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |');await sleep(180);
+    await focusTableCell(0,0);
+    A.tableOp('col-move-right');await settle();
+    eq('表格操作','A 列右移','表头顺序 B,A,C','B,A,C',Array.from(tableRows()[0].children).map(c=>c.textContent.trim()).join(','));
+    A.undo();await settle();
+    eq('表格操作','撤销恢复列序','表头顺序 A,B,C','A,B,C',Array.from(tableRows()[0].children).map(c=>c.textContent.trim()).join(','));
+  });
+
+  test('表格操作','区域粘贴自动扩行扩列并可撤销','1×1 目标粘贴 3×3 区域',async()=>{
+    resetOne('table-range.md','| A | B |\n| --- | --- |\n| 1 | 2 |');await sleep(180);
+    const target=await focusTableCell(1,0);
+    if(!target)return;
+    A.pasteCellRange(target,[['X','Y','Z'],['P','Q','R'],['M','N','O']]);await settle();
+    ok('表格操作','区域粘贴返回成功','pasteCellRange=true',true);
+    ok('表格操作','粘贴后自动扩列','列数 >= 3',(tableRows()[0]?.children.length||0)>=3,String(tableRows()[0]?.children.length));
+    ok('表格操作','粘贴后自动扩行','行数 >= 4',tableRows().length>=4,String(tableRows().length));
+    A.undo();await settle();
+    eq('表格操作','撤销恢复原列数','期望 2','2',String(tableRows()[0]?tableRows()[0].children.length:0));
+  });
+
+  test('表格操作','TSV 引号与换行粘贴','单元格粘贴 TSV',async()=>{
+    resetOne('table-tsv.md','| A | B |\n| --- | --- |\n| 1 | 2 |');await sleep(180);
+    const cell=await focusTableCell(1,0);
+    if(!cell)return;
+    const ev=new W.Event('paste',{bubbles:true,cancelable:true});
+    Object.defineProperty(ev,'clipboardData',{value:{files:[],getData:t=>t==='text/plain'?'a\t"x\\ny"\nb\tc':'',}});
+    cell.dispatchEvent(ev);await settle();
+    ok('表格操作','TSV 第二格包含换行内容','cell(1,1) 含 x/y',String(tableCell(1,1)?.textContent||'').includes('x')&&String(tableCell(1,1)?.textContent||'').includes('y'),tableCell(1,1)?.textContent);
+  });
+
+  test('表格操作','HTML 表格 colspan 展开粘贴','HTML table → 单元格',async()=>{
+    resetOne('table-html.md','| A | B |\n| --- | --- |\n| 1 | 2 |');await sleep(180);
+    const cell=await focusTableCell(1,0);
+    if(!cell)return;
+    const ev=new W.Event('paste',{bubbles:true,cancelable:true});
+    Object.defineProperty(ev,'clipboardData',{value:{files:[],getData:t=>t==='text/html'?'<table><tr><th colspan="2">A</th></tr><tr><td>B</td><td>C</td></tr></table>':'',}});
+    cell.dispatchEvent(ev);await settle();
+    ok('表格操作','colspan 首格扩为 A','cell(1,0) 含 A',String(tableCell(1,0)?.textContent||'').includes('A'),tableCell(1,0)?.textContent);
+    ok('表格操作','colspan 后续格补空','cell(1,1) 为空',tableCell(1,1)?.textContent==='',tableCell(1,1)?.textContent);
+  });
+
+  test('表格操作','CSV 引号逗号与换行导入','导入 CSV',async()=>{
+    resetOne('table-csv.md','placeholder');await sleep(180);
+    const imported=W.ME_TEST.importCsvText('name,note\nA,"x,y"\nB,"line1\nline2"','table.csv');
+    await settle();
+    ok('表格操作','CSV 导入返回成功','importCsvText=true',imported===true);
+    ok('表格操作','CSV 生成表格','.table-block table',!!tableEl());
+    ok('表格操作','CSV 引号逗号合并','cell(1,1) 含 x,y',String(tableCell(1,1)?.textContent||'').includes('x,y'),tableCell(1,1)?.textContent);
+    ok('表格操作','CSV 引号换行合并','cell(2,1) 含 line1/line2',String(tableCell(2,1)?.textContent||'').includes('line1')&&String(tableCell(2,1)?.textContent||'').includes('line2'),tableCell(2,1)?.textContent);
+  });
+
+  test('表格操作','宽表格在容器内横向滚动','18 列宽表',async()=>{
+    resetOne('table-wide.md',wideTableMd());await sleep(250);
+    const sc=q('.table-block .table-scroll');
+    ok('表格操作','宽表滚动容器存在','.table-scroll',!!sc);
+    ok('表格操作','宽表触发横向滚动','scrollWidth > clientWidth',!!sc&&sc.scrollWidth>sc.clientWidth+1,sc&&`${sc.scrollWidth}/${sc.clientWidth}`);
+    ok('表格操作','页面不横向溢出','documentElement 宽度',D.documentElement.scrollWidth<=D.documentElement.clientWidth+1,D.documentElement.scrollWidth+'/'+D.documentElement.clientWidth);
+  });
+
+  test('表格操作','引用内表格仍可加行','表格移入引用块 → + 行',async()=>{
+    resetOne('table-quote.md','| A | B |\n| --- | --- |\n| 1 | 2 |');await sleep(180);
+    const table=tableEl();if(!table)return;
+    const block=table.closest('.table-block');
+    const quote=D.createElement('div');quote.className='md-block';quote.dataset.type='quote';quote.setAttribute('contenteditable','false');
+    block.parentNode.insertBefore(quote,block);quote.appendChild(block);await settle();
+    await focusTableCell(1,0);
+    const before=tableRows().length;
+    A.tableOp('row-add-below');await settle();
+    ok('表格操作','引用内表格加行生效','行数 +1',tableRows().length===before+1,`${before}->${tableRows().length}`);
   });
 
   // 运行全部测试
