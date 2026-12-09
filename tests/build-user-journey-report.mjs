@@ -60,6 +60,7 @@ const catInfo = {
   '特殊围栏': 'markmap、wavedrom、chart、function_plot 的编辑框提交、源码往返、撤销恢复；Mermaid 在“检查与组件”域覆盖',
   '表格变体': '基本表格、列对齐、无外侧竖线、转义竖线、单元格行内格式、空单元格、单列、18 列宽表、CJK 长内容、单元格内换行共 10 种语法，各自渲染、行列、特征与源码往返，并各执行三种粘贴/撤销/重做/源码顺序',
   '表格操作': '整列对齐、resize 4×2、行下移/列右移及撤销、区域粘贴自动扩行列、TSV 引号换行、HTML colspan、CSV 引号逗号换行导入、18 列宽表内部滚动、引用内表格加行',
+  '标签切换': '点击标签切换内容/活动态、编辑器与源码区 Ctrl+Tab/Ctrl+Shift+Tab、方向键/Home/End/Enter/Space/Delete 键盘模型、关闭活动/末标签邻接、中键关闭非活动、各标签模式/光标/脏标记隔离、溢出滚动、新建按钮与连续切换',
 };
 const regression = [
   ['单元测试', 'npm run test:unit', 359, '解析/序列化/IO/块与行内内核'],
@@ -108,7 +109,7 @@ const menuRows = [
   ['文件', '新建、打开文件、打开工作区、保存、另存为、导出 HTML、本地备份导出', 'DOCX / Word / 可编辑 HTML 由导出专项覆盖', '真实系统文件选择器、下载落盘、打印对话框'],
   ['编辑', '撤销/重做、查找、全部替换、命令面板、拼写检查', '富文本复制由 UI/edit-ops 覆盖', '全局搜索、快速打开'],
   ['视图', '侧栏、显示大纲、源码、主题、专注、打字机、只读、页面宽度、缩放、右侧大纲、书签折叠', '标题编号/列表折叠由专项覆盖', '全屏、无边框窗口'],
-  ['标签', '右键关闭右侧/其他/全部、Ctrl+T/W、Ctrl+S', '标签矩阵 44 项提供底层基线', '—'],
+  ['标签', '点击切换、Ctrl+Tab/Shift+Tab、方向键/Home/End/Enter/Space/Delete、中键关闭、关闭邻接、模式/光标/脏标记隔离、Ctrl+T/W/S', '标签矩阵 44 项提供底层基线', '—'],
   ['插入/组件', '表格、公式块、Mermaid 编辑、表格右键增强', '围栏增强、表格矩阵提供底层基线', '图片选择器、日期时间'],
   ['模板与打印', '模板面板应用、打印设置注入', '设置/主题由 UI 基线覆盖', '原生打印对话框'],
 ].map(([menu, direct, indirect, native]) => `<tr><td><strong>${ESC(menu)}</strong></td><td>${ESC(direct)}</td><td>${ESC(indirect)}</td><td>${ESC(native)}</td></tr>`).join('');
@@ -239,7 +240,7 @@ details.cat summary::-webkit-details-marker{display:none}
   <section id="findings">
     <div class="sec-head"><h2>02 · 本轮补测范围</h2><span class="note">从 ${BASE_TESTS} 条主路径扩展到 ${testCount} 条操作流程</span></div>
     <div class="finding">
-      <div class="box fix"><h3>新增 ${testCount - BASE_TESTS} 条操作流程</h3><p>多标签右键与快捷键、打开/另存为/自动保存、工作区文件树、版本快照/预览/恢复、本地备份、书签、标题折叠、视图模式、右侧大纲、Markdown 检查、表格右键、Mermaid 编辑、模板与打印；并补入取消关闭/另存为、外部修改覆盖取消、损坏备份拒绝、只读保护、异常 Markdown 等失败路径，以及 48 组四操作全排列、跨模式/跨标签顺序边界，和 25 种格式光标 × 3 种顺序的 75 组格式内组合；另补 16 种代码块 × 3 种顺序的 48 组，markmap/wavedrom/chart/function_plot 特殊围栏的编辑、源码往返与撤销，以及 10 种表格语法 × 3 种操作顺序、10 类表格增强操作（对齐、resize、行列移动、区域/TSV/HTML/CSV 粘贴、宽表滚动、引用内加行）。</p><div class="small">用户旅程检查从 ${BASE_CHECKS} 项增至 ${checks.length} 项；新增 ${checks.length - BASE_CHECKS} 项断言。</div></div>
+      <div class="box fix"><h3>新增 ${testCount - BASE_TESTS} 条操作流程</h3><p>多标签右键与快捷键、打开/另存为/自动保存、工作区文件树、版本快照/预览/恢复、本地备份、书签、标题折叠、视图模式、右侧大纲、Markdown 检查、表格右键、Mermaid 编辑、模板与打印；并补入取消关闭/另存为、外部修改覆盖取消、损坏备份拒绝、只读保护、异常 Markdown 等失败路径，以及 48 组四操作全排列、跨模式/跨标签顺序边界，和 25 种格式光标 × 3 种顺序的 75 组格式内组合；另补 16 种代码块 × 3 种顺序的 48 组，markmap/wavedrom/chart/function_plot 特殊围栏的编辑、源码往返与撤销，10 种表格语法 × 3 种操作顺序、10 类表格增强操作（对齐、resize、行列移动、区域/TSV/HTML/CSV 粘贴、宽表滚动、引用内加行），以及 12 条标签切换流程（点击、Ctrl+Tab、键盘模型、关闭邻接、模式/光标/脏标记隔离、溢出滚动）。</p><div class="small">用户旅程检查从 ${BASE_CHECKS} 项增至 ${checks.length} 项；新增 ${checks.length - BASE_CHECKS} 项断言。</div></div>
       <div class="box bug"><h3>补上的测试盲区</h3><p>旧版用户旅程未触达多标签生命周期、真实文件句柄、工作区、版本恢复、备份结构、视图模式与组件编辑。本次用 fake handle、fake directory 和固定 fixture 补齐，全部可在一次运行中回归。</p><div class="small">实现复用 p1n/p1d/p1f 的 fake handle 与 fixture 模式。</div></div>
     </div>
   </section>

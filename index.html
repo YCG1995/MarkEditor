@@ -1459,7 +1459,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.24";
+  var APP_VERSION = "2.9.25";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -23023,6 +23023,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     sourceArea.addEventListener("keydown", (e) => {
       if (e.ctrlKey || e.metaKey || ["Tab", "Backspace", "Delete", "Enter"].includes(e.key)) updateCurrentHistoryView();
       if (e.key === "Tab") {
+        if ((e.ctrlKey || e.metaKey) && globalKeydown(e)) return;
         e.preventDefault();
         wrapTextareaSel("  ", "");
         return;
@@ -23290,6 +23291,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     });
     editorHost.addEventListener("keydown", (e) => {
       if (e.isComposing || State.composing) return;
+      if ((e.ctrlKey || e.metaKey) && e.key === "Tab" && globalKeydown(e)) return;
       if (["Enter", "Tab", "Backspace", "Delete"].includes(e.key) || e.ctrlKey || e.metaKey) updateCurrentHistoryView();
       const _cell = activeCell();
       if (_cell && (e.ctrlKey || e.shiftKey) && e.key === "Enter") {

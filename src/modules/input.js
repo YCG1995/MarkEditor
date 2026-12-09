@@ -165,6 +165,8 @@ editorHost.addEventListener('compositionend',e=>{
 });
 editorHost.addEventListener('keydown',e=>{
   if(e.isComposing||State.composing)return;
+  // Ctrl+Tab / Ctrl+Shift+Tab 是标签切换，不能被下面的 Tab 缩进分支吞掉
+  if((e.ctrlKey||e.metaKey)&&e.key==='Tab'&&globalKeydown(e))return;
   if(['Enter','Tab','Backspace','Delete'].includes(e.key)||e.ctrlKey||e.metaKey)updateCurrentHistoryView();
   // 表格单元格内 Ctrl+Enter / Shift+Enter -> 硬换行（<br>）
   const _cell=activeCell();

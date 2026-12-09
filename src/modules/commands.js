@@ -640,7 +640,11 @@ sourceArea.addEventListener('beforeinput',e=>{
 });
 sourceArea.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||['Tab','Backspace','Delete','Enter'].includes(e.key))updateCurrentHistoryView();
-  if(e.key==='Tab'){e.preventDefault();wrapTextareaSel('  ','');return;}
+  if(e.key==='Tab'){
+    // 源码区同样要先让 Ctrl+Tab / Ctrl+Shift+Tab 走标签切换，再做缩进
+    if((e.ctrlKey||e.metaKey)&&globalKeydown(e))return;
+    e.preventDefault();wrapTextareaSel('  ','');return;
+  }
   globalKeydown(e);
 });
 sourceArea.addEventListener('compositionstart',()=>{updateCurrentHistoryView();State.composing=true;});
