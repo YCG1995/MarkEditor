@@ -195,8 +195,8 @@ function makeDir(name){
     if(!opt||!opt.create)throw new W.DOMException('Not found','NotFoundError');
     const made=makeDir(n);dir.children.set(n,made);return made;
   };
-  dir.addFile=(n,text)=>{const made=makeFileHandle(n,text).handle;dir.children.set(n,made);return made;};
-  dir.addDir=n=>{const made=makeDir(n);dir.children.set(n,made);return made;};
+  dir.addFile=(n,text)=>{const made=makeFileHandle(n,text).handle;made.remove=async()=>{dir.children.delete(n);};dir.children.set(n,made);return made;};
+  dir.addDir=n=>{const made=makeDir(n);made.remove=async()=>{dir.children.delete(n);};dir.children.set(n,made);return made;};
   dir.queryPermission=async()=> 'granted';
   dir.requestPermission=async()=> 'granted';
   return dir;
@@ -204,6 +204,20 @@ function makeDir(name){
 
 
 
+async function bindWorkspaceRoot(root){
+  S().workspaceRoot=root;S().dirHandle=root;S().workspaceWritable=true;
+  await A.refreshFileTree();await settle();
+}
+function treeRow(path){return qa('#file-tree .tree-row').find(x=>x.dataset.path===path)||null;}
+async function deleteViaFileContext(path){
+  const row=treeRow(path);
+  if(!row)throw new Error('文件树行不存在: '+path);
+  row.dispatchEvent(new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:200,clientY:200}));
+  await settle();
+  const item=q('#file-ctx-menu [data-act="delete"]');
+  if(!item)throw new Error('右键菜单没有删除: '+path);
+  clickEl(item);
+}
 async function setupSearchWorkspace(){
   const root=makeDir('search-ws');
   root.addFile('alpha.md','Alpha beta line\nGamma alpha');
@@ -894,6 +908,178 @@ async function run(){
       S().workspaceRoot=null;S().dirHandle=null;S().workspaceWritable=false;S().fileHandle=null;S().lastSavedMtime=0;
       await A.refreshFileTree();await settle();
     }
+  });
+
+  test('文件工作区','刷新文件树同步外部新增与删除','工作区 ↻ 刷新文件树',async()=>{
+    resetOne('refresh-before.md','# Before');
+    const root=makeDir('refresh-ws');
+    root.addFile('keep.md','# keep');
+    await bindWorkspaceRoot(root);
+    try{
+      ok('文件工作区','刷新前文件树显示已有文件','keep.md',!!treeRow('keep.md'));
+      root.addFile('external.md','# external');
+      clickEl(q('#workspace-refresh'));await sleep(700);await settle();
+      ok('文件工作区','刷新后显示外部新增文件','external.md',!!treeRow('external.md'),qa('#file-tree .tree-row').map(x=>x.dataset.path).join('|'));
+      root.children.delete('external.md');
+      clickEl(q('#workspace-refresh'));await sleep(700);await settle();
+      ok('文件工作区','再次刷新移除外部删除文件','external.md 不存在',!treeRow('external.md'),qa('#file-tree .tree-row').map(x=>x.dataset.path).join('|'));
+    }finally{
+      S().workspaceRoot=null;S().dirHandle=null;S().workspaceWritable=false;
+      await A.refreshFileTree();await settle();
+    }
+  });
+
+  test('文件工作区','右键删除文件/文件夹并从回收站恢复','文件树右键 → 删除 → 回收站 → 恢复',async()=>{
+    resetOne('trash-before.md','# Before');
+    await A.clearTrashRecords();
+    const root=makeDir('trash-ws');
+    root.addFile('trashme.md','# 回收正文');
+    root.addDir('folder').addFile('inner.md','# 内部文件');
+    await bindWorkspaceRoot(root);
+    try{
+      await deleteViaFileContext('trashme.md');
+      await waitFor(()=>!treeRow('trashme.md'),6000);await settle();
+      ok('文件工作区','文件右键删除后移出文件树','trashme.md 不在树中',!treeRow('trashme.md'));
+      ok('文件工作区','删除文件提示进入回收站','toast 含已移入回收站',qa('#toast-wrap .toast').some(x=>x.textContent.includes('已移入回收站：trashme.md')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+      clickEl(q('#trash-open'));await waitFor(()=>q('#trash-modal').classList.contains('show'),4000);await settle();
+      const row=qa('#trash-list .trash-item').find(x=>x.textContent.includes('trashme.md'));
+      ok('文件工作区','回收站列出被删文件','trashme.md',!!row,q('#trash-list').textContent.slice(0,120));
+      clickEl(row&&row.querySelector('[data-trash-act="restore"]'));await sleep(800);await settle();
+      ok('文件工作区','从回收站恢复文件','文件树重新出现',!!treeRow('trashme.md'),qa('#file-tree .tree-row').map(x=>x.dataset.path).join('|'));
+      const restored=root.children.get('trashme.md')&&await root.children.get('trashme.md').getFile().then(f=>f.text());
+      eq('文件工作区','恢复后文件正文一致','# 回收正文','# 回收正文',restored);
+      clickEl(q('#trash-close'));
+
+      await deleteViaFileContext('folder');
+      await waitFor(()=>!treeRow('folder'),6000);await settle();
+      ok('文件工作区','文件夹右键删除后移出文件树','folder 不在树中',!treeRow('folder'));
+      clickEl(q('#trash-open'));await waitFor(()=>q('#trash-modal').classList.contains('show'),4000);await settle();
+      const frow=qa('#trash-list .trash-item').find(x=>x.textContent.includes('folder'));
+      ok('文件工作区','回收站列出被删文件夹','folder',!!frow,q('#trash-list').textContent.slice(0,120));
+      clickEl(frow&&frow.querySelector('[data-trash-act="restore"]'));await sleep(800);await settle();
+      ok('文件工作区','从回收站恢复文件夹','folder 重新出现',!!treeRow('folder'),qa('#file-tree .tree-row').map(x=>x.dataset.path).join('|'));
+      ok('文件工作区','恢复文件夹包含子文件','folder/inner.md',!!root.children.get('folder')&&!!root.children.get('folder').children.get('inner.md'));
+      clickEl(q('#trash-close'));
+    }finally{
+      await A.clearTrashRecords();
+      S().workspaceRoot=null;S().dirHandle=null;S().workspaceWritable=false;
+      await A.refreshFileTree();await settle();
+    }
+  });
+
+  test('文件工作区','回收站彻底删除与清空','回收站 → 彻底删除 / 清空',async()=>{
+    resetOne('trash-clear-before.md','# Before');
+    await A.clearTrashRecords();
+    const root=makeDir('trash-clear-ws');
+    root.addFile('a.md','# A');root.addFile('b.md','# B');
+    await bindWorkspaceRoot(root);
+    try{
+      await deleteViaFileContext('a.md');await waitFor(()=>!treeRow('a.md'),4000);
+      await deleteViaFileContext('b.md');await waitFor(()=>!treeRow('b.md'),4000);
+      clickEl(q('#trash-open'));await waitFor(()=>q('#trash-modal').classList.contains('show'),4000);await settle();
+      eq('文件工作区','回收站累计两条记录','回收站记录数','2',String(qa('#trash-list .trash-item').length));
+      const first=qa('#trash-list .trash-item')[0];
+      clickEl(first&&first.querySelector('[data-trash-act="delete"]'));await sleep(600);await settle();
+      eq('文件工作区','彻底删除单条记录','回收站记录数','1',String(qa('#trash-list .trash-item').length));
+      ok('文件工作区','彻底删除提示','toast 含已彻底删除',qa('#toast-wrap .toast').some(x=>x.textContent.includes('已彻底删除')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+      clickEl(q('#trash-clear'));await sleep(600);await settle();
+      eq('文件工作区','清空回收站记录数','回收站记录数','0',String(qa('#trash-list .trash-item').length));
+      ok('文件工作区','清空后显示空状态','回收站是空的',q('#trash-list').textContent.includes('回收站是空的'),q('#trash-list').textContent.slice(0,80));
+      clickEl(q('#trash-close'));
+    }finally{
+      await A.clearTrashRecords();
+      S().workspaceRoot=null;S().dirHandle=null;S().workspaceWritable=false;
+      await A.refreshFileTree();await settle();
+    }
+  });
+
+  test('文件工作区','导入本地备份恢复标签与工作区','文件 → 导入本地备份 → 选择 JSON',async()=>{
+    resetOne('import-before.md','# Before');
+    const root=makeDir('import-ws');root.addFile('existing.md','# Existing');
+    await bindWorkspaceRoot(root);
+    const beforeTabs=A.listTabs().length;
+    const payload={
+      schema:'markeditor-backup',schemaVersion:2,appVersion:'2.9.27',exportedAt:new Date().toISOString(),
+      session:{version:2,activeId:'doc-import',tabs:[{id:'doc-import',filename:'导入.md',currentPath:'',draftKey:'me-draft:doc-import'}]},
+      drafts:[{key:'me-draft:doc-import',record:{md:'# 导入的备份\n\n来自备份',filename:'导入.md',currentPath:'',dirty:false,ts:Date.now()}}],
+      versions:[],
+      workspace:{files:[{path:'backup-restored.md',kind:'text',size:20,mtime:0,text:'# 从备份恢复'}]}
+    };
+    const proto=W.HTMLInputElement.prototype,oldClick=proto.click;let input=null;
+    proto.click=function(){if(this.type==='file'){input=this;return;}return oldClick.apply(this,arguments);};
+    try{
+      runMenu('文件','backupImport');await waitFor(()=>!!input,3000);
+      ok('文件工作区','导入备份打开文件选择器','input type=file',!!input);
+      const file=new W.File([JSON.stringify(payload)],'backup.json',{type:'application/json'});
+      Object.defineProperty(input,'files',{configurable:true,value:[file]});
+      input.dispatchEvent(new W.Event('change',{bubbles:true}));
+      await waitFor(()=>q('#workspace-restore-modal').classList.contains('show'),8000);await settle();
+      ok('文件工作区','备份含工作区时先显示恢复预览','#workspace-restore-modal',q('#workspace-restore-modal').classList.contains('show'));
+      ok('文件工作区','恢复预览列出新增文件','backup-restored.md',q('#workspace-restore-list').textContent.includes('backup-restored.md'),q('#workspace-restore-list').textContent.slice(0,120));
+      clickEl(q('#workspace-restore-modal [data-restore-mode="skip"]'));
+      await sleep(900);await settle();
+      ok('文件工作区','备份导入追加标签','列表含 导入.md',A.listTabs().some(t=>t.filename==='导入.md'),A.listTabs().map(t=>t.filename).join('|'));
+      ok('文件工作区','备份导入恢复正文','正文含 来自备份',md().includes('来自备份'),md().slice(0,80));
+      ok('文件工作区','备份导入恢复工作区文件','文件树含 backup-restored.md',!!treeRow('backup-restored.md'),qa('#file-tree .tree-row').map(x=>x.dataset.path).join('|'));
+      const restored=root.children.get('backup-restored.md')&&await root.children.get('backup-restored.md').getFile().then(f=>f.text());
+      eq('文件工作区','备份工作区正文一致','# 从备份恢复','# 从备份恢复',restored);
+      ok('文件工作区','备份导入完成提示','toast 含备份导入完成',qa('#toast-wrap .toast').some(x=>x.textContent.includes('备份导入完成')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+      ok('文件工作区','导入后保留导入前标签','标签数增加',A.listTabs().length>beforeTabs,String(A.listTabs().length));
+    }finally{
+      proto.click=oldClick;
+      const m=q('#workspace-restore-modal');if(m)m.classList.remove('show');
+      S().workspaceRoot=null;S().dirHandle=null;S().workspaceWritable=false;
+      await A.refreshFileTree();await settle();
+    }
+  });
+
+  test('文件工作区','导入备份冲突预览与覆盖','工作区已有同名文件 → 导入 → 覆盖',async()=>{
+    resetOne('import-conflict-before.md','# Before');
+    const root=makeDir('import-conflict-ws');root.addFile('backup-restored.md','# 磁盘旧版');
+    await bindWorkspaceRoot(root);
+    const payload={
+      schema:'markeditor-backup',schemaVersion:2,appVersion:'2.9.27',exportedAt:new Date().toISOString(),
+      session:null,drafts:[],versions:[],
+      workspace:{files:[{path:'backup-restored.md',kind:'text',size:16,mtime:0,text:'# 从备份恢复'}]}
+    };
+    const proto=W.HTMLInputElement.prototype,oldClick=proto.click;let input=null;
+    proto.click=function(){if(this.type==='file'){input=this;return;}return oldClick.apply(this,arguments);};
+    try{
+      runMenu('文件','backupImport');await waitFor(()=>!!input,3000);
+      const file=new W.File([JSON.stringify(payload)],'conflict.json',{type:'application/json'});
+      Object.defineProperty(input,'files',{configurable:true,value:[file]});
+      input.dispatchEvent(new W.Event('change',{bubbles:true}));
+      await waitFor(()=>q('#workspace-restore-modal').classList.contains('show'),8000);await settle();
+      ok('文件工作区','冲突备份显示恢复预览','#workspace-restore-modal',q('#workspace-restore-modal').classList.contains('show'));
+      ok('文件工作区','预览标记已有文件为冲突','summary 含 冲突 1',q('#workspace-restore-summary').textContent.includes('冲突 1'),q('#workspace-restore-summary').textContent);
+      ok('文件工作区','冲突行状态显示','冲突',q('#workspace-restore-list').textContent.includes('冲突'),q('#workspace-restore-list').textContent.slice(0,120));
+      clickEl(q('#workspace-restore-modal [data-restore-mode="overwrite"]'));
+      await sleep(800);await settle();
+      const after=await root.children.get('backup-restored.md').getFile().then(f=>f.text());
+      eq('文件工作区','覆盖模式写入备份版本','# 从备份恢复','# 从备份恢复',after);
+      ok('文件工作区','覆盖完成提示','toast 含工作区恢复完成',qa('#toast-wrap .toast').some(x=>x.textContent.includes('工作区恢复完成')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+    }finally{
+      proto.click=oldClick;
+      const m=q('#workspace-restore-modal');if(m)m.classList.remove('show');
+      S().workspaceRoot=null;S().dirHandle=null;S().workspaceWritable=false;
+      await A.refreshFileTree();await settle();
+    }
+  });
+
+  test('文件工作区','损坏备份被拒绝且不新增标签','文件 → 导入本地备份 → 损坏 JSON',async()=>{
+    resetOne('bad-backup-before.md','# Before');
+    const before=A.listTabs().length;
+    const proto=W.HTMLInputElement.prototype,oldClick=proto.click;let input=null;
+    proto.click=function(){if(this.type==='file'){input=this;return;}return oldClick.apply(this,arguments);};
+    try{
+      runMenu('文件','backupImport');await waitFor(()=>!!input,3000);
+      const file=new W.File(['{broken json'],'broken.json',{type:'application/json'});
+      Object.defineProperty(input,'files',{configurable:true,value:[file]});
+      input.dispatchEvent(new W.Event('change',{bubbles:true}));
+      const rejected=await waitFor(()=>qa('#toast-wrap .toast').some(x=>x.textContent.includes('备份文件无效')),5000);
+      ok('文件工作区','损坏备份提示无效','toast 含备份文件无效',rejected,qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+      eq('文件工作区','损坏备份不新增标签','标签数不变',String(before),String(A.listTabs().length));
+    }finally{proto.click=oldClick;}
   });
 
   test('搜索入口','Ctrl+P 快速打开文件并回车打开','编辑器聚焦 → Ctrl+P → 输入 → Enter',async()=>{
