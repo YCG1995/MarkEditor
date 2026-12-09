@@ -106,6 +106,35 @@ function themeMenu(label){
 function contextmenuEvent(){
   return new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:240,clientY:240});
 }
+function clearToasts(){const w=q('#toast-wrap');if(w)w.innerHTML='';}
+async function withDownloads(fn){
+  const proto=W.HTMLAnchorElement.prototype,old=proto.click,got=[];
+  proto.click=function(){
+    if(this.download){
+      const href=this.href;
+      got.push({name:this.download,href,ready:fetch(href).then(r=>r.blob()).then(async b=>({size:b.size,type:b.type,bytes:new Uint8Array(await b.arrayBuffer())}))});
+      return;
+    }
+    return old.apply(this,arguments);
+  };
+  try{await fn(got);}finally{proto.click=old;}
+  return got;
+}
+async function withClipboard(fn){
+  const nav=W.navigator,desc=Object.getOwnPropertyDescriptor(nav,'clipboard'),oldItem=W.ClipboardItem,oldSecure=W.isSecureContext;
+  const state={html:'',plain:'',text:'',writes:0,copies:0};
+  class TestClipboardItem{constructor(data){this.data=data;}}
+  W.ClipboardItem=TestClipboardItem;W.isSecureContext=true;
+  Object.defineProperty(nav,'clipboard',{configurable:true,value:{
+    write:async items=>{state.writes++;const it=items[0];state.html=await it.data['text/html'].text();state.plain=await it.data['text/plain'].text();},
+    writeText:async text=>{state.copies++;state.text=String(text);}
+  }});
+  try{await fn(state);}
+  finally{
+    W.ClipboardItem=oldItem;W.isSecureContext=oldSecure;
+    if(desc)Object.defineProperty(nav,'clipboard',desc);else try{delete nav.clipboard;}catch(e){}
+  }
+}
 function syncActiveDoc(name,text){
   const doc=A.DocStore.docs.find(d=>d.id===A.DocStore.activeId);
   if(!doc)return;
@@ -455,14 +484,121 @@ async function run(){
     delete W.showSaveFilePicker;S().fileHandle=null;S().lastSavedMtime=0;
   });
 
-  test('导出','导出 HTML 菜单','文件 → 导出为 HTML',async()=>{
-    load('# 报告\n\n正文');
-    const oldClick=W.HTMLAnchorElement.prototype.click;
-    W.HTMLAnchorElement.prototype.click=function(){};
+  test('导出','导出 HTML 下载内容与文件名','文件 → 导出为 HTML',async()=>{
+    resetOne('报告.md','# 报告\n\n正文');
+    clearToasts();
+    const got=await withDownloads(async list=>{
+      runMenu('文件','exportHtml');
+      await waitFor(()=>list.length>0,4000);
+    });
+    const d=got.find(x=>x.name==='报告.html'),data=d?await d.ready:null,text=data?new W.TextDecoder().decode(data.bytes):'';
+    ok('导出','导出 HTML 生成下载','文件 → 导出为 HTML',!!data,d?d.name:'无下载');
+    eq('导出','导出 HTML 文件名','报告.md → 报告.html','报告.html',d&&d.name);
+    ok('导出','导出 HTML MIME','text/html',!!data&&String(data.type).startsWith('text/html'),data&&data.type);
+    ok('导出','导出 HTML 包含正文','# 报告 / 正文',text.includes('<h1')&&text.includes('报告')&&text.includes('正文'),text.slice(0,160));
+    ok('导出','导出 HTML 提示','文件 → 导出为 HTML',qa('#toast-wrap .toast').some(x=>x.textContent.includes('HTML 已导出')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+  });
+
+  test('导出与复制','导出 Word .docx 下载与 OOXML','文件 → 导出为 Word（.docx）',async()=>{
+    resetOne('周报.md','# 周报\n\n正文 **加粗**\n\n| 项 | 值 |\n| --- | --- |\n| A | 1 |');
+    clearToasts();
+    const got=await withDownloads(async list=>{
+      runMenu('文件','exportDocx');
+      await waitFor(()=>list.length>0,10000);
+    });
+    const d=got.find(x=>x.name==='周报.docx'),data=d?await d.ready:null;
+    ok('导出与复制','导出 .docx 生成下载','文件 → 导出为 Word（.docx）',!!data,d?d.name:'无下载');
+    eq('导出与复制','导出 .docx 文件名','周报.md → 周报.docx','周报.docx',d&&d.name);
+    eq('导出与复制','导出 .docx MIME','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.wordprocessingml.document',data&&data.type);
+    ok('导出与复制','导出 .docx 是 ZIP 容器','PK\x03\x04 头',!!data&&data.bytes[0]===0x50&&data.bytes[1]===0x4b&&data.bytes[2]===0x03&&data.bytes[3]===0x04,data?Array.from(data.bytes.slice(0,4)).join(','):'null');
+    const entries=data?new W.TextDecoder().decode(data.bytes):'';
+    ok('导出与复制','导出 .docx 含 OOXML 条目','word/document.xml / [Content_Types].xml',entries.includes('word/document.xml')&&entries.includes('[Content_Types].xml'));
+    ok('导出与复制','导出 .docx 提示','文件 → 导出为 Word（.docx）',qa('#toast-wrap .toast').some(x=>x.textContent.includes('已导出 周报.docx')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+  });
+
+  test('导出与复制','导出 Word .doc 兼容格式','文件 → 导出为 Word（.doc 兼容旧版）',async()=>{
+    resetOne('兼容.md','# 兼容标题\n\n正文段落');
+    clearToasts();
+    const got=await withDownloads(async list=>{
+      runMenu('文件','exportWord');
+      await waitFor(()=>list.length>0,6000);
+    });
+    const d=got.find(x=>x.name==='兼容.doc'),data=d?await d.ready:null,text=data?new W.TextDecoder().decode(data.bytes):'';
+    ok('导出与复制','导出 .doc 生成下载','文件 → 导出为 Word（.doc 兼容旧版）',!!data,d?d.name:'无下载');
+    eq('导出与复制','导出 .doc 文件名','兼容.md → 兼容.doc','兼容.doc',d&&d.name);
+    ok('导出与复制','导出 .doc MIME','application/msword',!!data&&String(data.type).startsWith('application/msword'),data&&data.type);
+    ok('导出与复制','导出 .doc 包含标题与正文','HTML 文档含 兼容标题/正文段落',text.includes('<html')&&text.includes('兼容标题')&&text.includes('正文段落'),text.slice(0,160));
+    ok('导出与复制','导出 .doc 带 Word 兼容头','mso/Word 标记',/xmlns:w|mso-|WordDocument/i.test(text),text.slice(0,300));
+    ok('导出与复制','导出 .doc 提示','文件 → 导出为 Word（.doc 兼容旧版）',qa('#toast-wrap .toast').some(x=>x.textContent.includes('Word 文档已导出')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+  });
+
+  test('导出与复制','导出可编辑 HTML 并重新打开','文件 → 导出为可编辑 HTML；用 iframe 打开导出文件',async()=>{
+    resetOne('可编辑.md','# 可编辑标题\n\n正文 **保留**');
+    clearToasts();
+    const got=await withDownloads(async list=>{
+      runMenu('文件','exportEditable');
+      await waitFor(()=>list.length>0,12000);
+    });
+    const d=got.find(x=>x.name==='可编辑-editor.html'),data=d?await d.ready:null,text=data?new W.TextDecoder().decode(data.bytes):'';
+    ok('导出与复制','导出可编辑 HTML 生成下载','文件 → 导出为可编辑 HTML',!!data,d?d.name:'无下载');
+    eq('导出与复制','可编辑 HTML 文件名','可编辑.md → 可编辑-editor.html','可编辑-editor.html',d&&d.name);
+    ok('导出与复制','可编辑 HTML 含文档载荷','me-export-doc + 正文',text.includes('id="me-export-doc"')&&text.includes('可编辑标题'));
+    ok('导出与复制','可编辑 HTML 带导出标记','meta me-exported',text.includes('name="me-exported"'));
+    let f2=null,url='';
     try{
-      runMenu('文件','exportHtml');await sleep(200);await settle();
-      ok('导出','导出 HTML 提示','文件 → 导出为 HTML',qa('#toast-wrap .toast').some(x=>x.textContent.includes('HTML 已导出')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
-    }finally{W.HTMLAnchorElement.prototype.click=oldClick;}
+      url=W.URL.createObjectURL(new W.Blob([text],{type:'text/html'}));
+      f2=D.createElement('iframe');f2.style.cssText='width:600px;height:240px;position:fixed;left:-2000px;top:0';D.body.appendChild(f2);f2.src=url;
+      const ready=await waitFor(()=>{try{return !!(f2.contentWindow.ME&&f2.contentWindow.ME.serialize().includes('可编辑标题'));}catch(e){return false;}},20000);
+      const reopened=ready?f2.contentWindow.ME.serialize():'';
+      let probe='';
+      try{const w=f2.contentWindow;const mk=text.indexOf('name="me-exported"'),he=text.indexOf('</head>'),bd=text.indexOf('<body');const pay=(text.match(/id="me-export-doc">([^<]{0,100})/)||[])[1]||'';const domPay=(w.document.getElementById('me-export-doc')||{}).textContent||'';probe='marker='+mk+' head='+he+' body='+bd+' exact='+text.includes('<meta name="me-exported"')+' href='+String(w.location.href).slice(0,40)+' domMarker='+!!w.document.querySelector('meta[name="me-exported"]')+' payload='+pay.slice(0,60)+' domPayload='+String(domPay).slice(0,60)+' ME='+!!w.ME+' md='+String(w.ME?w.ME.serialize():'').slice(0,60)+' bodyText='+String(w.document.body.innerText||'').slice(0,40);}catch(e){probe=String(e);}
+      ok('导出与复制','导出文件重新打开恢复正文','iframe 加载后 ME.serialize() 含标题',ready,probe);
+      eq('导出与复制','导出文件正文与导出时一致','# 可编辑标题 / 正文 **保留**','# 可编辑标题\n\n正文 **保留**',ready?reopened.trim():'');
+      eq('导出与复制','导出文件不继承主应用标签会话','仅 1 个标签 / document.md','1|document.md',ready?String(f2.contentWindow.document.querySelectorAll('#tab-list .tab-item').length)+'|'+(f2.contentWindow.document.querySelector('#tab-list .tab-name')||{}).textContent:'');
+      ok('导出与复制','导出文件仍可编辑','#editor contenteditable=true',!!f2&&!!f2.contentWindow&&f2.contentWindow.document.getElementById('editor').getAttribute('contenteditable')==='true');
+    }finally{if(f2)f2.remove();if(url)W.URL.revokeObjectURL(url);}
+  });
+
+  test('导出与复制','复制 Markdown 源码（渲染态/源码态）','文件 → 复制 Markdown 源码',async()=>{
+    resetOne('copy.md','# 复制标题\n\n正文 **加粗**');
+    await withClipboard(async c=>{
+      runMenu('文件','copyMd');
+      await waitFor(()=>c.text!=='',4000);
+      eq('导出与复制','渲染态复制源码内容','与当前文档 Markdown 一致',md(),c.text);
+      const copiedToast=await waitFor(()=>qa('#toast-wrap .toast').some(x=>x.textContent.includes('已复制 Markdown 源码')),2000);
+      ok('导出与复制','渲染态复制源码提示','已复制 Markdown 源码',copiedToast,qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+      A.toggleSource();await settle();
+      ta.value='# 源码标题\n\n直接编辑';ta.dispatchEvent(inputEvent('input',{inputType:'insertText'}));await settle();
+      c.text='';
+      runMenu('文件','copyMd');
+      await waitFor(()=>c.text!=='',4000);
+      eq('导出与复制','源码态复制未渲染修改','与 source-area 当前内容一致','# 源码标题\n\n直接编辑',c.text);
+      A.toggleSource();await settle();
+    });
+  });
+
+  test('导出与复制','复制富文本整篇/选区/快捷键','编辑 → 复制为富文本；Ctrl+Alt+C',async()=>{
+    resetOne('rich.md','# 富文本标题\n\n正文 **粗体** 和 [链接](https://example.com)\n\n- 一\n- 二\n\n| A | B |\n| --- | --- |\n| 1 | 2 |');
+    await withClipboard(async c=>{
+      W.getSelection().removeAllRanges();
+      runMenu('编辑','copyRich');
+      await waitFor(()=>c.html!=='',4000);
+      ok('导出与复制','富文本整篇写入 HTML','编辑 → 复制为富文本',c.html.includes('<h1')&&c.html.includes('<strong')&&c.html.includes('<ul')&&c.html.includes('<table'),c.html.slice(0,200));
+      ok('导出与复制','富文本整篇保留纯文本','纯文本含 Markdown 标题/列表',c.plain.includes('# 富文本标题')&&c.plain.includes('- 一'),c.plain.slice(0,160));
+      ok('导出与复制','富文本内联样式适配 Word','h1 font-weight / table border',/font-weight:\s*700/.test(c.html)&&/border-collapse:\s*collapse/.test(c.html),c.html.slice(0,240));
+      ok('导出与复制','富文本不泄露内部标记','无 md-marker/md-hidden',!/md-marker|md-hidden|math-src|data-md-html/.test(c.html));
+      c.html='';c.plain='';
+      const para=vb()[1],strong=para.querySelector('strong'),sel=W.getSelection(),range=D.createRange();
+      range.selectNodeContents(strong);sel.removeAllRanges();sel.addRange(range);S().activeBlock=para;
+      runMenu('编辑','copyRich');
+      await waitFor(()=>c.html!=='',4000);
+      ok('导出与复制','选区富文本只含选中内容','选中“粗体”',c.html.includes('粗体')&&!c.html.includes('正文'),c.html.slice(0,160));
+      W.getSelection().removeAllRanges();c.writes=0;
+      keydown(editor,'c',{ctrlKey:true,altKey:true});
+      await waitFor(()=>c.writes>0,4000);
+      eq('导出与复制','Ctrl+Alt+C 触发富文本复制','一次 ClipboardItem 写入','1',String(c.writes));
+      ok('导出与复制','快捷键复制提示','已复制为富文本',qa('#toast-wrap .toast').some(x=>x.textContent.includes('已复制为富文本')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+    });
   });
 
   test('命令面板','命令面板搜索执行','编辑 → 命令面板 → 输入“加粗”',async()=>{

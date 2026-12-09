@@ -22,6 +22,11 @@ import { copyText } from './line-type.js';
 
 let switching=false;
 let rootUseSeq=0;
+/* 导出的可编辑 HTML 可能被用户在同一个浏览器里打开；它必须只显示自身正文，
+   不能恢复主应用上次的标签会话，也不能在关闭时把导出文档写回主会话。 */
+function isExportedDocument(){
+  return !!document.querySelector('meta[name="me-exp'+'orted"]')||!!document.getElementById('me-export-doc');
+}
 let ctxTabId=null;
 let tabMenuTrigger=null;
 let tabPressTimer=null;
@@ -75,6 +80,7 @@ export function listTabs(){
 
 /* 会话只存标签元数据与草稿键，正文由 drafts 按 docId 保存；刷新后逐个恢复。 */
 export function saveSession(opts={}){
+  if(isExportedDocument())return null;
   const active=activeDoc();
   if(active&&!opts.metaOnly){
     if(!opts.skipActiveMd)active.md=currentMd();
@@ -96,6 +102,7 @@ function readDraft(doc,key){
 }
 
 export function restoreTabsFromSession(){
+  if(isExportedDocument())return false;
   let data=null;
   try{data=JSON.parse(lsGet('me-session-v2')||'null');}catch(e){return false;}
   if(!data||!Array.isArray(data.tabs)||!data.tabs.length)return false;
@@ -596,7 +603,7 @@ export function bootstrapTabs(){
   });
   window.addEventListener('beforeunload',()=>{try{saveSession();}catch(e){}});
   renderTabbar();
-  offerCrashRecovery();
+  if(!isExportedDocument())offerCrashRecovery();
 }
 
 export { DocStore };

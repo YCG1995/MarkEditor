@@ -75,7 +75,7 @@ export function init(){
     toast('已恢复上次未保存的草稿'+(draft.ts?'（'+new Date(draft.ts).toLocaleString()+'）':'')+'，按 Ctrl+S 保存到磁盘',4500);
   }else markSaved(currentMd());
   updateStatus();
-  restoreLastWorkspace();
+  if(!isExported)restoreLastWorkspace();
   // localStorage 写不进时草稿会转存 IndexedDB：这里异步补一次恢复机会
   if(!isExported&&!hadDraft){
     idbDraftGet().then(rec=>{

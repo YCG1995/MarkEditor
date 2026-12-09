@@ -1459,7 +1459,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.26";
+  var APP_VERSION = "2.9.27";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -13917,6 +13917,9 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   // src/modules/tabs.js
   var switching = false;
   var rootUseSeq = 0;
+  function isExportedDocument() {
+    return !!document.querySelector('meta[name="me-exported"]') || !!document.getElementById("me-export-doc");
+  }
   var ctxTabId = null;
   var tabMenuTrigger = null;
   var tabPressTimer = null;
@@ -13968,6 +13971,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     }));
   }
   function saveSession(opts = {}) {
+    if (isExportedDocument()) return null;
     const active = activeDoc();
     if (active && !opts.metaOnly) {
       if (!opts.skipActiveMd) active.md = currentMd();
@@ -13998,6 +14002,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     }
   }
   function restoreTabsFromSession() {
+    if (isExportedDocument()) return false;
     let data = null;
     try {
       data = JSON.parse(lsGet("me-session-v2") || "null");
@@ -14626,7 +14631,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
       }
     });
     renderTabbar();
-    offerCrashRecovery();
+    if (!isExportedDocument()) offerCrashRecovery();
   }
 
   // src/modules/io/trash.js
@@ -23662,7 +23667,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       toast("已恢复上次未保存的草稿" + (draft.ts ? "（" + new Date(draft.ts).toLocaleString() + "）" : "") + "，按 Ctrl+S 保存到磁盘", 4500);
     } else markSaved(currentMd());
     updateStatus();
-    restoreLastWorkspace();
+    if (!isExported) restoreLastWorkspace();
     if (!isExported && !hadDraft) {
       idbDraftGet().then((rec) => {
         if (!rec || !rec.md || !rec.md.trim() || State.dirty || !document.querySelector("#editor")) return;
