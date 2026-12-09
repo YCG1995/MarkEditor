@@ -58,7 +58,7 @@ const catInfo = {
   '格式光标': '光标置于段落、H1-H6、粗体、斜体、删除线、高亮、行内代码、链接、引用、无序/有序/任务/嵌套列表、代码块、表格单元格/表头、标题内粗体、列表内斜体、引用内行内代码、表格内粗体，各执行三种顺序',
   '代码块变体': '无语言、Python、Bash、JSON、HTML、CSS、SQL、YAML、TypeScript、波浪线、缩进、引用内、列表内、含空行、含反引号、含制表符共 16 种代码块，各执行三种顺序',
   '特殊围栏': 'markmap、wavedrom、chart、function_plot 的编辑框提交、源码往返、撤销恢复；Mermaid 在“检查与组件”域覆盖',
-  '表格变体': '基本表格、列对齐、无外侧竖线、转义竖线、单元格行内格式、空单元格、单列、18 列宽表、CJK 长内容、单元格内换行共 10 种语法，各自渲染、行列、特征与源码往返',
+  '表格变体': '基本表格、列对齐、无外侧竖线、转义竖线、单元格行内格式、空单元格、单列、18 列宽表、CJK 长内容、单元格内换行共 10 种语法，各自渲染、行列、特征与源码往返，并各执行三种粘贴/撤销/重做/源码顺序',
   '表格操作': '整列对齐、resize 4×2、行下移/列右移及撤销、区域粘贴自动扩行列、TSV 引号换行、HTML colspan、CSV 引号逗号换行导入、18 列宽表内部滚动、引用内表格加行',
 };
 const regression = [
@@ -216,7 +216,7 @@ details.cat summary::-webkit-details-marker{display:none}
   </section>
 
   <div class="verdict">
-    <div><h2>结论：${fail ? '存在失败项，需修复后复测' : '用户操作全部通过'}</h2><p>${checks.length} 项用户操作检查，${pass} 项通过${fail ? `，${fail} 项待修复` : ''}；覆盖 ${categories.length} 个操作域。新增补测聚焦多标签、文件/工作区、版本/备份、书签/折叠、视图/大纲、检查/组件、模板/打印、取消/拒绝/损坏数据等异常路径，以及复制、粘贴、撤销、重做、源码切换的操作顺序矩阵；进一步把同一组操作放进 25 种块级/行内格式与嵌套格式的光标上下文中复测，补齐 16 种代码块变体与 4 类特殊围栏，并新增 10 种表格语法变体与 9 类表格增强操作。</p></div>
+    <div><h2>结论：${fail ? '存在失败项，需修复后复测' : '用户操作全部通过'}</h2><p>${checks.length} 项用户操作检查，${pass} 项通过${fail ? `，${fail} 项待修复` : ''}；覆盖 ${categories.length} 个操作域。新增补测聚焦多标签、文件/工作区、版本/备份、书签/折叠、视图/大纲、检查/组件、模板/打印、取消/拒绝/损坏数据等异常路径，以及复制、粘贴、撤销、重做、源码切换的操作顺序矩阵；进一步把同一组操作放进 25 种块级/行内格式与嵌套格式的光标上下文中复测，补齐 16 种代码块变体与 4 类特殊围栏，新增 10 种表格语法变体与 9 类表格增强操作，并对每种语法执行三种粘贴/撤销/重做/源码顺序。</p></div>
     <div class="seal">${pass} / ${checks.length} PASS</div>
   </div>
 
@@ -239,7 +239,7 @@ details.cat summary::-webkit-details-marker{display:none}
   <section id="findings">
     <div class="sec-head"><h2>02 · 本轮补测范围</h2><span class="note">从 ${BASE_TESTS} 条主路径扩展到 ${testCount} 条操作流程</span></div>
     <div class="finding">
-      <div class="box fix"><h3>新增 ${testCount - BASE_TESTS} 条操作流程</h3><p>多标签右键与快捷键、打开/另存为/自动保存、工作区文件树、版本快照/预览/恢复、本地备份、书签、标题折叠、视图模式、右侧大纲、Markdown 检查、表格右键、Mermaid 编辑、模板与打印；并补入取消关闭/另存为、外部修改覆盖取消、损坏备份拒绝、只读保护、异常 Markdown 等失败路径，以及 48 组四操作全排列、跨模式/跨标签顺序边界，和 25 种格式光标 × 3 种顺序的 75 组格式内组合；另补 16 种代码块 × 3 种顺序的 48 组，markmap/wavedrom/chart/function_plot 特殊围栏的编辑、源码往返与撤销，以及 10 种表格语法 × 源码往返与 9 类表格增强操作（对齐、resize、行列移动、区域/TSV/HTML/CSV 粘贴、宽表滚动、引用内加行）。</p><div class="small">用户旅程检查从 ${BASE_CHECKS} 项增至 ${checks.length} 项；新增 ${checks.length - BASE_CHECKS} 项断言。</div></div>
+      <div class="box fix"><h3>新增 ${testCount - BASE_TESTS} 条操作流程</h3><p>多标签右键与快捷键、打开/另存为/自动保存、工作区文件树、版本快照/预览/恢复、本地备份、书签、标题折叠、视图模式、右侧大纲、Markdown 检查、表格右键、Mermaid 编辑、模板与打印；并补入取消关闭/另存为、外部修改覆盖取消、损坏备份拒绝、只读保护、异常 Markdown 等失败路径，以及 48 组四操作全排列、跨模式/跨标签顺序边界，和 25 种格式光标 × 3 种顺序的 75 组格式内组合；另补 16 种代码块 × 3 种顺序的 48 组，markmap/wavedrom/chart/function_plot 特殊围栏的编辑、源码往返与撤销，以及 10 种表格语法 × 3 种操作顺序、9 类表格增强操作（对齐、resize、行列移动、区域/TSV/HTML/CSV 粘贴、宽表滚动、引用内加行）。</p><div class="small">用户旅程检查从 ${BASE_CHECKS} 项增至 ${checks.length} 项；新增 ${checks.length - BASE_CHECKS} 项断言。</div></div>
       <div class="box bug"><h3>补上的测试盲区</h3><p>旧版用户旅程未触达多标签生命周期、真实文件句柄、工作区、版本恢复、备份结构、视图模式与组件编辑。本次用 fake handle、fake directory 和固定 fixture 补齐，全部可在一次运行中回归。</p><div class="small">实现复用 p1n/p1d/p1f 的 fake handle 与 fixture 模式。</div></div>
     </div>
   </section>

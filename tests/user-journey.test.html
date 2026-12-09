@@ -218,6 +218,12 @@ function tableEl(){return q('#editor .table-block table');}
 function tableRows(){return tableEl()?Array.from(tableEl().querySelectorAll('tr')):[];}
 function tableCell(r,c){const row=tableRows()[r];return row&&row.children[c]||null;}
 async function focusTableCell(r,c){const cell=tableCell(r,c);if(!cell)return null;cell.focus({preventScroll:true});A.setCaret(cell,0);await settle();return cell;}
+
+async function pasteInTableCell(r,c,text){
+  const cell=await focusTableCell(r,c);if(!cell)throw new Error('找不到表格单元格');
+  const dt=new W.DataTransfer();dt.setData('text/plain',text);
+  cell.dispatchEvent(new W.ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));await settle();
+}
 async function pasteAtTarget(text){
   text=text||'X';
   if(!selectVisibleText('TARGET'))throw new Error('找不到 TARGET');
@@ -1233,6 +1239,38 @@ async function run(){
       const base=mdTail();
       await opSource();
       eq('表格变体',label+' 源码往返稳定','源码 → 渲染',base,mdTail());
+    });
+  });
+
+  // 表格语法变体 × 三种操作顺序：粘贴、撤销、重做、源码往返
+  const TABLE_ORDERS=[
+    ['粘贴→撤销→重做→源码',async(mark,file,fixture)=>{
+      resetOne(file,fixture);await sleep(120);await pasteInTableCell(1,0,mark);
+      ok('表格顺序','粘贴写入单元格','paste',String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
+      A.undo();await settle();ok('表格顺序','撤销移除粘贴','undo',!String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
+      A.redo();await settle();ok('表格顺序','重做恢复粘贴','redo',String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
+      await opSource();ok('表格顺序','源码往返保留粘贴','source',String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
+    }],
+    ['源码→粘贴→撤销→重做',async(mark,file,fixture)=>{
+      resetOne(file,fixture);await sleep(120);await opSource();
+      ok('表格顺序','源码往返后表格仍在','source',!!tableEl());
+      await pasteInTableCell(1,0,mark);ok('表格顺序','源码往返后粘贴','paste',String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
+      A.undo();await settle();ok('表格顺序','粘贴后撤销','undo',!String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
+      A.redo();await settle();ok('表格顺序','撤销后重做','redo',String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
+    }],
+    ['粘贴→源码→撤销→重做',async(mark,file,fixture)=>{
+      resetOne(file,fixture);await sleep(120);await pasteInTableCell(1,0,mark);
+      ok('表格顺序','粘贴后切换源码','paste',String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
+      await opSource();ok('表格顺序','源码往返保留内容','source',String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
+      A.undo();await settle();ok('表格顺序','源码往返后撤销','undo',!String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
+      A.redo();await settle();ok('表格顺序','源码往返后重做','redo',String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
+    }],
+  ];
+  TABLE_ORDERS.forEach(([orderLabel,runOrder],oi)=>{
+    TABLE_VARIANTS.forEach(([label],vi)=>{
+      test('表格顺序','变体'+String(vi+1).padStart(2,'0')+' '+orderLabel,'表格语法 '+label+' → '+orderLabel,async()=>{
+        await runOrder('ZQ'+(vi+1)+''+(oi+1),'table-seq-'+String(vi+1).padStart(2,'0')+'-'+oi+'.md',TABLE_VARIANTS[vi][1]);
+      });
     });
   });
 
