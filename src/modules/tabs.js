@@ -116,6 +116,10 @@ export function restoreTabsFromSession(){
     doc.filename=(rec&&rec.filename)||t.filename||doc.filename||'untitled.md';
     doc.currentPath=(rec&&rec.currentPath)||t.currentPath||doc.currentPath||'';
     doc.md=rec?rec.md:doc.md||'';
+    // 恢复草稿后必须丢弃旧 DOM 缓存：同一页面内恢复会话时，旧 editorRoot 仍是
+    // 恢复前的内容，attachEditorDom 会把过期 DOM 直接挂回去，正文看起来没有被恢复。
+    doc.editorRoot=null;
+    doc.domCacheSize=0;
     doc.lastDraftMd=rec?rec.md:null;
     doc.dirty=!!(rec&&rec.dirty);
     doc.lastSavedMd=doc.dirty?null:doc.md;

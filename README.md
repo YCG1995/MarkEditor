@@ -4,7 +4,7 @@
 
 一个 HTML 文件就是全部：无需安装、无需联网、无需注册，双击即用。支持数学公式、Mermaid 图表、多主题、导出 Word/HTML/PDF、本地工作区直读直写。
 
-[![version](https://img.shields.io/badge/version-2.9.32-blue)](https://github.com/YCG1995/MarkEditor/releases)
+[![version](https://img.shields.io/badge/version-2.9.33-blue)](https://github.com/YCG1995/MarkEditor/releases)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![platform](https://img.shields.io/badge/platform-cross--platform-orange)](#下载)
 [![online](https://img.shields.io/badge/在线体验-MarkEditor-brightgreen)](#在线体验)
@@ -36,7 +36,7 @@
 | Linux arm64 | [MarkEditor-2.9.6-linux-arm64.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.9.6/MarkEditor-2.9.6-linux-arm64.tar.gz) |
 | Linux armhf | [MarkEditor-2.9.6-linux-armhf.tar.gz](https://github.com/YCG1995/MarkEditor/releases/download/v2.9.6/MarkEditor-2.9.6-linux-armhf.tar.gz) |
 
-> 在线版与源码已更新到 v2.9.32；桌面安装包最新发布仍为 v2.9.6，新的安装包会随下个桌面版本发布。
+> 在线版与源码已更新到 v2.9.33；桌面安装包最新发布仍为 v2.9.6，新的安装包会随下个桌面版本发布。
 
 更多版本见 [Releases](https://github.com/YCG1995/MarkEditor/releases)。各版本变更见 [release-notes](https://github.com/YCG1995/MarkEditor/tree/main/docs/release-notes)。SHA256 校验和见 [SHA256SUMS.txt](https://github.com/YCG1995/MarkEditor/releases/download/v2.9.6/SHA256SUMS.txt)。
 

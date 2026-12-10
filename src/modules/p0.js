@@ -225,7 +225,7 @@ function outlineData(tab){
     const heads=$$('th',t).slice(0,4).map(th=>th.textContent.trim()).filter(Boolean);
     return {label:heads.length?heads.join(' · '):('表格 '+(i+1)),target:t};
   });
-  if(tab==='code')return $$('.codeblock,.mermaid-block',editor).map((b,i)=>{
+  if(tab==='code')return $$('.codeblock,.mermaid-block,.fence-block',editor).map((b,i)=>{
     const lang=b.dataset.lang||(b.classList.contains('mermaid-block')?'mermaid':'code');
     const first=(b.dataset.code||($('code',b)&&$('code',b).textContent)||'').split('\n').find(Boolean)||'';
     return {label:lang+(first?' · '+first.slice(0,30):''),target:b};

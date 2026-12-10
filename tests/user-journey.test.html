@@ -2683,6 +2683,164 @@ async function run(){
     clickEl(q('[data-p0-hk-resetall]'));clickEl(q('[data-p0-hk-close]'));await settle();
   });
 
+
+  test('P2 长尾','特殊围栏：四个插入菜单生成、渲染与编辑框','插入 → 思维导图 / 时序图 / 图表 / 函数图',async()=>{
+    const specs=[
+      {cmd:'markmapblock',lang:'markmap',name:'思维导图',marker:'me-markmap',needle:'中心主题'},
+      {cmd:'wavedromblock',lang:'wavedrom',name:'数字时序图',marker:'me-wavedrom',needle:'"signal"'},
+      {cmd:'chartblock',lang:'chart',name:'图表',marker:'me-chart',needle:'Q1'},
+      {cmd:'functionplotblock',lang:'function_plot',name:'函数图',marker:'me-function-plot',needle:'sin(x)'},
+    ];
+    for(const spec of specs){
+      resetOne('fence-menu-'+spec.lang+'.md','正文');
+      focusAt(0,1);
+      runMenu('插入',spec.cmd);
+      await waitFor(()=>!!q('#editor .fence-block[data-lang="'+spec.lang+'"]')&&!!q('#editor .'+spec.marker),8000);
+      await settle();
+      const block=q('#editor .fence-block[data-lang="'+spec.lang+'"]');
+      ok('P2 长尾',spec.name+'菜单插入生成围栏','插入 → '+spec.cmd,!!block,block?block.className:'missing');
+      if(!block)continue;
+      eq('P2 长尾',spec.name+'语言标记写入区块','data-lang',spec.lang,block.dataset.lang);
+      ok('P2 长尾',spec.name+'使用内置模板','dataset.code 含模板特征',String(block.dataset.code||'').includes(spec.needle),String(block.dataset.code||'').slice(0,100));
+      ok('P2 长尾',spec.name+'实际渲染组件','.'+spec.marker,!!block.querySelector('.'+spec.marker),block.querySelector('.fence-output')?block.querySelector('.fence-output').className:'no-output');
+      ok('P2 长尾',spec.name+'源码保留围栏','正文含 ```'+spec.lang,md().includes('```'+spec.lang),md().slice(0,120));
+      const toggle=block.querySelector('.fence-toggle');
+      const area=block.querySelector('.fence-edit');
+      ok('P2 长尾',spec.name+'提供编辑按钮','.fence-toggle',!!toggle&&!!area);
+      if(toggle&&area){
+        clickEl(toggle);await settle();
+        ok('P2 长尾',spec.name+'编辑框展开','.fence-edit 非 hidden',!area.hidden,'hidden='+area.hidden);
+        clickEl(toggle);await settle();
+        ok('P2 长尾',spec.name+'完成编辑收起','.fence-edit hidden',area.hidden,'hidden='+area.hidden);
+      }
+    }
+  });
+
+  test('P2 长尾','视图开关：动作栏、隐藏图片、非当前块模糊、侧栏与右纲数据源','视图 → 动作栏 / 隐图 / 模糊 / 侧栏 / 右侧大纲',async()=>{
+    resetOne('view-p2.md','# 标题\n\n正文\n\n![示例](data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=)\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n```js\nconst a=1;\n```\n\n```markmap\n# 中心\n```');
+    A.toggleReadOnly(false);A.toggleNoImage(false);A.toggleBlur(false);A.toggleRightOutline(false);
+    await settle();
+    const dock=q('#p0-actions');
+    const dockBefore=!!dock&&dock.classList.contains('show');
+    runMenu('视图','actionDock');await settle();
+    ok('P2 长尾','动作栏菜单切换显示','#p0-actions.show',!!dock&&dock.classList.contains('show')===!dockBefore,dock&&dock.className);
+    eq('P2 长尾','动作栏状态持久化','me-p0-actions-visible',dockBefore?'0':'1',W.localStorage.getItem('me-p0-actions-visible'));
+    runMenu('视图','actionDock');await settle();
+    ok('P2 长尾','动作栏再次切换恢复','show='+dockBefore,!!dock&&dock.classList.contains('show')===dockBefore,dock&&dock.className);
+
+    const wrap=q('#editor .md-img'),img=wrap&&wrap.querySelector('img');
+    runMenu('视图','noImage');await settle();
+    ok('P2 长尾','隐藏图片写入视图状态','noImage=true',S().view.noImage===true,JSON.stringify(S().view));
+    ok('P2 长尾','隐藏图片应用到 body','body.p0-no-image',D.body.classList.contains('p0-no-image'));
+    ok('P2 长尾','隐藏后图片不可见','computed display=none',!!img&&W.getComputedStyle(img).display==='none',img&&W.getComputedStyle(img).display);
+    eq('P2 长尾','隐藏图片保留 alt 占位','隐藏后读取 data-alt','示例',wrap&&wrap.dataset.alt);
+    runMenu('视图','noImage');await settle();
+    ok('P2 长尾','恢复显示图片','body 不含 p0-no-image',!D.body.classList.contains('p0-no-image'));
+    ok('P2 长尾','恢复后图片可见','computed display!=none',!!img&&W.getComputedStyle(img).display!=='none',img&&W.getComputedStyle(img).display);
+
+    focusAt(0,1);await settle();
+    runMenu('视图','blurMode');await settle();
+    ok('P2 长尾','非当前块模糊状态开启','blur=true',S().view.blur===true,JSON.stringify(S().view));
+    const other=qa('#editor > .md-block').find(b=>!b.classList.contains('active')&&!b.classList.contains('table-block'));
+    const otherFilter=other&&W.getComputedStyle(other).filter;
+    ok('P2 长尾','非当前块应用 CSS 模糊','filter 非 none',!!otherFilter&&otherFilter!=='none',otherFilter||'no-block');
+    runMenu('视图','blurMode');await settle();
+    ok('P2 长尾','关闭非当前块模糊','body 不含 p0-blur',!D.body.classList.contains('p0-blur'));
+
+    runMenu('视图','rightOutline');await settle();await sleep(160);
+    ok('P2 长尾','右侧大纲打开','#right-outline.show',q('#right-outline').classList.contains('show'));
+    eq('P2 长尾','右侧大纲标题页签默认','rightTab','headings',S().view.rightTab);
+    ok('P2 长尾','标题页签有条目','.p0-ro-item>=1',qa('#right-outline .p0-ro-item').length>=1,String(qa('#right-outline .p0-ro-item').length));
+    const clickOutlineTab=async tab=>{const b=qa('#right-outline .p0-ro-tab').find(x=>x.dataset.tab===tab);if(b){clickEl(b);await sleep(180);}return b;};
+    await clickOutlineTab('images');
+    eq('P2 长尾','右纲图片页签激活','tab=images','images',S().view.rightTab);
+    eq('P2 长尾','右纲图片页签条目数','1',1,qa('#right-outline .p0-ro-item').length);
+    const imgItem=q('#right-outline .p0-ro-item');if(imgItem){clickEl(imgItem);await settle();}
+    ok('P2 长尾','右纲点击图片打开灯箱','#lightbox.show',q('#lightbox').classList.contains('show'),q('#lightbox').className);
+    q('#lightbox').click();await settle();
+    await clickOutlineTab('tables');
+    eq('P2 长尾','右纲表格页签激活','tab=tables','tables',S().view.rightTab);
+    eq('P2 长尾','右纲表格页签条目数','1',1,qa('#right-outline .p0-ro-item').length);
+    await clickOutlineTab('code');
+    eq('P2 长尾','右纲代码页签激活','tab=code','code',S().view.rightTab);
+    ok('P2 长尾','右纲代码页签包含普通代码块','列表含 js',q('#right-outline').textContent.includes('js'),q('#right-outline').textContent.slice(0,220));
+    ok('P2 长尾','右纲代码页签包含特殊围栏','列表含 markmap',q('#right-outline').textContent.includes('markmap'),q('#right-outline').textContent.slice(0,220));
+    await sleep(600);
+    const activeDraftKey='me-draft'+(A.DocStore.activeId==='doc-1'?'':':'+A.DocStore.activeId);
+    let draft=null;try{draft=JSON.parse(W.localStorage.getItem(activeDraftKey)||'null');}catch(e){}
+    eq('P2 长尾','右纲页签写入草稿','保存后读取草稿','code',draft&&draft.view&&draft.view.rightTab);
+    runMenu('视图','rightOutline');await settle();
+    const sidebarBefore=q('#sidebar').classList.contains('collapsed');
+    runMenu('视图','sidebar');await settle();
+    ok('P2 长尾','侧栏菜单切换折叠状态','collapsed='+!sidebarBefore,q('#sidebar').classList.contains('collapsed')===!sidebarBefore,q('#sidebar').className);
+    runMenu('视图','sidebar');await settle();
+    ok('P2 长尾','侧栏再次切换恢复','collapsed='+sidebarBefore,q('#sidebar').classList.contains('collapsed')===sidebarBefore,q('#sidebar').className);
+  });
+
+  test('P2 长尾','多标签会话：保存两条草稿、污染后恢复与标签内容','文件 → 新建标签 → 编辑 → saveSession → restoreTabsFromSession',async()=>{
+    for(const k of Object.keys(W.localStorage))if(k.startsWith('me-draft'))W.localStorage.removeItem(k);
+    resetOne('session-a.md','# 会话 A\n\n第一页');
+    const firstId=A.listTabs()[0].id;
+    runMenu('文件','tabNew');await sleep(200);await settle();rebindEditor();
+    A.loadMarkdown('# 会话 B\n\n第二页');S().filename='session-b.md';A.markDirty();A.captureActiveDoc();
+    const tabsBefore=A.listTabs();
+    const second=tabsBefore.find(t=>t.id!==firstId);
+    ok('P2 长尾','新建标签后存在两个文档','tabs=2',tabsBefore.length===2,String(tabsBefore.length));
+    ok('P2 长尾','新标签写入第二页','active md 含第二页',md().includes('第二页'),md().slice(0,80));
+    ok('P2 长尾','自动草稿开关为开','autoDraft=true',S().settings.markdown.autoDraft===true,String(S().settings.markdown.autoDraft));
+    const saved=A.saveSession();
+    ok('P2 长尾','saveSession 返回两条标签','saved.tabs=2',!!saved&&saved.tabs.length===2,saved&&String(saved.tabs.length));
+    const secondKey='me-draft:'+(second&&second.id);
+    const secondDraft=JSON.parse(W.localStorage.getItem(secondKey)||'null');
+    ok('P2 长尾','第二页草稿已写入','me-draft:'+second.id,!!secondDraft&&String(secondDraft.md).includes('第二页'),W.localStorage.getItem(secondKey));
+    const raw=JSON.parse(W.localStorage.getItem('me-session-v2')||'null');
+    ok('P2 长尾','会话写入 localStorage','me-session-v2 两条',!!raw&&raw.tabs.length===2,raw&&JSON.stringify(raw.tabs.map(t=>t.filename)));
+    ok('P2 长尾','会话活动标签指向第二页','activeId='+(second&&second.id),!!raw&&raw.activeId===(second&&second.id),raw&&raw.activeId);
+    A.loadMarkdown('# 被污染');A.markDirty();A.captureActiveDoc();
+    ok('P2 长尾','恢复前当前内容已被污染','含被污染',md().includes('被污染'),md().slice(0,80));
+    const restored=A.restoreTabsFromSession();await settle();rebindEditor();
+    ok('P2 长尾','restoreTabsFromSession 返回成功','true',restored===true,String(restored));
+    eq('P2 长尾','恢复后标签数','2',2,A.listTabs().length);
+    ok('P2 长尾','恢复后活动内容回到第二页','含第二页',md().includes('第二页'),md().slice(0,80));
+    eq('P2 长尾','恢复后文件名','session-b.md','session-b.md',S().filename);
+    const first=A.listTabs().find(t=>t.filename==='session-a.md')||A.listTabs()[0];
+    clickTab(first.id);await settle();await sleep(100);rebindEditor();
+    ok('P2 长尾','切回第一标签恢复第一页','含第一页',md().includes('第一页'),md().slice(0,80));
+    eq('P2 长尾','第一标签文件名','session-a.md','session-a.md',S().filename);
+  });
+
+  test('P2 长尾','自动保存：无感写盘、关闭开关、外部修改暂停与手动恢复','已有句柄 + 编辑等待自动保存 → 外部修改 → 文件→保存',async()=>{
+    resetOne('autosave-flow.md','# 自动保存流程\n\n初始');
+    const made=makeFileHandle('autosave-flow.md','# 自动保存流程\n\n初始');
+    S().fileHandle=made.handle;S().filename='autosave-flow.md';S().lastSavedMtime=made.state.lastModified;S().settings.markdown.autoSave=true;
+    try{
+      focusAt(1,2);await settle();typeText('X');await sleep(6800);await settle();
+      ok('P2 长尾','编辑后自动保存无需点击','磁盘文本含 X',made.state.text.includes('X'),made.state.text.slice(0,80));
+      ok('P2 长尾','自动保存清除脏状态','dirty=false',S().dirty===false,String(S().dirty));
+      ok('P2 长尾','自动保存记录时间','lastAutoSaveAt>0',S().lastAutoSaveAt>0,String(S().lastAutoSaveAt));
+
+      const beforeDisabled=made.state.text;
+      S().settings.markdown.autoSave=false;
+      focusAt(1,2);await settle();typeText('Z');await sleep(6600);await settle();
+      ok('P2 长尾','关闭自动保存后不再写盘','磁盘不含 Z',!made.state.text.includes('Z')&&made.state.text===beforeDisabled,made.state.text.slice(0,80));
+      ok('P2 长尾','关闭自动保存仍保持脏状态','dirty=true',S().dirty===true,String(S().dirty));
+      S().settings.markdown.autoSave=true;
+
+      made.state.lastModified=99;
+      focusAt(1,2);await settle();typeText('Y');await sleep(6800);await settle();
+      ok('P2 长尾','外部修改触发自动保存暂停','autosavePaused=true',S().autosavePaused===true,String(S().autosavePaused));
+      ok('P2 长尾','外部修改暂停有可见提示','toast 含其他程序修改',qa('#toast-wrap .toast').some(x=>x.textContent.includes('其他程序修改')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+      ok('P2 长尾','外部修改暂停不覆盖磁盘','磁盘不含 Y',!made.state.text.includes('Y'),made.state.text.slice(0,80));
+
+      made.state.lastModified=S().lastSavedMtime;S().autosavePaused=false;clearToasts();
+      runMenu('文件','save');await sleep(900);await settle();
+      ok('P2 长尾','手动保存恢复写入','磁盘含 Y',made.state.text.includes('Y'),made.state.text.slice(0,80));
+      ok('P2 长尾','手动保存清除暂停与脏状态','dirty=false / paused=false',S().dirty===false&&S().autosavePaused===false,String(S().dirty)+'/'+String(S().autosavePaused));
+    }finally{
+      S().fileHandle=null;S().lastSavedMtime=0;S().autosavePaused=false;S().dirty=false;S().settings.markdown.autoSave=true;
+    }
+  });
+
   // 运行全部测试
   for(const t of T){
     progress(t.category+' / '+t.name);
