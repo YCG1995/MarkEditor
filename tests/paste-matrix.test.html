@@ -75,7 +75,8 @@ async function run(){
     ok('无活动块粘贴安全忽略',w.ME.serialize()===beforeTail);
     w.ME.loadMarkdown('```js\nconst a = 1;\n```');await sleep(300);await frame();
     const cb=d.querySelector('#editor .md-block[data-type="codeblock"]');
-    cb.focus();w.ME.setCaret(cb,0);T.insertTextAtCaret('line');await sleep(250);
+    const codeRoot=cb.querySelector('code')||cb;
+    codeRoot.focus();w.ME.setCaret(codeRoot,0);T.insertTextAtCaret('line');await sleep(250);
     ok('代码块粘贴走源码编辑',w.ME.serialize().includes('line')&&w.ME.serialize().includes('const a = 1;'),w.ME.serialize().slice(0,100));
 
     // 拖放：文本、URI 图片、文件打开、遮罩

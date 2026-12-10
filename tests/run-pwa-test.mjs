@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url';
 const HERE=path.dirname(fileURLToPath(import.meta.url));
 const ROOT=path.resolve(HERE,'..');
 const SITE=path.join(ROOT,'_site');
-const EDGE=['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].find(p=>fs.existsSync(p));
-if(!EDGE){console.error('未找到 msedge.exe');process.exit(2);}
+const EDGE=[process.env.ME_BROWSER,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe','/usr/local/bin/chromium','/usr/bin/chromium','/usr/bin/google-chrome'].find(p=>p&&fs.existsSync(p));
+if(!EDGE){console.error('未找到可用浏览器（msedge/chromium）');process.exit(2);}
 if(!fs.existsSync(path.join(SITE,'index.html'))){console.error('缺少 _site/index.html，请先运行 npm run build:pwa');process.exit(2);}
 
 const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.webmanifest':'application/manifest+json; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.svg':'image/svg+xml'};
@@ -75,7 +75,7 @@ async function main(){
   const debugPort=await freePort();
   const profile=path.join(ROOT,'.devin','pwa-test-profile');
   fs.rmSync(profile,{recursive:true,force:true});fs.mkdirSync(profile,{recursive:true});
-  const proc=spawn(EDGE,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check',`--remote-debugging-port=${debugPort}`,`--user-data-dir=${profile}`,'about:blank'],{stdio:['ignore','ignore','pipe'],windowsHide:true});
+  const proc=spawn(EDGE,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check',...(process.platform==='linux'?['--no-sandbox']:[]),`--remote-debugging-port=${debugPort}`,`--user-data-dir=${profile}`,'about:blank'],{stdio:['ignore','ignore','pipe'],windowsHide:true});
   const stderr=[];proc.stderr.on('data',b=>stderr.push(String(b)));
   let cdp;
   try{

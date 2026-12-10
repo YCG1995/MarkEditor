@@ -107,6 +107,23 @@ function contextmenuEvent(){
   return new W.MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:240,clientY:240});
 }
 function clearToasts(){const w=q('#toast-wrap');if(w)w.innerHTML='';}
+async function enterSource(text){
+  if(!S().sourceMode){runMenu('视图','source');await settle();await sleep(100);}
+  ta=D.getElementById('source-area');ta.value=String(text==null?'':text);
+  ta.focus();ta.setSelectionRange(0,ta.value.length);
+}
+async function applySourceCommand(menu,cmd,text){
+  if(!S().sourceMode){runMenu('视图','source');await settle();await sleep(100);}
+  ta=D.getElementById('source-area');ta.value=String(text==null?'':text);
+  ta.focus();ta.setSelectionRange(0,ta.value.length);
+  runMenu(menu,cmd);await settle();
+  return ta.value;
+}
+async function noteCursorAt(i){
+  focusAt(i,0);D.dispatchEvent(new W.Event('selectionchange'));
+  await sleep(360);
+}
+function activeBlockIndex(){const b=A.activeBlock?A.activeBlock():S().activeBlock;return vb().indexOf(b);}
 async function withDownloads(fn){
   const proto=W.HTMLAnchorElement.prototype,old=proto.click,got=[];
   proto.click=function(){
@@ -2838,6 +2855,331 @@ async function run(){
       ok('P2 长尾','手动保存清除暂停与脏状态','dirty=false / paused=false',S().dirty===false&&S().autosavePaused===false,String(S().dirty)+'/'+String(S().autosavePaused));
     }finally{
       S().fileHandle=null;S().lastSavedMtime=0;S().autosavePaused=false;S().dirty=false;S().settings.markdown.autoSave=true;
+    }
+  });
+
+  test('P3 菜单长尾','文件菜单：打开文件、另存为、版本历史、模板保存、刷新工作区与欢迎文档','文件菜单长尾入口逐项点击',async()=>{
+    resetOne('p3-file-start.md','# 起点');
+    const oldOpen=W.showOpenFilePicker;
+    const opened=makeFileHandle('p3-open-menu.md','# 菜单打开\n\n来自选择器');
+    W.showOpenFilePicker=async()=>[opened.handle];
+    try{
+      const before=A.listTabs().length;
+      runMenu('文件','openFile');
+      const ready=await waitFor(()=>A.listTabs().length>before&&md().includes('来自选择器'),6000);
+      await settle();rebindEditor();
+      ok('P3 菜单长尾','打开文件菜单项存在','[data-cmd="openFile"]',!!q('[data-cmd="openFile"]'));
+      ok('P3 菜单长尾','打开文件生成新标签','tabs '+before+' -> '+A.listTabs().length,ready,String(A.listTabs().length));
+      ok('P3 菜单长尾','打开文件正文来自选择器','含 来自选择器',md().includes('来自选择器'),md().slice(0,100));
+      eq('P3 菜单长尾','打开文件文件名','p3-open-menu.md','p3-open-menu.md',S().filename);
+      ok('P3 菜单长尾','打开文件保留文件句柄','fileHandle 已绑定',S().fileHandle===opened.handle,'handle='+!!S().fileHandle);
+    }finally{
+      if(oldOpen)W.showOpenFilePicker=oldOpen;else try{delete W.showOpenFilePicker;}catch(e){}
+    }
+
+    resetOne('p3-saveas-source.md','# 另存为源');
+    const saved=makeFileHandle('p3-saveas-target.md','旧内容');
+    let saveOpts=null;const oldSave=W.showSaveFilePicker;
+    W.showSaveFilePicker=async opts=>{saveOpts=opts;return saved.handle;};
+    try{
+      runMenu('文件','saveAs');await sleep(500);await settle();
+      ok('P3 菜单长尾','另存为调用文件选择器','showSaveFilePicker',!!saveOpts,JSON.stringify(saveOpts&&saveOpts.types));
+      ok('P3 菜单长尾','另存为写入选择的目标','磁盘文本含 另存为源',saved.state.text.includes('另存为源'),saved.state.text.slice(0,100));
+      eq('P3 菜单长尾','另存为文件名切到目标','p3-saveas-target.md','p3-saveas-target.md',S().filename);
+      ok('P3 菜单长尾','另存为完成后清除脏状态','dirty=false',S().dirty===false,String(S().dirty));
+    }finally{
+      if(oldSave)W.showSaveFilePicker=oldSave;else try{delete W.showSaveFilePicker;}catch(e){}
+    }
+
+    const verName='p3-ver-'+Date.now()+'.md';
+    resetOne(verName,'# 版本一\n\n旧正文');
+    runMenu('文件','versionHistory');
+    await waitFor(()=>q('#version-modal')&&q('#version-modal').classList.contains('show'),5000);await settle();
+    ok('P3 菜单长尾','版本历史菜单打开面板','#version-modal.show',q('#version-modal').classList.contains('show'));
+    eq('P3 菜单长尾','版本面板显示当前文件名',verName,verName,q('#version-doc-name').textContent);
+    const snap=q('#version-snapshot');
+    if(snap){clickEl(snap);await waitFor(()=>qa('#version-list .version-item').length>0,6000);await settle();}
+    ok('P3 菜单长尾','立即创建快照生成版本项','.version-item >= 1',qa('#version-list .version-item').length>=1,String(qa('#version-list .version-item').length));
+    ok('P3 菜单长尾','版本项包含手动快照标签','textContent 含 手动快照',q('#version-list').textContent.includes('手动快照'),q('#version-list').textContent.slice(0,120));
+    const restore=q('#version-list [data-act="restore"]');
+    if(restore){
+      A.loadMarkdown('# 版本二\n\n新正文');A.markDirty();await settle();
+      clickEl(restore);await sleep(500);await settle();rebindEditor();
+    }
+    ok('P3 菜单长尾','恢复版本回到旧正文','含 版本一',md().includes('版本一'),md().slice(0,100));
+    ok('P3 菜单长尾','恢复版本后面板关闭','#version-modal 不含 show',!q('#version-modal').classList.contains('show'));
+    q('#version-modal')?.classList.remove('show');
+
+    resetOne('p3-template-source.md','# 模板正文\n\n模板内容');
+    W.localStorage.removeItem('me-p0-templates');
+    const oldPrompt=W.prompt;W.prompt=()=> 'P3 自定义模板';
+    try{runMenu('文件','templateSave');await settle();}
+    finally{W.prompt=oldPrompt;}
+    const tplRaw=W.localStorage.getItem('me-p0-templates');
+    ok('P3 菜单长尾','保存当前文档为模板写入存储','me-p0-templates 含模板名',!!tplRaw&&tplRaw.includes('P3 自定义模板'),tplRaw&&tplRaw.slice(0,160));
+    runMenu('文件','templateNew');await settle();
+    ok('P3 菜单长尾','从模板新建打开模板面板','#p0-template-modal.show',q('#p0-template-modal').classList.contains('show'));
+    ok('P3 菜单长尾','模板面板出现刚保存的模板','文本含 P3 自定义模板',q('#p0-template-modal').textContent.includes('P3 自定义模板'),q('#p0-template-modal').textContent.slice(0,200));
+    q('#p0-template-modal [data-p0-tpl-close]')?.click();
+    W.localStorage.removeItem('me-p0-templates');
+
+    const ws=makeDir('p3-refresh-'+Date.now());ws.addFile('refresh-target.md','# 刷新目标');
+    await bindWorkspaceRoot(ws);
+    runMenu('文件','refreshWorkspace');await settle();
+    ok('P3 菜单长尾','刷新工作区后文件树含目标文件','treeRow(refresh-target.md)',!!treeRow('refresh-target.md'),qa('#file-tree .tree-row').map(x=>x.dataset.path).join('|'));
+    eq('P3 菜单长尾','刷新工作区不改变当前文件名','p3-template-source.md','p3-template-source.md',S().filename);
+    S().workspaceRoot=null;S().dirHandle=null;S().workspaceWritable=false;
+    try{await A.refreshFileTree();}catch(e){}
+
+    resetOne('p3-welcome.md','# 临时');
+    runMenu('帮助','welcome');await settle();
+    ok('P3 菜单长尾','欢迎文档加载到正文','welcome-doc class',D.body.classList.contains('welcome-doc'),D.body.className);
+    ok('P3 菜单长尾','欢迎文档正文非空','md 长度 > 100',md().length>100,String(md().length));
+    eq('P3 菜单长尾','欢迎文档文件名回到未命名','untitled.md','untitled.md',S().filename);
+    A.setWelcomeDoc(false);
+  });
+
+  test('P3 菜单长尾','编辑与格式菜单：光标历史、文本转换、文字样式、格式增强与行内格式','编辑/格式菜单逐项点击',async()=>{
+    resetOne('p3-nav.md','# 一\n\n甲\n\n乙');await sleep(250);
+    await noteCursorAt(0);await noteCursorAt(1);await noteCursorAt(2);
+    runMenu('编辑','navBack');await settle();
+    eq('P3 菜单长尾','光标后退回到上一个块','index=1',1,activeBlockIndex());
+    runMenu('编辑','navBack');await settle();
+    eq('P3 菜单长尾','光标再次后退到最早块','index=0',0,activeBlockIndex());
+    runMenu('编辑','navForward');await settle();
+    eq('P3 菜单长尾','光标前进回到中间块','index=1',1,activeBlockIndex());
+
+    const tx=async(cmd,input,expected)=>{
+      resetOne('p3-tx-'+cmd+'.md','# 占位');
+      const got=await applySourceCommand('格式',cmd,input);
+      eq('P3 菜单长尾','文本转换：'+cmd,cmd,expected,got);
+    };
+    await tx('textUpper','hello World','HELLO WORLD');
+    await tx('textLower','HELLO World','hello world');
+    await tx('textTitle','hello world','Hello World');
+    await tx('textFullWidth','ABC 123!','ＡＢＣ　１２３！');
+    await tx('textHalfWidth','ＡＢＣ　１２３！','ABC 123!');
+    await tx('textSortLines','b\na\nc','a\nb\nc');
+    await tx('textUniqueLines','b\na\nb\nc\na','b\na\nc');
+    await tx('textTrimEnds','a  \nb\t\nc','a\nb\nc');
+
+    const sty=async(cmd,input,needle)=>{
+      resetOne('p3-style-'+cmd+'.md','# 占位');
+      const got=await applySourceCommand('格式',cmd,input);
+      ok('P3 菜单长尾','文字样式：'+cmd,needle,got.includes(needle),got);
+    };
+    await sty('styleSuper','word','vertical-align:super');
+    await sty('styleSub','word','vertical-align:sub');
+    await sty('styleFontUp','word','font-size:1.1em');
+    await sty('styleFontDown','word','font-size:0.9em');
+    await sty('styleSpacingUp','word','letter-spacing:1pt');
+    await sty('styleSpacingDown','word','letter-spacing:-1pt');
+    resetOne('p3-style-clear.md','# 占位');
+    await applySourceCommand('格式','styleSuper','word');
+    ta.setSelectionRange(0,ta.value.length);
+    runMenu('格式','styleClear');await settle();
+    eq('P3 菜单长尾','文字样式：清除样式','word','word',ta.value);
+
+    resetOne('p3-format.md','# 格式\n\n正文');await sleep(200);
+    runMenu('格式','formatEnhance');await settle();
+    ok('P3 菜单长尾','格式增强菜单打开面板','#p1h-format-modal.show',q('#p1h-format-modal').classList.contains('show'));
+    ok('P3 菜单长尾','格式增强显示当前换行符','#p1h-eol-current 含 当前',q('#p1h-eol-current').textContent.includes('当前'),q('#p1h-eol-current').textContent);
+    clickEl(q('#p1h-format-modal [data-p1h="eol-crlf"]'));await settle();
+    eq('P3 菜单长尾','格式增强转为 CRLF','State.eol','crlf',S().eol);
+    clickEl(q('#p1h-format-modal [data-p1h="eol-lf"]'));await settle();
+    eq('P3 菜单长尾','格式增强转回 LF','State.eol','lf',S().eol);
+    q('#p1h-format-modal')?.classList.remove('show');
+
+    resetOne('p3-underline.md','# 占位');
+    eq('P3 菜单长尾','下划线菜单包装选区','<u>word</u>','<u>word</u>',await applySourceCommand('格式','underline','word'));
+    resetOne('p3-strike.md','# 占位');
+    eq('P3 菜单长尾','删除线菜单包装选区','~~word~~','~~word~~',await applySourceCommand('格式','strike','word'));
+    resetOne('p3-inlinecode.md','# 占位');
+    eq('P3 菜单长尾','行内代码菜单包装选区','`word`','`word`',await applySourceCommand('格式','inlineCode','word'));
+    resetOne('p3-blank.md','# 占位');
+    const blankOut=await applySourceCommand('格式','removeBlankLines','a\n\n\nb\n\n\n\nc');
+    ok('P3 菜单长尾','移除空行压掉多余空行','含 a/b/c 且无三连换行',blankOut.includes('a')&&blankOut.includes('b')&&blankOut.includes('c')&&!blankOut.includes('\n\n\n'),JSON.stringify(blankOut));
+  });
+
+  test('P3 菜单长尾','段落与插入菜单：H1-H6、任务列表、增加缩进、解包与表格增强','段落/插入菜单逐项点击',async()=>{
+    resetOne('p3-headings.md','标题');await sleep(150);
+    for(let level=1;level<=6;level++){
+      focusAt(0,0);
+      runMenu('段落','h'+level);await settle();
+      const b=vb()[0];
+      eq('P3 菜单长尾','段落菜单设置 H'+level,'data-level',String(level),b&&b.dataset.level);
+      ok('P3 菜单长尾','H'+level+' 写回 Markdown','以 '+('#'.repeat(level))+' 开头',!!b&&A.blockToMd(b).startsWith('#'.repeat(level)+' '),b&&A.blockToMd(b).slice(0,24));
+    }
+
+    resetOne('p3-task.md','任务项');focusAt(0,0);
+    runMenu('段落','task');await settle();
+    const taskBlock=vb()[0];
+    ok('P3 菜单长尾','任务列表生成 task 区块','.md-block.task',!!taskBlock&&taskBlock.classList.contains('task'),taskBlock&&taskBlock.className);
+    ok('P3 菜单长尾','任务列表写回未勾选源码','- [ ] 任务项',md().includes('- [ ] 任务项'),md().slice(0,80));
+
+    resetOne('p3-indent.md','- 一');focusAt(0,0);
+    runMenu('段落','indent');await settle();
+    ok('P3 菜单长尾','增加缩进写出两空格','  - 一',md().includes('  - 一'),md().slice(0,80));
+
+    resetOne('p3-unwrap.md','> 引用文本');focusAt(0,0);
+    runMenu('段落','easyUnwrapBlock');await settle();
+    ok('P3 菜单长尾','解包引用块去掉 >','不含 >',!md().trimStart().startsWith('>')&&md().includes('引用文本'),md().slice(0,100));
+
+    resetOne('p3-table-enhance.md','| A | B |\n| --- | --- |\n| 2 | b |\n| 1 | a |');await sleep(250);
+    const cell=tableCell(1,0);if(cell){cell.focus({preventScroll:true});A.setCaret(cell,0);S().activeBlock=q('#editor .table-block');}
+    await settle();
+    runMenu('插入','tableEnhance');await settle();
+    ok('P3 菜单长尾','表格增强菜单打开弹窗','#p1b-table-modal.show',q('#p1b-table-modal').classList.contains('show'));
+    ok('P3 菜单长尾','表格增强显示数据行','#p1b-table-status 含 2 行',q('#p1b-table-status').textContent.includes('2 行'),q('#p1b-table-status').textContent);
+    const sortBtn=q('#p1b-table-modal [data-col="0"]');
+    ok('P3 菜单长尾','表格增强提供 A 列排序按钮','[data-col="0"]',!!sortBtn);
+    if(sortBtn){sortBtn.click();await settle();}
+    const applyBtn=q('#p1b-table-apply');
+    if(applyBtn){applyBtn.click();await sleep(300);await settle();}
+    const after=md();
+    ok('P3 菜单长尾','表格增强按 A 列升序写回','1 行在 2 行之前',after.indexOf('| 1 | a |')>=0&&after.indexOf('| 1 | a |')<after.indexOf('| 2 | b |'),after.slice(0,180));
+    q('#p1b-table-modal')?.classList.remove('show');
+  });
+
+  test('P3 菜单长尾','视图菜单：文件树/大纲、静态标记、全部折叠、列表折叠、书签、缩放与编号起始','视图菜单逐项点击',async()=>{
+    resetOne('p3-sidebar.md','# 侧栏\n\n正文');
+    runMenu('视图','showFiles');await settle();
+    ok('P3 菜单长尾','显示文件树切到文件面板','#files-pane.active',q('#files-pane').classList.contains('active'));
+    runMenu('视图','showOutline');await settle();
+    ok('P3 菜单长尾','显示大纲切到大纲面板','#outline-pane.active',q('#outline-pane').classList.contains('active'));
+
+    resetOne('p3-markers.md','# 标记\n\n**粗体**');await sleep(180);
+    runMenu('视图','staticMarkers');await settle();
+    ok('P3 菜单长尾','显示 Markdown 标记开启状态','State.view.staticMarkers',S().view&&S().view.staticMarkers===true,JSON.stringify(S().view));
+    ok('P3 菜单长尾','显示 Markdown 标记应用 body class','body.me-show-markers',D.body.classList.contains('me-show-markers'),D.body.className);
+    runMenu('视图','staticMarkers');await settle();
+    ok('P3 菜单长尾','再次点击隐藏 Markdown 标记','无 me-show-markers',!D.body.classList.contains('me-show-markers'));
+
+    resetOne('p3-collapse.md','![图](data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=)\n\n| A | B |\n| --- | --- |\n| 1 | 2 |');await sleep(300);
+    runMenu('视图','collapseAll');await settle();
+    ok('P3 菜单长尾','全部折叠收起图片','.p0-img-collapsed',qa('#editor .md-img.p0-img-collapsed').length>=1,String(qa('#editor .md-img.p0-img-collapsed').length));
+    ok('P3 菜单长尾','全部折叠收起表格','.table-collapsed',qa('#editor .table-block.table-collapsed').length>=1,String(qa('#editor .table-block.table-collapsed').length));
+    runMenu('视图','expandAll');await settle();
+    ok('P3 菜单长尾','全部展开恢复图片','无 p0-img-collapsed',qa('#editor .md-img.p0-img-collapsed').length===0);
+    ok('P3 菜单长尾','全部展开恢复表格','无 table-collapsed',qa('#editor .table-block.table-collapsed').length===0);
+
+    resetOne('p3-list-collapse.md','- 父\n  - 子\n  - 孙');await sleep(250);
+    runMenu('视图','collapseAllLists');await settle();
+    const listBlock=q('#editor .md-block[data-type="list"]');
+    ok('P3 菜单长尾','折叠全部列表写入列表状态','data-p1-list-collapsed=1',!!listBlock&&listBlock.dataset.p1ListCollapsed==='1',listBlock&&listBlock.dataset.p1ListCollapsed);
+    ok('P3 菜单长尾','折叠全部列表隐藏子项','.p1-list-hidden',qa('#editor .md-block.p1-list-hidden').length>=1,String(qa('#editor .md-block.p1-list-hidden').length));
+    runMenu('视图','expandAllLists');await settle();
+    ok('P3 菜单长尾','展开全部列表清除状态','data-p1-list-collapsed 不存在',!!listBlock&&!listBlock.dataset.p1ListCollapsed,listBlock&&listBlock.dataset.p1ListCollapsed);
+
+    resetOne('p3-bookmark-menu.md','# 一\n\n正文\n\n## 二\n\n内容');await sleep(250);
+    focusAt(0,0);D.dispatchEvent(new W.Event('selectionchange'));await sleep(120);
+    runMenu('视图','bookmarkToggle');await settle();
+    eq('P3 菜单长尾','书签菜单添加第一个书签','.p1-bookmarked',1,qa('#editor .p1-bookmarked').length);
+    focusAt(2,0);D.dispatchEvent(new W.Event('selectionchange'));await sleep(120);
+    runMenu('视图','bookmarkToggle');await settle();
+    eq('P3 菜单长尾','书签菜单添加第二个书签','.p1-bookmarked',2,qa('#editor .p1-bookmarked').length);
+    runMenu('视图','bookmarkList');await settle();
+    ok('P3 菜单长尾','书签菜单打开书签列表','#p1-bookmark-modal.show',q('#p1-bookmark-modal').classList.contains('show'));
+    eq('P3 菜单长尾','书签列表显示两条','.p1-bookmark-row',2,qa('#p1-bookmark-list .p1-bookmark-row').length);
+    runMenu('视图','bookmarkNext');await settle();
+    eq('P3 菜单长尾','下一个书签跳到第一个','index=0',0,activeBlockIndex());
+    runMenu('视图','bookmarkPrev');await settle();
+    eq('P3 菜单长尾','上一个书签回绕到最后一个','index=2',2,activeBlockIndex());
+    q('#p1-bookmark-modal')?.classList.remove('show');
+
+    A.setZoom(1.3);await settle();
+    runMenu('视图','zoomReset');await settle();
+    eq('P3 菜单长尾','重置缩放回到 100%','State.zoom','1',String(S().zoom));
+    eq('P3 菜单长尾','重置缩放更新状态栏','#st-zoom','100%',q('#st-zoom').textContent);
+    resetOne('p3-heading-start.md','# 一\n\n## 二\n\n### 三');await sleep(180);
+    for(const [cmd,level] of [['headingStart1',1],['headingStart3',3],['headingStart4',4]]){
+      runMenu('视图',cmd);await settle();
+      eq('P3 菜单长尾','编号起始 '+cmd+' 写入 State','startLevel',String(level),String(S().hn.startLevel));
+      ok('P3 菜单长尾','编号起始 '+cmd+' 注入对应 CSS','counter(h'+level+')',q('#heading-number-style').textContent.includes('counter(h'+level+')'),q('#heading-number-style').textContent.slice(0,100));
+    }
+    runMenu('视图','headingNumber');await settle();
+  });
+
+  test('P3 稳定性','大文档与 22 标签：加载、末块编辑、撤销与 editorRoot LRU','3000 段大文档 + 22 标签',async()=>{
+    const n=3000;const lines=[];
+    for(let i=0;i<n;i++)lines.push('段落 '+i+' '+'x'.repeat(16));
+    const large=lines.join('\n\n');
+    const t0=performance.now();
+    resetOne('p3-large.md',large);await settle();await sleep(250);
+    const loadMs=Math.round(performance.now()-t0);
+    const count=blocks().length;
+    ok('P3 稳定性','3000 段文档加载为块列表','blocks >= 2900',count>=2900,String(count));
+    ok('P3 稳定性','大文档加载耗时可控','< 45000ms',loadMs<45000,loadMs+'ms');
+    ok('P3 稳定性','大文档序列化完整','长度接近原文',md().length>=large.length*0.95,md().length+'/'+large.length);
+    const last=blocks()[blocks().length-1];
+    if(last){A.focusBlock(last,0);S().activeBlock=last;await settle();typeText('X');await settle();}
+    ok('P3 稳定性','末块输入不丢失','末尾块含 X',String(A.blockToMd(blocks()[blocks().length-1])).includes('X'),String(A.blockToMd(blocks()[blocks().length-1])).slice(-60));
+    A.undo();await settle();
+    ok('P3 稳定性','末块输入可撤销','末尾块不含 X',!String(A.blockToMd(blocks()[blocks().length-1])).includes('X'));
+
+    resetOne('p3-tabs-0.md','# 标签 0\n\n内容 0');
+    const first=A.listTabs()[0].id;
+    for(let i=1;i<=21;i++){addSavedTab('p3-tabs-'+i+'.md','# 标签 '+i+'\n\n内容 '+i);await settle();}
+    eq('P3 稳定性','创建 22 个标签','tabs=22',22,A.listTabs().length);
+    ok('P3 稳定性','第 22 个标签为活动标签','filename=p3-tabs-21.md','p3-tabs-21.md'===S().filename,S().filename);
+    const docs=A.DocStore.docs;
+    ok('P3 稳定性','editorRoot 缓存不超过预算','root 数 <= 20',docs.filter(d=>d.editorRoot).length<=20,String(docs.filter(d=>d.editorRoot).length));
+    ok('P3 稳定性','最早的标签根节点被 LRU 回收','first.editorRoot 为空',!docs.find(d=>d.id===first).editorRoot,'root='+!!docs.find(d=>d.id===first).editorRoot);
+    await activateTab(first);
+    ok('P3 稳定性','切回最早标签正文可恢复','含 内容 0',md().includes('内容 0'),md().slice(0,80));
+    ok('P3 稳定性','切回后最新标签仍在','listTabs=22',A.listTabs().length===22,String(A.listTabs().length));
+  });
+
+  test('P3 稳定性','草稿配额降级、外部拖入 Markdown 与文件/工作区降级入口','localStorage 配额失败 + OS drop + picker 降级',async()=>{
+    resetOne('p3-idb.md','# IDB\n\n初始');
+    const idbDocId=A.DocStore.activeId;
+    const savedSession=A.saveSession();
+    const proto=W.Storage.prototype;const oldSet=proto.setItem;
+    proto.setItem=function(){throw new W.DOMException('quota','QuotaExceededError');};
+    try{
+      A.loadMarkdown('# IDB\n\n需要兜底');S().dirty=true;A.saveDraftNow();await sleep(1500);
+      const rec=await A.idbDraftGet(idbDocId);
+      ok('P3 稳定性','localStorage 配额失败转存 IndexedDB','idb 草稿含 需要兜底',!!rec&&String(rec.md).includes('需要兜底'),JSON.stringify({doc:idbDocId,rec:rec&&String(rec.md).slice(0,60)}));
+      ok('P3 稳定性','配额降级有可见提示','toast 含 本地数据库',qa('#toast-wrap .toast').some(x=>x.textContent.includes('本地数据库')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+      ok('P3 稳定性','配额失败前已有会话可供恢复','saveSession 返回 tabs',!!savedSession&&!!savedSession.tabs,JSON.stringify(savedSession&&savedSession.tabs.length));
+      const restored=A.restoreTabsFromSession();
+      await waitFor(()=>md().includes('需要兜底'),6000);await settle();rebindEditor();
+      ok('P3 稳定性','刷新会话时按 docId 恢复 IDB 新草稿','含 需要兜底',restored===true&&md().includes('需要兜底'),md().slice(0,100));
+    }finally{
+      proto.setItem=oldSet;await A.idbDraftClear();
+    }
+
+    resetOne('p3-drop-start.md','# 起点');
+    const f=new W.File(['# 拖入\n\n拖入内容'],'p3-drop.md',{type:'text/markdown'});
+    const dt=new W.DataTransfer();dt.items.add(f);
+    q('#editor').dispatchEvent(new W.DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt}));
+    const dropped=await waitFor(()=>md().includes('拖入内容'),6000);await settle();rebindEditor();
+    ok('P3 稳定性','外部拖入 Markdown 打开正文','含 拖入内容',dropped,md().slice(0,100));
+    eq('P3 稳定性','外部拖入 Markdown 文件名','p3-drop.md','p3-drop.md',S().filename);
+
+    resetOne('p3-picker-fallback.md','# 起点');
+    const oldOpen=W.showOpenFilePicker;
+    try{
+      try{delete W.showOpenFilePicker;}catch(e){}
+      const input=qa('input[type="file"]').find(x=>String(x.accept).includes('.md'));
+      let clicked=0;const oldClick=W.HTMLInputElement.prototype.click;
+      W.HTMLInputElement.prototype.click=function(){clicked++;};
+      try{runMenu('文件','openFile');await settle();}
+      finally{W.HTMLInputElement.prototype.click=oldClick;}
+      ok('P3 稳定性','无 showOpenFilePicker 时回退隐藏 input','input accept 含 .md',!!input&&String(input.accept).includes('.md'),input&&input.accept);
+      ok('P3 稳定性','无 showOpenFilePicker 时触发 input.click','clicked=1',clicked===1,String(clicked));
+    }finally{
+      if(oldOpen)W.showOpenFilePicker=oldOpen;else try{delete W.showOpenFilePicker;}catch(e){}
+    }
+
+    resetOne('p3-dir-fallback.md','# 起点');
+    const oldDir=W.showDirectoryPicker;
+    try{
+      try{delete W.showDirectoryPicker;}catch(e){}
+      clearToasts();runMenu('文件','open');await settle();
+      ok('P3 稳定性','无 showDirectoryPicker 时提示改用打开文件','toast 含 打开文件',qa('#toast-wrap .toast').some(x=>x.textContent.includes('打开文件')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+    }finally{
+      if(oldDir)W.showDirectoryPicker=oldDir;else try{delete W.showDirectoryPicker;}catch(e){}
     }
   });
 

@@ -1,7 +1,7 @@
 /* v2.0 多标签：单编辑器 + 文档模型切换。
    文档正文、撤销栈、光标/滚动、模式、脏标记保存在 Doc；切换时把当前 editor 序列化回 Doc，
    再把目标 Doc 注入同一个 #editor。 */
-import { $, $$, State, toast, updateFileStatus, log, warnLog, sourceArea, paper, editor, editorHost, setEditorRoot, lsSet, lsGet } from './core.js';
+import { $, $$, State, toast, updateFileStatus, log, warnLog, sourceArea, paper, editor, editorHost, setEditorRoot, lsSet, lsGet, idbDraftGet } from './core.js';
 import {
   DocStore, activeDoc, docById, newDoc, addDoc, removeDoc,
   captureDocFields, applyDocFields, nextUntitledName,
@@ -101,6 +101,35 @@ function readDraft(doc,key){
   }catch(e){return null;}
 }
 
+async function recoverIdbDrafts(ids){
+  let changed=false;
+  for(const id of ids){
+    const doc=docById(id);
+    if(!doc)continue;
+    const local=readDraft(doc);
+    const rec=await idbDraftGet(id);
+    if(!rec||typeof rec.md!=='string'||!rec.md.trim())continue;
+    // localStorage 里可能还有配额失败前写入的旧草稿；IDB 记录更新时才覆盖。
+    if(local&&Number(local.ts||0)>=Number(rec.ts||0))continue;
+    doc.md=rec.md;
+    doc.filename=rec.filename||doc.filename||'untitled.md';
+    doc.currentPath=rec.currentPath||doc.currentPath||'';
+    doc.dirty=!!rec.dirty;
+    doc.lastSavedMd=doc.dirty?null:doc.md;
+    doc.lastDraftMd=rec.md;
+    doc.editorRoot=null;doc.domCacheSize=0;doc.welcome=false;
+    changed=true;
+  }
+  if(!changed)return false;
+  const active=activeDoc();
+  if(active&&ids.includes(active.id)&&!State.dirty&&!State.sourceMode){
+    applyAndLoad(active);
+    historyReset();
+  }
+  renderTabbar();
+  return true;
+}
+
 export function restoreTabsFromSession(){
   if(isExportedDocument())return false;
   let data=null;
@@ -136,6 +165,9 @@ export function restoreTabsFromSession(){
   applyAndLoad(target);
   historyReset();
   renderTabbar();
+  // localStorage 配额失败时草稿只写进了 IndexedDB；按 docId 异步补读，
+  // 避免多标签中非第一个标签的兜底草稿在刷新后静默丢失。
+  void recoverIdbDrafts(docs.map(d=>d.id));
   return true;
 }
 

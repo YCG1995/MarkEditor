@@ -69,6 +69,8 @@ const catInfo = {
   'P0 数据安全': '异常退出恢复摘要/版本历史/保留；工作区右键重命名（含嵌套目录与活动文件路径/handle 同步）、新建、副本、属性、复制路径、新窗口、上下移；最近工作区/文件菜单打开、丢弃确认、权限拒绝、清除与失效清理',
   'P1 全入口': '设置面板图片策略/目录/路径、打印纸张/方向/字号/图片宽度/页边距/Front Matter/页眉页脚、自动草稿/自动保存、编辑器字号/行高/字体与恢复默认；资源管理器扫描引用/未引用/缺失、删除到回收站、刷新、只读保护、无工作区与 Ctrl+Alt+R；快捷键搜索、改键、冲突提示、持久化、单项/全部恢复默认与实际执行',
   'P2 长尾': '特殊围栏四个插入菜单生成/渲染/源码/编辑框；动作栏、隐藏图片、非当前块模糊、侧栏、右纲四种数据源与灯箱；多标签会话保存/污染后恢复；自动保存无感写盘、开关生效、外部修改暂停与手动恢复',
+  'P3 菜单长尾': '文件打开/另存为/版本历史/模板/刷新文件树/欢迎文档；光标历史、8 种文本转换、7 种文字样式、换行符与行内格式；H1-H6、任务列表、缩进、解包、表格增强；文件树/大纲、静态标记、图片表格与列表折叠、书签、缩放、编号起始',
+  'P3 稳定性': '3000 段大文档加载/末块编辑/撤销；22 标签与 editorRoot LRU；localStorage 配额转 IndexedDB、按 docId 会话恢复、外部拖入 Markdown、文件与目录选择器降级',
 };
 const regression = [
   ['单元测试', 'npm run test:unit', 359, '解析/序列化/IO/块与行内内核'],
@@ -83,6 +85,11 @@ const regression = [
   ['标签矩阵', 'npm run test:tabs-matrix', 44, '多标签生命周期与会话'],
   ['导出 Golden', 'npm run test:export-golden', 65, 'HTML/DOCX 导出结构'],
   ['围栏动作', 'npm run test:p1l-fence-actions', 37, '代码围栏操作与渲染'],
+  ['P0 插件', 'npm run test:p0-plugins', 37, '插件宿主与内置插件'],
+  ['备份回归', 'npm run test:backup', 13, '备份导出/导入/损坏拒绝'],
+  ['会话恢复', 'node tests/run-test-cdp.mjs --file session-restore.test.html', 9, '刷新后标签与草稿恢复'],
+  ['移动端', 'node tests/run-test-cdp.mjs --file mobile.test.html', 55, '窄屏布局/触摸/表格/标签'],
+  ['PWA 离线', 'node tests/run-pwa-test.mjs', 6, 'Manifest、Service Worker、CacheStorage 与断网重载'],
 ];
 const regressionTotal = regression.reduce((n, r) => n + r[2], 0);
 const totalChecks = regressionTotal + checks.length;

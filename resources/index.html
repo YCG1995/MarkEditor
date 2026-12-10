@@ -1459,7 +1459,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.33";
+  var APP_VERSION = "2.9.34";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -1757,11 +1757,11 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
       return false;
     }
   }
-  async function idbDraftGet() {
+  async function idbDraftGet(id = "current") {
     try {
       const db = await openRecentDb();
       return await new Promise((resolve, reject) => {
-        const req = db.transaction("drafts").objectStore("drafts").get("current");
+        const req = db.transaction("drafts").objectStore("drafts").get(id || "current");
         req.onsuccess = () => resolve(req.result || null);
         req.onerror = () => reject(req.error);
       });
@@ -14001,6 +14001,35 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
       return null;
     }
   }
+  async function recoverIdbDrafts(ids) {
+    let changed = false;
+    for (const id of ids) {
+      const doc = docById(id);
+      if (!doc) continue;
+      const local = readDraft(doc);
+      const rec = await idbDraftGet(id);
+      if (!rec || typeof rec.md !== "string" || !rec.md.trim()) continue;
+      if (local && Number(local.ts || 0) >= Number(rec.ts || 0)) continue;
+      doc.md = rec.md;
+      doc.filename = rec.filename || doc.filename || "untitled.md";
+      doc.currentPath = rec.currentPath || doc.currentPath || "";
+      doc.dirty = !!rec.dirty;
+      doc.lastSavedMd = doc.dirty ? null : doc.md;
+      doc.lastDraftMd = rec.md;
+      doc.editorRoot = null;
+      doc.domCacheSize = 0;
+      doc.welcome = false;
+      changed = true;
+    }
+    if (!changed) return false;
+    const active = activeDoc();
+    if (active && ids.includes(active.id) && !State.dirty && !State.sourceMode) {
+      applyAndLoad(active);
+      historyReset();
+    }
+    renderTabbar();
+    return true;
+  }
   function restoreTabsFromSession() {
     if (isExportedDocument()) return false;
     let data = null;
@@ -14041,6 +14070,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     applyAndLoad(target);
     historyReset();
     renderTabbar();
+    void recoverIdbDrafts(docs.map((d) => d.id));
     return true;
   }
   function captureActiveDoc() {
