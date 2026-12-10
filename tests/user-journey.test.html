@@ -2541,6 +2541,148 @@ async function run(){
     }
   });
 
+
+  test('P1 全入口','设置面板：全字段保存、重开回显与恢复默认','帮助 → 设置 → 修改全部字段 → 保存/重置',async()=>{
+    resetOne('settings.md','# 设置');
+    runMenu('帮助','settings');await settle();
+    ok('P1 全入口','帮助菜单打开设置面板','#settings-modal.show',q('#settings-modal').classList.contains('show'),q('#settings-modal').className);
+    clickEl(q('#settings-reset'));await settle();
+    eq('P1 全入口','恢复默认图片策略','copy','copy',q('#set-img-mode').value);
+    eq('P1 全入口','恢复默认图片目录','assets','assets',q('#set-img-dir').value);
+    eq('P1 全入口','恢复默认正文字号','16','16',q('#set-editor-fs').value);
+    eq('P1 全入口','恢复默认行高','1.7','1.7',q('#set-editor-lh').value);
+    eq('P1 全入口','恢复默认纸张','A4','A4',q('#set-paper').value);
+    eq('P1 全入口','恢复默认页边距','64','64',q('#set-margin').value);
+    eq('P1 全入口','恢复默认 Front Matter','false','false',String(q('#set-frontmatter').checked));
+    W.localStorage.setItem('me-draft','should-be-cleared');
+    q('#set-img-mode').value='base64';q('#set-img-dir').value='img/${filename}';q('#set-img-path').value='absolute';
+    q('#set-emoji').checked=false;q('#set-autodraft').checked=false;q('#set-autosave').checked=false;
+    q('#set-editor-fs').value='19';q('#set-editor-lh').value='1.9';q('#set-editor-font').value='Noto Serif SC, serif';
+    q('#set-paper').value='A3';q('#set-orient').value='landscape';q('#set-font-size').value='12';q('#set-img-width').value='80';q('#set-margin').value='40';
+    q('#set-frontmatter').checked=true;q('#set-header').value='页眉测试';q('#set-footer').value='页脚测试';
+    clickEl(q('#settings-ok'));await settle();
+    ok('P1 全入口','保存后关闭设置面板','modal 隐藏',!q('#settings-modal').classList.contains('show'));
+    eq('P1 全入口','图片策略写入设置','base64','base64',S().settings.image.mode);
+    eq('P1 全入口','图片目录模板写入设置','img/${filename}','img/${filename}',S().settings.image.directory);
+    eq('P1 全入口','图片路径格式写入设置','absolute','absolute',S().settings.image.path);
+    eq('P1 全入口','Emoji 开关写入设置','false','false',String(S().settings.markdown.emoji));
+    eq('P1 全入口','自动草稿开关写入设置','false','false',String(S().settings.markdown.autoDraft));
+    eq('P1 全入口','自动保存开关写入设置','false','false',String(S().settings.markdown.autoSave));
+    ok('P1 全入口','关闭自动草稿清理本地草稿','me-draft 被移除',W.localStorage.getItem('me-draft')===null,String(W.localStorage.getItem('me-draft')));
+    eq('P1 全入口','正文字号应用 CSS','19','19',parseFloat(D.documentElement.style.getPropertyValue('--editor-fs')).toFixed(0));
+    eq('P1 全入口','行高应用 CSS','1.9','1.9',D.documentElement.style.getPropertyValue('--editor-lh'));
+    eq('P1 全入口','字体应用 CSS','Noto Serif SC, serif','Noto Serif SC, serif',D.documentElement.style.getPropertyValue('--editor-font'));
+    eq('P1 全入口','纸张写入导出设置','A3','A3',S().settings.export.paper);
+    eq('P1 全入口','方向写入导出设置','landscape','landscape',S().settings.export.orientation);
+    eq('P1 全入口','基础字号写入导出设置','12','12',String(S().settings.export.fontSize));
+    eq('P1 全入口','图片最大宽度写入导出设置','80','80',String(S().settings.export.imageWidth));
+    eq('P1 全入口','页边距写入导出设置','40','40',String(S().settings.export.margin));
+    eq('P1 全入口','Front Matter 写入导出设置','true','true',String(S().settings.export.frontMatter));
+    eq('P1 全入口','页眉写入导出设置','页眉测试','页眉测试',S().settings.export.header);
+    eq('P1 全入口','页脚写入导出设置','页脚测试','页脚测试',S().settings.export.footer);
+    ok('P1 全入口','设置持久化到 localStorage','me-settings 含 A3',String(W.localStorage.getItem('me-settings')).includes('A3'),String(W.localStorage.getItem('me-settings')).slice(0,160));
+    let printed=false;const oldPrint=W.print;W.print=()=>{printed=true;};
+    try{
+      runMenu('文件','print');await settle();
+      ok('P1 全入口','设置驱动的打印被调用','window.print',printed===true);
+      const css=q('#temp-print-settings')?q('#temp-print-settings').textContent:'';
+      ok('P1 全入口','打印注入纸张/方向/边距/字号/图片宽度','CSS 含 A3 landscape/40pt/12pt/80%',css.includes('A3 landscape')&&css.includes('margin:40pt')&&css.includes('font-size:12pt')&&css.includes('max-width:80%'),css.slice(0,220));
+    }finally{W.print=oldPrint;q('#temp-print-settings')?.remove();}
+    runMenu('帮助','settings');await settle();
+    eq('P1 全入口','重开设置回显图片策略','base64','base64',q('#set-img-mode').value);
+    eq('P1 全入口','重开设置回显字号','19','19',q('#set-editor-fs').value);
+    eq('P1 全入口','重开设置回显页脚','页脚测试','页脚测试',q('#set-footer').value);
+    clickEl(q('#settings-reset'));await settle();
+    ok('P1 全入口','重置后面板仍打开','#settings-modal.show',q('#settings-modal').classList.contains('show'),q('#settings-modal').className);
+    eq('P1 全入口','重置恢复默认图片策略','copy','copy',q('#set-img-mode').value);
+    eq('P1 全入口','重置恢复默认字号','16','16',q('#set-editor-fs').value);
+    eq('P1 全入口','重置恢复默认页脚','','',q('#set-footer').value);
+    clickEl(q('#settings-modal [data-close]'));await settle();
+    ok('P1 全入口','取消关闭设置面板','modal 隐藏',!q('#settings-modal').classList.contains('show'));
+  });
+
+  test('P1 全入口','资源管理器：扫描、删除、刷新、只读与快捷键入口','文件 → 资源管理器 / Ctrl+Alt+R',async()=>{
+    resetOne('rm.md','# 资源\n\n![used](assets/used.png)\n\n![missing](assets/missing.png)');
+    const root=makeDir('rm-ws');const assets=root.addDir('assets');
+    assets.addFile('used.png','IMAGE-A');assets.addFile('unused.png','IMAGE-B');
+    await bindWorkspaceRoot(root);S().currentPath='rm.md';S().filename='rm.md';S().workspaceWritable=true;
+    try{
+      runMenu('文件','resourceManager');await sleep(600);await settle();
+      ok('P1 全入口','文件菜单打开资源管理器','#p1d-resource-modal.show',q('#p1d-resource-modal')&&q('#p1d-resource-modal').classList.contains('show'),q('#p1d-resource-modal')&&q('#p1d-resource-modal').className);
+      const summary=q('#p1d-resource-summary').textContent;
+      ok('P1 全入口','资源管理器统计文档引用','文档引用 2',summary.includes('文档引用')&&summary.includes('2'),summary.slice(0,180));
+      ok('P1 全入口','资源管理器统计未引用资源','未引用 1',summary.includes('未引用')&&summary.includes('1'),summary.slice(0,180));
+      ok('P1 全入口','资源管理器统计缺失引用','缺失 1',summary.includes('缺失')&&summary.includes('1'),summary.slice(0,180));
+      ok('P1 全入口','资源管理器列出缺失项','assets/missing.png',q('#p1d-resource-body').textContent.includes('assets/missing.png'),q('#p1d-resource-body').textContent.slice(0,220));
+      const del=qa('#p1d-resource-body [data-p1d-delete]')[0];
+      ok('P1 全入口','未引用资源提供删除按钮','删除按钮存在',!!del);
+      const oldConfirm=W.confirm;W.confirm=()=>true;
+      if(del){clickEl(del);await waitFor(()=>!root.children.get('assets').children.has('unused.png'),6000);await settle();}
+      W.confirm=oldConfirm;
+      ok('P1 全入口','资源管理器删除移入回收站','unused.png 从工作区移除',!assets.children.has('unused.png'),Array.from(assets.children.keys()).join('|'));
+      ok('P1 全入口','删除资源后出现提示','toast 含已移入回收站',qa('#toast-wrap .toast').some(x=>x.textContent.includes('已移入回收站')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+      assets.addFile('new.png','IMAGE-C');
+      clickEl(q('[data-p1d-refresh]'));await sleep(500);await settle();
+      ok('P1 全入口','资源管理器刷新发现新资源','资源文件 2',q('#p1d-resource-summary').textContent.includes('资源文件')&&q('#p1d-resource-summary').textContent.includes('2'),q('#p1d-resource-summary').textContent.slice(0,180));
+      S().workspaceWritable=false;
+      const del2=qa('#p1d-resource-body [data-p1d-delete]')[0];
+      if(del2){clickEl(del2);await settle();}
+      ok('P1 全入口','只读工作区拒绝删除资源','toast 含只读',qa('#toast-wrap .toast').some(x=>x.textContent.includes('只读')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+      ok('P1 全入口','只读删除不改变资源文件','new.png 仍在',assets.children.has('new.png'));
+      clickEl(q('[data-p1d-close]'));await settle();
+      S().workspaceWritable=true;editor.focus();
+      keydown(editor,'r',{ctrlKey:true,altKey:true});await sleep(500);await settle();
+      ok('P1 全入口','Ctrl+Alt+R 打开资源管理器','快捷键入口',q('#p1d-resource-modal').classList.contains('show'),q('#p1d-resource-modal').className);
+      clickEl(q('[data-p1d-close]'));S().workspaceRoot=null;S().dirHandle=null;S().workspaceWritable=false;await A.refreshFileTree();await settle();
+      runMenu('文件','resourceManager');await settle();
+      ok('P1 全入口','无工作区时资源管理器提示','toast 含请先打开工作区',qa('#toast-wrap .toast').some(x=>x.textContent.includes('请先打开工作区')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+    }finally{
+      const m=q('#p1d-resource-modal');if(m)m.classList.remove('show');
+      S().workspaceRoot=null;S().dirHandle=null;S().workspaceWritable=false;await A.refreshFileTree();await settle();
+    }
+  });
+
+  test('P1 全入口','快捷键自定义：搜索、改键、冲突、持久化与恢复默认','帮助 → 自定义快捷键',async()=>{
+    resetOne('hotkey.md','# 快捷键');
+    const key='me-p0-hotkeys';W.localStorage.removeItem(key);A.applyHotkeyOverrides();
+    runMenu('帮助','hotkeys');await sleep(500);await settle();
+    ok('P1 全入口','帮助菜单打开快捷键面板','#p0-hotkey-modal.show',q('#p0-hotkey-modal').classList.contains('show'),q('#p0-hotkey-modal').className);
+    const search=q('#p0-hk-search');search.value='加粗';search.dispatchEvent(new W.Event('input',{bubbles:true}));await settle();
+    let row=qa('#p0-hk-list .p0-hk-row').find(r=>r.textContent.includes('加粗'));
+    ok('P1 全入口','快捷键搜索过滤到加粗','列表含加粗且不含斜体',!!row&&qa('#p0-hk-list .p0-hk-row').every(r=>r.textContent.includes('加粗')),qa('#p0-hk-list .p0-hk-row').map(r=>r.textContent).join('|'));
+    let input=row&&row.querySelector('.p0-hk-input');
+    eq('P1 全入口','加粗默认快捷键','Ctrl+B','Ctrl+B',input&&input.value);
+    input.dispatchEvent(new W.KeyboardEvent('keydown',{key:'j',ctrlKey:true,altKey:true,bubbles:true,cancelable:true}));await settle();
+    eq('P1 全入口','改键 Ctrl+Alt+J 生效','Ctrl+Alt+J','Ctrl+Alt+J',input.value);
+    ok('P1 全入口','改键写入 localStorage','me-p0-hotkeys 含 Ctrl+Alt+J',String(W.localStorage.getItem(key)).includes('Ctrl+Alt+J'),String(W.localStorage.getItem(key)));
+    clickEl(q('[data-p0-hk-close]'));await settle();
+    runMenu('帮助','hotkeys');await sleep(300);await settle();
+    search.value='加粗';search.dispatchEvent(new W.Event('input',{bubbles:true}));await settle();
+    row=qa('#p0-hk-list .p0-hk-row').find(r=>r.textContent.includes('加粗'));
+    eq('P1 全入口','关闭重开快捷键保持覆盖','Ctrl+Alt+J','Ctrl+Alt+J',row&&row.querySelector('.p0-hk-input').value);
+    search.value='斜体';search.dispatchEvent(new W.Event('input',{bubbles:true}));await settle();
+    const italicRow=qa('#p0-hk-list .p0-hk-row').find(r=>r.textContent.includes('斜体'));
+    const italicInput=italicRow&&italicRow.querySelector('.p0-hk-input');
+    italicInput.dispatchEvent(new W.KeyboardEvent('keydown',{key:'j',ctrlKey:true,altKey:true,bubbles:true,cancelable:true}));await settle();
+    ok('P1 全入口','快捷键冲突提示','toast 含已被「加粗」使用',qa('#toast-wrap .toast').some(x=>x.textContent.includes('已被「加粗」使用')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
+    eq('P1 全入口','冲突时不覆盖斜体快捷键','Ctrl+I','Ctrl+I',italicInput.value);
+    search.value='加粗';search.dispatchEvent(new W.Event('input',{bubbles:true}));await settle();
+    row=qa('#p0-hk-list .p0-hk-row').find(r=>r.textContent.includes('加粗'));
+    row.querySelector('.p0-hk-reset').click();await settle();
+    eq('P1 全入口','单项恢复默认快捷键','Ctrl+B','Ctrl+B',row.querySelector('.p0-hk-input').value);
+    row.querySelector('.p0-hk-input').dispatchEvent(new W.KeyboardEvent('keydown',{key:'j',ctrlKey:true,altKey:true,bubbles:true,cancelable:true}));await settle();
+    clickEl(q('[data-p0-hk-resetall]'));await settle();
+    row=qa('#p0-hk-list .p0-hk-row').find(r=>r.textContent.includes('加粗'));
+    eq('P1 全入口','全部恢复默认清除覆盖','Ctrl+B','Ctrl+B',row&&row.querySelector('.p0-hk-input').value);
+    ok('P1 全入口','全部恢复默认清空存储','me-p0-hotkeys={}',String(W.localStorage.getItem(key))==='{}',String(W.localStorage.getItem(key)));
+    row.querySelector('.p0-hk-input').dispatchEvent(new W.KeyboardEvent('keydown',{key:'j',ctrlKey:true,altKey:true,bubbles:true,cancelable:true}));await settle();
+    clickEl(q('[data-p0-hk-close]'));await settle();rebindEditor();
+    selectBlock(0,0,1);keydown(editor,'j',{ctrlKey:true,altKey:true});await settle();
+    ok('P1 全入口','自定义快捷键实际执行加粗','正文含 ** 标记',md().includes('**'),md().slice(0,80));
+    runMenu('帮助','hotkeys');await sleep(300);await settle();
+    clickEl(q('[data-p0-hk-resetall]'));clickEl(q('[data-p0-hk-close]'));await settle();
+  });
+
   // 运行全部测试
   for(const t of T){
     progress(t.category+' / '+t.name);

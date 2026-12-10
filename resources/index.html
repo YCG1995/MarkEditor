@@ -1459,7 +1459,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.31";
+  var APP_VERSION = "2.9.32";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -24533,6 +24533,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     } catch (e) {
     }
   }
+  function effectiveHotkey(c, o = getHotkeyOverrides()) {
+    return Object.prototype.hasOwnProperty.call(o, c.id) ? o[c.id] || "" : c.hot || "";
+  }
   function applyHotkeyOverrides() {
     const o = getHotkeyOverrides();
     for (const c of Cmds) c._hot = parseHot(Object.prototype.hasOwnProperty.call(o, c.id) ? o[c.id] : c.hot);
@@ -24590,7 +24593,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const list2 = $("#p0-hk-list");
     if (!list2) return;
     const overrides = getHotkeyOverrides();
-    const effectiveHot = (c) => Object.prototype.hasOwnProperty.call(overrides, c.id) ? overrides[c.id] || "" : c.hot || "";
+    const effectiveHot = (c) => effectiveHotkey(c, overrides);
     const q = String(filter || "").trim().toLowerCase();
     const rows = Cmds.filter((c) => !q || c.title.toLowerCase().includes(q) || c.id.toLowerCase().includes(q));
     list2.innerHTML = "";
@@ -24613,6 +24616,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         }
         const hot = eventHot(e);
         if (!hot) return;
+        const conflict = Cmds.find((x2) => x2.id !== c.id && effectiveHotkey(x2) === hot);
+        if (conflict) {
+          toast("快捷键 " + hot + " 已被「" + conflict.title + "」使用，未修改");
+          return;
+        }
         setCommandHotkey(c.id, hot);
         input.value = hot;
         input.classList.add("saved");

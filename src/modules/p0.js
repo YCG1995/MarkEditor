@@ -386,6 +386,7 @@ function getHotkeyOverrides(){
   try{const o=JSON.parse(lsGet(HOTKEY_KEY)||'{}');return o&&typeof o==='object'&&!Array.isArray(o)?o:{};}catch(e){return {};}
 }
 function setHotkeyOverrides(o){try{lsSet(HOTKEY_KEY,JSON.stringify(o));}catch(e){}}
+function effectiveHotkey(c,o=getHotkeyOverrides()){return Object.prototype.hasOwnProperty.call(o,c.id)?(o[c.id]||''):(c.hot||'');}
 export function applyHotkeyOverrides(){
   const o=getHotkeyOverrides();
   for(const c of Cmds)c._hot=parseHot(Object.prototype.hasOwnProperty.call(o,c.id)?o[c.id]:c.hot);
@@ -423,7 +424,7 @@ function ensureHotkeyModal(){
 function renderHotkeyList(filter=''){
   const list=$('#p0-hk-list');if(!list)return;
   const overrides=getHotkeyOverrides();
-  const effectiveHot=c=>Object.prototype.hasOwnProperty.call(overrides,c.id)?(overrides[c.id]||''):(c.hot||'');
+  const effectiveHot=c=>effectiveHotkey(c,overrides);
   const q=String(filter||'').trim().toLowerCase();
   const rows=Cmds.filter(c=>!q||c.title.toLowerCase().includes(q)||c.id.toLowerCase().includes(q));
   list.innerHTML='';
@@ -436,6 +437,8 @@ function renderHotkeyList(filter=''){
       if(e.key==='Escape'){input.blur();return;}
       if(e.key==='Backspace'||e.key==='Delete'){setCommandHotkey(c.id,'');input.value='';return;}
       const hot=eventHot(e);if(!hot)return;
+      const conflict=Cmds.find(x=>x.id!==c.id&&effectiveHotkey(x)===hot);
+      if(conflict){toast('快捷键 '+hot+' 已被「'+conflict.title+'」使用，未修改');return;}
       setCommandHotkey(c.id,hot);input.value=hot;input.classList.add('saved');
       setTimeout(()=>input.classList.remove('saved'),700);
     });
