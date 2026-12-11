@@ -1,26 +1,8 @@
-# 用 Edge headless 运行 tests/user-journey.test.html 并导出报告 JSON。
-# 用法：powershell -NoProfile -File tests/run-user-journey.ps1
+# 用 CDP 实时运行 tests/user-journey.test.html，并导出报告 JSON。
+# 说明：旧实现使用 Edge --dump-dom + 180s 虚拟时间预算，旅程超过 180s 后
+# 会在页面仍 RUNNING 时导出半成品 DOM，导致 CI 误判。改为复用通用 CDP 运行器。
 $ErrorActionPreference='Stop'
-[Console]::OutputEncoding=[System.Text.Encoding]::UTF8
 $root=Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$edge=@("C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe","C:\Program Files\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
-if(-not $edge){ Write-Error "未找到 msedge.exe"; exit 2 }
-$tmp=Join-Path $root ".devin"
-New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-$out=Join-Path $tmp "user-journey-dump.html"; $err=Join-Path $tmp "user-journey-edge.err"
-$jsonFile=Join-Path $tmp "user-journey-report.json"
-$url="file:///"+(($root -replace '\\','/') | ForEach-Object { [uri]::EscapeUriString($_) })+"/tests/user-journey.test.html"
-$args=@("--headless=new","--disable-gpu","--no-first-run","--no-default-browser-check","--allow-file-access-from-files",
-  "--user-data-dir=$(Join-Path $tmp 'edge-profile-user-journey')","--virtual-time-budget=180000","--dump-dom",$url)
-$p=Start-Process -FilePath $edge -ArgumentList $args -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -Wait -NoNewWindow
-$html=Get-Content -Raw -Encoding UTF8 $out
-$m=[regex]::Match($html,'<div id="report-data">(.*?)</div>',[System.Text.RegularExpressions.RegexOptions]::Singleline)
-if(-not $m.Success){ Write-Error "未找到 report-data"; exit 2 }
-$data=[System.Net.WebUtility]::HtmlDecode($m.Groups[1].Value)
-$data | Set-Content -LiteralPath $jsonFile -Encoding UTF8
-$summary=[regex]::Match($html,'<div id="summary">(.*?)</div>').Groups[1].Value
-Write-Output "SUMMARY: $([System.Net.WebUtility]::HtmlDecode($summary))"
-foreach($li in [regex]::Matches($html,'<li class="fail">(.*?)</li>',[System.Text.RegularExpressions.RegexOptions]::Singleline)){
-  Write-Output ("  " + [System.Net.WebUtility]::HtmlDecode($li.Groups[1].Value))
-}
-if($summary -like 'PASS*'){ exit 0 } else { exit 1 }
+Set-Location $root
+node tests/run-test-cdp.mjs --file user-journey.test.html --name user-journey --timeout 1800000 --report .devin/user-journey-report.json
+exit $LASTEXITCODE

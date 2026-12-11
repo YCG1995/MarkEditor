@@ -137,7 +137,23 @@ jobs:
         run: npm run test:spec
 
       - name: User journey
+        id: user_journey
         run: npm run test:user-journey
+
+      - name: User journey diagnostics
+        if: failure() && steps.user_journey.outcome == 'failure'
+        shell: pwsh
+        run: |
+          $p = '.devin/user-journey-report.json'
+          if (Test-Path $p) {
+            $r = Get-Content $p -Raw -Encoding UTF8 | ConvertFrom-Json
+            Write-Output "SUMMARY: $($r.summary)"
+            foreach ($c in @($r.checks)) {
+              if (-not $c.ok) { Write-Output "::error::$($c.category) / $($c.name) - $($c.detail)" }
+            }
+          } else {
+            Write-Output '::error::user journey report missing'
+          }
 
       - name: IO failure paths
         run: npm run test:io-failure

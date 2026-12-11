@@ -1,6 +1,6 @@
 {
   "name": "markeditor-desktop",
-  "version": "2.9.35",
+  "version": "2.9.36",
   "description": "MarkEditor — 单文件离线 Markdown 编辑器的 Neutralinojs 桌面打包工程",
   "scripts": {
     "dev": "npm run build:web && neu run",
@@ -21,7 +21,7 @@
     "test:coverage": "npm run build:coverage && npm run test:coverage:unit && npm run test:coverage:browser && npm run test:coverage:merge && npm run test:coverage:check",
     "test:e2e": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-history-tests.ps1",
     "test:edit-ops": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-edit-ops.ps1",
-    "test:user-journey": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-user-journey.ps1",
+    "test:user-journey": "node tests/run-test-cdp.mjs --file user-journey.test.html --name user-journey --timeout 1800000 --report .devin/user-journey-report.json",
     "report:user-journey": "node tests/build-user-journey-report.mjs",
     "test:mode-matrix": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-mode-matrix.ps1",
     "test:compact": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-compact.ps1",
