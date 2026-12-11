@@ -3183,6 +3183,58 @@ async function run(){
     }
   });
 
+  test('P3 视觉排版','代码块长链接换行、行号对齐与中文加粗标签','长 URL 代码块 + **主题：**',async()=>{
+    const longUrl='https://nebula-coder-maas.zte.com.cn/v1/chat/completions/very-long-endpoint-with-token-a1b2c3d4e5f6g7h8i9j0';
+    load('**主题：** 周例会\n\n**时间：** 2026-12-11\n\n```bash\npython check_internal.py --base '+longUrl+' --model deepseek-v4-flash\nsecond line with another-long-token-abcdefghijklmnopqrstuvwxyz0123456789\nthird\n```');
+    await settle();await sleep(350);
+
+    const paras=qa('#editor .md-block[data-type="paragraph"]').filter(p=>p.textContent.trim());
+    const visibleText=el=>{const c=el.cloneNode(true);qa('.md-marker',c).forEach(x=>x.remove());return c.textContent;};
+    const markers=qa('#editor .md-block .md-marker');
+    ok('P3 视觉排版','中文加粗标签渲染为 strong','strong >= 2',qa('#editor .md-block strong').length>=2,String(qa('#editor .md-block strong').length));
+    ok('P3 视觉排版','中文加粗标签的标记默认不可见','marker 字号 0 或透明',markers.length>0&&markers.every(m=>{const cs=W.getComputedStyle(m);return parseFloat(cs.fontSize)===0||parseFloat(cs.opacity)===0;}),markers.map(m=>{const cs=W.getComputedStyle(m);return cs.fontSize+'/'+cs.opacity;}).join(','));
+    ok('P3 视觉排版','中文加粗标签可见文本不含星号','移除 marker 后无 **',paras.length>=2&&!paras.slice(0,2).some(p=>visibleText(p).includes('**')),paras.slice(0,2).map(visibleText).join(' | '));
+    ok('P3 视觉排版','中文加粗标签文本保持原样','主题：/时间：',paras[0]&&visibleText(paras[0]).includes('主题：')&&paras[1]&&visibleText(paras[1]).includes('时间：'),paras.slice(0,2).map(visibleText).join(' | '));
+
+    const block=q('#editor .md-block[data-type="codeblock"]');
+    ok('P3 视觉排版','代码块成功渲染','.md-block.codeblock',!!block);
+    const pre=block&&q('pre',block),code=block&&q('code',block);
+    ok('P3 视觉排版','代码块默认横向滚动','code-nowrap',!!code&&code.classList.contains('code-nowrap'));
+    ok('P3 视觉排版','代码块默认显示行号','show-ln',!!code&&code.classList.contains('show-ln'));
+    const gutter=block&&q('.ln-gutter',block);
+    eq('P3 视觉排版','行号 gutter 数量等于逻辑行数','.ln-gutter span',3,gutter?qa('span',gutter).length:0);
+    eq('P3 视觉排版','行号内容连续','1,2,3','1,2,3',gutter?qa('span',gutter).map(x=>x.textContent).join(','):'');
+
+    const gutterLeft=gutter?gutter.getBoundingClientRect().left:0;
+    if(pre)pre.scrollLeft=220;
+    await settle();
+    ok('P3 视觉排版','横向滚动时行号 gutter 固定','left 不变',!!gutter&&Math.abs(gutter.getBoundingClientRect().left-gutterLeft)<1,gutterLeft+' -> '+(gutter&&gutter.getBoundingClientRect().left));
+    if(pre)pre.scrollLeft=0;
+
+    const wrapBtn=block&&q('[data-p1c-code="wrap"]',block);
+    ok('P3 视觉排版','代码块提供换行按钮','[data-p1c-code=wrap]',!!wrapBtn);
+    clickEl(wrapBtn);await settle();await sleep(120);
+    ok('P3 视觉排版','切换后进入自动换行','无 code-nowrap',!!code&&!code.classList.contains('code-nowrap'));
+    ok('P3 视觉排版','换行模式移除固定 gutter','无 has-ln-gutter',!!block&&!block.classList.contains('has-ln-gutter'));
+    ok('P3 视觉排版','长链接在编辑区内折行','scrollWidth <= clientWidth',!!pre&&pre.scrollWidth<=pre.clientWidth+2,pre&&(pre.scrollWidth+'/'+pre.clientWidth));
+
+    const rects=qa('.ln',code).flatMap(ln=>{
+      const range=D.createRange();range.selectNodeContents(ln);
+      return Array.from(range.getClientRects()).filter(r=>r.height>2);
+    });
+    const byTop=new Map();
+    for(const r of rects){const k=Math.round(r.top);if(!byTop.has(k))byTop.set(k,r.left);else byTop.set(k,Math.min(byTop.get(k),r.left));}
+    const lineLefts=Array.from(byTop.values());
+    const lnPad=code&&parseFloat(W.getComputedStyle(q('.ln',code)).paddingLeft)||0;
+    const codeLeft=code?code.getBoundingClientRect().left:0;
+    const aligned=lineLefts.length>0&&lineLefts.every(x=>Math.abs(x-(codeLeft+lnPad))<1.5);
+    ok('P3 视觉排版','所有折行起点对齐行号右侧','tolerance < 1.5px',aligned,'pad='+lnPad+' lefts='+lineLefts.map(x=>x.toFixed(1)).join(','));
+    eq('P3 视觉排版','换行后逻辑行号数量不变','.ln',3,qa('.ln',code).length);
+
+    clickEl(wrapBtn);await settle();await sleep(120);
+    ok('P3 视觉排版','切回横向滚动恢复 gutter','has-ln-gutter',!!block&&block.classList.contains('has-ln-gutter')&&!!q('.ln-gutter',block));
+  });
+
   // 运行全部测试
   for(const t of T){
     progress(t.category+' / '+t.name);
