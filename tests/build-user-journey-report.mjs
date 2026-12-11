@@ -57,7 +57,7 @@ const catInfo = {
   '检查与组件': 'Markdown 检查与全部修复、表格右键增强、Mermaid 编辑提交',
   '模板与打印': '模板面板应用、文件菜单打印、打印设置注入与 window.print 调用',
   '异常操作': '取消关闭脏标签、取消另存为、外部修改覆盖取消、损坏/超量备份拒绝、Mermaid 语法错误降级恢复、只读保护、未闭合围栏、列数不齐表格、取消模板应用',
-  '操作顺序': '加粗/剪切/粘贴/源码 24 种全排列、剪切/粘贴/撤销/源码 24 种全排列、源码编辑撤销重做、跨源码表格复制粘贴、多标签历史隔离',
+  '操作顺序': '加粗/删除/粘贴/源码 24 种全排列、删除/粘贴/撤销/源码 24 种全排列、源码编辑撤销重做、跨源码表格复制粘贴、多标签历史隔离',
   '格式光标': '光标置于段落、H1-H6、粗体、斜体、删除线、高亮、行内代码、链接、引用、无序/有序/任务/嵌套列表、代码块、表格单元格/表头、标题内粗体、列表内斜体、引用内行内代码、表格内粗体，各执行三种顺序',
   '代码块变体': '无语言、Python、Bash、JSON、HTML、CSS、SQL、YAML、TypeScript、波浪线、缩进、引用内、列表内、含空行、含反引号、含制表符共 16 种代码块，各执行三种顺序',
   '特殊围栏': 'markmap、wavedrom、chart、function_plot 的编辑框提交、源码往返、撤销恢复；Mermaid 在“检查与组件”域覆盖',
@@ -98,8 +98,9 @@ const totalChecks = regressionTotal + checks.length;
 function caseHtml(c, i) {
   const exp = c.expected === '' || c.expected == null ? '（空）' : c.expected;
   const act = c.actual === '' || c.actual == null ? '（空）' : c.actual;
-  return `<article class="case ${c.ok ? 'is-pass' : 'is-fail'}" data-text="${ESC([c.category, c.name, c.steps, exp, act].join(' '))}">
+  return `<article class="case ${c.ok ? 'is-pass' : 'is-fail'}" data-text="${ESC([c.category, c.testName, c.name, c.steps, exp, act].join(' '))}">
     <div class="case-head"><span class="pill ${c.ok ? 'pass' : 'fail'}">${c.ok ? 'PASS' : 'FAIL'}</span><span class="case-name">${ESC(c.name)}</span><span class="case-no">#${String(i + 1).padStart(2, '0')}</span></div>
+    <div class="case-flow">流程：${ESC(c.testName || '—')}</div>
     <div class="case-grid">
       <div><label>用户操作</label><p>${ESC(c.steps || '—')}</p></div>
       <div><label>预期</label><p>${ESC(exp)}</p></div>
@@ -206,6 +207,7 @@ details.cat summary::-webkit-details-marker{display:none}
 .pill{font:10px/1.1 Consolas,monospace;font-weight:800;letter-spacing:.05em;padding:5px 7px;border-radius:5px;color:#fff;background:#0f9d58}
 .pill.fail{background:#d93025}
 .case-name{font-weight:700;font-size:13px}
+.case-flow{color:#6b7c96;font-size:11.5px;margin:3px 0 0 2px}
 .case-no{margin-left:auto;color:#9aa8bd;font:11px/1 Consolas,monospace}
 .case-grid{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:12px;margin-top:8px}
 .case-grid label{display:block;color:#7a8ba8;font-size:11px;font-weight:700;letter-spacing:.05em;margin-bottom:2px}
@@ -220,7 +222,7 @@ details.cat summary::-webkit-details-marker{display:none}
 <header class="hero"><div class="hero-inner">
   <div class="eyebrow">MarkEditor · User Operation Test</div>
   <h1>用户视角端到端测试报告</h1>
-  <p>从真实用户路径出发：点菜单、选文本、按快捷键、粘贴内容、插表格、插公式、查找替换、切源码、改设置、导出文件。报告验证的是用户看得到的行为，而不是只验证函数返回值。</p>
+  <p>从用户路径出发：点菜单、选文本、按快捷键、粘贴内容、插表格、插公式、查找替换、切源码、改设置、导出文件。断言以 DOM、序列化文本和可见样式为准；系统文件选择器、剪贴板、打印、全屏等通过受控替代验证，不等同于原生落盘/系统对话框验收。</p>
   <div class="meta"><span>版本 v${ESC(data.version)}</span><span>自包含构建 ${buildBytes.toLocaleString()} B</span><span>Chromium headless</span><span>${ESC(checkedAt)}</span><span>测试页 iframe</span></div>
 </div></header>
 <main>
@@ -233,7 +235,7 @@ details.cat summary::-webkit-details-marker{display:none}
   </section>
 
   <div class="verdict">
-    <div><h2>结论：${fail ? '存在失败项，需修复后复测' : '用户操作全部通过'}</h2><p>${checks.length} 项用户操作检查，${pass} 项通过${fail ? `，${fail} 项待修复` : ''}；覆盖 ${categories.length} 个操作域。新增补测聚焦多标签、文件/工作区、版本/备份、书签/折叠、视图/大纲、检查/组件、模板/打印、取消/拒绝/损坏数据等异常路径，以及复制、粘贴、撤销、重做、源码切换的操作顺序矩阵；进一步把同一组操作放进 25 种块级/行内格式与嵌套格式的光标上下文中复测，补齐 16 种代码块变体与 4 类特殊围栏，新增 10 种表格语法变体与 10 类表格增强操作，并对每种语法执行三种粘贴/撤销/重做/源码顺序。</p></div>
+    <div><h2>结论：${fail ? '存在失败项，需修复后复测' : '用户旅程断言全部通过'}</h2><p>本次实际执行 ${checks.length} 项用户旅程检查，${pass} 项通过${fail ? `，${fail} 项待修复` : ''}；覆盖 ${categories.length} 个操作域。下方 1,908 项既有回归为历史参考，未随本次运行重跑，不能视为本轮通过证据。新增补测聚焦多标签、文件/工作区、版本/备份、书签/折叠、视图/大纲、检查/组件、模板/打印、取消/拒绝/损坏数据等异常路径，以及复制、粘贴、撤销、重做、源码切换的操作顺序矩阵；进一步把同一组操作放进 25 种块级/行内格式与嵌套格式的光标上下文中复测，补齐 16 种代码块变体与 4 类特殊围栏，新增 10 种表格语法变体与 10 类表格增强操作，并对每种语法执行三种粘贴/撤销/重做/源码顺序。</p></div>
     <div class="seal">${pass} / ${checks.length} PASS</div>
   </div>
 
@@ -268,15 +270,15 @@ details.cat summary::-webkit-details-marker{display:none}
   </section>
 
   <section id="regression">
-    <div class="sec-head"><h2>04 · 既有回归基线（参考）</h2><span class="note">用户旅程之外的既有保障，不随本次补测重跑</span></div>
+    <div class="sec-head"><h2>04 · 既有回归基线（历史参考）</h2><span class="note">未在本次运行中重跑，不代表本轮通过</span></div>
     <div class="card">
       <table>
         <thead><tr><th>套件</th><th>入口</th><th class="num">检查</th><th class="num">通过</th><th>覆盖</th></tr></thead>
         <tbody>${regressionRows}
-          <tr style="background:#f8fafd"><td><strong>合计</strong></td><td><code>npm test</code></td><td class="num"><strong>${regressionTotal.toLocaleString()}</strong></td><td class="num ok"><strong>${regressionTotal.toLocaleString()}</strong></td><td>本轮全量通过</td></tr>
+          <tr style="background:#f8fafd"><td><strong>合计</strong></td><td><code>npm test</code></td><td class="num"><strong>${regressionTotal.toLocaleString()}</strong></td><td class="num">—</td><td>历史计数，未在本次重跑</td></tr>
         </tbody>
       </table>
-      <p class="hint" style="margin:12px 2px 0">用户旅程 <strong>${checks.length}</strong> 项单独执行；加上参考回归基线，报告覆盖 <strong>${totalChecks.toLocaleString()}</strong> 项检查。用户旅程不并入 <code>npm test</code>，避免改变既有回归口径。</p>
+      <p class="hint" style="margin:12px 2px 0">本次仅执行用户旅程 <strong>${checks.length}</strong> 项；历史基线 ${regressionTotal.toLocaleString()} 项只作为覆盖面参考。用户旅程不并入 <code>npm test</code>，避免改变既有回归口径。</p>
     </div>
   </section>
 

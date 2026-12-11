@@ -1,0 +1,60 @@
+/* 用户旅程断言质量审计：拦截硬编码通过、空流程和不可区分的重复标签。 */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SRC = path.join(ROOT, 'tests/user-journey.test.html');
+const REPORT = path.join(ROOT, '.devin/user-journey-report.json');
+const src = fs.readFileSync(SRC, 'utf8');
+const errors = [];
+const warnings = [];
+
+// 1) 不允许把 true 直接写成断言条件：ok(..., true)
+src.split('\n').forEach((line, i) => {
+  if (/\bok\([^;]*,\s*true\s*\)/.test(line)) errors.push(`第 ${i + 1} 行存在 ok(..., true) 硬编码通过`);
+});
+
+// 2) 表格特征检查不允许用 () => true 占位
+src.split('\n').forEach((line, i) => {
+  if (/\[[^\]]*,\s*\(\)\s*=>\s*true\s*\]/.test(line)) errors.push(`第 ${i + 1} 行存在 () => true 空特征检查`);
+});
+
+let data = null;
+if (fs.existsSync(REPORT)) {
+  data = JSON.parse(fs.readFileSync(REPORT, 'utf8'));
+  const checks = Array.isArray(data.checks) ? data.checks : [];
+  if (!checks.length) errors.push('报告没有任何检查项');
+  if (checks.length < 1500) errors.push(`检查项仅 ${checks.length} 项，低于 1500 的回归下限`);
+  if (!/^PASS\b/.test(String(data.summary || ''))) errors.push(`报告摘要不是 PASS：${data.summary}`);
+  const seen = new Set();
+  for (const c of checks) {
+    for (const key of ['category', 'name', 'testName', 'steps', 'expected', 'actual']) {
+      if (!(key in c) || c[key] == null) errors.push(`检查项缺字段 ${key}：${c.category || '?'} / ${c.name || '?'}`);
+    }
+    const id = `${c.category}\u0000${c.testName}\u0000${c.name}`;
+    if (seen.has(id)) errors.push(`同一流程内重复检查：${c.testName} / ${c.name}`);
+    seen.add(id);
+  }
+  const dupLabel = new Map();
+  for (const c of checks) {
+    const id = `${c.category}\u0000${c.name}`;
+    dupLabel.set(id, (dupLabel.get(id) || 0) + 1);
+  }
+  const repeated = [...dupLabel.values()].filter((n) => n > 1).length;
+  const flows = new Set(checks.map((c) => c.testName)).size;
+  const booleanChecks = checks.filter((c) => c.actual === '条件成立').length;
+  const emptyDetail = checks.filter((c) => !c.detail).length;
+  console.log(`检查项 ${checks.length}，流程 ${flows}，操作域 ${new Set(checks.map((c) => c.category)).size}`);
+  console.log(`布尔断言 ${booleanChecks}，无 detail ${emptyDetail}，跨流程同名标签 ${repeated} 组`);
+  if (repeated) warnings.push(`${repeated} 组标签在多个流程中同名，报告需显示流程名才能区分`);
+} else {
+  warnings.push('未找到报告，仅执行静态检查');
+}
+
+for (const w of warnings) console.warn(`WARN ${w}`);
+if (errors.length) {
+  for (const e of errors) console.error(`ERROR ${e}`);
+  process.exit(1);
+}
+console.log('断言质量审计通过');

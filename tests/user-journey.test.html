@@ -355,7 +355,7 @@ async function opBold(){
   if(!selectVisibleText('alpha'))throw new Error('找不到 alpha');
   runMenu('格式','bold');await settle();
 }
-async function opCut(){
+async function opDeleteSelection(){
   if(!selectVisibleText('beta'))throw new Error('找不到 beta');
   A.editSource('');await settle();
 }
@@ -1856,14 +1856,14 @@ async function run(){
     W.confirm=()=>true;S().dirty=false;
   });
 
-  test('操作顺序','剪切选区后撤销恢复','选中 beta → 删除 → 撤销命令',async()=>{
+  test('操作顺序','删除选区后撤销恢复','选中 beta → 删除 → 撤销命令',async()=>{
     resetOne('seq-cut.md','alpha beta');
-    await opCut();
-    eq('操作顺序','剪切删除选区','剪切 beta','alpha ',mdTail());
+    await opDeleteSelection();
+    eq('操作顺序','删除选区','删除 beta','alpha ',mdTail());
     undoN(3);await settle();
-    eq('操作顺序','剪切后撤销恢复','撤销 ×3','alpha beta',mdTail());
+    eq('操作顺序','删除后撤销恢复','撤销 ×3','alpha beta',mdTail());
     redoN(3);await settle();
-    eq('操作顺序','剪切后重做','重做 ×3','alpha ',mdTail());
+    eq('操作顺序','删除后重做','重做 ×3','alpha ',mdTail());
   });
 
   test('操作顺序','粘贴覆盖选区后撤销','选中 alpha → 粘贴 X → 撤销命令',async()=>{
@@ -1906,7 +1906,7 @@ async function run(){
   });
 
   // 4 个核心操作的全排列：调整顺序后，源码往返、撤销到底、重做到底都必须闭合。
-  const OPS=[['加粗',opBold],['剪切',opCut],['粘贴',opPaste],['源码',opSource]];
+  const OPS=[['加粗',opBold],['删除',opDeleteSelection],['粘贴',opPaste],['源码',opSource]];
   function permute(list){
     if(list.length<=1)return [list.slice()];
     const out=[];
@@ -1930,12 +1930,12 @@ async function run(){
     });
   });
 
-  // 第二个矩阵把“撤销”本身作为操作，专门覆盖复制剪切→粘贴→撤销→源码切换的顺序差异。
-  const OPS2=[['剪切',opCut],['粘贴',opPaste],['撤销',opUndo],['源码',opSource]];
+  // 第二个矩阵把“撤销”本身作为操作，专门覆盖删除→粘贴→撤销→源码切换的顺序差异。
+  const OPS2=[['删除',opDeleteSelection],['粘贴',opPaste],['撤销',opUndo],['源码',opSource]];
   const perms2=permute(OPS2);
   perms2.forEach((perm,pi)=>{
     const labels=perm.map(x=>x[0]);
-    test('操作顺序','撤销矩阵 '+String(pi+1).padStart(2,'0')+'：'+labels.join('→'),'复制/剪切、粘贴、撤销、源码切换换序',async()=>{
+    test('操作顺序','撤销矩阵 '+String(pi+1).padStart(2,'0')+'：'+labels.join('→'),'删除、粘贴、撤销、源码切换换序',async()=>{
       resetOne('undo-perm-'+String(pi+1).padStart(2,'0')+'.md','alpha beta');
       for(const [,fn] of perm)await fn();
       const final=mdTail();
@@ -2177,13 +2177,13 @@ async function run(){
   // 表格语法变体：对齐、无外侧竖线、转义竖线、行内格式、空单元格、单列、宽表、CJK、<br>
   const wideTableMd=()=>'| '+Array.from({length:18},(_,i)=>'C'+i).join(' | ')+' |\n| '+Array.from({length:18},()=>':---:').join(' | ')+' |\n| '+Array.from({length:18},(_,i)=>'v'+i).join(' | ')+' |';
   const TABLE_VARIANTS=[
-    ['基本表格','| A | B |\n| --- | --- |\n| 1 | 2 |',2,2,()=>true],
+    ['基本表格','| A | B |\n| --- | --- |\n| 1 | 2 |',2,2,tb=>{const c=Array.from(tb.querySelectorAll('tbody td')).map(x=>x.textContent.trim());return c.length===2&&c[0]==='1'&&c[1]==='2';}],
     ['列对齐','| 左 | 中 | 右 |\n| :--- | :---: | ---: |\n| a | b | c |',2,3,tb=>Array.from(tb.querySelectorAll('tr')[0].children).map(c=>c.dataset.align).join(',')==='left,center,right'],
-    ['无外侧竖线','A | B\n--- | ---\n1 | 2',2,2,()=>true],
+    ['无外侧竖线','A | B\n--- | ---\n1 | 2',2,2,tb=>{const rows=Array.from(tb.querySelectorAll('tr')).map(r=>Array.from(r.children).map(c=>c.textContent.trim()).join('|'));return rows.length===2&&rows[0]==='A|B'&&rows[1]==='1|2';}],
     ['转义竖线','| A | B |\n| --- | --- |\n| a \\| b | c |',2,2,tb=>tb.querySelector('tbody td')?.textContent.includes('a | b')],
     ['单元格行内格式','| **粗** | `code` | [链接](https://example.com) |\n| --- | --- | --- |\n| x | y | z |',2,3,tb=>!!tb.querySelector('strong')&&!!tb.querySelector('code')&&!!tb.querySelector('a')],
     ['空单元格','| A | B | C |\n| --- | --- | --- |\n|  | 2 |  |',2,3,tb=>Array.from(tb.querySelectorAll('tbody td')).filter(c=>c.textContent==='').length>=2],
-    ['单列表格','| H |\n| --- |\n| 1 |\n| 2 |',3,1,()=>true],
+    ['单列表格','| H |\n| --- |\n| 1 |\n| 2 |',3,1,tb=>Array.from(tb.querySelectorAll('tr')).map(r=>r.textContent.trim()).join('|')==='H|1|2'],
     ['宽表格',wideTableMd(),2,18,tb=>{const sc=q('.table-scroll',tb.closest('.table-block'));return !!sc&&sc.scrollWidth>sc.clientWidth+1;}],
     ['CJK 长内容','| 名称 | 说明 |\n| --- | --- |\n| 中文测试 | 这是一段很长的中文单元格内容，用于验证表格换行与序列化 |',2,2,tb=>tb.textContent.includes('中文测试')],
     ['单元格内换行','| A | B |\n| --- | --- |\n| x<br>y | z |',2,2,tb=>tb.querySelector('tbody td')?.innerHTML.includes('<br')],
@@ -2282,8 +2282,8 @@ async function run(){
     resetOne('table-range.md','| A | B |\n| --- | --- |\n| 1 | 2 |');await sleep(180);
     const target=await focusTableCell(1,0);
     if(!target)return;
-    A.pasteCellRange(target,[['X','Y','Z'],['P','Q','R'],['M','N','O']]);await settle();
-    ok('表格操作','区域粘贴返回成功','pasteCellRange=true',true);
+    const pasted=A.pasteCellRange(target,[['X','Y','Z'],['P','Q','R'],['M','N','O']]);await settle();
+    ok('表格操作','区域粘贴返回成功','pasteCellRange=true',pasted===true,String(pasted));
     ok('表格操作','粘贴后自动扩列','列数 >= 3',(tableRows()[0]?.children.length||0)>=3,String(tableRows()[0]?.children.length));
     ok('表格操作','粘贴后自动扩行','行数 >= 4',tableRows().length>=4,String(tableRows().length));
     A.undo();await settle();
@@ -2912,10 +2912,12 @@ async function run(){
     ok('P3 菜单长尾','版本历史菜单打开面板','#version-modal.show',q('#version-modal').classList.contains('show'));
     eq('P3 菜单长尾','版本面板显示当前文件名',verName,verName,q('#version-doc-name').textContent);
     const snap=q('#version-snapshot');
+    ok('P3 菜单长尾','版本历史提供快照按钮','#version-snapshot',!!snap);
     if(snap){clickEl(snap);await waitFor(()=>qa('#version-list .version-item').length>0,6000);await settle();}
     ok('P3 菜单长尾','立即创建快照生成版本项','.version-item >= 1',qa('#version-list .version-item').length>=1,String(qa('#version-list .version-item').length));
     ok('P3 菜单长尾','版本项包含手动快照标签','textContent 含 手动快照',q('#version-list').textContent.includes('手动快照'),q('#version-list').textContent.slice(0,120));
     const restore=q('#version-list [data-act="restore"]');
+    ok('P3 菜单长尾','版本项提供恢复按钮','[data-act="restore"]',!!restore);
     if(restore){
       A.loadMarkdown('# 版本二\n\n新正文');A.markDirty();await settle();
       clickEl(restore);await sleep(500);await settle();rebindEditor();
@@ -3049,6 +3051,7 @@ async function run(){
     ok('P3 菜单长尾','表格增强提供 A 列排序按钮','[data-col="0"]',!!sortBtn);
     if(sortBtn){sortBtn.click();await settle();}
     const applyBtn=q('#p1b-table-apply');
+    ok('P3 菜单长尾','表格增强提供应用按钮','#p1b-table-apply',!!applyBtn);
     if(applyBtn){applyBtn.click();await sleep(300);await settle();}
     const after=md();
     ok('P3 菜单长尾','表格增强按 A 列升序写回','1 行在 2 行之前',after.indexOf('| 1 | a |')>=0&&after.indexOf('| 1 | a |')<after.indexOf('| 2 | b |'),after.slice(0,180));

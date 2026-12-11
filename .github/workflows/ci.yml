@@ -140,6 +140,10 @@ jobs:
         id: user_journey
         run: npm run test:user-journey
 
+      - name: User journey assertion audit
+        if: always()
+        run: npm run audit:user-journey
+
       - name: User journey diagnostics
         if: failure() && steps.user_journey.outcome == 'failure'
         shell: pwsh
