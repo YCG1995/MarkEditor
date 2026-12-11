@@ -126,15 +126,29 @@ async function noteCursorAt(i){
 function activeBlockIndex(){const b=A.activeBlock?A.activeBlock():S().activeBlock;return vb().indexOf(b);}
 async function withDownloads(fn){
   const proto=W.HTMLAnchorElement.prototype,old=proto.click,got=[];
+  const oldCreate=W.URL.createObjectURL,oldRevoke=W.URL.revokeObjectURL,blobs=new Map();
+  // 下载链接可能在 click 之后立刻 revoke；先按 object URL 捕获 Blob，避免 fetch 竞态。
+  W.URL.createObjectURL=function(obj){
+    const url=oldCreate.call(this,obj);
+    if(obj&&typeof obj.arrayBuffer==='function')blobs.set(url,obj);
+    return url;
+  };
+  W.URL.revokeObjectURL=function(url){oldRevoke.call(this,url);};
   proto.click=function(){
     if(this.download){
-      const href=this.href;
-      got.push({name:this.download,href,ready:fetch(href).then(r=>r.blob()).then(async b=>({size:b.size,type:b.type,bytes:new Uint8Array(await b.arrayBuffer())}))});
+      const href=this.href,blob=blobs.get(href);
+      const ready=blob
+        ? blob.arrayBuffer().then(buf=>({size:buf.byteLength,type:blob.type||'',bytes:new Uint8Array(buf)}))
+        : fetch(href).then(r=>r.blob()).then(async b=>({size:b.size,type:b.type,bytes:new Uint8Array(await b.arrayBuffer())}));
+      got.push({name:this.download,href,ready});
       return;
     }
     return old.apply(this,arguments);
   };
-  try{await fn(got);}finally{proto.click=old;}
+  try{await fn(got);}
+  finally{
+    proto.click=old;W.URL.createObjectURL=oldCreate;W.URL.revokeObjectURL=oldRevoke;
+  }
   return got;
 }
 async function withClipboard(fn){

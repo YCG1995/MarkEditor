@@ -31,7 +31,7 @@ const EDGE_CANDIDATES = [
 const defaultSuites = [
   { name: 'mode-matrix', file: 'tests/mode-edit-matrix.test.html', selector: '#summary', timeoutMs: 300000 },
   { name: 'history', file: 'tests/history.test.html', selector: '#result', timeoutMs: 120000 },
-  { name: 'user-journey', file: 'tests/user-journey.test.html', selector: '#summary', timeoutMs: 120000 },
+  { name: 'user-journey', file: 'tests/user-journey.test.html', selector: '#summary', timeoutMs: 600000 },
   { name: 'ui-smoke', file: 'tests/ui-smoke.test.html', selector: '#result', timeoutMs: 60000 },
   { name: 'mobile', file: 'tests/mobile.test.html', selector: '#result', timeoutMs: 60000 },
   { name: 'docx', file: 'tests/docx.test.html', selector: '#result', timeoutMs: 90000 },

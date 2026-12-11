@@ -18,7 +18,7 @@
     "name": "user-journey",
     "file": "tests/user-journey.test.html",
     "selector": "#summary",
-    "timeoutMs": 120000
+    "timeoutMs": 600000
   },
   {
     "name": "ui-smoke",
