@@ -31,8 +31,9 @@ for (const c of checks) {
 const pass = checks.filter(c => c.ok).length;
 const fail = checks.length - pass;
 const testCount = new Set(checks.map(c => c.testName || (c.category + '/' + c.name))).size;
-const BASE_TESTS = 15;
-const BASE_CHECKS = 74;
+const boolChecks = checks.filter(c => c.expected === '条件成立').length;
+const boolNoDetail = checks.filter(c => c.expected === '条件成立' && !c.detail).length;
+const boolRatio = checks.length ? (boolChecks / checks.length * 100).toFixed(1) : '0.0';
 const catInfo = {
   '启动与导航': '文件→新建、帮助→关于、视图→显示大纲、状态栏侧栏切换',
   '编辑与格式': '正文输入、Enter 换行、Ctrl+Z/Y、选区浮动工具栏、格式菜单、链接弹窗、源码模式往返',
@@ -73,33 +74,32 @@ const catInfo = {
   'P3 稳定性': '3000 段大文档加载/末块编辑/撤销；22 标签与 editorRoot LRU；localStorage 配额转 IndexedDB、按 docId 会话恢复、外部拖入 Markdown、文件与目录选择器降级',
   'P3 视觉排版': '代码块默认横向滚动与固定行号 gutter、切到自动换行后长链接折行与折行起点对齐、行号数量；中文加粗标签 strong 渲染与默认隐藏标记',
 };
-const regression = [
-  ['单元测试', 'npm run test:unit', 359, '解析/序列化/IO/块与行内内核'],
-  ['编辑模式矩阵', 'npm run test:mode-matrix', 674, '渲染/源码/只读等模式组合'],
-  ['P1N 覆盖率专项', 'npm run test:p1n-coverage', 293, 'P1 功能与边界补测'],
-  ['P1C 插件', 'npm run test:p1c-plugins', 98, '图表/围栏/搜索插件'],
-  ['P0 专项', 'npm run test:p0', 27, '高风险路径与数据安全'],
-  ['IO 失败路径', 'npm run test:io-failure', 57, '权限、写入失败与恢复'],
-  ['可访问性', 'npm run test:a11y', 61, '键盘、ARIA 与焦点'],
-  ['表格矩阵', 'npm run test:table-matrix', 45, '表格结构/选择/工具栏'],
-  ['粘贴矩阵', 'npm run test:paste-matrix', 28, '纯文本/富文本/表格粘贴'],
-  ['标签矩阵', 'npm run test:tabs-matrix', 44, '多标签生命周期与会话'],
-  ['导出 Golden', 'npm run test:export-golden', 65, 'HTML/DOCX 导出结构'],
-  ['围栏动作', 'npm run test:p1l-fence-actions', 37, '代码围栏操作与渲染'],
-  ['P0 插件', 'npm run test:p0-plugins', 37, '插件宿主与内置插件'],
-  ['备份回归', 'npm run test:backup', 13, '备份导出/导入/损坏拒绝'],
-  ['会话恢复', 'node tests/run-test-cdp.mjs --file session-restore.test.html', 9, '刷新后标签与草稿恢复'],
-  ['移动端', 'node tests/run-test-cdp.mjs --file mobile.test.html', 55, '窄屏布局/触摸/表格/标签'],
-  ['PWA 离线', 'node tests/run-pwa-test.mjs', 6, 'Manifest、Service Worker、CacheStorage 与断网重载'],
-];
-const regressionTotal = regression.reduce((n, r) => n + r[2], 0);
+const suiteDefs = JSON.parse(fs.readFileSync(path.join(root, 'tests', 'regression-suites.json'), 'utf8'));
+let countData = { suites: {}, generatedAt: '', gitSha: '', platform: '' };
+try {
+  countData = JSON.parse(fs.readFileSync(path.join(root, '.devin', 'regression-counts.json'), 'utf8').replace(/^\uFEFF/, ''));
+} catch { /* 未采集时全部标记为未采集 */ }
+const regression = suiteDefs.map(s => {
+  const m = (countData.suites || {})[s.id];
+  return {
+    id: s.id, name: s.name, cmd: s.cmd, desc: s.desc,
+    count: m && m.count != null ? m.count : null,
+    status: m ? (m.status || 'unknown') : 'unmeasured',
+  };
+});
+const measuredSuites = regression.filter(r => r.count != null);
+const regressionTotal = measuredSuites.reduce((n, r) => n + r.count, 0);
+const unmeasured = regression.filter(r => r.count == null);
+const collectedAt = countData.generatedAt
+  ? new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(countData.generatedAt))
+  : '未采集';
 const totalChecks = regressionTotal + checks.length;
 
 function caseHtml(c, i) {
   const exp = c.expected === '' || c.expected == null ? '（空）' : c.expected;
   const act = c.actual === '' || c.actual == null ? '（空）' : c.actual;
   return `<article class="case ${c.ok ? 'is-pass' : 'is-fail'}" data-text="${ESC([c.category, c.testName, c.name, c.steps, exp, act].join(' '))}">
-    <div class="case-head"><span class="pill ${c.ok ? 'pass' : 'fail'}">${c.ok ? 'PASS' : 'FAIL'}</span><span class="case-name">${ESC(c.name)}</span><span class="case-no">#${String(i + 1).padStart(2, '0')}</span></div>
+    <div class="case-head"><span class="pill ${c.ok ? 'pass' : 'fail'}">${c.ok ? 'PASS' : 'FAIL'}</span>${c.expected === '条件成立' ? `<span class="pill bool" title="${c.detail ? '布尔判定，已附证据' : '布尔判定，未附数值证据'}">布尔</span>` : ''}<span class="case-name">${ESC(c.name)}</span><span class="case-no">#${String(i + 1).padStart(2, '0')}</span></div>
     <div class="case-flow">流程：${ESC(c.testName || '—')}</div>
     <div class="case-grid">
       <div><label>用户操作</label><p>${ESC(c.steps || '—')}</p></div>
@@ -131,9 +131,13 @@ const menuRows = [
   ['模板与打印', '模板面板应用、打印设置注入', '设置/主题由 UI 基线覆盖', '原生打印对话框'],
 ].map(([menu, direct, indirect, native]) => `<tr><td><strong>${ESC(menu)}</strong></td><td>${ESC(direct)}</td><td>${ESC(indirect)}</td><td>${ESC(native)}</td></tr>`).join('');
 
-const regressionRows = regression.map(([name, cmd, n, desc]) =>
-  `<tr><td><strong>${ESC(name)}</strong></td><td><code>${ESC(cmd)}</code></td><td class="num">${n}</td><td class="num ok">${n}</td><td>${ESC(desc)}</td></tr>`
-).join('');
+const regressionRows = regression.map(r => {
+  const n = r.count == null ? '—' : r.count;
+  const verdict = r.count == null
+    ? (r.status === 'skipped' ? '<span class="muted">未执行</span>' : '<span class="muted">未采集</span>')
+    : (r.status === 'failed' ? '<span class="bad">运行失败</span>' : '<span class="ok">实测通过</span>');
+  return `<tr><td><strong>${ESC(r.name)}</strong></td><td><code>${ESC(r.cmd)}</code></td><td class="num">${n}</td><td class="num">${verdict}</td><td>${ESC(r.desc)}</td></tr>`;
+}).join('');
 
 const checkedAt = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -177,6 +181,7 @@ th,td{padding:9px 10px;border-bottom:1px solid #edf1f7;vertical-align:top;text-a
 th{color:#42516b;font-weight:700;background:#f8fafd;font-size:12px;letter-spacing:.03em}
 tr:last-child td{border-bottom:0}
 .num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.pill.bool{background:#eef2f7;color:#5a6b86;font-weight:600}
 .num.ok{color:var(--green);font-weight:700}.num.bad{color:var(--red);font-weight:700}
 code{background:#f1f5fb;color:#164e9b;padding:1px 5px;border-radius:5px;font:12px/1.4 Consolas,"Cascadia Code",monospace}
 .kv{display:grid;grid-template-columns:190px 1fr;gap:8px 20px;font-size:13px}
@@ -231,11 +236,12 @@ details.cat summary::-webkit-details-marker{display:none}
     <div class="kpi"><div class="num blue">${categories.length}</div><div class="label">用户操作域</div></div>
     <div class="kpi"><div class="num ${fail ? 'amber' : 'green'}">${fail}</div><div class="label">失败项</div></div>
     <div class="kpi"><div class="num blue">${ESC(data.duration)}s</div><div class="label">用户旅程执行耗时</div></div>
-    <div class="kpi"><div class="num green">${regressionTotal.toLocaleString()}</div><div class="label">既有回归参考项</div></div>
+    <div class="kpi"><div class="num ${unmeasured.length ? 'amber' : 'green'}">${regressionTotal.toLocaleString()}</div><div class="label">既有回归实测项（${measuredSuites.length}/${regression.length} 套件）</div></div>
+    <div class="kpi"><div class="num blue">${boolRatio}%</div><div class="label">布尔断言占比（${boolChecks} 项，其中 ${boolNoDetail} 项未附数值证据）</div></div>
   </section>
 
   <div class="verdict">
-    <div><h2>结论：${fail ? '存在失败项，需修复后复测' : '用户旅程断言全部通过'}</h2><p>本次实际执行 ${checks.length} 项用户旅程检查，${pass} 项通过${fail ? `，${fail} 项待修复` : ''}；覆盖 ${categories.length} 个操作域。下方 1,908 项既有回归为历史参考，未随本次运行重跑，不能视为本轮通过证据。新增补测聚焦多标签、文件/工作区、版本/备份、书签/折叠、视图/大纲、检查/组件、模板/打印、取消/拒绝/损坏数据等异常路径，以及复制、粘贴、撤销、重做、源码切换的操作顺序矩阵；进一步把同一组操作放进 25 种块级/行内格式与嵌套格式的光标上下文中复测，补齐 16 种代码块变体与 4 类特殊围栏，新增 10 种表格语法变体与 10 类表格增强操作，并对每种语法执行三种粘贴/撤销/重做/源码顺序。</p></div>
+    <div><h2>结论：${fail ? '存在失败项，需修复后复测' : '用户旅程断言全部通过'}</h2><p>本次实际执行 ${checks.length} 项用户旅程检查，${pass} 项通过${fail ? `，${fail} 项待修复` : ''}；覆盖 ${categories.length} 个操作域；其中 ${boolChecks} 项为布尔判定（占 ${boolRatio}%），${boolNoDetail} 项尚未附数值证据，报告中以「布尔」标签标出，并由审计门禁限制其继续增加。既有回归另行采集：${measuredSuites.length}/${regression.length} 个套件实测合计 ${regressionTotal.toLocaleString()} 项${unmeasured.length ? `，${unmeasured.map(r => ESC(r.name)).join('、')} 在本环境未执行，报告不给数字` : ''}（采集时间 ${collectedAt}）；这些计数来自套件实际运行输出，不并入本轮用户旅程通过数。新增补测聚焦多标签、文件/工作区、版本/备份、书签/折叠、视图/大纲、检查/组件、模板/打印、取消/拒绝/损坏数据等异常路径，以及复制、粘贴、撤销、重做、源码切换的操作顺序矩阵；进一步把同一组操作放进 25 种块级/行内格式与嵌套格式的光标上下文中复测，补齐 16 种代码块变体与 4 类特殊围栏，新增 10 种表格语法变体与 10 类表格增强操作，并对每种语法执行三种粘贴/撤销/重做/源码顺序。</p></div>
     <div class="seal">${pass} / ${checks.length} PASS</div>
   </div>
 
@@ -256,9 +262,9 @@ details.cat summary::-webkit-details-marker{display:none}
   </section>
 
   <section id="findings">
-    <div class="sec-head"><h2>02 · 本轮补测范围</h2><span class="note">从 ${BASE_TESTS} 条主路径扩展到 ${testCount} 条操作流程</span></div>
+    <div class="sec-head"><h2>02 · 本轮补测范围</h2><span class="note">${testCount} 条操作流程 · ${checks.length} 项断言，全部来自本轮运行</span></div>
     <div class="finding">
-      <div class="box fix"><h3>新增 ${testCount - BASE_TESTS} 条操作流程</h3><p>多标签右键与快捷键、打开/另存为/自动保存、工作区文件树、版本快照/预览/恢复、本地备份、书签、标题折叠、视图模式、右侧大纲、Markdown 检查、表格右键、Mermaid 编辑、模板与打印；并补入取消关闭/另存为、外部修改覆盖取消、损坏备份拒绝、只读保护、异常 Markdown 等失败路径，以及 48 组四操作全排列、跨模式/跨标签顺序边界，和 25 种格式光标 × 3 种顺序的 75 组格式内组合；另补 16 种代码块 × 3 种顺序的 48 组，markmap/wavedrom/chart/function_plot 特殊围栏的编辑、源码往返与撤销，10 种表格语法 × 3 种操作顺序、10 类表格增强操作（对齐、resize、行列移动、区域/TSV/HTML/CSV 粘贴、宽表滚动、引用内加行），12 条标签切换流程（点击、Ctrl+Tab、键盘模型、关闭邻接、模式/光标/脏标记隔离、溢出滚动），以及 4 条搜索入口流程（Ctrl+P/Ctrl+Shift+F、AND 多关键词、scope/大小写、结果打开）。</p><div class="small">用户旅程检查从 ${BASE_CHECKS} 项增至 ${checks.length} 项；新增 ${checks.length - BASE_CHECKS} 项断言。</div></div>
+      <div class="box fix"><h3>本轮覆盖 ${testCount} 条操作流程</h3><p>多标签右键与快捷键、打开/另存为/自动保存、工作区文件树、版本快照/预览/恢复、本地备份、书签、标题折叠、视图模式、右侧大纲、Markdown 检查、表格右键、Mermaid 编辑、模板与打印；并补入取消关闭/另存为、外部修改覆盖取消、损坏备份拒绝、只读保护、异常 Markdown 等失败路径，以及 48 组四操作全排列、跨模式/跨标签顺序边界，和 25 种格式光标 × 3 种顺序的 75 组格式内组合；另补 16 种代码块 × 3 种顺序的 48 组，markmap/wavedrom/chart/function_plot 特殊围栏的编辑、源码往返与撤销，10 种表格语法 × 3 种操作顺序、10 类表格增强操作（对齐、resize、行列移动、区域/TSV/HTML/CSV 粘贴、宽表滚动、引用内加行），12 条标签切换流程（点击、Ctrl+Tab、键盘模型、关闭邻接、模式/光标/脏标记隔离、溢出滚动），以及 4 条搜索入口流程（Ctrl+P/Ctrl+Shift+F、AND 多关键词、scope/大小写、结果打开）。</p><div class="small">本轮实际执行 ${checks.length} 项断言、${testCount} 条流程、${categories.length} 个操作域；数字取自测试页返回的逐项记录，不使用历史基数推算。</div></div>
       <div class="box bug"><h3>补上的测试盲区</h3><p>旧版用户旅程未触达多标签生命周期、真实文件句柄、工作区、版本恢复、备份结构、视图模式与组件编辑。本次用 fake handle、fake directory 和固定 fixture 补齐，全部可在一次运行中回归。</p><div class="small">实现复用 p1n/p1d/p1f 的 fake handle 与 fixture 模式。</div></div>
     </div>
   </section>
@@ -270,15 +276,15 @@ details.cat summary::-webkit-details-marker{display:none}
   </section>
 
   <section id="regression">
-    <div class="sec-head"><h2>04 · 既有回归基线（历史参考）</h2><span class="note">未在本次运行中重跑，不代表本轮通过</span></div>
+    <div class="sec-head"><h2>04 · 既有回归实测计数</h2><span class="note">采集于 ${collectedAt}；未采集的套件不显示数字</span></div>
     <div class="card">
       <table>
         <thead><tr><th>套件</th><th>入口</th><th class="num">检查</th><th class="num">通过</th><th>覆盖</th></tr></thead>
         <tbody>${regressionRows}
-          <tr style="background:#f8fafd"><td><strong>合计</strong></td><td><code>npm test</code></td><td class="num"><strong>${regressionTotal.toLocaleString()}</strong></td><td class="num">—</td><td>历史计数，未在本次重跑</td></tr>
+          <tr style="background:#f8fafd"><td><strong>合计</strong></td><td><code>npm test</code></td><td class="num"><strong>${regressionTotal.toLocaleString()}</strong></td><td class="num">${measuredSuites.length}/${regression.length}</td><td>仅合计已实测套件；未采集项不计入</td></tr>
         </tbody>
       </table>
-      <p class="hint" style="margin:12px 2px 0">本次仅执行用户旅程 <strong>${checks.length}</strong> 项；历史基线 ${regressionTotal.toLocaleString()} 项只作为覆盖面参考。用户旅程不并入 <code>npm test</code>，避免改变既有回归口径。</p>
+      <p class="hint" style="margin:12px 2px 0">本次用户旅程执行 <strong>${checks.length}</strong> 项；上表计数由 <code>npm run collect:regression</code> 逐个运行套件并从输出解析，${unmeasured.length ? `未采集：${unmeasured.map(r => ESC(r.name)).join('、')}（PowerShell 套件需在 Windows 执行）` : '全部套件均已实测'}。用户旅程不并入 <code>npm test</code>，避免改变既有回归口径。</p>
     </div>
   </section>
 
@@ -308,7 +314,7 @@ details.cat summary::-webkit-details-marker{display:none}
         <dt>运行环境</dt><dd>${ESC(data.environment?.userAgent || 'Chromium headless')}</dd>
         <dt>测试容器</dt><dd>桌面宽度 iframe，加载 <code>offline-markdown-editor.html</code>；用户事件由测试页合成</dd>
         <dt>用户旅程</dt><dd><code>npm run test:user-journey</code>（Windows PowerShell）或 <code>node tests/run-test-cdp.mjs --file user-journey.test.html --name user-journey</code></dd>
-        <dt>回归基线</dt><dd>参考基线 ${regressionTotal.toLocaleString()} 项</dd>
+        <dt>回归基线</dt><dd>实测 ${measuredSuites.length}/${regression.length} 套件，合计 ${regressionTotal.toLocaleString()} 项（${collectedAt}）</dd>
         <dt>报告文件</dt><dd><code>reports/user-journey-test-report.html</code></dd>
       </dl>
     </div>

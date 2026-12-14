@@ -369,6 +369,12 @@ async function opPaste(text){
 function tableEl(){return q('#editor .table-block table');}
 function tableRows(){return tableEl()?Array.from(tableEl().querySelectorAll('tr')):[];}
 function tableCell(r,c){const row=tableRows()[r];return row&&row.children[c]||null;}
+function tableSig(){
+  const rs=tableRows();if(!rs.length)return '无表格';
+  const first=Array.from(rs[0].children).map(c=>String(c.textContent||'').trim()).join('|');
+  const target=String((tableCell(1,0)||{}).textContent||'').trim();
+  return rs.length+'×'+rs[0].children.length+' 首行='+first+' 目标格='+target;
+}
 async function focusTableCell(r,c){const cell=tableCell(r,c);if(!cell)return null;cell.focus({preventScroll:true});A.setCaret(cell,0);await settle();return cell;}
 
 async function pasteInTableCell(r,c,text){
@@ -761,6 +767,10 @@ async function run(){
   });
 
   // 标签切换：鼠标、快捷键、键盘模型、关闭邻接、模式/光标/脏标记隔离
+function tabSig(){
+  const tabs=A.listTabs();
+  return 'tabs='+tabs.length+' active='+A.DocStore.activeId+' ids='+tabs.map(t=>t.id).join(',');
+}
   test('标签切换','点击标签切换内容与活动态','点击 B → A → B',async()=>{
     resetOne('switch-a.md','# A\n\nalpha');
     const idA=A.listTabs()[0].id;
@@ -769,7 +779,7 @@ async function run(){
     clickTab(idB);await settle();
     eq('标签切换','点击 B 后活动标签','activeId',idB,A.DocStore.activeId);
     ok('标签切换','点击 B 后正文为 B','正文含 beta',mdTail().includes('beta'),mdTail());
-    ok('标签切换','B 标签 active 类','.tab-item.active',tabItem(idB)?.classList.contains('active'));
+    ok('标签切换','B 标签 active 类','.tab-item.active',tabItem(idB)?.classList.contains('active'),'active 数='+qa('.tab-item.active').length+' / '+tabSig());
     eq('标签切换','B aria-selected','aria-selected','true',tabItem(idB)?.getAttribute('aria-selected'));
     eq('标签切换','B tabIndex','tabIndex','0',String(tabItem(idB)?.tabIndex));
     clickTab(idA);await settle();
@@ -800,11 +810,11 @@ async function run(){
     const idB=addSavedTab('switch-source-b.md','# B\n\nbeta');
     await activateTab(idA);
     A.toggleSource();await settle();rebindEditor();
-    ok('标签切换','A 进入源码模式','State.sourceMode',S().sourceMode===true);
+    ok('标签切换','A 进入源码模式','State.sourceMode',S().sourceMode===true,'sourceMode='+String(S().sourceMode)+' paper.source='+q('#paper').classList.contains('source'));
     ta.focus();
     keydown(ta,'Tab',{ctrlKey:true});await settle();rebindEditor();
     eq('标签切换','源码内 Ctrl+Tab 切到 B','activeId',idB,A.DocStore.activeId);
-    ok('标签切换','B 为渲染模式','paper 无 source',!q('#paper').classList.contains('source'));
+    ok('标签切换','B 为渲染模式','paper 无 source',!q('#paper').classList.contains('source'),'sourceMode='+String(S().sourceMode)+' '+tabSig());
   });
 
   test('标签切换','标签栏键盘模型：方向键/Home/End','聚焦标签 → 左右/Home/End',async()=>{
@@ -836,7 +846,7 @@ async function run(){
     eq('标签切换','Space 激活 A','activeId',idA,A.DocStore.activeId);
     item=tabItem(idB);item.focus();keydown(item,'Delete');await settle();
     eq('标签切换','Delete 关闭 B','标签数',String(2),String(A.listTabs().length));
-    ok('标签切换','Delete 后不再有 B','B 已移除',!A.listTabs().some(t=>t.id===idB));
+    ok('标签切换','Delete 后不再有 B','B 已移除',!A.listTabs().some(t=>t.id===idB),tabSig());
   });
 
   test('标签切换','关闭活动标签后选右邻居，末标签回退左邻居','关闭 B → 关闭 D',async()=>{
@@ -1905,6 +1915,63 @@ async function run(){
     ok('操作顺序','表格粘贴后可撤销','正文恢复 2',/\|\s*2\s*\|/.test(md()),md());
   });
 
+  // 48 组全排列的确定性终态：由 加粗/删除/粘贴/撤销/源码 五类操作的语义推导，逐排列实测核对。
+  // 任何操作语义变化都必须同步更新此表，否则顺序矩阵会直接失败（不再用“内容非空”兜底）。
+  const PERM_EXPECT={
+    OPS:{
+      "加粗→删除→粘贴→源码":"**alphaX** ",
+      "加粗→删除→源码→粘贴":"**alphaX** ",
+      "加粗→粘贴→删除→源码":"**alpha** X",
+      "加粗→粘贴→源码→删除":"**alpha** X",
+      "加粗→源码→删除→粘贴":"**alphaX** ",
+      "加粗→源码→粘贴→删除":"**alpha** X",
+      "删除→加粗→粘贴→源码":"**alphaX** ",
+      "删除→加粗→源码→粘贴":"**alphaX** ",
+      "删除→粘贴→加粗→源码":"**alpha**X ",
+      "删除→粘贴→源码→加粗":"**alpha**X ",
+      "删除→源码→加粗→粘贴":"**alphaX** ",
+      "删除→源码→粘贴→加粗":"**alpha**X ",
+      "粘贴→加粗→删除→源码":"**alpha** X",
+      "粘贴→加粗→源码→删除":"**alpha** X",
+      "粘贴→删除→加粗→源码":"**alpha** X",
+      "粘贴→删除→源码→加粗":"**alpha** X",
+      "粘贴→源码→加粗→删除":"**alpha** X",
+      "粘贴→源码→删除→加粗":"**alpha** X",
+      "源码→加粗→删除→粘贴":"**alphaX** ",
+      "源码→加粗→粘贴→删除":"**alpha** X",
+      "源码→删除→加粗→粘贴":"**alphaX** ",
+      "源码→删除→粘贴→加粗":"**alpha**X ",
+      "源码→粘贴→加粗→删除":"**alpha** X",
+      "源码→粘贴→删除→加粗":"**alpha** X",
+    },
+    OPS2:{
+      "删除→粘贴→撤销→源码":"alpha ",
+      "删除→粘贴→源码→撤销":"alpha ",
+      "删除→撤销→粘贴→源码":"alpha betaX",
+      "删除→撤销→源码→粘贴":"alpha betaX",
+      "删除→源码→粘贴→撤销":"alpha ",
+      "删除→源码→撤销→粘贴":"alpha betaX",
+      "粘贴→删除→撤销→源码":"alpha betaX",
+      "粘贴→删除→源码→撤销":"alpha betaX",
+      "粘贴→撤销→删除→源码":"alpha ",
+      "粘贴→撤销→源码→删除":"alpha ",
+      "粘贴→源码→删除→撤销":"alpha betaX",
+      "粘贴→源码→撤销→删除":"alpha ",
+      "撤销→删除→粘贴→源码":"alphaX ",
+      "撤销→删除→源码→粘贴":"alphaX ",
+      "撤销→粘贴→删除→源码":"alpha X",
+      "撤销→粘贴→源码→删除":"alpha X",
+      "撤销→源码→删除→粘贴":"alphaX ",
+      "撤销→源码→粘贴→删除":"alpha X",
+      "源码→删除→粘贴→撤销":"alpha ",
+      "源码→删除→撤销→粘贴":"alpha betaX",
+      "源码→粘贴→删除→撤销":"alpha betaX",
+      "源码→粘贴→撤销→删除":"alpha ",
+      "源码→撤销→删除→粘贴":"alphaX ",
+      "源码→撤销→粘贴→删除":"alpha X",
+    },
+  };
+
   // 4 个核心操作的全排列：调整顺序后，源码往返、撤销到底、重做到底都必须闭合。
   const OPS=[['加粗',opBold],['删除',opDeleteSelection],['粘贴',opPaste],['源码',opSource]];
   function permute(list){
@@ -1920,7 +1987,7 @@ async function run(){
       resetOne('perm-'+String(pi+1).padStart(2,'0')+'.md','alpha beta');
       for(const [,fn] of perm)await fn();
       const final=mdTail();
-      ok('操作顺序','顺序 '+String(pi+1).padStart(2,'0')+' 最终内容非空','md 非空',final.length>0,final);
+      eq('操作顺序','顺序 '+String(pi+1).padStart(2,'0')+' 最终内容符合期望','对照期望表 '+labels.join('→'),PERM_EXPECT.OPS[labels.join('→')],final);
       await opSource();
       eq('操作顺序','顺序 '+String(pi+1).padStart(2,'0')+' 源码往返保持内容','源码 → 渲染',final,mdTail());
       undoN(20);await settle();
@@ -1939,7 +2006,7 @@ async function run(){
       resetOne('undo-perm-'+String(pi+1).padStart(2,'0')+'.md','alpha beta');
       for(const [,fn] of perm)await fn();
       const final=mdTail();
-      ok('操作顺序','撤销矩阵 '+String(pi+1).padStart(2,'0')+' 最终内容非空','md 非空',final.length>0,final);
+      eq('操作顺序','撤销矩阵 '+String(pi+1).padStart(2,'0')+' 最终内容符合期望','对照期望表 '+labels.join('→'),PERM_EXPECT.OPS2[labels.join('→')],final);
       await opSource();
       eq('操作顺序','撤销矩阵 '+String(pi+1).padStart(2,'0')+' 源码往返保持内容','源码 → 渲染',final,mdTail());
       undoN(20);await settle();
@@ -2154,14 +2221,14 @@ async function run(){
       resetOne('fence-'+lang+'.md',fixture);
       await sleep(700);
       let block=q('#editor .fence-block[data-lang="'+lang+'"]');
-      ok('特殊围栏',lang+' 生成围栏块','.fence-block',!!block);
+      ok('特殊围栏',lang+' 生成围栏块','.fence-block',!!block,'blocks='+blocks().length+' md='+mdTail().length+' 字符');
       if(!block)return;
       const toggle=block.querySelector('.fence-toggle');
-      ok('特殊围栏',lang+' 操作栏存在','.fence-toggle',!!toggle);
+      ok('特殊围栏',lang+' 操作栏存在','.fence-toggle',!!toggle,'操作栏按钮='+(block?block.querySelectorAll('.fence-toggle,button').length:0));
       if(!toggle)return;
       clickEl(toggle);await settle();
       const area=block.querySelector('.fence-edit');
-      ok('特殊围栏',lang+' 编辑框可见','.fence-edit 非 hidden',!!area&&!area.hidden);
+      ok('特殊围栏',lang+' 编辑框可见','.fence-edit 非 hidden',!!area&&!area.hidden,'hidden='+(area?String(!!area.hidden):'无编辑框'));
       if(!area)return;
       area.value=changed;
       area.dispatchEvent(new W.KeyboardEvent('keydown',{key:'Enter',shiftKey:true,bubbles:true,cancelable:true}));
@@ -2197,7 +2264,7 @@ async function run(){
       if(!tb)return;
       eq('表格变体',label+' 行数','期望行数',String(nrows),String(tableRows().length));
       eq('表格变体',label+' 列数','期望列数',String(ncols),String(tableRows()[0]?tableRows()[0].children.length:0));
-      ok('表格变体',label+' 特征成立','特征检查',!!check(tb));
+      ok('表格变体',label+' 特征成立','特征检查',!!check(tb),tableSig());
       const base=mdTail();
       await opSource();
       eq('表格变体',label+' 源码往返稳定','源码 → 渲染',base,mdTail());
@@ -2208,24 +2275,24 @@ async function run(){
   const TABLE_ORDERS=[
     ['粘贴→撤销→重做→源码',async(mark,file,fixture)=>{
       resetOne(file,fixture);await sleep(120);await pasteInTableCell(1,0,mark);
-      ok('表格顺序','粘贴写入单元格','paste',String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
-      A.undo();await settle();ok('表格顺序','撤销移除粘贴','undo',!String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
-      A.redo();await settle();ok('表格顺序','重做恢复粘贴','redo',String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
-      await opSource();ok('表格顺序','源码往返保留粘贴','source',String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
+      ok('表格顺序','粘贴写入单元格','paste',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      A.undo();await settle();ok('表格顺序','撤销移除粘贴','undo',!String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      A.redo();await settle();ok('表格顺序','重做恢复粘贴','redo',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      await opSource();ok('表格顺序','源码往返保留粘贴','source',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
     }],
     ['源码→粘贴→撤销→重做',async(mark,file,fixture)=>{
       resetOne(file,fixture);await sleep(120);await opSource();
-      ok('表格顺序','源码往返后表格仍在','source',!!tableEl());
-      await pasteInTableCell(1,0,mark);ok('表格顺序','源码往返后粘贴','paste',String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
-      A.undo();await settle();ok('表格顺序','粘贴后撤销','undo',!String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
-      A.redo();await settle();ok('表格顺序','撤销后重做','redo',String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
+      ok('表格顺序','源码往返后表格仍在','source',!!tableEl(),tableSig());
+      await pasteInTableCell(1,0,mark);ok('表格顺序','源码往返后粘贴','paste',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      A.undo();await settle();ok('表格顺序','粘贴后撤销','undo',!String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      A.redo();await settle();ok('表格顺序','撤销后重做','redo',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
     }],
     ['粘贴→源码→撤销→重做',async(mark,file,fixture)=>{
       resetOne(file,fixture);await sleep(120);await pasteInTableCell(1,0,mark);
-      ok('表格顺序','粘贴后切换源码','paste',String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
-      await opSource();ok('表格顺序','源码往返保留内容','source',String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
-      A.undo();await settle();ok('表格顺序','源码往返后撤销','undo',!String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
-      A.redo();await settle();ok('表格顺序','源码往返后重做','redo',String(tableCell(1,0)?.textContent||'').includes(mark),tableCell(1,0)?.textContent);
+      ok('表格顺序','粘贴后切换源码','paste',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      await opSource();ok('表格顺序','源码往返保留内容','source',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      A.undo();await settle();ok('表格顺序','源码往返后撤销','undo',!String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      A.redo();await settle();ok('表格顺序','源码往返后重做','redo',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
     }],
   ];
   TABLE_ORDERS.forEach(([orderLabel,runOrder],oi)=>{

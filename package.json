@@ -1,6 +1,6 @@
 {
   "name": "markeditor-desktop",
-  "version": "2.9.38",
+  "version": "2.9.39",
   "description": "MarkEditor — 单文件离线 Markdown 编辑器的 Neutralinojs 桌面打包工程",
   "scripts": {
     "dev": "npm run build:web && neu run",
@@ -61,7 +61,8 @@
     "test:p1j-components": "node tests/run-test-cdp.mjs --file p1j-components.test.html --name p1j-components --timeout 120000",
     "test:p1k-components2": "node tests/run-test-cdp.mjs --file p1k-components2.test.html --name p1k-components2 --timeout 120000",
     "test:p1l-fence-actions": "node tests/run-test-cdp.mjs --file p1l-fence-actions.test.html --name p1l-fence-actions --timeout 120000",
-    "test:p1m-fence-zoom": "node tests/run-test-cdp.mjs --file p1m-fence-zoom.test.html --name p1m-fence-zoom --timeout 120000"
+    "test:p1m-fence-zoom": "node tests/run-test-cdp.mjs --file p1m-fence-zoom.test.html --name p1m-fence-zoom --timeout 120000",
+    "collect:regression": "node tests/collect-regression-counts.mjs"
   },
   "license": "MIT",
   "devDependencies": {

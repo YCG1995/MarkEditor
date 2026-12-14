@@ -1,0 +1,118 @@
+[
+  {
+    "id": "unit",
+    "name": "单元测试",
+    "kind": "tap",
+    "cmd": "npm run test:unit",
+    "desc": "解析/序列化/IO/块与行内内核"
+  },
+  {
+    "id": "mode-matrix",
+    "name": "编辑模式矩阵",
+    "kind": "ps1",
+    "cmd": "npm run test:mode-matrix",
+    "desc": "渲染/源码/只读等模式组合",
+    "cmdPosix": "node tests/run-test-cdp.mjs --file mode-edit-matrix.test.html --name mode-matrix --timeout 1800000 --report .devin/mode-matrix-report.json",
+    "report": ".devin/mode-matrix-report.json"
+  },
+  {
+    "id": "p1c-plugins",
+    "name": "P1C 插件",
+    "kind": "cdp",
+    "cmd": "npm run test:p1c-plugins",
+    "desc": "图表/围栏/搜索插件"
+  },
+  {
+    "id": "p0",
+    "name": "P0 专项",
+    "kind": "ps1",
+    "cmd": "npm run test:p0",
+    "desc": "高风险路径与数据安全",
+    "cmdPosix": "node tests/run-test-cdp.mjs --file p0.test.html --name p0 --timeout 300000"
+  },
+  {
+    "id": "io-failure",
+    "name": "IO 失败路径",
+    "kind": "cdp",
+    "cmd": "npm run test:io-failure",
+    "desc": "权限、写入失败与恢复"
+  },
+  {
+    "id": "a11y",
+    "name": "可访问性",
+    "kind": "cdp",
+    "cmd": "npm run test:a11y",
+    "desc": "键盘、ARIA 与焦点"
+  },
+  {
+    "id": "table-matrix",
+    "name": "表格矩阵",
+    "kind": "cdp",
+    "cmd": "npm run test:table-matrix",
+    "desc": "表格结构/选择/工具栏"
+  },
+  {
+    "id": "paste-matrix",
+    "name": "粘贴矩阵",
+    "kind": "cdp",
+    "cmd": "npm run test:paste-matrix",
+    "desc": "纯文本/富文本/表格粘贴"
+  },
+  {
+    "id": "tabs-matrix",
+    "name": "标签矩阵",
+    "kind": "cdp",
+    "cmd": "npm run test:tabs-matrix",
+    "desc": "多标签生命周期与会话"
+  },
+  {
+    "id": "export-golden",
+    "name": "导出 Golden",
+    "kind": "cdp",
+    "cmd": "npm run test:export-golden",
+    "desc": "HTML/DOCX 导出结构"
+  },
+  {
+    "id": "p1l-fence-actions",
+    "name": "围栏动作",
+    "kind": "cdp",
+    "cmd": "npm run test:p1l-fence-actions",
+    "desc": "代码围栏操作与渲染"
+  },
+  {
+    "id": "p0-plugins",
+    "name": "P0 插件",
+    "kind": "cdp",
+    "cmd": "npm run test:p0-plugins",
+    "desc": "插件宿主与内置插件"
+  },
+  {
+    "id": "backup",
+    "name": "备份回归",
+    "kind": "cdp",
+    "cmd": "npm run test:backup",
+    "desc": "备份导出/导入/损坏拒绝"
+  },
+  {
+    "id": "session-restore",
+    "name": "会话恢复",
+    "kind": "cdp",
+    "cmd": "node tests/run-test-cdp.mjs --file session-restore.test.html --name session --timeout 120000",
+    "desc": "刷新后标签与草稿恢复"
+  },
+  {
+    "id": "mobile",
+    "name": "移动端",
+    "kind": "ps1",
+    "cmd": "npm run test:mobile",
+    "desc": "窄屏布局/触摸/表格/标签",
+    "cmdPosix": "node tests/run-test-cdp.mjs --file mobile.test.html --name mobile --timeout 360000"
+  },
+  {
+    "id": "pwa",
+    "name": "PWA 离线",
+    "kind": "cdp",
+    "cmd": "npm run test:pwa",
+    "desc": "Manifest、Service Worker、CacheStorage 与断网重载"
+  }
+]

@@ -15,6 +15,13 @@ src.split('\n').forEach((line, i) => {
   if (/\bok\([^;]*,\s*true\s*\)/.test(line)) errors.push(`第 ${i + 1} 行存在 ok(..., true) 硬编码通过`);
 });
 
+// 1b) 顺序矩阵不允许再用“最终内容非空”兜底，必须对照确定性期望表
+src.split('\n').forEach((line, i) => {
+  if (/最终内容非空/.test(line)) errors.push(`第 ${i + 1} 行顺序矩阵仍在用“最终内容非空”弱断言`);
+});
+const expectKeys = (src.match(/^ {6}"[^"]+→[^"]+":/gm) || []).length;
+if (expectKeys < 48) errors.push(`确定性期望表仅 ${expectKeys} 组，48 组全排列未覆盖完整`);
+
 // 2) 表格特征检查不允许用 () => true 占位
 src.split('\n').forEach((line, i) => {
   if (/\[[^\]]*,\s*\(\)\s*=>\s*true\s*\]/.test(line)) errors.push(`第 ${i + 1} 行存在 () => true 空特征检查`);
@@ -46,7 +53,11 @@ if (fs.existsSync(REPORT)) {
   const booleanChecks = checks.filter((c) => c.actual === '条件成立').length;
   const emptyDetail = checks.filter((c) => !c.detail).length;
   console.log(`检查项 ${checks.length}，流程 ${flows}，操作域 ${new Set(checks.map((c) => c.category)).size}`);
-  console.log(`布尔断言 ${booleanChecks}，无 detail ${emptyDetail}，跨流程同名标签 ${repeated} 组`);
+  const booleanNoDetail = checks.filter((c) => c.actual === '条件成立' && !c.detail).length;
+  const boolRatio = checks.length ? booleanChecks / checks.length : 0;
+  console.log(`布尔断言 ${booleanChecks}（占 ${(boolRatio * 100).toFixed(1)}%，其中无 detail ${booleanNoDetail}），无 detail ${emptyDetail}，跨流程同名标签 ${repeated} 组`);
+  if (boolRatio > 0.45) errors.push(`布尔断言占比 ${(boolRatio * 100).toFixed(1)}% 超过 45% 上限，新增断言需带可区分数值证据`);
+  if (booleanNoDetail > 172) errors.push(`无 detail 的布尔断言增至 ${booleanNoDetail} 项（上限 172），不允许回退`);
   if (repeated) warnings.push(`${repeated} 组标签在多个流程中同名，报告需显示流程名才能区分`);
 } else {
   warnings.push('未找到报告，仅执行静态检查');
