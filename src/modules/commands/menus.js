@@ -266,10 +266,11 @@ export function refreshMenuChecks(){
 }
 
 /* ---------- 选区浮动工具栏 ---------- */
+/* 导出为常量供静态门禁读取：每项 [命令id, 显示文本]，分隔符写 ['|']。改这里必须同步基线 surfaces.selectionToolbar。 */
+export const SEL_TOOLBAR=[['bold','B'],['italic','I'],['underline','U'],['strike','S'],['mark','≡'],['inlineCode','</>'],['|'],['link','↗'],['clearInline','⌫']];
 export function buildSelToolbar(){
   const tb=$('#sel-toolbar');
-  const defs=[['bold','B'],['italic','I'],['underline','U'],['strike','S'],['mark','≡'],['inlineCode','</>'],['|'],['link','↗'],['clearInline','⌫']];
-  defs.forEach(d=>{
+  SEL_TOOLBAR.forEach(d=>{
     if(d[0]==='|'){const s=document.createElement('div');s.className='sel-sep';tb.appendChild(s);return;}
     const b=document.createElement('button');b.className='sel-btn';b.textContent=d[1];b.title=CmdMap[d[0]].title;b.dataset.cmd=d[0];
     b.addEventListener('mousedown',e=>e.preventDefault());

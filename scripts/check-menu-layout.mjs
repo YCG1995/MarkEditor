@@ -1,11 +1,15 @@
 #!/usr/bin/env node
-/* 菜单布局静态门禁：不启动浏览器，直接解析 src/modules/commands/menus.js 的 MENUS 字面量，
+/* 菜单布局静态门禁：不启动浏览器，直接解析 src/modules/commands/menus.js 的字面量，
    校验 1) 七个菜单的可点项数与基线一致 2) 单个菜单不超过 12 项 3) 跨菜单命令零重复
         4) 子菜单不嵌套（renderMenuItems 只支持一层）5) 子菜单内没有分隔线（会渲染成无 handler 的按钮）
         6) 窄屏菜单高度仍保留 88vh 兜底 + dvh 收口，桌面仍是 70vh
         7) 每个菜单的叶级命令名单（按显示顺序）与基线 leaves 一致：新增/移除/移动/顺序调整都会报
-        8) docs/menu-information-architecture.md 第 4 节「当前清单」表的可点项与叶级条目数与本文件解析结果一致。
-   改菜单后必须同步 docs/menu-density-baseline.json 与 docs/menu-information-architecture.md 第 4 节清单表，否则这里会失败。
+        8) docs/menu-information-architecture.md 第 4 节「当前清单」表的可点项与叶级条目数与本文件解析结果一致
+        9) 右键菜单 CTX：扁平无子菜单、分隔线不连续、命令不重复、每个命令都在某菜单叶级名单里有归属、数量 ≤ 上限
+       10) 选区浮动工具栏 SEL_TOOLBAR：项格式 [命令id, 显示文本] 或 ["|"]、命令不重复且有归属、按钮数 ≤ 上限
+       11) 命令注册表覆盖：MENUS / CTX / SEL_TOOLBAR 引用的每个命令都能静态找到 cmd(...) 或 registerCommand(...) 注册点
+           （注册表里没有它，命令面板也搜不到，菜单点了也没反应）。
+   改菜单后必须同步 docs/menu-density-baseline.json（menus/leaves/surfaces）与 docs/menu-information-architecture.md 第 4 节清单表，否则这里会失败。
    失败时每条 FAIL 下面给出可执行修复建议，末尾给出统一入口。 */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,7 +52,6 @@ function extractArrayLiteral(text, marker) {
 /* failures 每条都带 hint：出错的人不需要翻文档，照着下一行改即可。 */
 const failures = [];
 const fail = (msg, hint) => failures.push({ msg, hint });
-const warnings = [];
 
 /* THEMES 从 settings.js 的实际字面量解析（不是桩）：它决定「视图 › 主题」子菜单的叶级条目数。
    v2.9.49 的门禁这里用的是 3 项桩，而真实 THEMES 是 5 项，导致文档把视图叶级写成 34+3。 */
@@ -65,6 +68,24 @@ try {
 const src = fs.readFileSync(MENUS_SRC, 'utf8');
 const literal = extractArrayLiteral(src, 'export const MENUS=');
 const MENUS = new Function('THEMES', `return (${literal});`)(THEMES);
+
+/* 其他入口：右键菜单 CTX 与选区浮动工具栏 SEL_TOOLBAR，同样在 menus.js 里，用同一套静态读取。 */
+let CTX = [];
+let SEL_TOOLBAR = [];
+try {
+  CTX = new Function(`return (${extractArrayLiteral(src, 'export const CTX=')});`)();
+  if (!Array.isArray(CTX)) throw new Error('CTX 不是数组');
+} catch (e) {
+  fail(`无法从 src/modules/commands/menus.js 解析 CTX：${e.message}`,
+    '保持 export const CTX=[…] 这种纯字面量写法（命令 id 字符串与 "-" 分隔线）');
+}
+try {
+  SEL_TOOLBAR = new Function(`return (${extractArrayLiteral(src, 'export const SEL_TOOLBAR=')});`)();
+  if (!Array.isArray(SEL_TOOLBAR)) throw new Error('SEL_TOOLBAR 不是数组');
+} catch (e) {
+  fail(`无法从 src/modules/commands/menus.js 解析 SEL_TOOLBAR：${e.message}`,
+    '保持 export const SEL_TOOLBAR=[[命令id,显示文本],…,["|"]] 这种纯字面量写法');
+}
 
 const perMenu = {};
 const leaves = {};
@@ -161,7 +182,75 @@ if (duplicateCount > 0) {
     `按「单一归属」从多余菜单删掉这些命令；只保留最贴近使用场景的那一个菜单（当前重复：${detail}）`);
 }
 
-/* 命令存在性：静态扫描 cmd('id' / registerCommand('id' 注册点，只告警不拦。 */
+/* ---------- 其他入口：右键菜单 CTX / 选区浮动工具栏 SEL_TOOLBAR ---------- */
+const leafCommandSet = new Set(cmdToMenus.keys());
+const CTX_NAME = '右键菜单';
+const TB_NAME = '选区浮动工具栏';
+
+function checkSeparators(name, seq, sep) {
+  if (!seq.length) return;
+  if (seq[0] === sep) fail(`${name}不能以分隔线开头`, '删掉开头的分隔线');
+  if (seq[seq.length - 1] === sep) fail(`${name}不能以分隔线结尾`, '删掉结尾的分隔线');
+  for (let i = 1; i < seq.length; i++) if (seq[i] === sep && seq[i - 1] === sep) {
+    fail(`${name}第 ${i} 与第 ${i + 1} 项是连续两条分隔线`, '连续分隔线没有意义，删掉其中一条');
+  }
+}
+
+/* CTX：右键菜单只支持「命令 id 字符串 + '-' 分隔线」的扁平列表；对象项/子菜单渲染器不会显示。 */
+const ctxItems = [];
+if (Array.isArray(CTX)) {
+  const seen = new Set();
+  CTX.forEach((entry, i) => {
+    if (entry === '-') { ctxItems.push('-'); return; }
+    if (typeof entry !== 'string' || !entry) {
+      fail(`右键菜单 CTX 第 ${i + 1} 项不是命令 id 字符串：${JSON.stringify(entry).slice(0, 40)}`,
+        'CTX 只能放命令 id 字符串与 "-" 分隔线；右键菜单不支持子菜单/对象项（三级项不会显示）');
+      return;
+    }
+    if (seen.has(entry)) {
+      fail(`右键菜单内命令 ${entry} 出现了多次`, `CTX 里同一命令只保留一处；删掉重复的 ${entry}`);
+      return;
+    }
+    seen.add(entry);
+    ctxItems.push(entry);
+  });
+  checkSeparators(CTX_NAME, ctxItems, '-');
+  for (const cmd of ctxItems) if (cmd !== '-' && !leafCommandSet.has(cmd)) {
+    fail(`右键菜单里的命令 ${cmd} 不在任何顶部菜单的叶级名单里（无单一归属）`,
+      `先在 MENUS 里给 ${cmd} 一个归属（右键菜单只做快捷入口），或从 CTX 里删掉它`);
+  }
+}
+
+/* SEL_TOOLBAR：每项 [命令id, 按钮显示文本]，分隔符写 ['|']。 */
+const tbItems = [];
+if (Array.isArray(SEL_TOOLBAR)) {
+  const seen = new Set();
+  SEL_TOOLBAR.forEach((entry, i) => {
+    if (Array.isArray(entry) && entry[0] === '|') { tbItems.push('|'); return; }
+    if (!Array.isArray(entry) || entry.length !== 2 ||
+        typeof entry[0] !== 'string' || !entry[0] ||
+        typeof entry[1] !== 'string' || !entry[1]) {
+      fail(`选区浮动工具栏 SEL_TOOLBAR 第 ${i + 1} 项格式不对：${JSON.stringify(entry).slice(0, 40)}`,
+        '每项写成 [命令id, 按钮显示文本]，分隔符写成 ["|"]');
+      return;
+    }
+    const cmdId = entry[0];
+    if (seen.has(cmdId)) {
+      fail(`选区浮动工具栏内命令 ${cmdId} 出现了多次`, `SEL_TOOLBAR 里同一命令只保留一处；删掉重复的 ${cmdId}`);
+      return;
+    }
+    seen.add(cmdId);
+    tbItems.push(cmdId);
+  });
+  checkSeparators(TB_NAME, tbItems, '|');
+  for (const cmd of tbItems) if (cmd !== '|' && !leafCommandSet.has(cmd)) {
+    fail(`选区浮动工具栏里的命令 ${cmd} 不在任何顶部菜单的叶级名单里（无单一归属）`,
+      `先在 MENUS 里给 ${cmd} 一个归属（浮动工具栏只做快捷入口），或从 SEL_TOOLBAR 里删掉它`);
+  }
+}
+
+/* 命令注册表覆盖：MENUS / CTX / SEL_TOOLBAR 引用的每个命令都必须能静态找到 cmd(...) 或 registerCommand(...)。
+   注册表是命令面板（Cmds.filter(palette!==false)）的数据源：找不到注册点 = 命令面板搜不到、菜单点了也没反应。 */
 const registryIds = new Set();
 (function walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -172,9 +261,16 @@ const registryIds = new Set();
     for (const m of text.matchAll(/\b(?:cmd|registerCommand)\('([A-Za-z0-9_]+)'/g)) registryIds.add(m[1]);
   }
 }(path.join(root, 'src')));
-for (const cmd of cmdToMenus.keys()) {
+const referenced = new Map();
+for (const [cmd, labels] of cmdToMenus) referenced.set(cmd, `顶部菜单 ${[...labels].join('/')}`);
+for (const cmd of [...ctxItems, ...tbItems]) {
+  if (cmd === '-' || cmd === '|') continue;
+  if (!referenced.has(cmd)) referenced.set(cmd, '右键菜单 / 浮动工具栏');
+}
+for (const [cmd, where] of referenced) {
   if (!registryIds.has(cmd)) {
-    warnings.push(`菜单引用的命令 ${cmd} 没在 cmd('…') 注册点找到（可能是插件注册，确认后忽略）`);
+    fail(`「${where}」引用的命令 ${cmd} 在 cmd('…') / registerCommand('…') 注册点里找不到`,
+      `补一条字面量注册（cmd('${cmd}', 标题, 快捷键, 处理函数) 或 registerCommand('${cmd}', …)），或从引用处移除；注册表里没有它，命令面板也搜不到`);
   }
 }
 
@@ -245,6 +341,25 @@ function diffLeaves(oldLeaves, newLeaves) {
   return items;
 }
 
+/* 线性入口（右键菜单 / 选区浮动工具栏）对比：按集合报新增/移除，集合相同但排列变了报排列调整。 */
+function diffLinear(name, oldList, newList) {
+  const items = [];
+  const oldSet = new Set(oldList), newSet = new Set(newList);
+  for (const x of oldList) if (!newSet.has(x)) items.push({
+    msg: `移除：${x}（从${name}）`,
+    hint: `确认是有意从${name}移除；确认后运行 ${UPDATE_CMD}`,
+  });
+  for (const x of newList) if (!oldSet.has(x)) items.push({
+    msg: `新增：${x}（放入${name}）`,
+    hint: `确认${name}作为快捷入口仍符合 ${DOC_REL} 第 7 节；确认后运行 ${UPDATE_CMD}`,
+  });
+  if (items.length === 0 && oldList.join('\u0001') !== newList.join('\u0001')) items.push({
+    msg: `排列调整：${name}的顺序或分隔线与基线不同`,
+    hint: `若只是调整展示顺序/分组，运行 ${UPDATE_CMD}；若不该动，恢复原顺序`,
+  });
+  return items;
+}
+
 let baseline = null;
 if (fs.existsSync(BASELINE)) baseline = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
 else if (!UPDATE) {
@@ -254,9 +369,24 @@ else if (!UPDATE) {
 
 const cap = baseline?.maxItemsPerMenu ?? 12;
 const baseMenus = baseline?.menus ?? {};
+const surf = baseline?.surfaces ?? {};
+const ctxCap = surf.contextMenu?.maxCommands ?? 16;
+const tbCap = surf.selectionToolbar?.maxButtons ?? 10;
+const ctxCount = ctxItems.filter((x) => x !== '-').length;
+const ctxSeps = ctxItems.filter((x) => x === '-').length;
+const tbCount = tbItems.filter((x) => x !== '|').length;
+const tbSeps = tbItems.filter((x) => x === '|').length;
+if (ctxCount > ctxCap) {
+  fail(`右键菜单命令 ${ctxCount} 个超过上限 ${ctxCap}`,
+    `从 CTX 移除低频命令（它们在顶部菜单和命令面板仍可达），压到 ${ctxCap} 个以内`);
+}
+if (tbCount > tbCap) {
+  fail(`选区浮动工具栏按钮 ${tbCount} 个超过上限 ${tbCap}`,
+    `从 SEL_TOOLBAR 移除低频按钮（它们在顶部菜单和命令面板仍可达），压到 ${tbCap} 个以内`);
+}
 
 if (UPDATE) {
-  /* 结构/CSS/重复这类硬问题不允许用 --update 盖过去：基线只负责记录，不负责兜底错误结构。 */
+  /* 结构/CSS/重复/超上限这类硬问题不允许用 --update 盖过去：基线只负责记录，不负责兜底错误结构。 */
   if (failures.length) {
     for (const f of failures) {
       console.error(`FAIL ${f.msg}`);
@@ -266,23 +396,42 @@ if (UPDATE) {
     process.exit(1);
   }
   const oldLeaves = baseline?.leaves;
-  const changeItems = oldLeaves ? diffLeaves(oldLeaves, leaves) : [];
+  const leafChanges = oldLeaves ? diffLeaves(oldLeaves, leaves) : [];
+  const oldSurfaces = baseline?.surfaces;
+  const surfaceChanges = [];
+  if (oldSurfaces) {
+    if (Array.isArray(oldSurfaces.contextMenu?.items)) {
+      surfaceChanges.push(...diffLinear(CTX_NAME, oldSurfaces.contextMenu.items, ctxItems));
+    }
+    if (Array.isArray(oldSurfaces.selectionToolbar?.items)) {
+      surfaceChanges.push(...diffLinear(TB_NAME, oldSurfaces.selectionToolbar.items, tbItems));
+    }
+  }
   const appVersion = (fs.readFileSync(path.join(root, 'src/modules/core.js'), 'utf8')
     .match(/APP_VERSION\s*=\s*'([^']+)'/) || [])[1] || '';
   const next = {
-    $comment: '菜单密度基线：menus 是每个菜单的顶层可点项数，leaves 是各菜单按显示顺序的叶级条目（命令 id；theme:xxx 为主题项）。改 MENUS 必须同步这里并跑 npm run check:menus',
+    $comment: '菜单密度基线：menus 是每个菜单的顶层可点项数；leaves 是各菜单按显示顺序的叶级条目（命令 id；theme:xxx 为主题项）；surfaces 是右键菜单与选区浮动工具栏的条目顺序（"-" / "|" 为分隔线）及上限。改 MENUS/CTX/SEL_TOOLBAR 必须同步这里并跑 npm run check:menus',
     version: appVersion,
     maxItemsPerMenu: cap,
     menus: perMenu,
     leaves,
+    surfaces: {
+      contextMenu: { maxCommands: ctxCap, items: ctxItems },
+      selectionToolbar: { maxButtons: tbCap, items: tbItems },
+    },
   };
   fs.writeFileSync(BASELINE, `${JSON.stringify(next, null, 2)}\n`);
   console.log(`基线已更新：${Object.entries(perMenu).map(([k, v]) => `${k}:${v}`).join(' ')}`);
   if (!oldLeaves) console.log('已写入 leaves 叶级名单（旧基线没有该字段，无法给出对比）');
-  else if (changeItems.length) {
+  else if (leafChanges.length) {
     console.log('叶级名单变化：');
-    for (const it of changeItems) console.log(`  • ${it.msg}`);
+    for (const it of leafChanges) console.log(`  • ${it.msg}`);
   } else console.log('叶级名单无变化');
+  if (!oldSurfaces) console.log('已写入 surfaces 入口名单（右键菜单 / 选区浮动工具栏）');
+  else if (surfaceChanges.length) {
+    console.log('入口名单变化：');
+    for (const it of surfaceChanges) console.log(`  • ${it.msg}`);
+  } else console.log('入口名单无变化');
   console.log(`下一步：git diff docs/menu-density-baseline.json 逐项确认，再提交`);
   process.exit(0);
 }
@@ -313,6 +462,19 @@ if (baseline && !baseline.leaves) {
     `运行 ${UPDATE_CMD} 生成含叶级命令名单的基线`);
 } else if (baseline?.leaves) {
   for (const it of diffLeaves(baseline.leaves, leaves)) fail(it.msg, it.hint);
+}
+
+/* 其他入口名单校验：右键菜单与选区浮动工具栏的新增/移除/排列调整。 */
+if (baseline && !baseline.surfaces) {
+  fail('基线缺少 surfaces 字段（右键菜单与选区浮动工具栏没有名单基线）',
+    `运行 ${UPDATE_CMD} 生成 surfaces 基线`);
+} else if (baseline?.surfaces) {
+  const oldCtx = baseline.surfaces.contextMenu?.items;
+  const oldTb = baseline.surfaces.selectionToolbar?.items;
+  if (!Array.isArray(oldCtx)) fail('基线 surfaces.contextMenu.items 缺失', `运行 ${UPDATE_CMD} 重建 surfaces 基线`);
+  else for (const it of diffLinear(CTX_NAME, oldCtx, ctxItems)) fail(it.msg, it.hint);
+  if (!Array.isArray(oldTb)) fail('基线 surfaces.selectionToolbar.items 缺失', `运行 ${UPDATE_CMD} 重建 surfaces 基线`);
+  else for (const it of diffLinear(TB_NAME, oldTb, tbItems)) fail(it.msg, it.hint);
 }
 
 /* 信息架构文档同步：第 4 节「当前清单」表的可点项列与叶级条目列必须等于实际值。 */
@@ -379,7 +541,8 @@ if (!fs.existsSync(DOC_PATH)) {
 const leafTotals = Object.entries(leaves).map(([k, v]) => `${k}:${v.length}`).join(' ');
 console.log(`菜单可点项：${Object.entries(perMenu).map(([k, v]) => `${k}:${v}`).join(' ')}（上限 ${cap}，跨菜单重复 ${duplicateCount}）`);
 console.log(`叶级条目：${leafTotals}（合计 ${Object.values(leaves).reduce((a, b) => a + b.length, 0)}）`);
-for (const w of warnings) console.log(`WARN ${w}`);
+console.log(`右键菜单：${ctxCount} 个命令 / ${ctxSeps} 条分隔线（上限 ${ctxCap}，扁平无子菜单）`);
+console.log(`浮动工具栏：${tbCount} 个按钮 / ${tbSeps} 条分隔线（上限 ${tbCap}）`);
 
 if (failures.length) {
   for (const f of failures) {
@@ -388,7 +551,7 @@ if (failures.length) {
   }
   const hints = [...new Set(failures.map((f) => f.hint).filter(Boolean))];
   console.error(`\n共 ${failures.length} 项失败、${hints.length} 条修复建议。`);
-  console.error(`统一入口：${UPDATE_CMD}（刷新基线数量与叶级名单，结构问题仍需手工改 MENUS）`);
+  console.error(`统一入口：${UPDATE_CMD}（刷新基线数量、叶级名单与入口名单，结构问题仍需手工改源码）`);
   process.exit(1);
 }
-console.log(`PASS 菜单布局门禁：${Object.keys(perMenu).length} 个菜单结构合规，可点项与叶级名单均与基线一致，文档清单表同步（基线 docs/menu-density-baseline.json）`);
+console.log(`PASS 菜单布局门禁：${Object.keys(perMenu).length} 个菜单结构合规，可点项/叶级名单/右键菜单/浮动工具栏均与基线一致，文档清单表同步，命令注册表覆盖全部入口（基线 docs/menu-density-baseline.json）`);

@@ -1,8 +1,8 @@
 # MarkEditor 菜单信息架构与评审口径
 
-> 适用版本：v2.9.50 起。修改 `src/modules/commands/menus.js` 前先读这一页。
-> 门禁：`npm run check:menus`（`scripts/check-menu-layout.mjs`），基线：`docs/menu-density-baseline.json`。
-> 本页第 4 节的「当前清单」表由门禁校验：可点项数必须与 `MENUS` 实际一致，否则 `check:menus` 失败。
+> 适用版本：v2.9.51 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
+> 门禁：`npm run check:menus`（`scripts/check-menu-layout.mjs`），基线：`docs/menu-density-baseline.json`（`menus` + `leaves` + `surfaces`）。
+> 本页第 4 节的「当前清单」表由门禁校验：可点项数与叶级条目数必须与 `MENUS` 实际一致，否则 `check:menus` 失败；第 7 节的其他入口约束同样由门禁校验。
 
 ## 1. 七个菜单回答什么问题
 
@@ -70,7 +70,7 @@
 
 1. 按第 2 节判定归属，按第 3 节检查密度；只改 `src/modules/commands/menus.js`。
 2. 跑 `npm run check:menus`——预期会红（数量与基线不一致），失败输出里带修复建议。
-3. 确认增删合理后跑 `npm run check:menus -- --update` 刷新 `docs/menu-density-baseline.json`（`menus` 可点项 + `leaves` 叶级名单，命令会打印变化清单）；**同步更新本页第 4 节「当前清单」表的可点项与叶级条目列**，否则门禁仍会红。
+3. 确认增删合理后跑 `npm run check:menus -- --update` 刷新 `docs/menu-density-baseline.json`（`menus` 可点项 + `leaves` 叶级名单 + `surfaces` 右键菜单/浮动工具栏名单，命令会打印变化清单）；**同步更新本页第 4 节「当前清单」表的可点项与叶级条目列**，否则门禁仍会红。只改 `CTX` / `SEL_TOOLBAR` 时同样走 `--update` 并检查 `surfaces` diff。
 4. 跑 `npm run test:user-journey`（含「菜单结构」「菜单键盘」「移动端菜单」流程）与 `npm run test:a11y`。
 5. 提交时按 `.github/pull_request_template.md` 附基线 diff 与单一归属理由。
 
@@ -84,4 +84,22 @@
 - [ ] **结构**：子菜单是否仍只有一层？子菜单内有没有误加 `'-'`？
 - [ ] **可达性**：新命令能否在「顶层或一级子菜单」内两步点到？不能的话是否有命令面板兜底？
 - [ ] **文档同步**：第 4 节清单表与基线 JSON 的 diff 是否同时出现、数字一致？
+- [ ] **其他入口**：`surfaces` diff（右键菜单 `CTX` / 选区浮动工具栏 `SEL_TOOLBAR`）是否逐条有理由？新增命令是否已在叶级名单里有归属、数量没超上限（右键 ≤ 16、浮动工具栏 ≤ 10）？
 - [ ] **回归**：PR 里是否跑过 `test:user-journey`（菜单结构/键盘/移动端菜单流程）与 `check:menus`？
+
+## 7. 其他入口（右键菜单 / 选区浮动工具栏 / 命令面板）
+
+顶部菜单栏之外还有三个命令入口。它们是**快捷入口**，不参与第 2 节的「单一归属」互斥——同一命令允许既在菜单里又在右键/浮动工具栏里出现，但必须满足下面的约束，否则 `npm run check:menus` 失败。
+
+| 入口 | 定义位置 | 当前内容 | 上限 | 硬规则 |
+| --- | --- | --- | --- | --- |
+| 右键菜单 | `menus.js` 的 `export const CTX`（渲染时由 `contextMenuItems('editor', CTX)` 再追加插件项） | 14 个命令 + 3 条分隔线 | 16 个命令（`surfaces.contextMenu.maxCommands`） | 只能放命令 id 字符串与 `'-'` 分隔线，扁平无子菜单（对象/子菜单项不会显示）；分隔线不能开头/结尾/连续；命令不能重复；每个命令必须在某个顶部菜单的叶级名单里有归属 |
+| 选区浮动工具栏 | `menus.js` 的 `export const SEL_TOOLBAR`（`buildSelToolbar()` 渲染） | 8 个按钮 + 1 条分隔线 | 10 个按钮（`surfaces.selectionToolbar.maxButtons`） | 每项 `[命令id, 按钮显示文本]`，分隔符写 `['|']`；分隔线不能开头/结尾/连续；命令不能重复；每个命令必须在叶级名单里有归属 |
+| 命令面板 | `Cmds` 注册表（`cmd()` / `registerCommand()`），`palette !== false` 的命令全部可搜 | 自动包含全部已注册命令 | — | 门禁静态扫描 `src/**/*.js` 的 `cmd('id'` / `registerCommand('id'` 字面量注册点：`MENUS`、`CTX`、`SEL_TOOLBAR` 引用的每个命令都必须能在注册表里找到，否则既不会出现在命令面板，菜单点了也没反应 |
+
+设计原则：
+
+- **只藏在右键/浮动工具栏里的命令不存在**：新命令先按第 2 节在顶部菜单找到归属，再决定要不要同时进 `CTX` 或 `SEL_TOOLBAR`。
+- **上限不是硬塞**：`CTX` 超过 10 项会用双列布局，16 个命令已是 8 行 × 2 列；`SEL_TOOLBAR` 浮在选区上方，窄屏超过 10 个按钮会遮挡正文。超上限时从高频到低频取舍，低频动作留给顶部菜单和命令面板。
+- **插件追加项不在静态基线内**：`contextMenuItems()` / `registerMenuPlugin()` 运行时追加的 `{id, command|run, label, danger}` 由插件自行负责；门禁只约束内置的 `CTX` / `SEL_TOOLBAR` 字面量。
+- **改完同样走第 5 节流程**：`--update` 会先打印 `入口名单变化：• 新增/移除/排列调整…`，把 `surfaces` 的 diff 与理由一起提交。
