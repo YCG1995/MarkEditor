@@ -1,6 +1,6 @@
 {
   "$comment": "菜单可点项数基线：改 MENUS 必须同步这里并跑 npm run check:menus",
-  "version": "2.9.48",
+  "version": "2.9.49",
   "maxItemsPerMenu": 12,
   "menus": {
     "文件": 11,

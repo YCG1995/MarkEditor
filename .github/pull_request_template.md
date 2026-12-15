@@ -10,9 +10,12 @@
 
 ## 菜单变更（改 `src/modules/commands/menus.js` 时必填）
 
+先读 [`docs/menu-information-architecture.md`](../docs/menu-information-architecture.md) 第 2 节判定归属、第 6 节逐条评审。
+
 - [ ] 已跑 `npm run check:menus`，本 PR **附带 `docs/menu-density-baseline.json` 的 diff**
 - [ ] 新增/移动的命令写明了「单一归属」理由（为什么属于这个菜单、为什么不在别的菜单）
 - [ ] 单个菜单可点项仍 ≤ 12；子菜单只有一层，且内部没有 `'-'`
+- [ ] 已同步 `docs/menu-information-architecture.md` 第 4 节「当前清单」表（门禁会校验，未同步会红）
 
 基线 diff：
 

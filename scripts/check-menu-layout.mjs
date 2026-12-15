@@ -2,8 +2,9 @@
 /* 菜单布局静态门禁：不启动浏览器，直接解析 src/modules/commands/menus.js 的 MENUS 字面量，
    校验 1) 七个菜单的可点项数与基线一致 2) 单个菜单不超过 12 项 3) 跨菜单命令零重复
         4) 子菜单不嵌套（renderMenuItems 只支持一层）5) 子菜单内没有分隔线（会渲染成无 handler 的按钮）
-        6) 窄屏菜单高度仍保留 88vh 兜底 + dvh 收口，桌面仍是 70vh。
-   改菜单后必须同步 docs/menu-density-baseline.json，否则这里会失败。
+        6) 窄屏菜单高度仍保留 88vh 兜底 + dvh 收口，桌面仍是 70vh
+        7) docs/menu-information-architecture.md 第 4 节「当前清单」表的可点项数与本文件解析结果一致。
+   改菜单后必须同步 docs/menu-density-baseline.json 与 docs/menu-information-architecture.md 第 4 节清单表，否则这里会失败。
    失败时每条 FAIL 下面给出可执行修复建议，末尾给出统一入口。 */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -206,6 +207,42 @@ for (const label of Object.keys(baseMenus)) {
   if (!(label in perMenu)) {
     fail(`基线里的「${label}」菜单在 MENUS 中不存在`,
       `菜单被删或改名了？确认后运行 ${UPDATE_CMD} 刷新；若只是笔误，把 label 改回去`);
+  }
+}
+
+/* 信息架构文档同步：docs/menu-information-architecture.md 第 4 节「当前清单」表第二列必须等于实际可点项数。 */
+const DOC_PATH = path.join(root, 'docs/menu-information-architecture.md');
+const DOC_REL = 'docs/menu-information-architecture.md';
+if (!fs.existsSync(DOC_PATH)) {
+  fail(`缺少 ${DOC_REL}`,
+    '恢复该文档（含「当前清单」表：| 菜单 | 可点项 | …），或按第 5 节流程重写');
+} else {
+  const doc = fs.readFileSync(DOC_PATH, 'utf8');
+  const docCounts = new Map();
+  for (const m of doc.matchAll(/^\|\s*([^|\n]+?)\s*\|\s*(\d+)\s*\|/gm)) {
+    const label = m[1];
+    if (!(label in perMenu)) continue;
+    const n = Number(m[2]);
+    if (docCounts.has(label) && docCounts.get(label) !== n) {
+      fail(`${DOC_REL} 清单表里「${label}」出现了两个不同的数字（${docCounts.get(label)} 和 ${n}）`,
+        `只保留第 4 节「当前清单」里的一行，并把可点项写成 ${perMenu[label]}`);
+    }
+    docCounts.set(label, n);
+  }
+  for (const [label, count] of Object.entries(perMenu)) {
+    if (!docCounts.has(label)) {
+      fail(`${DOC_REL} 的「当前清单」表缺少「${label}」行`,
+        `在第 4 节表格补一行：| ${label} | ${count} | … |，并按实际填写行数/分隔线/子菜单`);
+    } else if (docCounts.get(label) !== count) {
+      fail(`${DOC_REL} 清单表「${label}」写 ${docCounts.get(label)}，实际 ${count}`,
+        `把 ${DOC_REL} 第 4 节「当前清单」里「${label}」的可点项改成 ${count}，并同步该行其余列`);
+    }
+  }
+  for (const label of docCounts.keys()) {
+    if (!(label in perMenu)) {
+      fail(`${DOC_REL} 清单表里的「${label}」在 MENUS 中不存在`,
+        '菜单已删或改名：同步删掉/改名文档清单表对应行，并刷新基线');
+    }
   }
 }
 
