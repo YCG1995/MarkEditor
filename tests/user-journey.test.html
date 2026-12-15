@@ -487,8 +487,8 @@ async function run(){
 
     load('访问');
     focusAt(0,2);
-    runMenu('格式','link');await settle();
-    ok('编辑与格式','链接弹窗打开','格式 → 链接',q('#link-modal').classList.contains('show'));
+    runMenu('插入','link');await settle();
+    ok('编辑与格式','链接弹窗打开','插入 → 链接',q('#link-modal').classList.contains('show'));
     q('#link-text').value='官网';q('#link-url').value='https://example.com';
     clickEl(q('#link-ok'));await settle();
     eq('编辑与格式','链接插入','填写文字与地址 → 确定','访问[官网](https://example.com)',mdTail());
@@ -3338,6 +3338,33 @@ function tabSig(){
 
     clickEl(wrapBtn);await settle();await sleep(120);
     ok('P3 视觉排版','切回横向滚动恢复 gutter','has-ln-gutter',!!block&&block.classList.contains('has-ln-gutter')&&!!q('.ln-gutter',block),'block.class='+(block?block.className:'-')+' gutter.left='+(q('.ln-gutter',block||D)?Math.round(q('.ln-gutter',block||D).getBoundingClientRect().left):'-'));
+  });
+
+  test('菜单结构','菜单信息架构：可点项上限、跨菜单去重、菜单内不滚动','文件/视图菜单逐项量化',async()=>{
+    const menus=A.MENUS||[];
+    eq('菜单结构','菜单数量','MENUS.length',7,menus.length);
+    const actionable=items=>items.filter(it=>it!=='-').length;
+    const limit=m=>m.label==='编辑'?14:12;
+    const over=menus.filter(m=>actionable(m.items)>limit(m)).map(m=>m.label+':'+actionable(m.items)+'/'+limit(m));
+    ok('菜单结构','每个菜单可点项不超过上限（编辑 14，其余 12）','逐菜单统计',over.length===0,over.join('|')||menus.map(m=>m.label+':'+actionable(m.items)).join(' '));
+    const ids=[];
+    const walk=items=>items.forEach(it=>{
+      if(it==='-')return;
+      if(typeof it==='string'){ids.push(it);return;}
+      if(it.cmd)ids.push(it.cmd);
+      if(it.sub&&Array.isArray(it.items))walk(it.items);
+    });
+    menus.forEach(m=>walk(m.items));
+    const dup=[...new Set(ids.filter((id,i)=>ids.indexOf(id)!==i))];
+    ok('菜单结构','同一命令只在一个菜单出现','全站命令去重',dup.length===0,dup.join(',')||('命令 '+ids.length+' 项，去重后 '+new Set(ids).size+' 项'));
+    const fileRoot=menuRoot('文件');
+    const fileDd=fileRoot.querySelector('.menu-dropdown');
+    ok('菜单结构','文件菜单在 768p 视口不产生菜单内滚动','内容高度 <= 540px（768×70vh）',fileDd.scrollHeight<=540,'scroll='+fileDd.scrollHeight+' px');
+    closeUI();
+    const viewRoot=menuRoot('视图');
+    const viewDd=viewRoot.querySelector('.menu-dropdown');
+    ok('菜单结构','视图菜单在 768p 视口不产生菜单内滚动','内容高度 <= 540px（768×70vh）',viewDd.scrollHeight<=540,'scroll='+viewDd.scrollHeight+' px');
+    closeUI();
   });
 
   // 运行全部测试
