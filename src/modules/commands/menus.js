@@ -12,7 +12,8 @@ import { buildExportBody } from '../export/html.js';
 import { emit, on } from '../events.js';
 /* ---------- 菜单 ---------- */
 /* 菜单按「对象分组 + 单一归属」组织：同一命令只在一个菜单出现；子菜单只允许一层（renderMenuItems 不支持三级）。
-   每个菜单的可点项控制在 12 项以内，避免 .menu-dropdown 的 70vh 上限触发菜单内滚动。 */
+   每个菜单的可点项控制在 12 项以内：桌面 .menu-dropdown 上限 70vh，窄屏是 min(88vh, 100dvh - 96px)，
+   超限就会在菜单内部滚动。改这里必须同步 docs/menu-density-baseline.json，并跑 npm run check:menus。 */
 export const MENUS=[
  /* 文件：文档（新建/保存）→ 位置（打开/工作区/最近）→ 产出（导出/备份/模板），20 个命令收到 12 个可点项 */
  {label:'文件',items:['new','tabNew','openFile',{sub:'工作区',items:['open','refreshWorkspace','resourceManager']},'-',{sub:'最近文件',recent:'file'},{sub:'最近工作区',recent:'workspace'},'-','save','saveAs','-',{sub:'导出与打印',items:['exportHtml','exportEditable','exportDocx','exportWord','copyMd','print']},{sub:'版本与备份',items:['versionHistory','backupExport','backupImport']},{sub:'模板',items:['templateNew','templateSave']}]},

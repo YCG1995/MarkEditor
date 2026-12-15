@@ -567,7 +567,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   .menu-root{flex:0 0 auto}
   .menu-spacer{display:none}
   .mb-btn{width:36px;height:36px;flex:0 0 36px}
-  .menu-dropdown{position:fixed;top:calc(44px + env(safe-area-inset-top));left:6px;right:6px;min-width:0;width:auto;max-height:88vh;border-radius:10px;padding:6px}
+  /* 88vh 兜底给不支持 dvh 的老内核；dvh 版本跟真实可视区走，iOS 地址栏伸缩时不跳变，并留 96px 给触发条与底部安全区 */
+  .menu-dropdown{position:fixed;top:calc(44px + env(safe-area-inset-top));left:6px;right:6px;min-width:0;width:auto;max-height:88vh;max-height:min(88vh,calc(100dvh - 96px));border-radius:10px;padding:6px}
   .mi{padding:11px 12px;font-size:15px}
   /* 手机上没有 Ctrl 快捷键，隐藏右侧提示，把宽度留给命令名 */
   .mi-k{display:none}

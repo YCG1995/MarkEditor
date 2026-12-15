@@ -37,6 +37,9 @@ jobs:
       - name: Check generated bundles
         run: npm run check:bundles
 
+      - name: Menu layout gate
+        run: npm run check:menus
+
       - name: Verify committed bundles are current
         run: git diff --exit-code -- index.html resources/index.html
 
