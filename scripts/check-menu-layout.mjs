@@ -3,7 +3,8 @@
    校验 1) 七个菜单的可点项数与基线一致 2) 单个菜单不超过 12 项 3) 跨菜单命令零重复
         4) 子菜单不嵌套（renderMenuItems 只支持一层）5) 子菜单内没有分隔线（会渲染成无 handler 的按钮）
         6) 窄屏菜单高度仍保留 88vh 兜底 + dvh 收口，桌面仍是 70vh
-        7) docs/menu-information-architecture.md 第 4 节「当前清单」表的可点项数与本文件解析结果一致。
+        7) 每个菜单的叶级命令名单（按显示顺序）与基线 leaves 一致：新增/移除/移动/顺序调整都会报
+        8) docs/menu-information-architecture.md 第 4 节「当前清单」表的可点项与叶级条目数与本文件解析结果一致。
    改菜单后必须同步 docs/menu-density-baseline.json 与 docs/menu-information-architecture.md 第 4 节清单表，否则这里会失败。
    失败时每条 FAIL 下面给出可执行修复建议，末尾给出统一入口。 */
 import fs from 'node:fs';
@@ -12,7 +13,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MENUS_SRC = path.join(root, 'src/modules/commands/menus.js');
+const SETTINGS_SRC = path.join(root, 'src/modules/commands/settings.js');
 const BASELINE = path.join(root, 'docs/menu-density-baseline.json');
+const DOC_PATH = path.join(root, 'docs/menu-information-architecture.md');
+const DOC_REL = 'docs/menu-information-architecture.md';
 const UPDATE = process.argv.includes('--update');
 const UPDATE_CMD = 'npm run check:menus -- --update';
 
@@ -41,17 +45,29 @@ function extractArrayLiteral(text, marker) {
   throw new Error('MENUS 数组未闭合');
 }
 
-const src = fs.readFileSync(MENUS_SRC, 'utf8');
-const literal = extractArrayLiteral(src, 'export const MENUS=');
-/* MENUS 只依赖 THEMES；静态求值时给一个同形状的桩，主题数量变化不影响「视图」可点项数（主题整体算 1 项）。 */
-const THEMES = [['light', '浅色'], ['dark', '深色'], ['auto', '跟随系统']];
-const MENUS = new Function('THEMES', `return (${literal});`)(THEMES);
-
 /* failures 每条都带 hint：出错的人不需要翻文档，照着下一行改即可。 */
 const failures = [];
 const fail = (msg, hint) => failures.push({ msg, hint });
 const warnings = [];
+
+/* THEMES 从 settings.js 的实际字面量解析（不是桩）：它决定「视图 › 主题」子菜单的叶级条目数。
+   v2.9.49 的门禁这里用的是 3 项桩，而真实 THEMES 是 5 项，导致文档把视图叶级写成 34+3。 */
+let THEMES = [];
+try {
+  const settingsText = fs.readFileSync(SETTINGS_SRC, 'utf8');
+  THEMES = new Function(`return (${extractArrayLiteral(settingsText, 'export const THEMES=')});`)();
+  if (!Array.isArray(THEMES) || THEMES.length === 0) throw new Error('THEMES 不是非空数组');
+} catch (e) {
+  fail(`无法从 src/modules/commands/settings.js 静态解析 THEMES：${e.message}`,
+    '保持 export const THEMES=[["id","名称"],…] 这种纯字面量写法，门禁要靠它枚举「主题」子菜单的叶级条目');
+}
+
+const src = fs.readFileSync(MENUS_SRC, 'utf8');
+const literal = extractArrayLiteral(src, 'export const MENUS=');
+const MENUS = new Function('THEMES', `return (${literal});`)(THEMES);
+
 const perMenu = {};
+const leaves = {};
 const cmdToMenus = new Map();
 let duplicateCount = 0;
 
@@ -71,16 +87,32 @@ for (const menu of MENUS) {
   const clickable = menu.items.filter((it) => it !== '-');
   perMenu[label] = clickable.length;
 
+  /* 叶级名单：按显示顺序记录点开子菜单后能触达的最终条目；最近记录是动态列表不计入。 */
+  const menuLeaves = [];
+  const seenLeaf = new Set();
+  const addLeaf = (id, kind = 'cmd') => {
+    if (!id) return;
+    if (seenLeaf.has(id)) {
+      fail(`「${label}」内叶级命令 ${id} 出现了多次`,
+        `同一菜单里只保留一处 ${id}；重复项没有意义，删掉多余那处`);
+      return;
+    }
+    seenLeaf.add(id);
+    menuLeaves.push(id);
+    if (kind === 'cmd') noteCmd(id, label);
+  };
+
   for (const item of menu.items) {
     if (item === '-') continue;
-    if (typeof item === 'string') { noteCmd(item, label); continue; }
+    if (typeof item === 'string') { addLeaf(item); continue; }
     if (typeof item !== 'object' || item === null) {
       fail(`${label}：无法识别的菜单项 ${String(item)}`,
-        '菜单项只能是命令名字符串、"−" 分隔线、{sub, items} 或 {cmd, label}');
+        '菜单项只能是命令名字符串、"-" 分隔线、{sub, items} 或 {cmd, label}');
       continue;
     }
     if (item.recent) continue;
-    if (item.cmd) { noteCmd(item.cmd, label); continue; }
+    if (item.cmd) { addLeaf(item.cmd); continue; }
+    if (item.theme) { addLeaf(`theme:${item.theme}`, 'theme'); continue; }
     if (!item.sub) {
       fail(`${label}：菜单项既没有 cmd 也没有 sub ${JSON.stringify(item).slice(0, 60)}`,
         '补 {cmd:"命令id", label:"显示名"} 或 {sub:"子菜单名", items:[...]}');
@@ -97,10 +129,10 @@ for (const menu of MENUS) {
           '删掉子菜单里的 "-"：用命令排列顺序表达分组，别用分隔线');
         continue;
       }
-      if (typeof child === 'string') { noteCmd(child, label); continue; }
+      if (typeof child === 'string') { addLeaf(child); continue; }
       if (typeof child !== 'object' || child === null) {
         fail(`${label} / ${item.sub}：无法识别的子项 ${String(child)}`,
-          '子项只能是命令名字符串或 {cmd, label}');
+          '子项只能是命令名字符串、{cmd, label} 或主题项');
         continue;
       }
       if (child.sub) {
@@ -108,9 +140,15 @@ for (const menu of MENUS) {
           '把二级子菜单拍平：把该组命令直接放进父级子菜单，或上移到顶层菜单');
         continue;
       }
-      if (child.cmd) noteCmd(child.cmd, label);
+      if (child.cmd) addLeaf(child.cmd);
+      else if (child.theme) addLeaf(`theme:${child.theme}`, 'theme');
+      else {
+        fail(`${label} / ${item.sub}：子项缺少 cmd 或 theme ${JSON.stringify(child).slice(0, 60)}`,
+          '子项写成 {cmd:"命令id",label:"显示名"}，主题项写成 {theme:"主题id",label:"名称"}');
+      }
     }
   }
+  leaves[label] = menuLeaves;
 }
 
 for (const [cmd, labels] of cmdToMenus) {
@@ -156,6 +194,57 @@ if ((compact.match(/\.menu-dropdown\{[^}]*max-height:70vh/g) || []).length !== 1
     '桌面规则保持一处 max-height:70vh；不要复制出第二份，也不要把桌面值改成 dvh');
 }
 
+/* 叶级名单对比：先配对跨菜单移动（A→B），剩余的报新增/移除，最后报纯顺序调整。 */
+function diffLeaves(oldLeaves, newLeaves) {
+  const items = [];
+  const removedBy = new Map();
+  const addedBy = new Map();
+  const labels = Object.keys(newLeaves).filter((l) => oldLeaves && l in oldLeaves);
+  for (const label of labels) {
+    const oldList = oldLeaves[label] || [];
+    const newList = newLeaves[label] || [];
+    const oldSet = new Set(oldList), newSet = new Set(newList);
+    for (const x of oldList) if (!newSet.has(x)) {
+      if (!removedBy.has(x)) removedBy.set(x, []);
+      removedBy.get(x).push(label);
+    }
+    for (const x of newList) if (!oldSet.has(x)) {
+      if (!addedBy.has(x)) addedBy.set(x, []);
+      addedBy.get(x).push(label);
+    }
+  }
+  for (const [cmd, froms] of removedBy) {
+    const tos = addedBy.get(cmd);
+    if (!tos || !tos.length) continue;
+    while (froms.length && tos.length) {
+      const from = froms.shift(), to = tos.shift();
+      if (from !== to) items.push({
+        msg: `移动：${cmd} ${from}→${to}`,
+        hint: `确认 ${cmd} 的最终归属符合 ${DOC_REL} 第 2 节「单一归属」；确认后运行 ${UPDATE_CMD}`,
+      });
+    }
+  }
+  for (const [cmd, froms] of removedBy) for (const label of froms) items.push({
+    msg: `移除：${cmd}（从「${label}」）`,
+    hint: `确认是有意删除；若只是改名，检查替代命令是否已就位；确认后运行 ${UPDATE_CMD}`,
+  });
+  for (const [cmd, tos] of addedBy) for (const label of tos) items.push({
+    msg: `新增：${cmd}（放入「${label}」）`,
+    hint: `按 ${DOC_REL} 第 2 节确认归属；确认后运行 ${UPDATE_CMD}`,
+  });
+  for (const label of labels) {
+    const oldList = oldLeaves[label] || [], newList = newLeaves[label] || [];
+    if (oldList.length === newList.length && oldList.every((x) => newList.includes(x)) &&
+        oldList.join('\u0001') !== newList.join('\u0001')) {
+      items.push({
+        msg: `顺序调整：${label} 的叶级顺序与基线不同`,
+        hint: `若只是调整展示顺序，运行 ${UPDATE_CMD} 刷新基线；若不该动，恢复原顺序`,
+      });
+    }
+  }
+  return items;
+}
+
 let baseline = null;
 if (fs.existsSync(BASELINE)) baseline = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
 else if (!UPDATE) {
@@ -167,7 +256,7 @@ const cap = baseline?.maxItemsPerMenu ?? 12;
 const baseMenus = baseline?.menus ?? {};
 
 if (UPDATE) {
-  /* 结构/CSS/重复这类硬问题不允许用 --update 盖过去：基线只负责数量，不负责兜底错误结构。 */
+  /* 结构/CSS/重复这类硬问题不允许用 --update 盖过去：基线只负责记录，不负责兜底错误结构。 */
   if (failures.length) {
     for (const f of failures) {
       console.error(`FAIL ${f.msg}`);
@@ -176,16 +265,24 @@ if (UPDATE) {
     console.error(`\n--update 已中止：先修掉上面 ${failures.length} 个结构问题，再刷新基线。`);
     process.exit(1);
   }
+  const oldLeaves = baseline?.leaves;
+  const changeItems = oldLeaves ? diffLeaves(oldLeaves, leaves) : [];
   const appVersion = (fs.readFileSync(path.join(root, 'src/modules/core.js'), 'utf8')
     .match(/APP_VERSION\s*=\s*'([^']+)'/) || [])[1] || '';
   const next = {
-    $comment: '菜单可点项数基线：改 MENUS 必须同步这里并跑 npm run check:menus',
+    $comment: '菜单密度基线：menus 是每个菜单的顶层可点项数，leaves 是各菜单按显示顺序的叶级条目（命令 id；theme:xxx 为主题项）。改 MENUS 必须同步这里并跑 npm run check:menus',
     version: appVersion,
     maxItemsPerMenu: cap,
     menus: perMenu,
+    leaves,
   };
   fs.writeFileSync(BASELINE, `${JSON.stringify(next, null, 2)}\n`);
   console.log(`基线已更新：${Object.entries(perMenu).map(([k, v]) => `${k}:${v}`).join(' ')}`);
+  if (!oldLeaves) console.log('已写入 leaves 叶级名单（旧基线没有该字段，无法给出对比）');
+  else if (changeItems.length) {
+    console.log('叶级名单变化：');
+    for (const it of changeItems) console.log(`  • ${it.msg}`);
+  } else console.log('叶级名单无变化');
   console.log(`下一步：git diff docs/menu-density-baseline.json 逐项确认，再提交`);
   process.exit(0);
 }
@@ -210,43 +307,78 @@ for (const label of Object.keys(baseMenus)) {
   }
 }
 
-/* 信息架构文档同步：docs/menu-information-architecture.md 第 4 节「当前清单」表第二列必须等于实际可点项数。 */
-const DOC_PATH = path.join(root, 'docs/menu-information-architecture.md');
-const DOC_REL = 'docs/menu-information-architecture.md';
+/* 叶级名单校验：即使顶层可点项数量没变，换命令/移动/重排也能报出来。 */
+if (baseline && !baseline.leaves) {
+  fail('基线缺少 leaves 字段（旧格式只记数量，无法发现命令被替换/移动）',
+    `运行 ${UPDATE_CMD} 生成含叶级命令名单的基线`);
+} else if (baseline?.leaves) {
+  for (const it of diffLeaves(baseline.leaves, leaves)) fail(it.msg, it.hint);
+}
+
+/* 信息架构文档同步：第 4 节「当前清单」表的可点项列与叶级条目列必须等于实际值。 */
 if (!fs.existsSync(DOC_PATH)) {
   fail(`缺少 ${DOC_REL}`,
-    '恢复该文档（含「当前清单」表：| 菜单 | 可点项 | …），或按第 5 节流程重写');
+    '恢复该文档（含「当前清单」表：| 菜单 | 可点项 | … | 叶级条目 | …），或按第 5 节流程重写');
 } else {
   const doc = fs.readFileSync(DOC_PATH, 'utf8');
-  const docCounts = new Map();
-  for (const m of doc.matchAll(/^\|\s*([^|\n]+?)\s*\|\s*(\d+)\s*\|/gm)) {
-    const label = m[1];
-    if (!(label in perMenu)) continue;
-    const n = Number(m[2]);
-    if (docCounts.has(label) && docCounts.get(label) !== n) {
-      fail(`${DOC_REL} 清单表里「${label}」出现了两个不同的数字（${docCounts.get(label)} 和 ${n}）`,
-        `只保留第 4 节「当前清单」里的一行，并把可点项写成 ${perMenu[label]}`);
+  const docRows = new Map();
+  let inInventory = false;
+  for (const line of doc.split(/\r?\n/)) {
+    if (/^##\s/.test(line)) { inInventory = /^##\s*4[.\s、]/.test(line); continue; }
+    if (!inInventory || !line.startsWith('|')) continue;
+    const cells = line.split('|').map((s) => s.trim());
+    const label = cells[1];
+    if (!label) continue;
+    if (cells.slice(1, -1).every((c) => /^:?-+:?$/.test(c))) continue; /* 分隔行 */
+    if (label === '菜单') continue; /* 表头 */
+    if (!(label in perMenu)) {
+      fail(`${DOC_REL} 第 4 节清单表里的「${label}」在 MENUS 中不存在`,
+        '菜单已删或改名：同步删掉/改名该行，并刷新基线');
+      continue;
     }
-    docCounts.set(label, n);
+    const clickableRaw = cells[2] || '';
+    const leafRaw = cells[6] || '';
+    if (!/^\d+$/.test(clickableRaw)) {
+      fail(`${DOC_REL} 清单表「${label}」的可点项列不是数字（${clickableRaw || '空'}）`,
+        `第 4 节该行第 2 列写成纯数字 ${perMenu[label]}`);
+      continue;
+    }
+    if (docRows.has(label)) {
+      const prev = docRows.get(label);
+      if (prev.clickable !== Number(clickableRaw)) {
+        fail(`${DOC_REL} 清单表里「${label}」出现了两个不同的数字（${prev.clickable} 和 ${clickableRaw}）`,
+          `只保留第 4 节「当前清单」里的一行，并把可点项写成 ${perMenu[label]}`);
+      }
+      continue;
+    }
+    docRows.set(label, { clickable: Number(clickableRaw), leafRaw });
   }
   for (const [label, count] of Object.entries(perMenu)) {
-    if (!docCounts.has(label)) {
+    if (!docRows.has(label)) {
       fail(`${DOC_REL} 的「当前清单」表缺少「${label}」行`,
-        `在第 4 节表格补一行：| ${label} | ${count} | … |，并按实际填写行数/分隔线/子菜单`);
-    } else if (docCounts.get(label) !== count) {
-      fail(`${DOC_REL} 清单表「${label}」写 ${docCounts.get(label)}，实际 ${count}`,
+        `在第 4 节表格补一行：| ${label} | ${count} | … | ${leaves[label].length} | … |，并按实际填写行数/分隔线/子菜单`);
+      continue;
+    }
+    const row = docRows.get(label);
+    if (row.clickable !== count) {
+      fail(`${DOC_REL} 清单表「${label}」写 ${row.clickable}，实际 ${count}`,
         `把 ${DOC_REL} 第 4 节「当前清单」里「${label}」的可点项改成 ${count}，并同步该行其余列`);
     }
-  }
-  for (const label of docCounts.keys()) {
-    if (!(label in perMenu)) {
-      fail(`${DOC_REL} 清单表里的「${label}」在 MENUS 中不存在`,
-        '菜单已删或改名：同步删掉/改名文档清单表对应行，并刷新基线');
+    const leafCount = leaves[label].length;
+    const leafNum = /^(\d+)/.exec(row.leafRaw || '');
+    if (!leafNum) {
+      fail(`${DOC_REL} 清单表「${label}」的叶级条目列不是数字（${row.leafRaw || '空'}）`,
+        `第 4 节「当前清单」叶级条目列写成纯数字 ${leafCount}（主题按其实际选项数计），不要带 "+ n 主题" 之类后缀`);
+    } else if (Number(leafNum[1]) !== leafCount) {
+      fail(`${DOC_REL} 清单表「${label}」叶级条目写 ${leafNum[1]}，实际 ${leafCount}`,
+        `把 ${DOC_REL} 第 4 节「当前清单」里「${label}」的叶级条目改成 ${leafCount}，并同步合计行`);
     }
   }
 }
 
+const leafTotals = Object.entries(leaves).map(([k, v]) => `${k}:${v.length}`).join(' ');
 console.log(`菜单可点项：${Object.entries(perMenu).map(([k, v]) => `${k}:${v}`).join(' ')}（上限 ${cap}，跨菜单重复 ${duplicateCount}）`);
+console.log(`叶级条目：${leafTotals}（合计 ${Object.values(leaves).reduce((a, b) => a + b.length, 0)}）`);
 for (const w of warnings) console.log(`WARN ${w}`);
 
 if (failures.length) {
@@ -256,7 +388,7 @@ if (failures.length) {
   }
   const hints = [...new Set(failures.map((f) => f.hint).filter(Boolean))];
   console.error(`\n共 ${failures.length} 项失败、${hints.length} 条修复建议。`);
-  console.error(`统一入口：${UPDATE_CMD}（只刷新基线数量，结构问题仍需手工改 MENUS）`);
+  console.error(`统一入口：${UPDATE_CMD}（刷新基线数量与叶级名单，结构问题仍需手工改 MENUS）`);
   process.exit(1);
 }
-console.log(`PASS 菜单布局门禁：${Object.keys(perMenu).length} 个菜单结构合规，可点项与基线一致（基线 docs/menu-density-baseline.json）`);
+console.log(`PASS 菜单布局门禁：${Object.keys(perMenu).length} 个菜单结构合规，可点项与叶级名单均与基线一致，文档清单表同步（基线 docs/menu-density-baseline.json）`);
