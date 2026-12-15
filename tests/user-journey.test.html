@@ -28,8 +28,28 @@ iframe{width:100%;height:500px;border:1px solid #d0d7de;border-radius:8px;margin
 const results=[];
 let currentTest='';
 const journey={name:'MarkEditor 用户操作旅程', startedAt:new Date().toISOString(), checks:[]};
+// 布尔断言没有显式 detail 时，自动附一条运行态快照：可见弹窗/面板、焦点、块数、字符数、标签数。
+// 目的不是替代显式证据，而是让“弹窗打开了”“按钮存在”这类断言至少留下可核对的现场。
+function autoEvidence(){
+  try{
+    const visible=el=>{if(!el)return false;const r=el.getBoundingClientRect();return (r.width>0&&r.height>0)||el.offsetParent!==null;};
+    const dialogs=qa('[role="dialog"],dialog[open],.modal,.dialog,.popover,.panel').filter(visible);
+    const d=dialogs[0];
+    const label=d?String(d.getAttribute('aria-label')||d.querySelector('h1,h2,h3,.title')?.textContent||d.id||d.className||'').trim().slice(0,24):'';
+    const buttons=d?d.querySelectorAll('button,[role="button"]').length:0;
+    const ae=D.activeElement;
+    const vis=sel=>{const el=q(sel);return el&&visible(el)?1:0;};
+    const menus=qa('.menu,.dropdown,.context-menu,.cmd-panel').filter(visible).length;
+    return 'dialogs='+dialogs.length+(d?`[${label}${buttons?(' / '+buttons+' 按钮'):''}]`:'')
+      +' menus='+menus+' outline='+vis('#right-outline')+' sidebar='+vis('#sidebar')
+      +' blocks='+blocks().length+' md='+String(md()).length+' 字 tabs='+A.listTabs().length
+      +' focus='+(ae?(ae.id||ae.tagName.toLowerCase()):'none');
+  }catch(e){return 'snapshot-unavailable: '+e.message;}
+}
 function add(category,name,steps,expected,actual,ok,detail){
-  const r={category,name,testName:currentTest,categoryName:category,steps,expected,actual,ok:!!ok,detail:detail||'',
+  const auto=expected==='条件成立'&&!detail?('自动快照 '+autoEvidence()):'';
+  const r={category,name,testName:currentTest,categoryName:category,steps,expected,actual,ok:!!ok,detail:detail||auto,
+    autoEvidence:!detail&&expected==='条件成立',
     at:performance.now()};
   results.push(r);journey.checks.push(r);
   const li=document.createElement('li');li.className=ok?'ok':'fail';

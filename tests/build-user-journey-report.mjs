@@ -33,6 +33,7 @@ const fail = checks.length - pass;
 const testCount = new Set(checks.map(c => c.testName || (c.category + '/' + c.name))).size;
 const boolChecks = checks.filter(c => c.expected === '条件成立').length;
 const boolNoDetail = checks.filter(c => c.expected === '条件成立' && !c.detail).length;
+const boolAuto = checks.filter(c => c.autoEvidence).length;
 const boolRatio = checks.length ? (boolChecks / checks.length * 100).toFixed(1) : '0.0';
 const catInfo = {
   '启动与导航': '文件→新建、帮助→关于、视图→显示大纲、状态栏侧栏切换',
@@ -99,7 +100,7 @@ function caseHtml(c, i) {
   const exp = c.expected === '' || c.expected == null ? '（空）' : c.expected;
   const act = c.actual === '' || c.actual == null ? '（空）' : c.actual;
   return `<article class="case ${c.ok ? 'is-pass' : 'is-fail'}" data-text="${ESC([c.category, c.testName, c.name, c.steps, exp, act].join(' '))}">
-    <div class="case-head"><span class="pill ${c.ok ? 'pass' : 'fail'}">${c.ok ? 'PASS' : 'FAIL'}</span>${c.expected === '条件成立' ? `<span class="pill bool" title="${c.detail ? '布尔判定，已附证据' : '布尔判定，未附数值证据'}">布尔</span>` : ''}<span class="case-name">${ESC(c.name)}</span><span class="case-no">#${String(i + 1).padStart(2, '0')}</span></div>
+    <div class="case-head"><span class="pill ${c.ok ? 'pass' : 'fail'}">${c.ok ? 'PASS' : 'FAIL'}</span>${c.expected === '条件成立' ? `<span class="pill bool" title="${c.autoEvidence ? '布尔判定，附自动运行态快照' : '布尔判定，附显式证据'}">布尔</span>` : ''}<span class="case-name">${ESC(c.name)}</span><span class="case-no">#${String(i + 1).padStart(2, '0')}</span></div>
     <div class="case-flow">流程：${ESC(c.testName || '—')}</div>
     <div class="case-grid">
       <div><label>用户操作</label><p>${ESC(c.steps || '—')}</p></div>
@@ -237,11 +238,11 @@ details.cat summary::-webkit-details-marker{display:none}
     <div class="kpi"><div class="num ${fail ? 'amber' : 'green'}">${fail}</div><div class="label">失败项</div></div>
     <div class="kpi"><div class="num blue">${ESC(data.duration)}s</div><div class="label">用户旅程执行耗时</div></div>
     <div class="kpi"><div class="num ${unmeasured.length ? 'amber' : 'green'}">${regressionTotal.toLocaleString()}</div><div class="label">既有回归实测项（${measuredSuites.length}/${regression.length} 套件）</div></div>
-    <div class="kpi"><div class="num blue">${boolRatio}%</div><div class="label">布尔断言占比（${boolChecks} 项，其中 ${boolNoDetail} 项未附数值证据）</div></div>
+    <div class="kpi"><div class="num blue">${boolRatio}%</div><div class="label">布尔断言占比（${boolChecks} 项：显式证据 ${boolChecks - boolAuto}、自动快照 ${boolAuto}、无证据 ${boolNoDetail}）</div></div>
   </section>
 
   <div class="verdict">
-    <div><h2>结论：${fail ? '存在失败项，需修复后复测' : '用户旅程断言全部通过'}</h2><p>本次实际执行 ${checks.length} 项用户旅程检查，${pass} 项通过${fail ? `，${fail} 项待修复` : ''}；覆盖 ${categories.length} 个操作域；其中 ${boolChecks} 项为布尔判定（占 ${boolRatio}%），${boolNoDetail} 项尚未附数值证据，报告中以「布尔」标签标出，并由审计门禁限制其继续增加。既有回归另行采集：${measuredSuites.length}/${regression.length} 个套件实测合计 ${regressionTotal.toLocaleString()} 项${unmeasured.length ? `，${unmeasured.map(r => ESC(r.name)).join('、')} 在本环境未执行，报告不给数字` : ''}（采集时间 ${collectedAt}）；这些计数来自套件实际运行输出，不并入本轮用户旅程通过数。新增补测聚焦多标签、文件/工作区、版本/备份、书签/折叠、视图/大纲、检查/组件、模板/打印、取消/拒绝/损坏数据等异常路径，以及复制、粘贴、撤销、重做、源码切换的操作顺序矩阵；进一步把同一组操作放进 25 种块级/行内格式与嵌套格式的光标上下文中复测，补齐 16 种代码块变体与 4 类特殊围栏，新增 10 种表格语法变体与 10 类表格增强操作，并对每种语法执行三种粘贴/撤销/重做/源码顺序。</p></div>
+    <div><h2>结论：${fail ? '存在失败项，需修复后复测' : '用户旅程断言全部通过'}</h2><p>本次实际执行 ${checks.length} 项用户旅程检查，${pass} 项通过${fail ? `，${fail} 项待修复` : ''}；覆盖 ${categories.length} 个操作域；其中 ${boolChecks} 项为布尔判定（占 ${boolRatio}%）：${boolChecks - boolAuto} 项带显式数值证据，${boolAuto} 项在断言时自动抓取运行态快照（可见弹窗与按钮数、菜单/大纲/侧栏可见性、块数、字符数、标签数、焦点），无证据 ${boolNoDetail} 项。既有回归另行采集：${measuredSuites.length}/${regression.length} 个套件实测合计 ${regressionTotal.toLocaleString()} 项${unmeasured.length ? `，${unmeasured.map(r => ESC(r.name)).join('、')} 在本环境未执行，报告不给数字` : ''}（采集时间 ${collectedAt}）；这些计数来自套件实际运行输出，不并入本轮用户旅程通过数。新增补测聚焦多标签、文件/工作区、版本/备份、书签/折叠、视图/大纲、检查/组件、模板/打印、取消/拒绝/损坏数据等异常路径，以及复制、粘贴、撤销、重做、源码切换的操作顺序矩阵；进一步把同一组操作放进 25 种块级/行内格式与嵌套格式的光标上下文中复测，补齐 16 种代码块变体与 4 类特殊围栏，新增 10 种表格语法变体与 10 类表格增强操作，并对每种语法执行三种粘贴/撤销/重做/源码顺序。</p></div>
     <div class="seal">${pass} / ${checks.length} PASS</div>
   </div>
 

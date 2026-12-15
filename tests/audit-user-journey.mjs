@@ -54,10 +54,12 @@ if (fs.existsSync(REPORT)) {
   const emptyDetail = checks.filter((c) => !c.detail).length;
   console.log(`检查项 ${checks.length}，流程 ${flows}，操作域 ${new Set(checks.map((c) => c.category)).size}`);
   const booleanNoDetail = checks.filter((c) => c.actual === '条件成立' && !c.detail).length;
+  const booleanAuto = checks.filter((c) => c.autoEvidence).length;
   const boolRatio = checks.length ? booleanChecks / checks.length : 0;
-  console.log(`布尔断言 ${booleanChecks}（占 ${(boolRatio * 100).toFixed(1)}%，其中无 detail ${booleanNoDetail}），无 detail ${emptyDetail}，跨流程同名标签 ${repeated} 组`);
+  console.log(`布尔断言 ${booleanChecks}（占 ${(boolRatio * 100).toFixed(1)}%，显式证据 ${booleanChecks - booleanAuto}、自动快照 ${booleanAuto}、无证据 ${booleanNoDetail}），无 detail ${emptyDetail}，跨流程同名标签 ${repeated} 组`);
   if (boolRatio > 0.45) errors.push(`布尔断言占比 ${(boolRatio * 100).toFixed(1)}% 超过 45% 上限，新增断言需带可区分数值证据`);
-  if (booleanNoDetail > 128) errors.push(`无 detail 的布尔断言增至 ${booleanNoDetail} 项（上限 128），不允许回退`);
+  if (booleanNoDetail > 0) errors.push(`仍有 ${booleanNoDetail} 项布尔断言既无显式 detail 也无自动快照`);
+  if (booleanAuto > 128) errors.push(`依赖自动快照的布尔断言增至 ${booleanAuto} 项（上限 128），新增断言应写显式证据`);
   if (repeated) errors.push(`${repeated} 组标签在多个流程中同名，同一操作域内断言名必须唯一`);
 } else {
   warnings.push('未找到报告，仅执行静态检查');
