@@ -39,6 +39,13 @@ jobs:
       - name: Check generated bundles
         run: npm run check:bundles
 
+      # 线上只发压缩包：源码副本（index.html/resources）保持未压缩以便逐行审阅与测试。
+      - name: Build minified site bundle
+        run: npm run build:web -- --minify
+
+      - name: Verify minified bundle
+        run: npm run check:minified
+
       - name: Stage site with PWA assets
         run: npm run stage:pwa
 

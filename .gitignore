@@ -31,5 +31,8 @@ _*.txt
 # 覆盖率报告（仅忽略仓库根目录的 coverage/unit、coverage/merged）
 /coverage/
 
+# 报告构建产物（npm run report:user-journey）
+/reports/
+
 # PWA 部署暂存目录（由 scripts/stage-pwa.mjs 生成）
 /_site/
