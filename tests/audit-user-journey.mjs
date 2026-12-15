@@ -57,8 +57,8 @@ if (fs.existsSync(REPORT)) {
   const boolRatio = checks.length ? booleanChecks / checks.length : 0;
   console.log(`布尔断言 ${booleanChecks}（占 ${(boolRatio * 100).toFixed(1)}%，其中无 detail ${booleanNoDetail}），无 detail ${emptyDetail}，跨流程同名标签 ${repeated} 组`);
   if (boolRatio > 0.45) errors.push(`布尔断言占比 ${(boolRatio * 100).toFixed(1)}% 超过 45% 上限，新增断言需带可区分数值证据`);
-  if (booleanNoDetail > 172) errors.push(`无 detail 的布尔断言增至 ${booleanNoDetail} 项（上限 172），不允许回退`);
-  if (repeated) warnings.push(`${repeated} 组标签在多个流程中同名，报告需显示流程名才能区分`);
+  if (booleanNoDetail > 128) errors.push(`无 detail 的布尔断言增至 ${booleanNoDetail} 项（上限 128），不允许回退`);
+  if (repeated) errors.push(`${repeated} 组标签在多个流程中同名，同一操作域内断言名必须唯一`);
 } else {
   warnings.push('未找到报告，仅执行静态检查');
 }

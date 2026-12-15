@@ -871,7 +871,7 @@ function tabSig(){
     await activateTab(idA);
     const name=tabItem(idB).querySelector('.tab-name');
     name.dispatchEvent(new W.MouseEvent('auxclick',{bubbles:true,cancelable:true,button:1}));await settle();
-    ok('标签切换','中键关闭 B','B 已移除',!A.listTabs().some(t=>t.id===idB));
+    ok('标签切换','中键关闭 B','B 已移除',!A.listTabs().some(t=>t.id===idB),tabSig());
     eq('标签切换','中键关闭后仍停留 A','activeId',idA,A.DocStore.activeId);
     eq('标签切换','中键关闭后标签数','标签数',String(2),String(A.listTabs().length));
   });
@@ -880,14 +880,14 @@ function tabSig(){
     resetOne('switch-mode-a.md','# A\n\nalpha');
     const idA=A.listTabs()[0].id;
     A.toggleSource();await settle();rebindEditor();
-    ok('标签切换','A 源码模式','source',S().sourceMode===true);
+    ok('标签切换','A 源码模式','source',S().sourceMode===true,'sourceMode='+String(S().sourceMode)+' paper.source='+q('#paper').classList.contains('source'));
     const idB=addSavedTab('switch-mode-b.md','# B\n\nbeta');
-    ok('标签切换','新建 B 为渲染模式','paper 无 source',!q('#paper').classList.contains('source'));
+    ok('标签切换','新建 B 为渲染模式','paper 无 source',!q('#paper').classList.contains('source'),'sourceMode='+String(S().sourceMode)+' '+tabSig());
     await activateTab(idA);
-    ok('标签切换','切回 A 仍为源码','paper.source',q('#paper').classList.contains('source'));
+    ok('标签切换','切回 A 仍为源码','paper.source',q('#paper').classList.contains('source'),'sourceMode='+String(S().sourceMode)+' '+tabSig());
     ok('标签切换','A 源码内容保留','textarea 含 alpha',String(ta.value).includes('alpha'),ta.value.slice(0,60));
     await activateTab(idB);
-    ok('标签切换','再切 B 恢复渲染','paper 无 source',!q('#paper').classList.contains('source'));
+    ok('标签切换','再切 B 恢复渲染','paper 无 source',!q('#paper').classList.contains('source'),'sourceMode='+String(S().sourceMode)+' '+tabSig());
   });
 
   test('标签切换','各标签光标位置独立保留','A 光标 2 → B → A',async()=>{
@@ -909,11 +909,11 @@ function tabSig(){
     const idB=addSavedTab('switch-dirty-b.md','beta');
     await activateTab(idA);
     focusAt(0,5);typeText('!');await settle();
-    ok('标签切换','A 变脏','State.dirty',S().dirty===true);
-    ok('标签切换','A 标签显示脏标记','.tab-item.dirty',tabItem(idA)?.classList.contains('dirty'));
+    ok('标签切换','A 变脏','State.dirty',S().dirty===true,'dirty='+String(S().dirty)+' '+tabSig());
+    ok('标签切换','A 标签显示脏标记','.tab-item.dirty',tabItem(idA)?.classList.contains('dirty'),'dirty 标签数='+qa('.tab-item.dirty').length+' '+tabSig());
     await activateTab(idB);
-    ok('标签切换','B 不脏','B 无 dirty',!tabItem(idB)?.classList.contains('dirty'));
-    ok('标签切换','切到 B 后 A 仍显示脏','A dirty',tabItem(idA)?.classList.contains('dirty'));
+    ok('标签切换','B 不脏','B 无 dirty',!tabItem(idB)?.classList.contains('dirty'),'dirty 标签数='+qa('.tab-item.dirty').length);
+    ok('标签切换','切到 B 后 A 仍显示脏','A dirty',tabItem(idA)?.classList.contains('dirty'),'dirty 标签数='+qa('.tab-item.dirty').length+' '+tabSig());
     await activateTab(idA);
     ok('标签切换','切回 A 保留未保存内容','含 alpha!',mdTail().includes('alpha!'),mdTail());
   });
@@ -938,11 +938,11 @@ function tabSig(){
     const before=A.listTabs().length;
     q('#tab-new').click();await settle();rebindEditor();
     eq('标签切换','点击 + 新建一个标签','标签数',String(before+1),String(A.listTabs().length));
-    ok('标签切换','新建标签为活动标签','active',A.listTabs().find(t=>t.active)?.id===A.DocStore.activeId);
+    ok('标签切换','新建标签为活动标签','active',A.listTabs().find(t=>t.active)?.id===A.DocStore.activeId,tabSig());
     const idB=A.listTabs()[1].id;
     await activateTab(idA);await activateTab(idB);await activateTab(idA);await activateTab(idB);await settle();
     eq('标签切换','连续切换最终落在 B','activeId',idB,A.DocStore.activeId);
-    ok('标签切换','连续切换后编辑器仍可用','#editor .md-block',!!q('#editor .md-block'));
+    ok('标签切换','连续切换后编辑器仍可用','#editor .md-block',!!q('#editor .md-block'),'块数='+qa('#editor .md-block').length+' '+tabSig());
   });
 
   test('文件与保存','打开文件选择器加载 Markdown','文件 → 打开文件 → 选择文件',async()=>{
@@ -1337,14 +1337,14 @@ function tabSig(){
     try{
       editor.focus();
       keydown(editor,'p',{ctrlKey:true});await sleep(160);await settle();
-      ok('搜索入口','Ctrl+P 打开快速打开','#file-search.show',q('#file-search').classList.contains('show'));
+      ok('搜索入口','Ctrl+P 打开快速打开','#file-search.show',q('#file-search').classList.contains('show'),'class='+q('#file-search').className+' 结果数='+qa('#file-search-list li').length);
       eq('搜索入口','默认按文件名搜索','quick aria-pressed','true',q('#file-search-scope-quick').getAttribute('aria-pressed'));
       ok('搜索入口','文件名占位提示','placeholder 含 文件名',q('#file-search-input').placeholder.includes('文件名'),q('#file-search-input').placeholder);
       setSearchInput('beta');await sleep(240);await settle();
       ok('搜索入口','文件名搜索命中 beta.md','结果含 beta.md',searchPaths().some(p=>p.includes('beta.md')),searchPaths().join('|'));
-      ok('搜索入口','文件名命中高亮','mark',!!q('#file-search-list .fs-path mark'));
+      ok('搜索入口','文件名命中高亮','mark',!!q('#file-search-list .fs-path mark'),'mark 数='+qa('#file-search-list .fs-path mark').length+' 首项='+String(q('#file-search-list .fs-path')?.textContent||'').slice(0,40));
       keydown(q('#file-search-input'),'Enter');await sleep(700);await settle();
-      ok('搜索入口','Enter 打开结果并关闭面板','#file-search 关闭',!q('#file-search').classList.contains('show'));
+      ok('搜索入口','Enter 打开结果并关闭面板','#file-search 关闭',!q('#file-search').classList.contains('show'),'class='+q('#file-search').className+' 当前文件='+S().filename);
       eq('搜索入口','打开结果的文件名','beta.md','beta.md',S().filename);
       ok('搜索入口','打开结果加载正文','正文含 beta',md().includes('beta'),md().slice(0,80));
     }finally{await teardownSearchWorkspace();}
@@ -1356,12 +1356,12 @@ function tabSig(){
     try{
       editor.focus();
       keydown(editor,'F',{ctrlKey:true,shiftKey:true});await sleep(160);await settle();
-      ok('搜索入口','Ctrl+Shift+F 打开内容搜索','#file-search.show',q('#file-search').classList.contains('show'));
+      ok('搜索入口','Ctrl+Shift+F 打开内容搜索','#file-search.show',q('#file-search').classList.contains('show'),'class='+q('#file-search').className+' 命中数='+qa('#file-search-list li').length);
       eq('搜索入口','默认按内容搜索','global aria-pressed','true',q('#file-search-scope-global').getAttribute('aria-pressed'));
       ok('搜索入口','内容占位提示','placeholder 含 内容',q('#file-search-input').placeholder.includes('内容'),q('#file-search-input').placeholder);
       setSearchInput('alpha beta');await sleep(600);await settle();
       eq('搜索入口','AND 语义命中三个文件','结果数','3',String(searchPaths().length));
-      ok('搜索入口','内容搜索显示预览高亮','preview mark',!!q('#file-search-list .fs-preview mark'));
+      ok('搜索入口','内容搜索显示预览高亮','preview mark',!!q('#file-search-list .fs-preview mark'),'preview mark 数='+qa('#file-search-list .fs-preview mark').length);
       setSearchInput('alpha missing');await sleep(600);await settle();
       eq('搜索入口','缺一个关键词不命中','结果数','0',String(searchPaths().length));
       ok('搜索入口','无结果提示','cmdk-empty',q('#file-search-list .cmdk-empty')?.textContent.includes('0 个文件')||q('#file-search-list .cmdk-empty')?.textContent.includes('没有'),q('#file-search-list').textContent.slice(0,80));
@@ -1378,7 +1378,7 @@ function tabSig(){
       ok('搜索入口','快速打开命中多个 Alpha','>=2',all>=2,String(all));
       q('#file-search-scope-global').click();await sleep(500);await settle();
       eq('搜索入口','切换到内容搜索','global aria-pressed','true',q('#file-search-scope-global').getAttribute('aria-pressed'));
-      ok('搜索入口','内容搜索出现预览','preview',!!q('#file-search-list .fs-preview'));
+      ok('搜索入口','内容搜索出现预览','preview',!!q('#file-search-list .fs-preview'),'预览条数='+qa('#file-search-list .fs-preview').length);
       setSearchInput('Alpha');await sleep(500);await settle();
       const insensitive=searchPaths().length;
       q('#file-search-case').click();await sleep(500);await settle();
@@ -1389,7 +1389,7 @@ function tabSig(){
       q('#file-search-scope-quick').click();await sleep(500);await settle();
       eq('搜索入口','切回文件名搜索','quick aria-pressed','true',q('#file-search-scope-quick').getAttribute('aria-pressed'));
       const results=qa('#file-search-list .fs-result');
-      ok('搜索入口','搜索结果有首项 active','active',!!results[0]?.classList.contains('active'));
+      ok('搜索入口','搜索结果有首项 active','active',!!results[0]?.classList.contains('active'),'结果数='+results.length+' active 数='+qa('#file-search-list li.active').length);
       if(results.length>1){
         keydown(q('#file-search-input'),'ArrowDown');await settle();
         eq('搜索入口','ArrowDown 移动选中项','activeIndex','1',String(qa('#file-search-list .fs-result').findIndex(x=>x.classList.contains('active'))));
@@ -1404,13 +1404,13 @@ function tabSig(){
     S().workspaceRoot=null;S().workspaceFiles=[];
     editor.focus();
     keydown(editor,'p',{ctrlKey:true});await sleep(120);await settle();
-    ok('搜索入口','无工作区不打开搜索面板','#file-search 关闭',!q('#file-search').classList.contains('show'));
+    ok('搜索入口','无工作区不打开搜索面板','#file-search 关闭',!q('#file-search').classList.contains('show'),'class='+q('#file-search').className+' toast='+qa('#toast-wrap .toast').length);
     ok('搜索入口','无工作区提示','toast 含 请先打开工作区',qa('#toast-wrap .toast').some(x=>x.textContent.includes('请先打开工作区')),qa('#toast-wrap .toast').map(x=>x.textContent).join('|'));
     await setupSearchWorkspace();
     A.openWorkspaceSearch('quick');await sleep(160);await settle();
-    ok('搜索入口','有工作区可打开搜索','#file-search.show',q('#file-search').classList.contains('show'));
+    ok('搜索入口','有工作区可打开搜索','#file-search.show',q('#file-search').classList.contains('show'),'class='+q('#file-search').className);
     q('#file-search-input').dispatchEvent(new W.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await settle();
-    ok('搜索入口','Escape 关闭搜索','#file-search 关闭',!q('#file-search').classList.contains('show'));
+    ok('搜索入口','Escape 关闭搜索','#file-search 关闭',!q('#file-search').classList.contains('show'),'class='+q('#file-search').className);
     await teardownSearchWorkspace();
   });
 
@@ -2260,7 +2260,7 @@ function tabSig(){
       resetOne('table-'+String(ti+1).padStart(2,'0')+'.md',fixture);
       await sleep(180);
       const tb=tableEl();
-      ok('表格变体',label+' 已渲染','.table-block table',!!tb);
+      ok('表格变体',label+' 已渲染','.table-block table',!!tb,tableSig());
       if(!tb)return;
       eq('表格变体',label+' 行数','期望行数',String(nrows),String(tableRows().length));
       eq('表格变体',label+' 列数','期望列数',String(ncols),String(tableRows()[0]?tableRows()[0].children.length:0));
@@ -2272,27 +2272,28 @@ function tabSig(){
   });
 
   // 表格语法变体 × 三种操作顺序：粘贴、撤销、重做、源码往返
+  const seqTag=(file)=>{const m=/table-seq-(\d+)-(\d)/.exec(String(file));return m?('变体'+m[1]+'/序'+(Number(m[2])+1)):String(file);};
   const TABLE_ORDERS=[
     ['粘贴→撤销→重做→源码',async(mark,file,fixture)=>{
       resetOne(file,fixture);await sleep(120);await pasteInTableCell(1,0,mark);
-      ok('表格顺序','粘贴写入单元格','paste',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
-      A.undo();await settle();ok('表格顺序','撤销移除粘贴','undo',!String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
-      A.redo();await settle();ok('表格顺序','重做恢复粘贴','redo',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
-      await opSource();ok('表格顺序','源码往返保留粘贴','source',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      ok('表格顺序','粘贴写入单元格 ['+seqTag(file)+']','paste',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      A.undo();await settle();ok('表格顺序','撤销移除粘贴 ['+seqTag(file)+']','undo',!String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      A.redo();await settle();ok('表格顺序','重做恢复粘贴 ['+seqTag(file)+']','redo',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      await opSource();ok('表格顺序','源码往返保留粘贴 ['+seqTag(file)+']','source',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
     }],
     ['源码→粘贴→撤销→重做',async(mark,file,fixture)=>{
       resetOne(file,fixture);await sleep(120);await opSource();
-      ok('表格顺序','源码往返后表格仍在','source',!!tableEl(),tableSig());
-      await pasteInTableCell(1,0,mark);ok('表格顺序','源码往返后粘贴','paste',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
-      A.undo();await settle();ok('表格顺序','粘贴后撤销','undo',!String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
-      A.redo();await settle();ok('表格顺序','撤销后重做','redo',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      ok('表格顺序','源码往返后表格仍在 ['+seqTag(file)+']','source',!!tableEl(),tableSig());
+      await pasteInTableCell(1,0,mark);ok('表格顺序','源码往返后粘贴 ['+seqTag(file)+']','paste',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      A.undo();await settle();ok('表格顺序','粘贴后撤销 ['+seqTag(file)+']','undo',!String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      A.redo();await settle();ok('表格顺序','撤销后重做 ['+seqTag(file)+']','redo',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
     }],
     ['粘贴→源码→撤销→重做',async(mark,file,fixture)=>{
       resetOne(file,fixture);await sleep(120);await pasteInTableCell(1,0,mark);
-      ok('表格顺序','粘贴后切换源码','paste',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
-      await opSource();ok('表格顺序','源码往返保留内容','source',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
-      A.undo();await settle();ok('表格顺序','源码往返后撤销','undo',!String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
-      A.redo();await settle();ok('表格顺序','源码往返后重做','redo',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      ok('表格顺序','粘贴后切换源码 ['+seqTag(file)+']','paste',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      await opSource();ok('表格顺序','源码往返保留内容 ['+seqTag(file)+']','source',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      A.undo();await settle();ok('表格顺序','源码往返后撤销 ['+seqTag(file)+']','undo',!String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
+      A.redo();await settle();ok('表格顺序','源码往返后重做 ['+seqTag(file)+']','redo',String(tableCell(1,0)?.textContent||'').includes(mark),tableSig());
     }],
   ];
   TABLE_ORDERS.forEach(([orderLabel,runOrder],oi)=>{
@@ -2308,7 +2309,7 @@ function tabSig(){
     resetOne('table-align.md','| A | B |\n| --- | --- |\n| 1 | 2 |');await sleep(180);
     await focusTableCell(0,0);
     const btn=q('.table-block .table-tools [data-act="align-center"]');
-    ok('表格操作','对齐按钮存在','data-act=align-center',!!btn);
+    ok('表格操作','对齐按钮存在','data-act=align-center',!!btn,'工具按钮数='+qa('.table-block .table-tools [data-act]').length);
     if(btn){btn.dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));await settle();}
     eq('表格操作','整列对齐写入 DOM','th/td dataset.align=center',Array.from(tableRows()).map(()=> 'center').join(','),Array.from(tableRows()).map(r=>r.children[0]&&r.children[0].dataset.align).join(','));
     ok('表格操作','源码保留居中标记','序列化含 :---:',mdTail().includes(':---:'),mdTail());
@@ -2323,8 +2324,8 @@ function tabSig(){
     eq('表格操作','调整后行数','期望 4','4',String(tableRows().length));
     eq('表格操作','调整后列数','期望 2','2',String(tableRows()[0]?tableRows()[0].children.length:0));
     A.undo();await settle();
-    eq('表格操作','撤销恢复原行数','期望 2','2',String(tableRows().length));
-    eq('表格操作','撤销恢复原列数','期望 3','3',String(tableRows()[0]?tableRows()[0].children.length:0));
+    eq('表格操作','撤销恢复原行数（resize 4×2）','期望 2','2',String(tableRows().length));
+    eq('表格操作','撤销恢复原列数（resize 4×2）','期望 3','3',String(tableRows()[0]?tableRows()[0].children.length:0));
   });
 
   test('表格操作','下移当前行并可撤销','表格 → 下移当前行',async()=>{
@@ -2354,7 +2355,7 @@ function tabSig(){
     ok('表格操作','粘贴后自动扩列','列数 >= 3',(tableRows()[0]?.children.length||0)>=3,String(tableRows()[0]?.children.length));
     ok('表格操作','粘贴后自动扩行','行数 >= 4',tableRows().length>=4,String(tableRows().length));
     A.undo();await settle();
-    eq('表格操作','撤销恢复原列数','期望 2','2',String(tableRows()[0]?tableRows()[0].children.length:0));
+    eq('表格操作','撤销恢复原列数（区域粘贴后）','期望 2','2',String(tableRows()[0]?tableRows()[0].children.length:0));
   });
 
   test('表格操作','TSV 引号与换行粘贴','单元格粘贴 TSV',async()=>{
@@ -2382,8 +2383,8 @@ function tabSig(){
     resetOne('table-csv.md','placeholder');await sleep(180);
     const imported=W.ME_TEST.importCsvText('name,note\nA,"x,y"\nB,"line1\nline2"','table.csv');
     await settle();
-    ok('表格操作','CSV 导入返回成功','importCsvText=true',imported===true);
-    ok('表格操作','CSV 生成表格','.table-block table',!!tableEl());
+    ok('表格操作','CSV 导入返回成功','importCsvText=true',imported===true,'返回值='+String(imported)+' 表格块='+(tableEl()?1:0));
+    ok('表格操作','CSV 生成表格','.table-block table',!!tableEl(),tableSig());
     ok('表格操作','CSV 引号逗号合并','cell(1,1) 含 x,y',String(tableCell(1,1)?.textContent||'').includes('x,y'),tableCell(1,1)?.textContent);
     ok('表格操作','CSV 引号换行合并','cell(2,1) 含 line1/line2',String(tableCell(2,1)?.textContent||'').includes('line1')&&String(tableCell(2,1)?.textContent||'').includes('line2'),tableCell(2,1)?.textContent);
   });
@@ -2391,9 +2392,9 @@ function tabSig(){
   test('表格操作','表格工具栏导入 CSV 文件','表格工具栏 → 导入CSV → 选择文件',async()=>{
     resetOne('table-csv-toolbar.md','| 旧 | 表 |\n| --- | --- |\n| 1 | 2 |');await sleep(280);
     const cell=await focusTableCell(1,0);
-    ok('表格操作','CSV 导入前表格已聚焦','td 存在',!!cell);
+    ok('表格操作','CSV 导入前表格已聚焦','td 存在',!!cell,'activeBlock='+(S().activeBlock?S().activeBlock.tagName.toLowerCase():'null')+' 行数='+tableRows().length);
     const btn=q('.table-block .tt-btn[data-act="import-csv"]');
-    ok('表格操作','表格工具栏包含导入CSV','[data-act=import-csv]',!!btn);
+    ok('表格操作','表格工具栏包含导入CSV','[data-act=import-csv]',!!btn,'工具栏按钮='+qa('.table-block .tt-btn').length);
     const proto=W.HTMLInputElement.prototype,oldClick=proto.click;let input=null;
     proto.click=function(){if(this.type==='file'&&String(this.accept||'').includes('.csv')){input=this;return;}return oldClick.apply(this,arguments);};
     try{
@@ -2413,7 +2414,7 @@ function tabSig(){
   test('表格操作','宽表格在容器内横向滚动','18 列宽表',async()=>{
     resetOne('table-wide.md',wideTableMd());await sleep(250);
     const sc=q('.table-block .table-scroll');
-    ok('表格操作','宽表滚动容器存在','.table-scroll',!!sc);
+    ok('表格操作','宽表滚动容器存在','.table-scroll',!!sc,sc?('scrollWidth='+sc.scrollWidth+' clientWidth='+sc.clientWidth):'无容器');
     ok('表格操作','宽表触发横向滚动','scrollWidth > clientWidth',!!sc&&sc.scrollWidth>sc.clientWidth+1,sc&&`${sc.scrollWidth}/${sc.clientWidth}`);
     ok('表格操作','页面不横向溢出','documentElement 宽度',D.documentElement.scrollWidth<=D.documentElement.clientWidth+1,D.documentElement.scrollWidth+'/'+D.documentElement.clientWidth);
   });
@@ -3281,10 +3282,10 @@ function tabSig(){
     ok('P3 视觉排版','中文加粗标签文本保持原样','主题：/时间：',paras[0]&&visibleText(paras[0]).includes('主题：')&&paras[1]&&visibleText(paras[1]).includes('时间：'),paras.slice(0,2).map(visibleText).join(' | '));
 
     const block=q('#editor .md-block[data-type="codeblock"]');
-    ok('P3 视觉排版','代码块成功渲染','.md-block.codeblock',!!block);
+    ok('P3 视觉排版','代码块成功渲染','.md-block.codeblock',!!block,'codeblock 数='+qa('#editor .codeblock').length+' md='+mdTail().length+' 字符');
     const pre=block&&q('pre',block),code=block&&q('code',block);
-    ok('P3 视觉排版','代码块默认横向滚动','code-nowrap',!!code&&code.classList.contains('code-nowrap'));
-    ok('P3 视觉排版','代码块默认显示行号','show-ln',!!code&&code.classList.contains('show-ln'));
+    ok('P3 视觉排版','代码块默认横向滚动','code-nowrap',!!code&&code.classList.contains('code-nowrap'),'class='+(code?code.className:'无 code')+' scrollWidth='+(code?code.scrollWidth:'-'));
+    ok('P3 视觉排版','代码块默认显示行号','show-ln',!!code&&code.classList.contains('show-ln'),'class='+(code?code.className:'-')+' 行号数='+qa('.ln-gutter span,.ln-gutter div',block||D).length);
     const gutter=block&&q('.ln-gutter',block);
     eq('P3 视觉排版','行号 gutter 数量等于逻辑行数','.ln-gutter span',3,gutter?qa('span',gutter).length:0);
     eq('P3 视觉排版','行号内容连续','1,2,3','1,2,3',gutter?qa('span',gutter).map(x=>x.textContent).join(','):'');
@@ -3296,10 +3297,10 @@ function tabSig(){
     if(pre)pre.scrollLeft=0;
 
     const wrapBtn=block&&q('[data-p1c-code="wrap"]',block);
-    ok('P3 视觉排版','代码块提供换行按钮','[data-p1c-code=wrap]',!!wrapBtn);
+    ok('P3 视觉排版','代码块提供换行按钮','[data-p1c-code=wrap]',!!wrapBtn,'按钮数='+qa('[data-p1c-code=wrap]',block||D).length);
     clickEl(wrapBtn);await settle();await sleep(120);
-    ok('P3 视觉排版','切换后进入自动换行','无 code-nowrap',!!code&&!code.classList.contains('code-nowrap'));
-    ok('P3 视觉排版','换行模式移除固定 gutter','无 has-ln-gutter',!!block&&!block.classList.contains('has-ln-gutter'));
+    ok('P3 视觉排版','切换后进入自动换行','无 code-nowrap',!!code&&!code.classList.contains('code-nowrap'),'class='+(code?code.className:'-')+' scrollWidth='+(code?code.scrollWidth:'-'));
+    ok('P3 视觉排版','换行模式移除固定 gutter','无 has-ln-gutter',!!block&&!block.classList.contains('has-ln-gutter'),'block.class='+(block?block.className:'-')+' gutter 数='+qa('.ln-gutter',block||D).length);
     ok('P3 视觉排版','长链接在编辑区内折行','scrollWidth <= clientWidth',!!pre&&pre.scrollWidth<=pre.clientWidth+2,pre&&(pre.scrollWidth+'/'+pre.clientWidth));
 
     const rects=qa('.ln',code).flatMap(ln=>{
@@ -3316,7 +3317,7 @@ function tabSig(){
     eq('P3 视觉排版','换行后逻辑行号数量不变','.ln',3,qa('.ln',code).length);
 
     clickEl(wrapBtn);await settle();await sleep(120);
-    ok('P3 视觉排版','切回横向滚动恢复 gutter','has-ln-gutter',!!block&&block.classList.contains('has-ln-gutter')&&!!q('.ln-gutter',block));
+    ok('P3 视觉排版','切回横向滚动恢复 gutter','has-ln-gutter',!!block&&block.classList.contains('has-ln-gutter')&&!!q('.ln-gutter',block),'block.class='+(block?block.className:'-')+' gutter.left='+(q('.ln-gutter',block||D)?Math.round(q('.ln-gutter',block||D).getBoundingClientRect().left):'-'));
   });
 
   // 运行全部测试

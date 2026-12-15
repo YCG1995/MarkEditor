@@ -14,10 +14,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -188,7 +188,7 @@ jobs:
 
       - name: Upload test artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-artifacts
           path: |
@@ -199,18 +199,39 @@ jobs:
           if-no-files-found: ignore
           include-hidden-files: true
 
+  # 跨平台兜底：纯 node 单元测试在 Linux 上复跑，覆盖路径分隔符/换行/编码差异。
+  unit-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests on Linux
+        run: npm run test:unit
+
+  # 与 test 并行：coverage 自带 checkout/build:coverage，不消费 test 的产物。
+  # 串行时总时长 ≈ test(6~8min) + coverage(13min)；并行后取两者最大值，PR 反馈快一轮。
   coverage:
-    needs: test
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -238,7 +259,7 @@ jobs:
 
       - name: Upload coverage artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage
           path: |
