@@ -3368,6 +3368,62 @@ function tabSig(){
     closeUI();
   });
 
+  test('菜单键盘','方向键在顶层菜单内移动、Esc 关闭并回焦','文件菜单 → ↓ / End / Home / Esc',async()=>{
+    closeUI();
+    const root=qa('.menu-root').find(r=>r.querySelector('.menu-trigger').textContent==='文件');
+    const trig=root.querySelector('.menu-trigger'),dd=root.querySelector('.menu-dropdown');
+    const items=[...dd.children].filter(x=>x.classList.contains('mi'));
+    trig.focus();
+    keydown(trig,'ArrowDown');await settle();
+    ok('菜单键盘','↓ 打开菜单','root.open',root.classList.contains('open'),root.className);
+    eq('菜单键盘','打开后 aria-expanded','↓ 打开菜单后读属性','true',trig.getAttribute('aria-expanded'));
+    ok('菜单键盘','焦点落在第一项','activeElement=第一项',D.activeElement===items[0],(D.activeElement&&D.activeElement.textContent||'').slice(0,20));
+    keydown(D.activeElement,'End');await settle();
+    ok('菜单键盘','End 跳到末项','activeElement=末项',D.activeElement===items[items.length-1],(D.activeElement&&D.activeElement.textContent||'').slice(0,20));
+    keydown(D.activeElement,'Home');await settle();
+    ok('菜单键盘','Home 回到首项','activeElement=首项',D.activeElement===items[0],(D.activeElement&&D.activeElement.textContent||'').slice(0,20));
+    keydown(D.activeElement,'ArrowDown');await settle();
+    ok('菜单键盘','↓ 前移一项','activeElement=第二项',D.activeElement===items[1],(D.activeElement&&D.activeElement.textContent||'').slice(0,20));
+    keydown(D.activeElement,'Escape');await settle();
+    ok('菜单键盘','Esc 关闭菜单','root 无 open',!root.classList.contains('open'),root.className);
+    ok('菜单键盘','Esc 后焦点回到触发器','activeElement=trigger',D.activeElement===trig,(D.activeElement&&D.activeElement.tagName)||'-');
+  });
+
+  test('菜单键盘','子菜单 → 展开、↓ 移动、← 收起回焦','视图 → 阅读 → → / ↓ / ←',async()=>{
+    const root=menuRoot('视图');
+    const sub=qa('.mi-sub',root).find(x=>x.textContent.includes('阅读'));
+    if(!sub)throw new Error('阅读子菜单不存在');
+    sub.focus();
+    keydown(sub,'ArrowRight');await settle();
+    const panel=sub.querySelector('.mi-sub-panel');
+    const btns=[...panel.children].filter(x=>x.classList.contains('mi')&&!x.disabled);
+    ok('菜单键盘','→ 展开子菜单','sub.open',sub.classList.contains('open'),sub.className);
+    ok('菜单键盘','展开后焦点进入首项','activeElement=首项',D.activeElement===btns[0],(D.activeElement&&D.activeElement.textContent||'').slice(0,20));
+    keydown(D.activeElement,'ArrowDown');await settle();
+    ok('菜单键盘','↓ 在子菜单内移动','activeElement=第二项',D.activeElement===btns[1],(D.activeElement&&D.activeElement.textContent||'').slice(0,20));
+    keydown(D.activeElement,'ArrowLeft');await settle();
+    ok('菜单键盘','← 收起子菜单','sub 无 open',!sub.classList.contains('open'),sub.className);
+    ok('菜单键盘','← 后焦点回到父项','activeElement=sub',D.activeElement===sub,(D.activeElement&&D.activeElement.tagName)||'-');
+    closeUI();
+  });
+
+  test('菜单键盘','菜单语义：role=menuitem / aria-checked / aria-controls','视图菜单 DOM',async()=>{
+    const root=menuRoot('视图');
+    const trig=root.querySelector('.menu-trigger'),dd=root.querySelector('.menu-dropdown');
+    eq('菜单键盘','dropdown 声明 role','读 dropdown 属性','menu',dd.getAttribute('role'));
+    eq('菜单键盘','触发器 aria-controls 指向下拉','读触发器属性',dd.id,trig.getAttribute('aria-controls'));
+    eq('菜单键盘','下拉 aria-labelledby 指回触发器','读 dropdown 属性',trig.id,dd.getAttribute('aria-labelledby'));
+    const top=[...dd.children].filter(x=>x.classList.contains('mi'));
+    ok('菜单键盘','顶层项均为 menuitem','逐个校验',top.length>0&&top.every(x=>x.getAttribute('role')==='menuitem'),top.length+' 项，缺 role '+top.filter(x=>x.getAttribute('role')!=='menuitem').length);
+    const ro=dd.querySelector('[data-cmd="readOnly"]');
+    A.State.view.readOnly=false;A.refreshMenuChecks();
+    eq('菜单键盘','只读项 aria-checked（关闭态）','readOnly=false 后刷新','false',ro&&ro.getAttribute('aria-checked'));
+    A.State.view.readOnly=true;A.refreshMenuChecks();
+    eq('菜单键盘','只读项 aria-checked（开启态）','readOnly=true 后刷新','true',ro&&ro.getAttribute('aria-checked'));
+    A.State.view.readOnly=false;A.refreshMenuChecks();
+    closeUI();
+  });
+
   // 运行全部测试
   for(const t of T){
     progress(t.category+' / '+t.name);
