@@ -219,11 +219,46 @@ jobs:
       - name: Unit tests on Linux
         run: npm run test:unit
 
-  # 与 test 并行：coverage 自带 checkout/build:coverage，不消费 test 的产物。
-  # 串行时总时长 ≈ test(6~8min) + coverage(13min)；并行后取两者最大值，PR 反馈快一轮。
-  coverage:
+  # 与 test 并行；浏览器覆盖率按 suites.json 的 shard 字段分成两片，合并作业做门禁。
+  coverage-shard:
     runs-on: windows-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build instrumented bundle
+        run: npm run build:coverage
+
+      - name: Browser coverage (shard ${{ matrix.shard }}/2)
+        run: node tests/coverage/run-browser-coverage.mjs --shard=${{ matrix.shard }}/2
+
+      - name: Upload shard coverage
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          path: .devin/coverage/browser-*.json
+          if-no-files-found: error
+          include-hidden-files: true
+
+  coverage:
+    needs: coverage-shard
+    runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -239,14 +274,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build instrumented bundle
-        run: npm run build:coverage
+      - name: Download shard coverage
+        uses: actions/download-artifact@v7
+        with:
+          pattern: coverage-shard-*
+          path: .devin/coverage
+          merge-multiple: true
 
       - name: Unit coverage
         run: npm run test:coverage:unit
-
-      - name: Browser coverage
-        run: npm run test:coverage:browser
 
       - name: Merge and enforce thresholds
         run: |

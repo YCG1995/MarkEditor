@@ -25,6 +25,33 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # 打 tag 前先钉住三件事：tag = package.json 版本、发布说明存在、单元测试通过。
+      - name: Verify tag matches package version
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME.TrimStart('v')
+          $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($tag -ne $pkg) {
+            Write-Output "::error::tag v$tag 与 package.json $pkg 不一致"
+            exit 1
+          }
+          Write-Output "tag/version OK: $pkg"
+
+      - name: Verify release notes and version copies
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME.TrimStart('v')
+          $notes = "docs/release-notes/v$tag.md"
+          if (-not (Test-Path $notes)) {
+            Write-Output "::error::缺少发布说明 $notes"
+            exit 1
+          }
+          npm run version:check
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Unit tests
+        run: npm run test:unit
+
       - name: Build web bundle
         run: npm run build:web
 

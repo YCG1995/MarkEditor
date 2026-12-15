@@ -369,12 +369,18 @@ function parseArgs(argv) {
   const suites = [];
   let list = false;
   let keepSite = false;
+  let shard = 0;
+  let shards = 0;
   for (const arg of argv) {
     if (arg === '--list') list = true;
     else if (arg === '--keep-site') keepSite = true;
     else if (arg.startsWith('--suite=')) suites.push(arg.slice('--suite='.length));
+    else if (arg.startsWith('--shard=')) {
+      const [i, n] = arg.slice('--shard='.length).split('/').map(Number);
+      shard = i; shards = n;
+    }
   }
-  return { suites, list, keepSite };
+  return { suites, list, keepSite, shard, shards };
 }
 
 async function main() {
@@ -390,9 +396,24 @@ async function main() {
     for (const suite of suites) console.log(`${suite.name}\t${suite.file}`);
     return;
   }
-  const selected = options.suites.length
+  let selected = options.suites.length
     ? suites.filter((suite) => options.suites.includes(suite.name))
     : suites;
+  if (options.shards) {
+    if (!(options.shard >= 1 && options.shard <= options.shards)) {
+      console.error(`--shard 参数非法：${options.shard}/${options.shards}`);
+      process.exit(2);
+    }
+    selected = selected.filter((suite) => {
+      const assigned = suite.shard || ((suites.indexOf(suite) % options.shards) + 1);
+      return assigned === options.shard;
+    });
+    console.log(`分片 ${options.shard}/${options.shards}：${selected.map((s) => s.name).join(', ') || '(空)'}`);
+    if (!selected.length) {
+      console.error('该分片没有分配任何套件，检查 tests/coverage/suites.json 的 shard 字段');
+      process.exit(2);
+    }
+  }
   if (selected.length === 0) {
     console.error('没有匹配的套件；可用套件:', suites.map((suite) => suite.name).join(', '));
     process.exitCode = 2;

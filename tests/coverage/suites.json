@@ -6,174 +6,203 @@
     "timeoutMs": 300000,
     "allowedFailures": [
       "大文档/滚动 / 10k 块加载耗时"
-    ]
+    ],
+    "shard": 2
   },
   {
     "name": "history",
     "file": "tests/history.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 2
   },
   {
     "name": "user-journey",
     "file": "tests/user-journey.test.html",
     "selector": "#summary",
-    "timeoutMs": 600000
+    "timeoutMs": 600000,
+    "shard": 1
   },
   {
     "name": "ui-smoke",
     "file": "tests/ui-smoke.test.html",
     "selector": "#result",
-    "timeoutMs": 60000
+    "timeoutMs": 60000,
+    "shard": 2
   },
   {
     "name": "mobile",
     "file": "tests/mobile.test.html",
     "selector": "#result",
-    "timeoutMs": 60000
+    "timeoutMs": 60000,
+    "shard": 2
   },
   {
     "name": "docx",
     "file": "tests/docx.test.html",
     "selector": "#result",
-    "timeoutMs": 90000
+    "timeoutMs": 90000,
+    "shard": 1
   },
   {
     "name": "io-failure",
     "file": "tests/io-failure.test.html",
     "selector": "#result",
-    "timeoutMs": 90000
+    "timeoutMs": 90000,
+    "shard": 2
   },
   {
     "name": "table-matrix",
     "file": "tests/table-matrix.test.html",
     "selector": "#result",
-    "timeoutMs": 90000
+    "timeoutMs": 90000,
+    "shard": 2
   },
   {
     "name": "tabs-matrix",
     "file": "tests/tabs-matrix.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 2
   },
   {
     "name": "export-golden",
     "file": "tests/export-golden.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 2
   },
   {
     "name": "accessibility",
     "file": "tests/accessibility.test.html",
     "selector": "#result",
-    "timeoutMs": 90000
+    "timeoutMs": 90000,
+    "shard": 2
   },
   {
     "name": "paste-matrix",
     "file": "tests/paste-matrix.test.html",
     "selector": "#result",
-    "timeoutMs": 90000
+    "timeoutMs": 90000,
+    "shard": 2
   },
   {
     "name": "backup",
     "file": "tests/backup.test.html",
     "selector": "#result",
-    "timeoutMs": 90000
+    "timeoutMs": 90000,
+    "shard": 2
   },
   {
     "name": "p2",
     "file": "tests/p2.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 1
   },
   {
     "name": "p0-plugins",
     "file": "tests/p0-plugins.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 2
   },
   {
     "name": "p1-plugins",
     "file": "tests/p1-plugins.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 1
   },
   {
     "name": "p1b-plugins",
     "file": "tests/p1b-plugins.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 1
   },
   {
     "name": "p1c-plugins",
     "file": "tests/p1c-plugins.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 2
   },
   {
     "name": "p1d-plugins",
     "file": "tests/p1d-plugins.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 1
   },
   {
     "name": "p1e-plugins",
     "file": "tests/p1e-plugins.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 1
   },
   {
     "name": "p1f-plugins",
     "file": "tests/p1f-plugins.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 1
   },
   {
     "name": "p1g-plugins",
     "file": "tests/p1g-plugins.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 2
   },
   {
     "name": "p1h-plugins",
     "file": "tests/p1h-plugins.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 1
   },
   {
     "name": "p1i-plugins",
     "file": "tests/p1i-plugins.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 2
   },
   {
     "name": "p1j-components",
     "file": "tests/p1j-components.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 2
   },
   {
     "name": "p1k-components2",
     "file": "tests/p1k-components2.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 2
   },
   {
     "name": "p1l-fence-actions",
     "file": "tests/p1l-fence-actions.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 2
   },
   {
     "name": "p1m-fence-zoom",
     "file": "tests/p1m-fence-zoom.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 1
   },
   {
     "name": "p1n-coverage",
     "file": "tests/p1n-coverage.test.html",
     "selector": "#result",
-    "timeoutMs": 120000
+    "timeoutMs": 120000,
+    "shard": 1
   }
 ]
