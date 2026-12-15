@@ -3424,6 +3424,33 @@ function tabSig(){
     closeUI();
   });
 
+  test('移动端菜单','390×844 下列宽菜单不产生内部滚动','iframe 缩到手机尺寸 → 文件 / 编辑 / 视图菜单',async()=>{
+    const oldStyle=F.getAttribute('style')||'';
+    F.style.width='390px';F.style.height='844px';
+    await sleep(350);W.dispatchEvent(new W.Event('resize'));await settle();
+    try{
+      const measure=label=>{
+        const root=qa('.menu-root').find(r=>r.querySelector('.menu-trigger').textContent===label);
+        const trig=root.querySelector('.menu-trigger'),dd=root.querySelector('.menu-dropdown');
+        trig.dispatchEvent(new W.MouseEvent('mousedown',{bubbles:true,cancelable:true}));
+        const res={scroll:dd.scrollHeight,client:dd.clientHeight,rows:dd.children.length,item:dd.querySelector('.mi')&&dd.querySelector('.mi').getBoundingClientRect().height,vh:W.innerHeight};
+        trig.dispatchEvent(new W.MouseEvent('mousedown',{bubbles:true,cancelable:true}));
+        return res;
+      };
+      const file=measure('文件');
+      ok('移动端菜单','390 宽下文件菜单无内部滚动','scroll <= client',file.scroll<=file.client+1,'scroll='+file.scroll+' client='+file.client+' vh='+file.vh+' rows='+file.rows);
+      const edit=measure('编辑');
+      ok('移动端菜单','390 宽下编辑菜单无内部滚动','scroll <= client',edit.scroll<=edit.client+1,'scroll='+edit.scroll+' client='+edit.client+' rows='+edit.rows);
+      const view=measure('视图');
+      ok('移动端菜单','390 宽下视图菜单无内部滚动','scroll <= client',view.scroll<=view.client+1,'scroll='+view.scroll+' client='+view.client+' rows='+view.rows);
+      ok('移动端菜单','菜单项触控高度不小于 36px','首项高度',file.item>=36,'height='+file.item.toFixed(1)+'px');
+    }finally{
+      F.setAttribute('style',oldStyle);
+      await sleep(350);W.dispatchEvent(new W.Event('resize'));await settle();
+      closeUI();
+    }
+  });
+
   // 运行全部测试
   for(const t of T){
     progress(t.category+' / '+t.name);
