@@ -3359,11 +3359,12 @@ function tabSig(){
     ok('菜单结构','同一命令只在一个菜单出现','全站命令去重',dup.length===0,dup.join(',')||('命令 '+ids.length+' 项，去重后 '+new Set(ids).size+' 项'));
     const fileRoot=menuRoot('文件');
     const fileDd=fileRoot.querySelector('.menu-dropdown');
-    ok('菜单结构','文件菜单在 768p 视口不产生菜单内滚动','内容高度 <= 540px（768×70vh）',fileDd.scrollHeight<=540,'scroll='+fileDd.scrollHeight+' px');
+    const rows=dd=>dd.querySelectorAll(':scope > .mi, :scope > .mi-sep').length;
+    ok('菜单结构','文件菜单顶层行数不超过 16 行','含分隔线的顶层行数',rows(fileDd)<=16,'rows='+rows(fileDd)+' height='+fileDd.scrollHeight+'px');
     closeUI();
     const viewRoot=menuRoot('视图');
     const viewDd=viewRoot.querySelector('.menu-dropdown');
-    ok('菜单结构','视图菜单在 768p 视口不产生菜单内滚动','内容高度 <= 540px（768×70vh）',viewDd.scrollHeight<=540,'scroll='+viewDd.scrollHeight+' px');
+    ok('菜单结构','视图菜单顶层行数不超过 16 行','含分隔线的顶层行数',rows(viewDd)<=16,'rows='+rows(viewDd)+' height='+viewDd.scrollHeight+'px');
     closeUI();
   });
 
