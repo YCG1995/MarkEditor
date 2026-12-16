@@ -1,6 +1,7 @@
 /* 命令面板与工作区搜索：独立于命令注册和菜单。 */
-import { editor, State, $, $$, toast, escapeHtml, debounce } from '../core.js';
+import { editor, State, $, $$, toast, escapeHtml, debounce, lsGet, lsSet } from '../core.js';
 import { Cmds, hotLabel } from './registry.js';
+import { PALETTE_RECENT_KEY, PALETTE_RECENT_MAX, parsePaletteRecent, touchPaletteRecent, rankPaletteCommands } from './palette-rank.js';
 import { openMdFile, refreshWorkspaceIndex } from '../io.js';
 import { emit } from '../events.js';
 import { parseSearchTerms, matchAllTerms, previewSearchText, highlightSearchTerms } from '../search-query.js';
@@ -12,25 +13,35 @@ export function fileSearchMove(delta){fileSearchIdx=Math.max(0,Math.min(fileSear
 export function currentFileSearchMode(){return fileSearchMode;}
 export function openWorkspaceSelected(){openWorkspaceResult(fileSearchIdx);}
 /* ---------- 命令面板 ---------- */
-export let palIdx=0,palList=[],paletteRange=null;
+export let palIdx=0,palList=[],palRows=[],paletteRange=null,paletteRecent=[];
+function loadPaletteRecent(){
+  const valid=parsePaletteRecent(lsGet(PALETTE_RECENT_KEY)).filter(id=>Cmds.some(c=>c.id===id&&c.palette!==false));
+  paletteRecent=valid.slice(0,PALETTE_RECENT_MAX);
+}
+function recordPaletteRecent(id){
+  paletteRecent=touchPaletteRecent(paletteRecent,id,PALETTE_RECENT_MAX);
+  lsSet(PALETTE_RECENT_KEY,JSON.stringify(paletteRecent));
+}
 export function openPalette(){
   const sel=getSelection();
   paletteRange=sel&&sel.rangeCount&&editor.contains(sel.anchorNode)?sel.getRangeAt(0).cloneRange():null;
   const box=$('#cmdk');box.classList.add('show');
-  const inp=$('#cmdk-input');inp.value='';palList=Cmds.filter(c=>c.palette!==false);palIdx=0;renderPalette();
+  const inp=$('#cmdk-input');inp.value='';loadPaletteRecent();palIdx=0;renderPalette();
   setTimeout(()=>inp.focus(),30);
 }
 export function renderPalette(){
-  const q=$('#cmdk-input').value.trim().toLowerCase();
-  palList=Cmds.filter(c=>c.palette!==false&&(!q||c.title.toLowerCase().includes(q)||(c.hot||'').toLowerCase().includes(q)));
+  const q=$('#cmdk-input').value.trim();
+  palRows=rankPaletteCommands(Cmds,q,paletteRecent,hotLabel);
+  palList=palRows.map(r=>r.cmd);
   palIdx=Math.min(palIdx,Math.max(0,palList.length-1));
   const list=$('#cmdk-list');
   if(!palList.length){list.innerHTML='<div class="cmdk-empty">没有匹配的命令</div>';return;}
-  list.innerHTML=palList.map((c,i)=>'<div class="cmdk-item '+(i===palIdx?'active':'')+'" role="option" aria-selected="'+(i===palIdx?'true':'false')+'" data-i="'+i+'"><span>'+escapeHtml(c.title)+'</span>'+(c.hot?'<span class="ck">'+escapeHtml(hotLabel(c.hot))+'</span>':'')+'</div>').join('');
+  list.innerHTML=palRows.map((r,i)=>{const c=r.cmd;return '<div class="cmdk-item '+(i===palIdx?'active':'')+(r.recent?' recent':'')+'" role="option" aria-selected="'+(i===palIdx?'true':'false')+'" data-i="'+i+'" data-cmd="'+escapeHtml(c.id)+'"'+(r.recent?' data-recent="1"':'')+'><span>'+escapeHtml(c.title)+'</span>'+(r.recent?'<span class="cmdk-recent">最近</span>':'')+(c.hot?'<span class="ck">'+escapeHtml(hotLabel(c.hot))+'</span>':'')+'</div>';}).join('');
   list.querySelectorAll('.cmdk-item').forEach(el=>el.addEventListener('click',()=>{palIdx=+el.dataset.i;execPalette();}));
 }
 export function execPalette(){
   const c=palList[palIdx];if(!c)return;
+  recordPaletteRecent(c.id);
   $('#cmdk').classList.remove('show');
   // 命令面板输入框会抢走焦点并折叠正文选区；执行命令前恢复，保证“选中文字 → 面板格式化”可用。
   const r=paletteRange;paletteRange=null;

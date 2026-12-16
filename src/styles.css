@@ -511,6 +511,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .cmdk-item{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:7px;cursor:pointer}
 .cmdk-item.active,.cmdk-item:hover{background:var(--ui-hover)}
 .cmdk-item .ck{margin-left:auto;color:var(--muted);font-size:12px;font-family:var(--mono)}
+.cmdk-item .cmdk-recent{margin-left:auto;padding:1px 6px;border-radius:999px;font-size:11px;color:var(--accent,#0969da);background:var(--ui-hover)}
+.cmdk-item .cmdk-recent+.ck{margin-left:6px}
 .cmdk-empty{padding:22px;text-align:center;color:var(--muted)}
 
 /* context menu */

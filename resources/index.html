@@ -518,6 +518,8 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .cmdk-item{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:7px;cursor:pointer}
 .cmdk-item.active,.cmdk-item:hover{background:var(--ui-hover)}
 .cmdk-item .ck{margin-left:auto;color:var(--muted);font-size:12px;font-family:var(--mono)}
+.cmdk-item .cmdk-recent{margin-left:auto;padding:1px 6px;border-radius:999px;font-size:11px;color:var(--accent,#0969da);background:var(--ui-hover)}
+.cmdk-item .cmdk-recent+.ck{margin-left:6px}
 .cmdk-empty{padding:22px;text-align:center;color:var(--muted)}
 
 /* context menu */
@@ -1460,7 +1462,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.52";
+  var APP_VERSION = "2.9.53";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -13726,8 +13728,10 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     paintWorkspaceSearch: () => paintWorkspaceSearch,
     palIdx: () => palIdx,
     palList: () => palList,
+    palRows: () => palRows,
     paletteMove: () => paletteMove,
     paletteRange: () => paletteRange,
+    paletteRecent: () => paletteRecent,
     paletteReset: () => paletteReset,
     parseHot: () => parseHot,
     placeCanonicalMarkers: () => placeCanonicalMarkers,
@@ -21942,6 +21946,63 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     refreshInstallUi();
   }
 
+  // src/modules/commands/palette-rank.js
+  var PALETTE_RECENT_KEY = "me-palette-recent";
+  var PALETTE_RECENT_MAX = 5;
+  function parsePaletteRecent(raw) {
+    let arr;
+    try {
+      arr = JSON.parse(raw || "[]");
+    } catch (e) {
+      return [];
+    }
+    if (!Array.isArray(arr)) return [];
+    const out = [];
+    for (const id of arr) {
+      if (typeof id !== "string" || !id || out.includes(id)) continue;
+      out.push(id);
+      if (out.length >= 50) break;
+    }
+    return out;
+  }
+  function touchPaletteRecent(list2, id, max = PALETTE_RECENT_MAX) {
+    if (typeof id !== "string" || !id) return (Array.isArray(list2) ? list2 : []).slice(0, max);
+    const prev = Array.isArray(list2) ? list2 : [];
+    return [id, ...prev.filter((x2) => typeof x2 === "string" && x2 && x2 !== id)].slice(0, max);
+  }
+  function paletteMatchScore(cmd2, q, hotShown) {
+    if (!q) return 0;
+    const title = String(cmd2 && cmd2.title || "").toLowerCase();
+    if (title === q) return 0;
+    if (title.startsWith(q)) return 1;
+    if (title.includes(q)) return 2;
+    const rawHot = String(cmd2 && cmd2.hot || "").toLowerCase();
+    const shownHot = String(hotShown || "").toLowerCase();
+    if (rawHot.includes(q) || shownHot.includes(q)) return 3;
+    return -1;
+  }
+  function rankPaletteCommands(cmds, query, recentIds, hotLabelFn) {
+    const q = String(query == null ? "" : query).trim().toLowerCase();
+    const recent = Array.isArray(recentIds) ? recentIds : [];
+    const rows = [];
+    (Array.isArray(cmds) ? cmds : []).forEach((cmd2, order) => {
+      if (!cmd2 || cmd2.palette === false) return;
+      const shown2 = typeof hotLabelFn === "function" && cmd2.hot ? hotLabelFn(cmd2.hot) : "";
+      const score = paletteMatchScore(cmd2, q, shown2);
+      if (score < 0) return;
+      rows.push({ cmd: cmd2, score, recent: recent.indexOf(cmd2.id), order });
+    });
+    rows.sort((a, b) => {
+      if (q && a.score !== b.score) return a.score - b.score;
+      if (a.recent >= 0 || b.recent >= 0) {
+        if (a.recent >= 0 && b.recent >= 0) return a.recent - b.recent;
+        return a.recent >= 0 ? -1 : 1;
+      }
+      return a.order - b.order;
+    });
+    return rows.map((r) => ({ cmd: r.cmd, recent: r.recent >= 0, score: r.score }));
+  }
+
   // src/modules/search-query.js
   var search_query_exports = {};
   __export(search_query_exports, {
@@ -22087,7 +22148,17 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
   var palIdx = 0;
   var palList = [];
+  var palRows = [];
   var paletteRange = null;
+  var paletteRecent = [];
+  function loadPaletteRecent() {
+    const valid = parsePaletteRecent(lsGet(PALETTE_RECENT_KEY)).filter((id) => Cmds.some((c) => c.id === id && c.palette !== false));
+    paletteRecent = valid.slice(0, PALETTE_RECENT_MAX);
+  }
+  function recordPaletteRecent(id) {
+    paletteRecent = touchPaletteRecent(paletteRecent, id, PALETTE_RECENT_MAX);
+    lsSet(PALETTE_RECENT_KEY, JSON.stringify(paletteRecent));
+  }
   function openPalette() {
     const sel = getSelection();
     paletteRange = sel && sel.rangeCount && editor.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
@@ -22095,21 +22166,25 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     box.classList.add("show");
     const inp = $("#cmdk-input");
     inp.value = "";
-    palList = Cmds.filter((c) => c.palette !== false);
+    loadPaletteRecent();
     palIdx = 0;
     renderPalette();
     setTimeout(() => inp.focus(), 30);
   }
   function renderPalette() {
-    const q = $("#cmdk-input").value.trim().toLowerCase();
-    palList = Cmds.filter((c) => c.palette !== false && (!q || c.title.toLowerCase().includes(q) || (c.hot || "").toLowerCase().includes(q)));
+    const q = $("#cmdk-input").value.trim();
+    palRows = rankPaletteCommands(Cmds, q, paletteRecent, hotLabel);
+    palList = palRows.map((r) => r.cmd);
     palIdx = Math.min(palIdx, Math.max(0, palList.length - 1));
     const list2 = $("#cmdk-list");
     if (!palList.length) {
       list2.innerHTML = '<div class="cmdk-empty">没有匹配的命令</div>';
       return;
     }
-    list2.innerHTML = palList.map((c, i2) => '<div class="cmdk-item ' + (i2 === palIdx ? "active" : "") + '" role="option" aria-selected="' + (i2 === palIdx ? "true" : "false") + '" data-i="' + i2 + '"><span>' + escapeHtml(c.title) + "</span>" + (c.hot ? '<span class="ck">' + escapeHtml(hotLabel(c.hot)) + "</span>" : "") + "</div>").join("");
+    list2.innerHTML = palRows.map((r, i2) => {
+      const c = r.cmd;
+      return '<div class="cmdk-item ' + (i2 === palIdx ? "active" : "") + (r.recent ? " recent" : "") + '" role="option" aria-selected="' + (i2 === palIdx ? "true" : "false") + '" data-i="' + i2 + '" data-cmd="' + escapeHtml(c.id) + '"' + (r.recent ? ' data-recent="1"' : "") + "><span>" + escapeHtml(c.title) + "</span>" + (r.recent ? '<span class="cmdk-recent">最近</span>' : "") + (c.hot ? '<span class="ck">' + escapeHtml(hotLabel(c.hot)) + "</span>" : "") + "</div>";
+    }).join("");
     list2.querySelectorAll(".cmdk-item").forEach((el) => el.addEventListener("click", () => {
       palIdx = +el.dataset.i;
       execPalette();
@@ -22118,6 +22193,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function execPalette() {
     const c = palList[palIdx];
     if (!c) return;
+    recordPaletteRecent(c.id);
     $("#cmdk").classList.remove("show");
     const r = paletteRange;
     paletteRange = null;

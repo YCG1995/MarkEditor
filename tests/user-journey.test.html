@@ -747,6 +747,53 @@ async function run(){
     eq('命令面板','方向键与 Enter 执行加粗','ArrowDown + Enter','**hello**',mdTail());
   });
 
+  test('命令面板排序','最近使用置顶与匹配排序','命令面板 → 执行命令 → 重新打开',async()=>{
+    resetOne('palette-rank.md','hello');selectBlock(0,0,5);
+    W.localStorage.removeItem('me-palette-recent');
+    A.openPalette();await settle();
+    const visibleCmds=A.Cmds.filter(c=>c.palette!==false);
+    eq('命令面板排序','清空记录后首项为注册顺序首命令','首次打开空查询',visibleCmds[0].id,q('#cmdk-list .cmdk-item').dataset.cmd);
+    eq('命令面板排序','空查询列出全部可搜命令','可搜命令数',String(visibleCmds.length),String(qa('#cmdk-list .cmdk-item').length));
+    eq('命令面板排序','空查询无最近徽标','cmdk-recent 数','0',String(qa('#cmdk-list .cmdk-recent').length));
+    const inp=q('#cmdk-input');
+    inp.value='保存';inp.dispatchEvent(inputEvent('input',{inputType:'insertText'}));await settle();
+    eq('命令面板排序','标题完全匹配置顶','查询 保存','save',q('#cmdk-list .cmdk-item').dataset.cmd);
+    inp.value='Ctrl+B';inp.dispatchEvent(inputEvent('input',{inputType:'insertText'}));await settle();
+    eq('命令面板排序','快捷键查询命中加粗','查询 Ctrl+B','bold',q('#cmdk-list .cmdk-item').dataset.cmd);
+    keydown(inp,'Enter');await settle();
+    eq('命令面板排序','快捷键查询 Enter 执行加粗','Enter','**hello**',mdTail());
+    eq('命令面板排序','执行后写入最近记录','localStorage',JSON.stringify(['bold']),W.localStorage.getItem('me-palette-recent'));
+    A.openPalette();await settle();
+    eq('命令面板排序','最近执行置顶','空查询首项','bold',q('#cmdk-list .cmdk-item').dataset.cmd);
+    eq('命令面板排序','最近项显示“最近”徽标','首项徽标','最近',q('#cmdk-list .cmdk-item .cmdk-recent')&&q('#cmdk-list .cmdk-item .cmdk-recent').textContent);
+    eq('命令面板排序','最近项带 data-recent','首项属性','1',q('#cmdk-list .cmdk-item').dataset.recent||'-');
+    load('hello');selectBlock(0,0,5);
+    A.openPalette();await settle();
+    const inp2=q('#cmdk-input');
+    inp2.value='斜体';inp2.dispatchEvent(inputEvent('input',{inputType:'insertText'}));await settle();
+    eq('命令面板排序','查询“斜体”首项','查询 斜体','italic',q('#cmdk-list .cmdk-item').dataset.cmd);
+    q('#cmdk-list .cmdk-item').dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));await settle();
+    eq('命令面板排序','第二次执行后新命令置顶存储','localStorage',JSON.stringify(['italic','bold']),W.localStorage.getItem('me-palette-recent'));
+    A.openPalette();await settle();
+    const rankItems=qa('#cmdk-list .cmdk-item');
+    eq('命令面板排序','空查询最近第二项排第一','首项','italic',rankItems[0].dataset.cmd);
+    eq('命令面板排序','空查询历史最近项排第二','第二项','bold',rankItems[1].dataset.cmd);
+    eq('命令面板排序','最近徽标共两个','cmdk-recent 数','2',String(qa('#cmdk-list .cmdk-recent').length));
+    W.localStorage.setItem('me-palette-recent',JSON.stringify(['ghost','bold']));
+    A.openPalette();await settle();
+    eq('命令面板排序','忽略已移除的最近命令','存储含 ghost','1',String(qa('#cmdk-list .cmdk-recent').length));
+    eq('命令面板排序','有效最近命令仍置顶','首项','bold',q('#cmdk-list .cmdk-item').dataset.cmd);
+    W.localStorage.setItem('me-palette-recent',JSON.stringify(['new','tabNew','tabClose','save','undo']));
+    load('hello');selectBlock(0,0,5);
+    A.openPalette();await settle();
+    const inp3=q('#cmdk-input');
+    inp3.value='加粗';inp3.dispatchEvent(inputEvent('input',{inputType:'insertText'}));await settle();
+    q('#cmdk-list .cmdk-item').dispatchEvent(new W.MouseEvent('click',{bubbles:true,cancelable:true}));await settle();
+    eq('命令面板排序','最近记录最多保留 5 条','执行第 6 个不同命令后','["bold","new","tabNew","tabClose","save"]',W.localStorage.getItem('me-palette-recent'));
+    W.localStorage.removeItem('me-palette-recent');
+    q('#cmdk').classList.remove('show');
+  });
+
   test('多标签流程','标签右键关闭右侧/其他/全部','标签右键 → 关闭右侧 → 关闭其他 → 关闭全部',async()=>{
     resetOne('tab-0.md','# 0');
     for(let i=1;i<=3;i++)addSavedTab('tab-'+i+'.md','# '+i);

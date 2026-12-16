@@ -1,6 +1,6 @@
 # MarkEditor 菜单信息架构与评审口径
 
-> 适用版本：v2.9.52 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
+> 适用版本：v2.9.53 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
 > 门禁：`npm run check:menus`（`scripts/check-menu-layout.mjs`），基线：`docs/menu-density-baseline.json`（`menus` + `leaves` + `surfaces`）。
 > 本页第 4 节的「当前清单」表由门禁校验：可点项数与叶级条目数必须与 `MENUS` 实际一致，否则 `check:menus` 失败；第 7 节的其他入口约束同样由门禁校验。
 
@@ -112,3 +112,10 @@
 | 选区浮动工具栏 `#sel-toolbar` | 容器 `role=toolbar` + `aria-label="选区格式工具栏"` + `aria-keyshortcuts="Alt+F10"`；按钮 `type=button`，`aria-label` 为「命令名（快捷键）」（如 `加粗（Ctrl+B）`）；分隔线 `role=separator` | 选中文本后显示；按 `Alt+F10` 聚焦首个可见按钮（roving tabindex，Tab 不逐个停留） | `←/→`（或 `↑/↓`）移动，`Home/End` 跳首尾，`Enter/Space` 执行当前按钮并回到编辑器 | `Esc` 或 `Tab` 收起工具栏并把焦点还给编辑器 |
 
 实现约束：`Alt+F10` 监听挂在稳定的 `#editor-host` 上（切标签时 `#editor` 根节点会换，直接绑 `editor` 会丢监听）；右键菜单的键盘监听挂在 `#ctx-menu` 自身，文档级「点击外部关闭」继续生效。
+
+### 7.2 命令面板排序与最近使用（v2.9.53 起）
+
+- **空查询**：通过命令面板执行过的最近命令（最多 5 个，`localStorage` 键 `me-palette-recent`）按最近优先置顶并显示「最近」徽标，其余命令保持注册顺序。
+- **有查询**：按匹配质量分档——标题完全匹配 > 标题前缀 > 标题包含 > 快捷键包含（同时匹配原始 `hot` 与本地化显示文案）；同档内最近使用优先，再按注册顺序，保证同分结果稳定。
+- **记录规则**：只在 `execPalette()` 真正执行命令时写入（去重、置顶、截断 5 条）；每次打开面板重新读取，`palette === false` 或已注销的命令会被忽略，不占位。
+- **实现位置**：排序/最近名单纯函数在 `src/modules/commands/palette-rank.js`（单测 `tests/unit/palette-rank.test.js`），渲染与持久化在 `src/modules/commands/search.js`；`#cmdk-list .cmdk-item` 增加 `data-cmd` 与 `data-recent="1"` 供测试和样式定位。
