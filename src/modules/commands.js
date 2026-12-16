@@ -126,6 +126,7 @@ export function insertDate(){editSource(new Date().toLocaleString('zh-CN',{hour1
 // 关于弹窗内容由版本号宏填充，版本只在 APP_VERSION 一处维护
 import { Cmds, cmd, hotLabel, CmdMap, setCmdMap } from './commands/registry.js';
 import { openPalette, renderPalette, execPalette, openWorkspaceSearch, paintWorkspaceSearch, quickSearchInput, globalSearchInput, paletteReset, paletteMove, fileSearchReset, fileSearchMove, currentFileSearchMode, openWorkspaceSelected } from './commands/search.js';
+import { openPluginSelfCheck } from './plugins/self-check-runtime.js';
 import { MENUS, buildMenus, renderMenuItems, refreshMenuChecks, closeMenus, closeSubmenus, buildSelToolbar, updateSelToolbar, handleAtPath, openRecentRecord, renderRecentPanel, copyRich, showModal, closeModal, openLinkModal, openTableModal, linkTarget, linkCaret, CTX, takeLinkState } from './commands/menus.js';
 import { openVersionHistory } from './commands/version-ui.js';
 export { openVersionHistory, closeVersionHistory, refreshVersionList, createSnapshotNow, previewVersion, restoreVersion, deleteVersionById, clearVersionHistory, bindVersionUi } from './commands/version-ui.js';
@@ -484,6 +485,7 @@ cmd('headingStart2','编号起始 · H2','',()=>setHeadingStartLevel(2));
 cmd('headingStart3','编号起始 · H3','',()=>setHeadingStartLevel(3));
 cmd('headingStart4','编号起始 · H4','',()=>setHeadingStartLevel(4));
 cmd('settings','偏好与导出设置…','Ctrl+,',openSettings);
+cmd('pluginSelfCheck','插件入口自检','',openPluginSelfCheck);
 fillAboutModal();
 cmd('about','关于 MarkEditor','',()=>showModal('#about-modal'));
 cmd('welcome','欢迎使用文档','',loadWelcome);

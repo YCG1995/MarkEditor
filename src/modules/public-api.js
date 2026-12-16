@@ -701,7 +701,11 @@ export const ME_API=[
   "createPluginApi",
   "DEFAULT_PLUGIN_PERMISSIONS",
   "renderPluginSettings",
-  "applyPluginSettingsPanel"
+  "applyPluginSettingsPanel",
+  "runPluginSelfCheck",
+  "renderPluginSelfCheck",
+  "openPluginSelfCheck",
+  "bootstrapPluginSelfCheck"
 ];
 
 /* 分层：ME 只放稳定公共 API；测试/调试符号分别收进 ME_TEST / ME_DEBUG。 */

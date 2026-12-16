@@ -48,6 +48,7 @@ function recordView(record) {
     settings: manifest.settings.map(item => ({ ...item, options: item.options ? item.options.slice() : undefined })),
     values: getPluginSettings(manifest.id, manifest.settings),
     menus: manifest.menus.length,
+    menuIds: manifest.menus.map(item => String(item && item.id || '')).filter(Boolean),
     status: record.status,
     enabled: isPluginEnabledState(manifest.id),
     error: record.error || '',

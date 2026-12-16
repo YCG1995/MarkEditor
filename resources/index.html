@@ -1031,6 +1031,13 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
 .plugin-field{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ui-muted)}
 .plugin-field .inp{width:100%}
 .plugin-error{color:#c0392b;font-size:12px}
+.plugin-selfcheck{border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-bg2);padding:9px 10px;display:flex;flex-direction:column;gap:6px}
+.plugin-selfcheck-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.plugin-selfcheck-head .btn{margin-left:auto;padding:3px 10px;font-size:12px}
+.plugin-selfcheck-state{font-size:12px;font-weight:600;border-radius:999px;padding:1px 8px}
+.plugin-selfcheck-state.ok{color:#1a7f37;background:rgba(26,127,55,.12)}
+.plugin-selfcheck-state.bad{color:#c0392b;background:rgba(192,57,43,.12)}
+.plugin-selfcheck-list{margin:0;padding-left:18px;font-size:12px;color:#c0392b;display:flex;flex-direction:column;gap:3px}
 @media(max-width:620px){.plugin-settings-fields{grid-template-columns:1fr}}
 
 /* 通用围栏渲染块：插件注册的 markmap / wavedrom / chart 等 */
@@ -1248,6 +1255,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   <label class="full">正文字体（留空使用默认）<input id="set-editor-font" type="text" placeholder="例如：Noto Serif SC, Songti SC, serif"></label>
   <label class="full">页眉<input id="set-header" type="text"></label><label class="full">页脚<input id="set-footer" type="text"></label>
   <div class="full plugin-settings-wrap" id="settings-plugins" hidden></div>
+  <div class="full plugin-selfcheck" id="plugin-selfcheck" role="status" aria-live="polite" aria-label="插件入口自检"></div>
 </div><div class="modal-foot"><button class="btn" data-close>取消</button><button class="btn" id="settings-reset">恢复默认</button><button class="btn btn-primary" id="settings-ok">保存设置</button></div></div></div>
 
 <!-- 版本历史弹窗 -->
@@ -1462,7 +1470,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.53";
+  var APP_VERSION = "2.9.54";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -20285,6 +20293,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       settings: manifest.settings.map((item) => ({ ...item, options: item.options ? item.options.slice() : void 0 })),
       values: getPluginSettings(manifest.id, manifest.settings),
       menus: manifest.menus.length,
+      menuIds: manifest.menus.map((item) => String(item && item.id || "")).filter(Boolean),
       status: record.status,
       enabled: isPluginEnabledState(manifest.id),
       error: record.error || ""
@@ -20411,6 +20420,197 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (State.settings) State.settings.plugins = {};
   }
 
+  // src/modules/plugins/self-check.js
+  var FILE_LIKE_CONTEXTS = /* @__PURE__ */ new Set(["file", "asset", "directory"]);
+  function issue(code2, message, extra = {}) {
+    return { code: code2, severity: "error", message, pluginId: extra.pluginId || "", itemId: extra.itemId || "" };
+  }
+  function checkPluginEntries(input = {}) {
+    const plugins3 = Array.isArray(input.plugins) ? input.plugins : [];
+    const menuPlugins = Array.isArray(input.menuPlugins) ? input.menuPlugins : [];
+    const menuItems2 = Array.isArray(input.menuItems) ? input.menuItems : [];
+    const commands = Array.isArray(input.commands) ? input.commands : [];
+    const commandMap = input.commandMap && typeof input.commandMap === "object" ? input.commandMap : {};
+    const issues = [];
+    const add2 = (code2, message, extra) => issues.push(issue(code2, message, extra));
+    const itemsById = /* @__PURE__ */ new Map();
+    const duplicateItemIds = /* @__PURE__ */ new Set();
+    for (const item of menuItems2) {
+      const id = item && item.id != null ? String(item.id) : "";
+      if (!id) continue;
+      if (itemsById.has(id)) duplicateItemIds.add(id);
+      else itemsById.set(id, item);
+    }
+    for (const id of duplicateItemIds) add2("MENU_ITEM_DUPLICATE", "菜单项 id 重复：" + id, { itemId: id });
+    for (const plugin of plugins3) {
+      if (!plugin || !plugin.id) {
+        add2("PLUGIN_ID_MISSING", "存在缺少 id 的插件记录");
+        continue;
+      }
+      const name = plugin.name ? String(plugin.name) : String(plugin.id);
+      if (plugin.status === "error") {
+        add2("PLUGIN_ERROR", "插件“" + name + "”启用失败：" + (plugin.error || "未知错误"), { pluginId: plugin.id });
+      }
+      if (plugin.status !== "active") continue;
+      const expectedIds = Array.isArray(plugin.menuIds) ? plugin.menuIds.map(String) : null;
+      if (expectedIds) {
+        const actualIds = new Set(menuItems2.filter((item) => item && item.plugin === plugin.id).map((item) => String(item.id)));
+        const missing = expectedIds.filter((id) => !actualIds.has(id));
+        if (missing.length) {
+          add2("PLUGIN_MENU_MISSING", "插件“" + name + "”声明了菜单项但未注册：" + missing.join("、"), { pluginId: plugin.id });
+        }
+      } else if (Number(plugin.menus) > 0) {
+        const actualCount = menuItems2.filter((item) => item && item.plugin === plugin.id).length;
+        if (actualCount < Number(plugin.menus)) {
+          add2("PLUGIN_MENU_MISSING", "插件“" + name + "”声明 " + plugin.menus + " 个菜单项，运行时只注册 " + actualCount + " 个", { pluginId: plugin.id });
+        }
+      }
+    }
+    for (const plugin of menuPlugins) {
+      if (!plugin || !plugin.id) {
+        add2("MENU_PLUGIN_ID_MISSING", "存在缺少 id 的菜单插件记录");
+        continue;
+      }
+      const ids = Array.isArray(plugin.itemIds) ? plugin.itemIds.map(String) : [];
+      for (const itemId of ids) {
+        const item = itemsById.get(itemId);
+        if (!item) {
+          add2("MENU_PLUGIN_ITEM_MISSING", "菜单插件“" + (plugin.name || plugin.id) + "”的菜单项未注册：" + itemId, { pluginId: plugin.id, itemId });
+        } else if (String(item.plugin || "") !== String(plugin.id)) {
+          add2("MENU_PLUGIN_ITEM_OWNERSHIP", "菜单项“" + itemId + "”归属应为“" + plugin.id + "”，实际为“" + (item.plugin || "无") + "”", { pluginId: plugin.id, itemId });
+        }
+      }
+    }
+    const knownOwner = (id) => menuPlugins.some((mp) => mp && String(mp.id) === String(id)) || plugins3.some((p) => p && String(p.id) === String(id));
+    for (const item of menuItems2) {
+      if (!item || typeof item !== "object") {
+        add2("MENU_ITEM_INVALID", "菜单项记录不是对象");
+        continue;
+      }
+      const id = item.id != null ? String(item.id).trim() : "";
+      const label = item.label != null ? String(item.label).trim() : "";
+      if (!id || !label) {
+        add2("MENU_ITEM_FIELD_MISSING", "菜单项缺少 id 或 label：" + (id || "(无 id)"), { itemId: id });
+      }
+      if (item.plugin && !knownOwner(item.plugin)) {
+        add2("MENU_ITEM_ORPHAN_PLUGIN", "菜单项“" + (id || label || "?") + "”标记的所属插件不存在：" + item.plugin, { pluginId: String(item.plugin), itemId: id });
+      }
+      const cmdId = item.command ? String(item.command).trim() : "";
+      const hasRun = typeof item.run === "function";
+      if (!cmdId && !hasRun) {
+        add2("MENU_ITEM_NO_ACTION", "菜单项“" + (label || id || "?") + "”既没有 command 也没有可执行 run", { pluginId: item.plugin || "", itemId: id });
+        continue;
+      }
+      if (cmdId) {
+        const cmd2 = Object.prototype.hasOwnProperty.call(commandMap, cmdId) ? commandMap[cmdId] : null;
+        if (!cmd2) {
+          add2("MENU_ITEM_COMMAND_MISSING", "菜单项“" + (label || id) + "”引用的命令不存在：" + cmdId, { pluginId: item.plugin || "", itemId: id });
+        } else if (typeof cmd2.run !== "function") {
+          add2("MENU_ITEM_COMMAND_INVALID", "菜单项“" + (label || id) + "”引用的命令不可执行：" + cmdId, { pluginId: item.plugin || "", itemId: id });
+        }
+        const contexts = Array.isArray(item.contexts) ? item.contexts.map(String) : [];
+        if (!hasRun && contexts.some((c) => FILE_LIKE_CONTEXTS.has(c))) {
+          add2("MENU_ITEM_CONTEXT_ACTION", "菜单项“" + (label || id) + "”在 " + contexts.filter((c) => FILE_LIKE_CONTEXTS.has(c)).join("/") + " 上下文只有 command 没有 run，文件右键菜单不会执行该命令", { pluginId: item.plugin || "", itemId: id });
+        }
+      }
+    }
+    const pluginPrefixes = plugins3.filter((p) => p && p.id).map((p) => String(p.id) + ".");
+    for (const cmd2 of commands) {
+      if (!cmd2 || !cmd2.id) continue;
+      const id = String(cmd2.id);
+      const owner = pluginPrefixes.find((prefix) => id.startsWith(prefix));
+      if (!owner) continue;
+      const mapped = Object.prototype.hasOwnProperty.call(commandMap, id) ? commandMap[id] : null;
+      if (!mapped || typeof mapped.run !== "function") {
+        add2("PLUGIN_COMMAND_UNMAPPED", "插件命令未进入运行时命令映射：" + id, { pluginId: owner.slice(0, -1) });
+      }
+    }
+    for (const key of Object.keys(commandMap)) {
+      const cmd2 = commandMap[key];
+      if (!cmd2 || typeof cmd2.run !== "function") {
+        const owner = pluginPrefixes.find((prefix) => key.startsWith(prefix)) || "";
+        add2("COMMAND_INVALID", "运行时命令缺少可执行 run：" + key, { pluginId: owner ? owner.slice(0, -1) : "" });
+      }
+    }
+    return {
+      ok: issues.length === 0,
+      issues,
+      summary: {
+        plugins: plugins3.length,
+        menuPlugins: menuPlugins.length,
+        menuItems: menuItems2.length,
+        commands: commands.length,
+        issues: issues.length
+      }
+    };
+  }
+
+  // src/modules/plugins/self-check-runtime.js
+  function runPluginSelfCheck() {
+    return checkPluginEntries({
+      plugins: listPlugins(),
+      menuPlugins: listMenuPlugins(),
+      menuItems: listContextMenuItems(),
+      commandMap: CmdMap,
+      commands: Cmds
+    });
+  }
+  function okToastText(result) {
+    const s = result.summary;
+    return "插件入口自检通过：" + s.plugins + " 个插件 / " + s.menuPlugins + " 个菜单插件 / " + s.menuItems + " 个菜单项";
+  }
+  function notifyIssues(result, prefix) {
+    if (result.ok) return;
+    const n = result.issues.length;
+    const first = result.issues[0] && result.issues[0].message ? result.issues[0].message : "未知问题";
+    try {
+      toast((prefix || "插件入口自检发现 ") + n + " 个问题：" + first + "（详见 偏好设置 → 插件自检）", 5e3);
+    } catch (e) {
+    }
+    try {
+      warnLog("[plugin-selfcheck]", result.issues);
+    } catch (e) {
+    }
+  }
+  function renderPluginSelfCheck(root = document, result = null) {
+    const box = $("#plugin-selfcheck", root);
+    if (!box) return null;
+    const res = result || runPluginSelfCheck();
+    const s = res.summary;
+    const state = res.ok ? "ok" : "issues";
+    box.innerHTML = '<div class="plugin-selfcheck-head"><strong>插件入口自检</strong><span class="plugin-selfcheck-state ' + (res.ok ? "ok" : "bad") + '" data-plugin-check-state="' + state + '">' + (res.ok ? "通过" : "发现 " + res.issues.length + " 个问题") + '</span><button type="button" class="btn" id="plugin-selfcheck-run">重新自检</button></div><div class="easy-hint" data-plugin-check-summary>检查 ' + s.plugins + " 个插件 / " + s.menuPlugins + " 个菜单插件 / " + s.menuItems + " 个菜单项 / " + s.commands + " 条命令</div>" + (res.issues.length ? '<ul class="plugin-selfcheck-list">' + res.issues.map((item) => '<li class="plugin-selfcheck-issue" data-code="' + escapeAttr(item.code) + '" data-severity="' + escapeAttr(item.severity) + '">' + escapeHtml(item.message) + "</li>").join("") + "</ul>" : "");
+    const btn = box.querySelector("#plugin-selfcheck-run");
+    if (btn) btn.onclick = () => {
+      const next = runPluginSelfCheck();
+      renderPluginSelfCheck(root, next);
+      if (next.ok) {
+        try {
+          toast(okToastText(next), 3200);
+        } catch (e) {
+        }
+      } else notifyIssues(next, "插件入口自检发现 ");
+      return next;
+    };
+    return res;
+  }
+  function openPluginSelfCheck() {
+    const result = runPluginSelfCheck();
+    renderPluginSelfCheck(document, result);
+    if (result.ok) {
+      try {
+        toast(okToastText(result), 3200);
+      } catch (e) {
+      }
+    } else notifyIssues(result, "插件入口自检发现 ");
+    return result;
+  }
+  function bootstrapPluginSelfCheck() {
+    const result = runPluginSelfCheck();
+    renderPluginSelfCheck(document, result);
+    if (!result.ok) notifyIssues(result, "插件入口自检发现 ");
+    return result;
+  }
+
   // src/modules/plugins/settings-ui.js
   function control(item, value) {
     const id = "plugin-set-" + item.key.replace(/[^A-Za-z0-9_-]/g, "-");
@@ -20438,6 +20638,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       const status = plugin.status === "error" ? '<div class="plugin-error">' + escapeHtml(plugin.error || "启用失败") + "</div>" : "";
       return '<section class="plugin-settings" data-plugin-id="' + escapeAttr(plugin.id) + '"><div class="plugin-settings-head"><label class="plugin-check"><input type="checkbox" data-plugin-enabled' + (plugin.enabled ? " checked" : "") + "> <strong>" + escapeHtml(plugin.name) + '</strong></label><span class="easy-hint">' + escapeHtml(plugin.id) + " · v" + escapeHtml(plugin.version) + (plugin.builtin ? " · 内置" : "") + "</span></div>" + (plugin.description ? '<div class="easy-hint">' + escapeHtml(plugin.description) + "</div>" : "") + status + (controls ? '<div class="plugin-settings-fields">' + controls + "</div>" : "") + "</section>";
     }).join("");
+    renderPluginSelfCheck(root);
     return plugins3;
   }
   function readControl(input) {
@@ -23155,6 +23356,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     cmd("headingStart3", "编号起始 · H3", "", () => setHeadingStartLevel(3));
     cmd("headingStart4", "编号起始 · H4", "", () => setHeadingStartLevel(4));
     cmd("settings", "偏好与导出设置…", "Ctrl+,", openSettings);
+    cmd("pluginSelfCheck", "插件入口自检", "", openPluginSelfCheck);
     fillAboutModal();
     cmd("about", "关于 MarkEditor", "", () => showModal("#about-modal"));
     cmd("welcome", "欢迎使用文档", "", loadWelcome);
@@ -25723,10 +25925,10 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const lines = source.split("\n");
     const allIssues = Array.isArray(issues) ? issues : lintMarkdown(source);
     const wanted = /* @__PURE__ */ new Map();
-    for (const issue of allIssues) {
-      if (!isLintFixable(issue)) continue;
-      if (!wanted.has(issue.line)) wanted.set(issue.line, []);
-      wanted.get(issue.line).push(issue);
+    for (const issue2 of allIssues) {
+      if (!isLintFixable(issue2)) continue;
+      if (!wanted.has(issue2.line)) wanted.set(issue2.line, []);
+      wanted.get(issue2.line).push(issue2);
     }
     const { inFence } = scanFenceState(lines);
     let start = 0;
@@ -25743,7 +25945,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     for (let i2 = 0; i2 < lines.length; i2++) {
       if (i2 < start || inFence[i2]) continue;
       const lineIssues = wanted.get(i2 + 1) || [];
-      const codes = new Set(lineIssues.map((issue) => issue.code));
+      const codes = new Set(lineIssues.map((issue2) => issue2.code));
       const before = lines[i2];
       let line = before;
       const applied = /* @__PURE__ */ new Set();
@@ -25777,7 +25979,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }
       if (line !== before) {
         lines[i2] = line;
-        for (const issue of lineIssues) if (applied.has(issue.code)) fixed.push(issue);
+        for (const issue2 of lineIssues) if (applied.has(issue2.code)) fixed.push(issue2);
       }
       const level = headingLevel(line);
       if (level) previousHeading = level;
@@ -26409,14 +26611,14 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
     list2.innerHTML = "";
     const icon = { error: "⛔", warning: "⚠️", info: "ℹ️" };
-    issues.forEach((issue, i2) => {
+    issues.forEach((issue2, i2) => {
       const row = document.createElement("div");
-      row.className = "p1-lint-row sev-" + issue.severity;
-      row.dataset.line = String(issue.line);
+      row.className = "p1-lint-row sev-" + issue2.severity;
+      row.dataset.line = String(issue2.line);
       row.dataset.issueIndex = String(i2);
       row.tabIndex = 0;
       row.setAttribute("role", "button");
-      row.innerHTML = '<span class="p1-lint-ico">' + icon[issue.severity] + '</span><span class="p1-lint-main"><span class="p1-lint-msg">' + escapeHtml(issue.message) + '</span><span class="p1-lint-hint">' + escapeHtml(issue.hint || "") + '</span></span><span class="p1-lint-line">第 ' + issue.line + " 行</span>" + (isLintFixable(issue) ? '<button type="button" class="p1-lint-fix" data-p1-lint-fix="' + i2 + '">修复</button>' : "");
+      row.innerHTML = '<span class="p1-lint-ico">' + icon[issue2.severity] + '</span><span class="p1-lint-main"><span class="p1-lint-msg">' + escapeHtml(issue2.message) + '</span><span class="p1-lint-hint">' + escapeHtml(issue2.hint || "") + '</span></span><span class="p1-lint-line">第 ' + issue2.line + " 行</span>" + (isLintFixable(issue2) ? '<button type="button" class="p1-lint-fix" data-p1-lint-fix="' + i2 + '">修复</button>' : "");
       row.addEventListener("keydown", (ev) => {
         if (ev.key === "Enter" || ev.key === " ") {
           ev.preventDefault();
@@ -26451,10 +26653,10 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     return true;
   }
   function fixLintIssue(index) {
-    const issue = lastLintIssues[Number(index)];
-    if (!issue || !isLintFixable(issue)) return false;
+    const issue2 = lastLintIssues[Number(index)];
+    if (!issue2 || !isLintFixable(issue2)) return false;
     const source = currentLintSource();
-    return applyLintResult(fixMarkdown(source, [issue]), "单条");
+    return applyLintResult(fixMarkdown(source, [issue2]), "单条");
   }
   function fixLintAll() {
     const source = currentLintSource();
@@ -26475,7 +26677,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
   function copyLintReport() {
     const lines = ["Markdown 检查报告", "文件：" + (State.filename || "untitled"), "问题：" + lastLintIssues.length];
-    lastLintIssues.forEach((issue, i2) => lines.push(i2 + 1 + ". 第 " + issue.line + " 行 [" + issue.severity + "] " + issue.message + (issue.hint ? " —— " + issue.hint : "")));
+    lastLintIssues.forEach((issue2, i2) => lines.push(i2 + 1 + ". 第 " + issue2.line + " 行 [" + issue2.severity + "] " + issue2.message + (issue2.hint ? " —— " + issue2.hint : "")));
     copyText(lines.join("\n")).then(() => toast("检查报告已复制")).catch(() => toast("复制检查报告失败", 3e3));
   }
   function jumpToLintLine(line) {
@@ -28278,6 +28480,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     DEFAULT_PLUGIN_PERMISSIONS: () => DEFAULT_PLUGIN_PERMISSIONS,
     activatePlugin: () => activatePlugin,
     applyPluginSettingsPanel: () => applyPluginSettingsPanel,
+    bootstrapPluginSelfCheck: () => bootstrapPluginSelfCheck,
     createPluginApi: () => createPluginApi,
     deactivatePlugin: () => deactivatePlugin,
     defaultPluginSettings: () => defaultPluginSettings,
@@ -28292,12 +28495,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     listPlugins: () => listPlugins,
     normalizeManifest: () => normalizeManifest,
     normalizeSettingSchema: () => normalizeSettingSchema,
+    openPluginSelfCheck: () => openPluginSelfCheck,
     registerFenceRenderer: () => registerFenceRenderer,
     registerPlugin: () => registerPlugin,
     removePluginSettings: () => removePluginSettings,
+    renderPluginSelfCheck: () => renderPluginSelfCheck,
     renderPluginSettings: () => renderPluginSettings,
     resetFenceRenderersForTest: () => resetFenceRenderersForTest,
     resetPluginsForTest: () => resetPluginsForTest,
+    runPluginSelfCheck: () => runPluginSelfCheck,
     setPluginEnabled: () => setPluginEnabled,
     setPluginEnabledState: () => setPluginEnabledState,
     setPluginSettings: () => setPluginSettings,
@@ -30209,7 +30415,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "createPluginApi",
     "DEFAULT_PLUGIN_PERMISSIONS",
     "renderPluginSettings",
-    "applyPluginSettingsPanel"
+    "applyPluginSettingsPanel",
+    "runPluginSelfCheck",
+    "renderPluginSelfCheck",
+    "openPluginSelfCheck",
+    "bootstrapPluginSelfCheck"
   ];
   var ME_PUBLIC = [
     "$",
@@ -30470,6 +30680,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   bootstrapP1E();
   bootstrapP1G();
   bootstrapP1H();
+  bootstrapPluginSelfCheck();
   bootstrap_io();
   bootstrapTabs();
   bootstrap_fold();

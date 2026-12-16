@@ -12,3 +12,4 @@ export {
 } from './settings.js';
 export { createPluginApi, DEFAULT_PLUGIN_PERMISSIONS } from './api.js';
 export { renderPluginSettings, applyPluginSettingsPanel } from './settings-ui.js';
+export { runPluginSelfCheck, renderPluginSelfCheck, openPluginSelfCheck, bootstrapPluginSelfCheck } from './self-check-runtime.js';

@@ -2,6 +2,7 @@
 import { $, $$, escapeHtml, escapeAttr } from '../core.js';
 import { listPlugins, setPluginEnabled } from './registry.js';
 import { setPluginSettings } from './settings.js';
+import { renderPluginSelfCheck } from './self-check-runtime.js';
 
 function control(item, value) {
   const id = 'plugin-set-' + item.key.replace(/[^A-Za-z0-9_-]/g, '-');
@@ -39,6 +40,7 @@ export function renderPluginSettings(root = document) {
       status + (controls ? '<div class="plugin-settings-fields">' + controls + '</div>' : '') +
       '</section>';
   }).join('');
+  renderPluginSelfCheck(root);
   return plugins;
 }
 

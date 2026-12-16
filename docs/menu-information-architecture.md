@@ -1,6 +1,6 @@
 # MarkEditor 菜单信息架构与评审口径
 
-> 适用版本：v2.9.53 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
+> 适用版本：v2.9.54 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
 > 门禁：`npm run check:menus`（`scripts/check-menu-layout.mjs`），基线：`docs/menu-density-baseline.json`（`menus` + `leaves` + `surfaces`）。
 > 本页第 4 节的「当前清单」表由门禁校验：可点项数与叶级条目数必须与 `MENUS` 实际一致，否则 `check:menus` 失败；第 7 节的其他入口约束同样由门禁校验。
 
@@ -119,3 +119,21 @@
 - **有查询**：按匹配质量分档——标题完全匹配 > 标题前缀 > 标题包含 > 快捷键包含（同时匹配原始 `hot` 与本地化显示文案）；同档内最近使用优先，再按注册顺序，保证同分结果稳定。
 - **记录规则**：只在 `execPalette()` 真正执行命令时写入（去重、置顶、截断 5 条）；每次打开面板重新读取，`palette === false` 或已注销的命令会被忽略，不占位。
 - **实现位置**：排序/最近名单纯函数在 `src/modules/commands/palette-rank.js`（单测 `tests/unit/palette-rank.test.js`），渲染与持久化在 `src/modules/commands/search.js`；`#cmdk-list .cmdk-item` 增加 `data-cmd` 与 `data-recent="1"` 供测试和样式定位。
+
+### 7.3 插件入口运行时自检（v2.9.54 起）
+
+`check:menus` 只静态校验内置菜单；插件在运行时通过 `registerPlugin` / `registerMenuPlugin` / 插件 API 追加的入口由运行时自检补位。启动阶段在 `bootstrapP1H()` 之后调用 `bootstrapPluginSelfCheck()`；纯函数校验在 `src/modules/plugins/self-check.js`（单测 `tests/unit/plugin-self-check.test.js`），快照采集与界面在 `src/modules/plugins/self-check-runtime.js`。
+
+自检输入：`listPlugins()`、`listMenuPlugins()`、`listContextMenuItems()`、`CmdMap`、`Cmds`。输出 `{ ok, issues, summary: { plugins, menuPlugins, menuItems, commands, issues } }`，每条问题带 `code / severity / message / pluginId / itemId`。
+
+| 问题 code | 检测内容 |
+| --- | --- |
+| `PLUGIN_ERROR` / `PLUGIN_ID_MISSING` | 插件启用失败（含错误信息）或插件记录缺 id |
+| `PLUGIN_MENU_MISSING` | 活跃插件 manifest 声明的菜单项（`menuIds`，无 id 时按数量）没有落到运行时菜单注册表 |
+| `MENU_PLUGIN_ITEM_MISSING` / `MENU_PLUGIN_ITEM_OWNERSHIP` / `MENU_ITEM_ORPHAN_PLUGIN` | 菜单插件映射指向不存在的项、归属 id 不一致、或菜单项标记的所属插件不存在 |
+| `MENU_ITEM_DUPLICATE` / `MENU_ITEM_FIELD_MISSING` / `MENU_ITEM_INVALID` | 菜单项 id 重复、缺 id/label、记录不是对象 |
+| `MENU_ITEM_NO_ACTION` / `MENU_ITEM_COMMAND_MISSING` / `MENU_ITEM_COMMAND_INVALID` | 菜单项既无 `run` 也无 `command`；引用的命令不在 `CmdMap` 或 `run` 不可调用 |
+| `MENU_ITEM_CONTEXT_ACTION` | `file` / `asset` / `directory` 上下文只有 `command` 没有 `run`（文件右键菜单实际只执行 `run`，点选不会生效） |
+| `PLUGIN_COMMAND_UNMAPPED` / `COMMAND_INVALID` | 插件前缀命令未进入 `CmdMap`，或运行时命令的 `run` 不可调用 |
+
+界面诊断：启动自检发现问题时 `warnLog` 并 toast「插件入口自检发现 N 个问题：…（详见 偏好设置 → 插件自检）」；偏好设置弹窗底部常驻 `#plugin-selfcheck`（`role="status" aria-live="polite"`），显示状态徽标、快照计数、逐条问题（带 `data-code` / `data-severity`）与「重新自检」按钮；命令面板提供 `pluginSelfCheck`（标题「插件入口自检」）可随时手动复跑并 toast 汇总。

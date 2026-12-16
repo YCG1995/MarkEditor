@@ -794,6 +794,47 @@ async function run(){
     q('#cmdk').classList.remove('show');
   });
 
+  test('插件入口自检','正常通过、问题诊断与清理恢复','设置 → 插件入口自检 → 重新自检',async()=>{
+    const r0=A.runPluginSelfCheck();
+    eq('插件入口自检','基线运行时自检通过','ok',true,r0.ok);
+    eq('插件入口自检','基线自检问题数为 0','issues','0',String(r0.issues.length));
+    eq('插件入口自检','基线包含内置菜单插件','menuPlugins>=1','true',String(r0.summary.menuPlugins>=1));
+    const badId=A.registerPlugin({id:'jc-selfcheck-bad',name:'测试坏插件',activate(){throw new Error('jc boom');}});
+    eq('插件入口自检','注册失败插件返回 id','id','jc-selfcheck-bad',badId);
+    const missId=A.registerPlugin({id:'jc-selfcheck-missing',name:'缺命令插件',permissions:['menus'],menus:[{id:'jc-selfcheck-item',label:'缺命令项',contexts:['editor'],command:'jc-selfcheck-missing.gone'}]});
+    eq('插件入口自检','注册缺命令插件返回 id','id','jc-selfcheck-missing',missId);
+    const r1=A.runPluginSelfCheck();
+    eq('插件入口自检','检出启用失败插件','PLUGIN_ERROR','true',String(r1.issues.some(i=>i.code==='PLUGIN_ERROR'&&i.pluginId==='jc-selfcheck-bad')));
+    eq('插件入口自检','检出菜单缺失命令引用','MENU_ITEM_COMMAND_MISSING','true',String(r1.issues.some(i=>i.code==='MENU_ITEM_COMMAND_MISSING'&&i.itemId==='jc-selfcheck-item')));
+    A.openSettings();await settle();
+    const box=q('#plugin-selfcheck');
+    eq('插件入口自检','设置弹窗显示自检区域','存在','true',String(!!box));
+    eq('插件入口自检','设置弹窗自检状态为 issues','data-plugin-check-state','issues',box&&box.querySelector('[data-plugin-check-state]')&&box.querySelector('[data-plugin-check-state]').dataset.pluginCheckState||'-');
+    eq('插件入口自检','设置弹窗列出两条问题','条数','2',String(qa('#plugin-selfcheck .plugin-selfcheck-issue').length));
+    eq('插件入口自检','问题列表标记问题 code','codes','PLUGIN_ERROR,MENU_ITEM_COMMAND_MISSING',qa('#plugin-selfcheck .plugin-selfcheck-issue').map(x=>x.dataset.code).join(','));
+    A.unregisterPlugin(badId);A.unregisterPlugin(missId);
+    const rerun=q('#plugin-selfcheck-run');rerun.click();await settle();
+    eq('插件入口自检','清理后重新自检状态通过','data-plugin-check-state','ok',q('#plugin-selfcheck [data-plugin-check-state]')&&q('#plugin-selfcheck [data-plugin-check-state]').dataset.pluginCheckState||'-');
+    eq('插件入口自检','清理后问题列表清空','条数','0',String(qa('#plugin-selfcheck .plugin-selfcheck-issue').length));
+    q('#settings-modal').classList.remove('show');
+    clearToasts();
+    A.openPalette();await settle();
+    const inp=q('#cmdk-input');inp.value='插件入口自检';inp.dispatchEvent(inputEvent('input',{inputType:'insertText'}));await settle();
+    eq('插件入口自检','命令面板可搜索插件自检','data-cmd','pluginSelfCheck',q('#cmdk-list .cmdk-item').dataset.cmd);
+    keydown(inp,'Enter');await settle();
+    eq('插件入口自检','面板执行自检通过提示','toast','true',String(qa('#toast-wrap .toast').some(x=>x.textContent.includes('插件入口自检通过'))));
+    const errId=A.registerPlugin({id:'jc-selfcheck-boot',name:'启动坏插件',activate(){throw new Error('boot fail');}});
+    clearToasts();
+    const rb=A.bootstrapPluginSelfCheck();
+    eq('插件入口自检','启动自检返回失败','ok',false,rb.ok);
+    eq('插件入口自检','启动自检弹出问题数提示','toast','true',String(qa('#toast-wrap .toast').some(x=>x.textContent.includes('插件入口自检发现 1 个问题'))));
+    eq('插件入口自检','启动自检同步刷新界面诊断','state','issues',q('#plugin-selfcheck [data-plugin-check-state]')&&q('#plugin-selfcheck [data-plugin-check-state]').dataset.pluginCheckState||'-');
+    A.unregisterPlugin(errId);
+    clearToasts();
+    eq('插件入口自检','全部清理后自检恢复通过','ok',true,A.runPluginSelfCheck().ok);
+    q('#settings-modal').classList.remove('show');
+  });
+
   test('多标签流程','标签右键关闭右侧/其他/全部','标签右键 → 关闭右侧 → 关闭其他 → 关闭全部',async()=>{
     resetOne('tab-0.md','# 0');
     for(let i=1;i<=3;i++)addSavedTab('tab-'+i+'.md','# '+i);

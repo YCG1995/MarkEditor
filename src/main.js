@@ -68,6 +68,7 @@ import { bootstrapTabs } from './modules/tabs.js';
 import { bootstrap_fold } from './modules/fold.js';
 import { bootstrap_mobile } from './modules/mobile.js';
 import { bootstrapPwa } from './modules/pwa.js';
+import { bootstrapPluginSelfCheck } from './modules/plugins/self-check-runtime.js';
 
 // 内置组件先注册围栏语言，parser 在首次解析时即可识别 markmap / wavedrom。
 components.installBuiltinComponents();
@@ -88,6 +89,7 @@ bootstrapP1D();
 bootstrapP1E();
 bootstrapP1G();
 bootstrapP1H();
+bootstrapPluginSelfCheck();
 bootstrap_io();
 bootstrapTabs();
 bootstrap_fold();

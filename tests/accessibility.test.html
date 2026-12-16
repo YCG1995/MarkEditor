@@ -154,6 +154,12 @@ async function run(){
       ok(`对话框 ${id} aria-modal`,m&&m.getAttribute('aria-modal')==='true');
       ok(`对话框 ${id} 可读名称`,m&&!!m.getAttribute('aria-label'),m&&m.getAttribute('aria-label'));
     }
+    w.ME.openSettings();await frame();
+    const pcheck=d.querySelector('#plugin-selfcheck');
+    ok('插件自检区域 role=status',pcheck&&pcheck.getAttribute('role')==='status',pcheck&&pcheck.getAttribute('role'));
+    ok('插件自检区域 aria-live=polite',pcheck&&pcheck.getAttribute('aria-live')==='polite',pcheck&&pcheck.getAttribute('aria-live'));
+    ok('插件自检区域有可读名称',pcheck&&!!pcheck.getAttribute('aria-label'),pcheck&&pcheck.getAttribute('aria-label'));
+    d.querySelector('#settings-modal').classList.remove('show');
     const cmdk=d.querySelector('#cmdk');
     ok('命令面板 role=dialog',cmdk&&cmdk.getAttribute('role')==='dialog');
     ok('命令面板 aria-modal',cmdk&&cmdk.getAttribute('aria-modal')==='true');
