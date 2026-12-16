@@ -1078,6 +1078,10 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
 .fence-msg{font-size:12.5px;color:var(--muted);padding:6px 0}
 .fence-fallback{margin:0;width:100%;white-space:pre-wrap;font-family:var(--mono);font-size:13px;color:var(--code-text);background:var(--paper);border:1px dashed var(--border);border-radius:8px;padding:12px}
 .fence-edit{width:100%;min-height:160px;font-family:var(--mono);font-size:13.5px;line-height:1.6;background:var(--paper);color:var(--text);border:1px solid var(--accent);border-radius:8px;padding:10px;outline:none;resize:vertical;tab-size:2}
+.plugin-selfcheck-drift{border:1px dashed rgba(191,135,0,.5);border-radius:6px;background:rgba(191,135,0,.08);padding:6px 8px;font-size:12px;display:flex;flex-direction:column;gap:4px}
+.plugin-selfcheck-drift-head{color:#8a6200;font-weight:600}
+.plugin-selfcheck-drift-list{margin:0;padding-left:18px;color:#8a6200;display:flex;flex-direction:column;gap:2px}
+.plugin-selfcheck-drift .btn{align-self:flex-start;padding:2px 9px;font-size:11px}
 
 </style>
 </head>
@@ -1476,7 +1480,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.55";
+  var APP_VERSION = "2.9.56";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -20571,18 +20575,160 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (meta.version) lines.push("版本：" + meta.version);
     if (issues.length) lines.push("");
     for (const item of issues) lines.push("- " + formatPluginSelfCheckIssue(item));
+    const drift = res.drift && typeof res.drift === "object" ? res.drift : null;
+    const driftIssues = drift ? baselineDriftIssues(drift) : [];
+    if (driftIssues.length) {
+      lines.push("");
+      lines.push("基线：" + [
+        drift.baselineVersion ? "v" + drift.baselineVersion : "",
+        drift.baselineAt || "未知时间"
+      ].filter(Boolean).join(" · ") + "，相比少了 " + driftIssues.length + " 项，新增 " + (Array.isArray(drift.added) ? drift.added.length : 0) + " 项");
+      for (const item of driftIssues) lines.push("- " + formatPluginSelfCheckIssue(item));
+    }
     return lines.join("\n");
+  }
+  var PLUGIN_BASELINE_KEY = "me-plugin-selfcheck-baseline";
+  var ENTRY_KIND_LABEL = { plugin: "插件", menuPlugin: "菜单插件", menuItem: "菜单项", command: "命令" };
+  function entryKey(kind, id) {
+    return kind + ":" + String(id);
+  }
+  function collectEntrySnapshot(input = {}) {
+    const plugins3 = Array.isArray(input.plugins) ? input.plugins : [];
+    const menuPlugins = Array.isArray(input.menuPlugins) ? input.menuPlugins : [];
+    const menuItems2 = Array.isArray(input.menuItems) ? input.menuItems : [];
+    const commands = Array.isArray(input.commands) ? input.commands : [];
+    const keys = /* @__PURE__ */ new Set();
+    for (const p of plugins3) {
+      if (p && p.id && p.status === "active") keys.add(entryKey("plugin", p.id));
+    }
+    for (const mp of menuPlugins) {
+      if (mp && mp.id) keys.add(entryKey("menuPlugin", mp.id));
+    }
+    for (const item of menuItems2) {
+      const id = item && item.id != null ? String(item.id).trim() : "";
+      if (id) keys.add(entryKey("menuItem", id));
+    }
+    const prefixes = plugins3.filter((p) => p && p.id && p.status === "active").map((p) => String(p.id) + ".");
+    for (const cmd2 of commands) {
+      if (!cmd2 || !cmd2.id) continue;
+      const id = String(cmd2.id);
+      if (prefixes.some((prefix) => id.startsWith(prefix))) keys.add(entryKey("command", id));
+    }
+    return Array.from(keys).sort();
+  }
+  function parseEntryKey(key) {
+    const s = String(key == null ? "" : key);
+    const i2 = s.indexOf(":");
+    if (i2 <= 0 || i2 === s.length - 1) return null;
+    return { key: s, kind: s.slice(0, i2), id: s.slice(i2 + 1) };
+  }
+  function diffEntrySnapshot(baseEntries = [], currentEntries = []) {
+    const base2 = new Set((Array.isArray(baseEntries) ? baseEntries : []).map(String));
+    const cur = new Set((Array.isArray(currentEntries) ? currentEntries : []).map(String));
+    const removed = [];
+    const added = [];
+    for (const key of base2) if (!cur.has(key)) {
+      const e = parseEntryKey(key);
+      if (e) removed.push(e);
+    }
+    for (const key of cur) if (!base2.has(key)) {
+      const e = parseEntryKey(key);
+      if (e) added.push(e);
+    }
+    const cmp = (a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+    removed.sort(cmp);
+    added.sort(cmp);
+    return { added, removed };
+  }
+  function makePluginBaseline(input = {}, meta = {}) {
+    return {
+      version: meta.version ? String(meta.version) : "",
+      at: meta.at ? String(meta.at) : "",
+      entries: collectEntrySnapshot(input)
+    };
+  }
+  function parsePluginBaseline(raw) {
+    let obj = raw;
+    if (typeof raw === "string") {
+      try {
+        obj = JSON.parse(raw);
+      } catch (e) {
+        return null;
+      }
+    }
+    if (!obj || typeof obj !== "object" || !Array.isArray(obj.entries)) return null;
+    const entries = Array.from(new Set(obj.entries.filter((x2) => typeof x2 === "string" && parseEntryKey(x2)))).sort();
+    return {
+      version: typeof obj.version === "string" ? obj.version : "",
+      at: typeof obj.at === "string" ? obj.at : "",
+      entries
+    };
+  }
+  function driftIssue(drift, entry) {
+    const label = ENTRY_KIND_LABEL[entry.kind] || entry.kind;
+    const meta = [drift && drift.baselineVersion ? "v" + drift.baselineVersion : "", drift && drift.baselineAt ? drift.baselineAt : ""].filter(Boolean).join(" · ");
+    return {
+      code: "ENTRY_MISSING_SINCE_BASELINE",
+      severity: "warning",
+      message: "相比上次通过" + (meta ? "（" + meta + "）" : "") + "少了" + label + "：" + entry.id,
+      pluginId: entry.kind === "plugin" || entry.kind === "menuPlugin" ? entry.id : "",
+      itemId: entry.kind === "menuItem" ? entry.id : ""
+    };
+  }
+  function baselineDriftIssues(drift = {}) {
+    const removed = Array.isArray(drift && drift.removed) ? drift.removed : [];
+    return removed.filter((e) => e && e.kind && e.id != null).map((entry) => driftIssue(drift, entry));
   }
 
   // src/modules/plugins/self-check-runtime.js
-  function runPluginSelfCheck() {
-    return checkPluginEntries({
+  function buildSelfCheckInput() {
+    return {
       plugins: listPlugins(),
       menuPlugins: listMenuPlugins(),
       menuItems: listContextMenuItems(),
       commandMap: CmdMap,
       commands: Cmds
-    });
+    };
+  }
+  function loadPluginBaseline() {
+    try {
+      return parsePluginBaseline(window.localStorage.getItem(PLUGIN_BASELINE_KEY));
+    } catch (e) {
+      return null;
+    }
+  }
+  function savePluginBaseline(baseline) {
+    try {
+      window.localStorage.setItem(PLUGIN_BASELINE_KEY, JSON.stringify(baseline));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  function acceptPluginSelfCheckBaseline() {
+    const input = buildSelfCheckInput();
+    const baseline = makePluginBaseline(input, { version: APP_VERSION, at: (/* @__PURE__ */ new Date()).toLocaleString() });
+    savePluginBaseline(baseline);
+    return baseline;
+  }
+  function runPluginSelfCheck(opts = {}) {
+    const input = buildSelfCheckInput();
+    const res = checkPluginEntries(input);
+    const entries = collectEntrySnapshot(input);
+    res.snapshot = entries;
+    const accept = !!opts.acceptBaseline;
+    const saved = accept ? null : loadPluginBaseline();
+    if (saved) {
+      const diff = diffEntrySnapshot(saved.entries, entries);
+      res.drift = { baselineVersion: saved.version, baselineAt: saved.at, added: diff.added, removed: diff.removed };
+    } else {
+      res.drift = null;
+    }
+    if (accept || res.ok && (!res.drift || !res.drift.removed.length)) {
+      savePluginBaseline(makePluginBaseline(input, { version: APP_VERSION, at: (/* @__PURE__ */ new Date()).toLocaleString() }));
+      if (accept) res.drift = null;
+    }
+    return res;
   }
   function okToastText(result) {
     const s = result.summary;
@@ -20598,6 +20744,33 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
     try {
       warnLog("[plugin-selfcheck]", result.issues);
+    } catch (e) {
+    }
+  }
+  function driftToastText(result) {
+    const removed = result && result.drift && Array.isArray(result.drift.removed) ? result.drift.removed : [];
+    const first = removed[0];
+    const firstText = first ? (ENTRY_KIND_LABEL[first.kind] || first.kind) + "：" + first.id : "";
+    return "插件入口自检：相比上次通过少了 " + removed.length + " 项（" + firstText + "）（详见 偏好设置 → 插件自检）";
+  }
+  function notifyResult(result, prefix) {
+    if (!result.ok) {
+      notifyIssues(result, prefix);
+      return;
+    }
+    if (result.drift && result.drift.removed.length) {
+      try {
+        toast(driftToastText(result), 5e3);
+      } catch (e) {
+      }
+      try {
+        warnLog("[plugin-selfcheck]", result.drift.removed);
+      } catch (e) {
+      }
+      return;
+    }
+    try {
+      toast(okToastText(result), 3200);
     } catch (e) {
     }
   }
@@ -20624,7 +20797,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       btn.onclick = () => {
         const pluginId = btn.dataset.selfcheckDisable;
         const ok = setPluginEnabled(pluginId, false);
-        const next = runPluginSelfCheck();
+        const next = runPluginSelfCheck({ acceptBaseline: true });
         renderPluginSelfCheck(root, next);
         const cb = $('#settings-plugins [data-plugin-id="' + pluginId + '"] [data-plugin-enabled]', root);
         if (cb) cb.checked = false;
@@ -20645,6 +20818,14 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       };
     }
   }
+  function driftHtml(res) {
+    const drift = res && res.drift;
+    const removed = drift && Array.isArray(drift.removed) ? drift.removed : [];
+    const added = drift && Array.isArray(drift.added) ? drift.added : [];
+    if (!drift || !removed.length && !added.length) return "";
+    const meta = [drift.baselineVersion ? "v" + drift.baselineVersion : "", drift.baselineAt || "未知时间"].filter(Boolean).join(" · ");
+    return '<div class="plugin-selfcheck-drift" data-drift-removed="' + removed.length + '" data-drift-added="' + added.length + '"><div class="plugin-selfcheck-drift-head">相比上次通过（' + escapeHtml(meta) + "）：" + (removed.length ? "少了 " + removed.length + " 项" : "无减少") + "，新增 " + added.length + " 项</div>" + (removed.length ? '<ul class="plugin-selfcheck-drift-list">' + removed.map((entry) => '<li class="plugin-selfcheck-drift-item" data-code="ENTRY_MISSING_SINCE_BASELINE" data-kind="' + escapeAttr(entry.kind) + '" data-entry-id="' + escapeAttr(entry.id) + '">少了' + escapeHtml(ENTRY_KIND_LABEL[entry.kind] || entry.kind) + "：" + escapeHtml(entry.id) + "</li>").join("") + '</ul><button type="button" class="btn" id="plugin-selfcheck-accept" aria-label="以此为新基线">以此为新基线</button>' : "") + "</div>";
+  }
   function renderPluginSelfCheck(root = document, result = null) {
     const box = $("#plugin-selfcheck", root);
     if (!box) return null;
@@ -20656,17 +20837,23 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       const plugin = plugins3.find((p) => p.id === id);
       return !!plugin && plugin.enabled !== false && plugin.status !== "disabled";
     };
-    box.innerHTML = '<div class="plugin-selfcheck-head"><strong>插件入口自检</strong><span class="plugin-selfcheck-state ' + (res.ok ? "ok" : "bad") + '" data-plugin-check-state="' + state + '">' + (res.ok ? "通过" : "发现 " + res.issues.length + " 个问题") + '</span><button type="button" class="btn" id="plugin-selfcheck-copy" aria-label="复制全部诊断信息">复制全部</button><button type="button" class="btn" id="plugin-selfcheck-run" aria-label="重新运行插件入口自检">重新自检</button></div><div class="easy-hint" data-plugin-check-summary>检查 ' + s.plugins + " 个插件 / " + s.menuPlugins + " 个菜单插件 / " + s.menuItems + " 个菜单项 / " + s.commands + " 条命令</div>" + (res.issues.length ? '<ul class="plugin-selfcheck-list">' + res.issues.map((item, idx) => '<li class="plugin-selfcheck-issue" data-code="' + escapeAttr(item.code) + '" data-severity="' + escapeAttr(item.severity) + '"><span class="plugin-selfcheck-msg">' + escapeHtml(item.message) + '</span><span class="plugin-selfcheck-actions">' + (item.pluginId && canDisable(item.pluginId) ? '<button type="button" class="psc-act" data-selfcheck-disable="' + escapeAttr(item.pluginId) + '" aria-label="停用插件 ' + escapeAttr(item.pluginId) + '">停用插件</button>' : "") + '<button type="button" class="psc-act" data-selfcheck-copy="' + idx + '" aria-label="复制该问题的诊断信息">复制</button></span></li>').join("") + "</ul>" : "");
+    box.innerHTML = '<div class="plugin-selfcheck-head"><strong>插件入口自检</strong><span class="plugin-selfcheck-state ' + (res.ok ? "ok" : "bad") + '" data-plugin-check-state="' + state + '">' + (res.ok ? "通过" : "发现 " + res.issues.length + " 个问题") + '</span><button type="button" class="btn" id="plugin-selfcheck-copy" aria-label="复制全部诊断信息">复制全部</button><button type="button" class="btn" id="plugin-selfcheck-run" aria-label="重新运行插件入口自检">重新自检</button></div><div class="easy-hint" data-plugin-check-summary>检查 ' + s.plugins + " 个插件 / " + s.menuPlugins + " 个菜单插件 / " + s.menuItems + " 个菜单项 / " + s.commands + " 条命令</div>" + driftHtml(res) + (res.issues.length ? '<ul class="plugin-selfcheck-list">' + res.issues.map((item, idx) => '<li class="plugin-selfcheck-issue" data-code="' + escapeAttr(item.code) + '" data-severity="' + escapeAttr(item.severity) + '"><span class="plugin-selfcheck-msg">' + escapeHtml(item.message) + '</span><span class="plugin-selfcheck-actions">' + (item.pluginId && canDisable(item.pluginId) ? '<button type="button" class="psc-act" data-selfcheck-disable="' + escapeAttr(item.pluginId) + '" aria-label="停用插件 ' + escapeAttr(item.pluginId) + '">停用插件</button>' : "") + '<button type="button" class="psc-act" data-selfcheck-copy="' + idx + '" aria-label="复制该问题的诊断信息">复制</button></span></li>').join("") + "</ul>" : "");
     const btn = box.querySelector("#plugin-selfcheck-run");
     if (btn) btn.onclick = () => {
       const next = runPluginSelfCheck();
       renderPluginSelfCheck(root, next);
-      if (next.ok) {
-        try {
-          toast(okToastText(next), 3200);
-        } catch (e) {
-        }
-      } else notifyIssues(next, "插件入口自检发现 ");
+      notifyResult(next, "插件入口自检发现 ");
+      return next;
+    };
+    const acceptBtn = box.querySelector("#plugin-selfcheck-accept");
+    if (acceptBtn) acceptBtn.onclick = () => {
+      acceptPluginSelfCheckBaseline();
+      const next = runPluginSelfCheck();
+      renderPluginSelfCheck(root, next);
+      try {
+        toast("已更新自检基线", 2400);
+      } catch (e) {
+      }
       return next;
     };
     const copyAll = box.querySelector("#plugin-selfcheck-copy");
@@ -20677,18 +20864,23 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function openPluginSelfCheck() {
     const result = runPluginSelfCheck();
     renderPluginSelfCheck(document, result);
-    if (result.ok) {
-      try {
-        toast(okToastText(result), 3200);
-      } catch (e) {
-      }
-    } else notifyIssues(result, "插件入口自检发现 ");
+    notifyResult(result, "插件入口自检发现 ");
     return result;
   }
   function bootstrapPluginSelfCheck() {
     const result = runPluginSelfCheck();
     renderPluginSelfCheck(document, result);
     if (!result.ok) notifyIssues(result, "插件入口自检发现 ");
+    else if (result.drift && result.drift.removed.length) {
+      try {
+        warnLog("[plugin-selfcheck]", result.drift.removed);
+      } catch (e) {
+      }
+      try {
+        toast(driftToastText(result), 5e3);
+      } catch (e) {
+      }
+    }
     return result;
   }
 

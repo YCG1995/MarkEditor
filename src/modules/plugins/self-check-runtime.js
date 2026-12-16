@@ -4,16 +4,56 @@ import { listPlugins, setPluginEnabled } from './registry.js';
 import { listMenuPlugins, listContextMenuItems } from '../menu-registry.js';
 import { CmdMap, Cmds } from '../commands/registry.js';
 import { copyText } from '../line-type.js';
-import { checkPluginEntries, formatPluginSelfCheck } from './self-check.js';
+import {
+  checkPluginEntries, formatPluginSelfCheck, collectEntrySnapshot, diffEntrySnapshot,
+  makePluginBaseline, parsePluginBaseline, PLUGIN_BASELINE_KEY, ENTRY_KIND_LABEL,
+} from './self-check.js';
 
-export function runPluginSelfCheck() {
-  return checkPluginEntries({
+export function buildSelfCheckInput() {
+  return {
     plugins: listPlugins(),
     menuPlugins: listMenuPlugins(),
     menuItems: listContextMenuItems(),
     commandMap: CmdMap,
     commands: Cmds,
-  });
+  };
+}
+
+function loadPluginBaseline() {
+  try { return parsePluginBaseline(window.localStorage.getItem(PLUGIN_BASELINE_KEY)); } catch (e) { return null; }
+}
+
+function savePluginBaseline(baseline) {
+  try { window.localStorage.setItem(PLUGIN_BASELINE_KEY, JSON.stringify(baseline)); return true; } catch (e) { return false; }
+}
+
+export function acceptPluginSelfCheckBaseline() {
+  const input = buildSelfCheckInput();
+  const baseline = makePluginBaseline(input, { version: APP_VERSION, at: new Date().toLocaleString() });
+  savePluginBaseline(baseline);
+  return baseline;
+}
+
+/* 结果字段：problems（原 issues）+ snapshot（当前入口键）+ drift（对比上次通过基线）。
+   基线只在「通过且没有减少的入口」时自动刷新；有减少时保留旧基线并在面板持续提示，直到用户选择「以此为新基线」。 */
+export function runPluginSelfCheck(opts = {}) {
+  const input = buildSelfCheckInput();
+  const res = checkPluginEntries(input);
+  const entries = collectEntrySnapshot(input);
+  res.snapshot = entries;
+  const accept = !!opts.acceptBaseline;
+  const saved = accept ? null : loadPluginBaseline();
+  if (saved) {
+    const diff = diffEntrySnapshot(saved.entries, entries);
+    res.drift = { baselineVersion: saved.version, baselineAt: saved.at, added: diff.added, removed: diff.removed };
+  } else {
+    res.drift = null;
+  }
+  if (accept || (res.ok && (!res.drift || !res.drift.removed.length))) {
+    savePluginBaseline(makePluginBaseline(input, { version: APP_VERSION, at: new Date().toLocaleString() }));
+    if (accept) res.drift = null;
+  }
+  return res;
 }
 
 function okToastText(result) {
@@ -27,6 +67,23 @@ function notifyIssues(result, prefix) {
   const first = result.issues[0] && result.issues[0].message ? result.issues[0].message : '未知问题';
   try { toast((prefix || '插件入口自检发现 ') + n + ' 个问题：' + first + '（详见 偏好设置 → 插件自检）', 5000); } catch (e) {}
   try { warnLog('[plugin-selfcheck]', result.issues); } catch (e) {}
+}
+
+export function driftToastText(result) {
+  const removed = result && result.drift && Array.isArray(result.drift.removed) ? result.drift.removed : [];
+  const first = removed[0];
+  const firstText = first ? (ENTRY_KIND_LABEL[first.kind] || first.kind) + '：' + first.id : '';
+  return '插件入口自检：相比上次通过少了 ' + removed.length + ' 项（' + firstText + '）（详见 偏好设置 → 插件自检）';
+}
+
+function notifyResult(result, prefix) {
+  if (!result.ok) { notifyIssues(result, prefix); return; }
+  if (result.drift && result.drift.removed.length) {
+    try { toast(driftToastText(result), 5000); } catch (e) {}
+    try { warnLog('[plugin-selfcheck]', result.drift.removed); } catch (e) {}
+    return;
+  }
+  try { toast(okToastText(result), 3200); } catch (e) {}
 }
 
 function copyDiagnostics(text, label) {
@@ -49,7 +106,7 @@ function bindIssueActions(box, root, res) {
     btn.onclick = () => {
       const pluginId = btn.dataset.selfcheckDisable;
       const ok = setPluginEnabled(pluginId, false);
-      const next = runPluginSelfCheck();
+      const next = runPluginSelfCheck({ acceptBaseline: true });
       renderPluginSelfCheck(root, next);
       // 设置面板里的启用复选框同步为未选中，避免和自检结果互相矛盾
       const cb = $('#settings-plugins [data-plugin-id="' + pluginId + '"] [data-plugin-enabled]', root);
@@ -71,6 +128,24 @@ function bindIssueActions(box, root, res) {
   }
 }
 
+function driftHtml(res) {
+  const drift = res && res.drift;
+  const removed = drift && Array.isArray(drift.removed) ? drift.removed : [];
+  const added = drift && Array.isArray(drift.added) ? drift.added : [];
+  if (!drift || (!removed.length && !added.length)) return '';
+  const meta = [drift.baselineVersion ? 'v' + drift.baselineVersion : '', drift.baselineAt || '未知时间'].filter(Boolean).join(' · ');
+  return '<div class="plugin-selfcheck-drift" data-drift-removed="' + removed.length + '" data-drift-added="' + added.length + '">' +
+    '<div class="plugin-selfcheck-drift-head">相比上次通过（' + escapeHtml(meta) + '）：' +
+    (removed.length ? '少了 ' + removed.length + ' 项' : '无减少') + '，新增 ' + added.length + ' 项</div>' +
+    (removed.length
+      ? '<ul class="plugin-selfcheck-drift-list">' + removed.map(entry =>
+          '<li class="plugin-selfcheck-drift-item" data-code="ENTRY_MISSING_SINCE_BASELINE" data-kind="' + escapeAttr(entry.kind) +
+          '" data-entry-id="' + escapeAttr(entry.id) + '">少了' + escapeHtml(ENTRY_KIND_LABEL[entry.kind] || entry.kind) + '：' + escapeHtml(entry.id) + '</li>').join('') + '</ul>' +
+        '<button type="button" class="btn" id="plugin-selfcheck-accept" aria-label="以此为新基线">以此为新基线</button>'
+      : '') +
+    '</div>';
+}
+
 export function renderPluginSelfCheck(root = document, result = null) {
   const box = $('#plugin-selfcheck', root);
   if (!box) return null;
@@ -88,6 +163,7 @@ export function renderPluginSelfCheck(root = document, result = null) {
     '<button type="button" class="btn" id="plugin-selfcheck-copy" aria-label="复制全部诊断信息">复制全部</button>' +
     '<button type="button" class="btn" id="plugin-selfcheck-run" aria-label="重新运行插件入口自检">重新自检</button></div>' +
     '<div class="easy-hint" data-plugin-check-summary>检查 ' + s.plugins + ' 个插件 / ' + s.menuPlugins + ' 个菜单插件 / ' + s.menuItems + ' 个菜单项 / ' + s.commands + ' 条命令</div>' +
+    driftHtml(res) +
     (res.issues.length ? '<ul class="plugin-selfcheck-list">' + res.issues.map((item, idx) =>
       '<li class="plugin-selfcheck-issue" data-code="' + escapeAttr(item.code) + '" data-severity="' + escapeAttr(item.severity) + '">' +
       '<span class="plugin-selfcheck-msg">' + escapeHtml(item.message) + '</span>' +
@@ -101,8 +177,15 @@ export function renderPluginSelfCheck(root = document, result = null) {
   if (btn) btn.onclick = () => {
     const next = runPluginSelfCheck();
     renderPluginSelfCheck(root, next);
-    if (next.ok) { try { toast(okToastText(next), 3200); } catch (e) {} }
-    else notifyIssues(next, '插件入口自检发现 ');
+    notifyResult(next, '插件入口自检发现 ');
+    return next;
+  };
+  const acceptBtn = box.querySelector('#plugin-selfcheck-accept');
+  if (acceptBtn) acceptBtn.onclick = () => {
+    acceptPluginSelfCheckBaseline();
+    const next = runPluginSelfCheck();
+    renderPluginSelfCheck(root, next);
+    try { toast('已更新自检基线', 2400); } catch (e) {}
     return next;
   };
   const copyAll = box.querySelector('#plugin-selfcheck-copy');
@@ -114,8 +197,7 @@ export function renderPluginSelfCheck(root = document, result = null) {
 export function openPluginSelfCheck() {
   const result = runPluginSelfCheck();
   renderPluginSelfCheck(document, result);
-  if (result.ok) { try { toast(okToastText(result), 3200); } catch (e) {} }
-  else notifyIssues(result, '插件入口自检发现 ');
+  notifyResult(result, '插件入口自检发现 ');
   return result;
 }
 
@@ -123,5 +205,9 @@ export function bootstrapPluginSelfCheck() {
   const result = runPluginSelfCheck();
   renderPluginSelfCheck(document, result);
   if (!result.ok) notifyIssues(result, '插件入口自检发现 ');
+  else if (result.drift && result.drift.removed.length) {
+    try { warnLog('[plugin-selfcheck]', result.drift.removed); } catch (e) {}
+    try { toast(driftToastText(result), 5000); } catch (e) {}
+  }
   return result;
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import './browser-env.mjs';
-import { checkPluginEntries, formatPluginSelfCheck, formatPluginSelfCheckIssue } from '../../src/modules/plugins/self-check.js';
+import { checkPluginEntries, formatPluginSelfCheck, formatPluginSelfCheckIssue, collectEntrySnapshot, parseEntryKey, diffEntrySnapshot, makePluginBaseline, parsePluginBaseline, baselineDriftIssues, PLUGIN_BASELINE_KEY, ENTRY_KIND_LABEL } from '../../src/modules/plugins/self-check.js';
 const core = await import('../../src/modules/core.js');
 const host = await import('../../src/modules/plugins/index.js');
 const menu = await import('../../src/modules/menu-registry.js');
@@ -162,4 +162,107 @@ test('诊断文案：单条与整份报告格式稳定，便于直接贴 issue',
   assert.equal(pass.split('\n')[2], '结论：通过（0 个问题）');
   assert.equal(pass.split('\n').length, 3);
   assert.equal(formatPluginSelfCheck(null).split('\n')[2], '结论：通过（0 个问题）');
+});
+
+test('入口快照只收插件侧入口且稳定排序', () => {
+  const input = {
+    plugins: [
+      { id: 'p1', name: 'P1', status: 'active', menuIds: ['a'] },
+      { id: 'off', name: 'Off', status: 'disabled' },
+      { name: '匿名', status: 'active' },
+    ],
+    menuPlugins: [{ id: 'mp1', name: 'MP1', itemIds: ['a'] }],
+    menuItems: [{ id: 'a', plugin: 'p1' }, { id: ' ping ', plugin: '' }, null],
+    commands: [{ id: 'p1.run' }, { id: 'bold' }, { id: 'off.x' }, { id: 'p10.y' }, { id: '' }, null],
+  };
+  assert.deepEqual(collectEntrySnapshot(input), [
+    'command:p1.run', 'menuItem:a', 'menuItem:ping', 'menuPlugin:mp1', 'plugin:p1',
+  ]);
+  assert.deepEqual(collectEntrySnapshot(), []);
+  assert.deepEqual(collectEntrySnapshot({ plugins: null, commands: undefined }), []);
+  assert.equal(PLUGIN_BASELINE_KEY, 'me-plugin-selfcheck-baseline');
+  assert.deepEqual(ENTRY_KIND_LABEL, { plugin: '插件', menuPlugin: '菜单插件', menuItem: '菜单项', command: '命令' });
+});
+
+test('入口键解析：只认 kind:id，id 内可含冒号', () => {
+  assert.deepEqual(parseEntryKey('menuItem:a:b'), { key: 'menuItem:a:b', kind: 'menuItem', id: 'a:b' });
+  assert.equal(parseEntryKey(':x'), null);
+  assert.equal(parseEntryKey('x:'), null);
+  assert.equal(parseEntryKey('nocolon'), null);
+  assert.equal(parseEntryKey(''), null);
+  assert.equal(parseEntryKey(null), null);
+});
+
+test('快照对比给出新增与减少，按 key 排序并忽略坏键', () => {
+  const d = diffEntrySnapshot(
+    ['plugin:a', 'menuItem:x', 'menuItem:keep', 'bad', ':z', 42],
+    ['plugin:a', 'menuItem:keep', 'menuItem:new', 'plugin:b', null],
+  );
+  assert.deepEqual(d.removed.map(e => e.key), ['menuItem:x']);
+  assert.deepEqual(d.added.map(e => e.key), ['menuItem:new', 'plugin:b']);
+  assert.deepEqual(diffEntrySnapshot(null, undefined), { added: [], removed: [] });
+  assert.deepEqual(diffEntrySnapshot(['plugin:a'], ['plugin:a']), { added: [], removed: [] });
+});
+
+test('基线生成与宽容解析，坏数据不抛错', () => {
+  const b = makePluginBaseline({ plugins: [{ id: 'p1', status: 'active' }], menuPlugins: [], menuItems: [], commands: [] }, { version: '2.9.55', at: '2026/12/16 14:00' });
+  assert.deepEqual(b, { version: '2.9.55', at: '2026/12/16 14:00', entries: ['plugin:p1'] });
+  assert.deepEqual(parsePluginBaseline(JSON.stringify(b)), b);
+  assert.deepEqual(makePluginBaseline().entries, []);
+  assert.equal(parsePluginBaseline('{oops'), null);
+  assert.equal(parsePluginBaseline(null), null);
+  assert.equal(parsePluginBaseline({ entries: 'x' }), null);
+  assert.equal(parsePluginBaseline('123'), null);
+  assert.deepEqual(parsePluginBaseline({ entries: ['plugin:a', 'plugin:a', 123, 'bad', null] }), { version: '', at: '', entries: ['plugin:a'] });
+  assert.deepEqual(parsePluginBaseline({ version: 3, at: null, entries: [] }), { version: '', at: '', entries: [] });
+});
+
+test('基线差异转成警告问题：kind 决定 pluginId / itemId 落点', () => {
+  const drift = {
+    baselineVersion: '2.9.55', baselineAt: '2026/12/16 14:00',
+    removed: [
+      { key: 'plugin:p1', kind: 'plugin', id: 'p1' },
+      { key: 'menuPlugin:mp1', kind: 'menuPlugin', id: 'mp1' },
+      { key: 'menuItem:m1', kind: 'menuItem', id: 'm1' },
+      { key: 'command:p1.run', kind: 'command', id: 'p1.run' },
+      { key: 'weird', kind: '', id: 'x' },
+      null,
+    ],
+    added: [],
+  };
+  const out = baselineDriftIssues(drift);
+  assert.equal(out.length, 4);
+  assert.ok(out.every(i => i.code === 'ENTRY_MISSING_SINCE_BASELINE' && i.severity === 'warning'));
+  assert.equal(out[0].message, '相比上次通过（v2.9.55 · 2026/12/16 14:00）少了插件：p1');
+  assert.equal(out[0].pluginId, 'p1');
+  assert.equal(out[0].itemId, '');
+  assert.equal(out[1].pluginId, 'mp1');
+  assert.equal(out[2].itemId, 'm1');
+  assert.equal(out[2].pluginId, '');
+  assert.match(out[3].message, /少了命令：p1\.run/);
+  assert.equal(out[3].pluginId, '');
+  const bare = baselineDriftIssues({ removed: [{ key: 'menuItem:m', kind: 'menuItem', id: 'm' }] });
+  assert.equal(bare[0].message, '相比上次通过少了菜单项：m');
+  const fallback = baselineDriftIssues({ removed: [{ kind: 'custom', id: 'c' }] });
+  assert.equal(fallback[0].message, '相比上次通过少了custom：c');
+  assert.deepEqual(baselineDriftIssues({}), []);
+  assert.deepEqual(baselineDriftIssues(null), []);
+});
+
+test('诊断报告在有基线差异时追加基线段', () => {
+  const report = formatPluginSelfCheck({
+    ok: true, issues: [], summary: { plugins: 1, menuPlugins: 0, menuItems: 1, commands: 2 },
+    drift: {
+      baselineVersion: '2.9.55', baselineAt: '2026/12/16 14:00',
+      removed: [{ key: 'menuItem:m1', kind: 'menuItem', id: 'm1' }],
+      added: [{ key: 'plugin:p2', kind: 'plugin', id: 'p2' }],
+    },
+  });
+  const lines = report.split('\n');
+  assert.equal(lines[2], '结论：通过（0 个问题）');
+  assert.equal(lines[3], '');
+  assert.equal(lines[4], '基线：v2.9.55 · 2026/12/16 14:00，相比少了 1 项，新增 1 项');
+  assert.equal(lines[5], '- [ENTRY_MISSING_SINCE_BASELINE][警告] 相比上次通过（v2.9.55 · 2026/12/16 14:00）少了菜单项：m1（item=m1）');
+  const noDrift = formatPluginSelfCheck({ ok: true, issues: [], summary: {}, drift: { removed: [], added: [] } });
+  assert.equal(noDrift.includes('基线'), false);
 });

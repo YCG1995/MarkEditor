@@ -161,5 +161,112 @@ export function formatPluginSelfCheck(result, meta = {}) {
   if (meta.version) lines.push('版本：' + meta.version);
   if (issues.length) lines.push('');
   for (const item of issues) lines.push('- ' + formatPluginSelfCheckIssue(item));
+  const drift = res.drift && typeof res.drift === 'object' ? res.drift : null;
+  const driftIssues = drift ? baselineDriftIssues(drift) : [];
+  if (driftIssues.length) {
+    lines.push('');
+    lines.push('基线：' + [
+      drift.baselineVersion ? 'v' + drift.baselineVersion : '',
+      drift.baselineAt || '未知时间',
+    ].filter(Boolean).join(' · ') + '，相比少了 ' + driftIssues.length + ' 项，新增 ' +
+      (Array.isArray(drift.added) ? drift.added.length : 0) + ' 项');
+    for (const item of driftIssues) lines.push('- ' + formatPluginSelfCheckIssue(item));
+  }
   return lines.join('\n');
+}
+
+/* ── 入口清单基线与变更对比（v2.9.56） ──
+   基线 = 上次自检通过时的入口键集合（plugin / menuPlugin / menuItem / command）。
+   下次自检若发现基线里有、当前没有的入口，说明有插件「悄悄」少注册了东西：
+   它未必违反静态一致性（ok 仍可为 true），但值得提示「相比上次少了 X」。 */
+export const PLUGIN_BASELINE_KEY = 'me-plugin-selfcheck-baseline';
+export const ENTRY_KIND_LABEL = { plugin: '插件', menuPlugin: '菜单插件', menuItem: '菜单项', command: '命令' };
+
+function entryKey(kind, id) { return kind + ':' + String(id); }
+
+/* 从自检输入收集入口键：只收启用中插件的入口，不含内置命令（内置命令随版本增删，不应触发「少了」）。 */
+export function collectEntrySnapshot(input = {}) {
+  const plugins = Array.isArray(input.plugins) ? input.plugins : [];
+  const menuPlugins = Array.isArray(input.menuPlugins) ? input.menuPlugins : [];
+  const menuItems = Array.isArray(input.menuItems) ? input.menuItems : [];
+  const commands = Array.isArray(input.commands) ? input.commands : [];
+  const keys = new Set();
+  for (const p of plugins) {
+    if (p && p.id && p.status === 'active') keys.add(entryKey('plugin', p.id));
+  }
+  for (const mp of menuPlugins) {
+    if (mp && mp.id) keys.add(entryKey('menuPlugin', mp.id));
+  }
+  for (const item of menuItems) {
+    const id = item && item.id != null ? String(item.id).trim() : '';
+    if (id) keys.add(entryKey('menuItem', id));
+  }
+  const prefixes = plugins.filter(p => p && p.id && p.status === 'active').map(p => String(p.id) + '.');
+  for (const cmd of commands) {
+    if (!cmd || !cmd.id) continue;
+    const id = String(cmd.id);
+    if (prefixes.some(prefix => id.startsWith(prefix))) keys.add(entryKey('command', id));
+  }
+  return Array.from(keys).sort();
+}
+
+export function parseEntryKey(key) {
+  const s = String(key == null ? '' : key);
+  const i = s.indexOf(':');
+  if (i <= 0 || i === s.length - 1) return null;
+  return { key: s, kind: s.slice(0, i), id: s.slice(i + 1) };
+}
+
+export function diffEntrySnapshot(baseEntries = [], currentEntries = []) {
+  const base = new Set((Array.isArray(baseEntries) ? baseEntries : []).map(String));
+  const cur = new Set((Array.isArray(currentEntries) ? currentEntries : []).map(String));
+  const removed = [];
+  const added = [];
+  for (const key of base) if (!cur.has(key)) { const e = parseEntryKey(key); if (e) removed.push(e); }
+  for (const key of cur) if (!base.has(key)) { const e = parseEntryKey(key); if (e) added.push(e); }
+  const cmp = (a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  removed.sort(cmp);
+  added.sort(cmp);
+  return { added, removed };
+}
+
+export function makePluginBaseline(input = {}, meta = {}) {
+  return {
+    version: meta.version ? String(meta.version) : '',
+    at: meta.at ? String(meta.at) : '',
+    entries: collectEntrySnapshot(input),
+  };
+}
+
+/* 宽容解析：坏 JSON、缺 entries、非字符串项都不抛错，只丢非法项；完全不可用时返回 null。 */
+export function parsePluginBaseline(raw) {
+  let obj = raw;
+  if (typeof raw === 'string') {
+    try { obj = JSON.parse(raw); } catch (e) { return null; }
+  }
+  if (!obj || typeof obj !== 'object' || !Array.isArray(obj.entries)) return null;
+  const entries = Array.from(new Set(obj.entries.filter(x => typeof x === 'string' && parseEntryKey(x)))).sort();
+  return {
+    version: typeof obj.version === 'string' ? obj.version : '',
+    at: typeof obj.at === 'string' ? obj.at : '',
+    entries,
+  };
+}
+
+function driftIssue(drift, entry) {
+  const label = ENTRY_KIND_LABEL[entry.kind] || entry.kind;
+  const meta = [drift && drift.baselineVersion ? 'v' + drift.baselineVersion : '', drift && drift.baselineAt ? drift.baselineAt : '']
+    .filter(Boolean).join(' · ');
+  return {
+    code: 'ENTRY_MISSING_SINCE_BASELINE',
+    severity: 'warning',
+    message: '相比上次通过' + (meta ? '（' + meta + '）' : '') + '少了' + label + '：' + entry.id,
+    pluginId: entry.kind === 'plugin' || entry.kind === 'menuPlugin' ? entry.id : '',
+    itemId: entry.kind === 'menuItem' ? entry.id : '',
+  };
+}
+
+export function baselineDriftIssues(drift = {}) {
+  const removed = Array.isArray(drift && drift.removed) ? drift.removed : [];
+  return removed.filter(e => e && e.kind && e.id != null).map(entry => driftIssue(drift, entry));
 }

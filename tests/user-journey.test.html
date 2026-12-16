@@ -871,6 +871,68 @@ async function run(){
     eq('自检处置','清理后自检通过','ok',true,A.runPluginSelfCheck().ok);
   });
 
+  test('自检基线','记住上次通过的入口清单并在减少时提示','清空基线 → 记录 → 少注册 → 提示 → 接受新基线',async()=>{
+    const BK='me-plugin-selfcheck-baseline';
+    const readBase=()=>{try{return JSON.parse(W.localStorage.getItem(BK)||'null');}catch(e){return null;}};
+    W.localStorage.removeItem(BK);
+    const snapId=A.registerPlugin({id:'jc-base-p',name:'基线插件',permissions:['menus'],menus:[{id:'jc-base-mi',label:'基线菜单项',contexts:['editor'],run(){}}]});
+    eq('自检基线','注册正常插件返回 id','id','jc-base-p',snapId);
+    const r0=A.runPluginSelfCheck();
+    eq('自检基线','首次自检无基线时不做对比','drift','null',String(r0.drift));
+    eq('自检基线','首次通过后写入基线','拉入 storage','true',String(!!readBase()));
+    eq('自检基线','基线版本取当前应用版本','version',A.APP_VERSION,(readBase()||{}).version||'-');
+    eq('自检基线','基线包含插件入口','含 plugin:jc-base-p','true',String(((readBase()||{}).entries||[]).includes('plugin:jc-base-p')));
+    eq('自检基线','基线包含菜单项入口','含 menuItem:jc-base-mi','true',String(((readBase()||{}).entries||[]).includes('menuItem:jc-base-mi')));
+    A.unregisterPlugin(snapId);
+    const r1=A.runPluginSelfCheck();
+    eq('自检基线','入口悄悄减少时静态自检仍通过','ok',true,r1.ok);
+    eq('自检基线','静态问题数为 0','issues','0',String(r1.issues.length));
+    eq('自检基线','对比出减少的入口','removed','menuItem:jc-base-mi,menuPlugin:jc-base-p,plugin:jc-base-p',((r1.drift&&r1.drift.removed)||[]).map(e=>e.key).join(','));
+    eq('自检基线','减少时保留旧基线不覆盖','仍含 menuItem:jc-base-mi','true',String((((readBase()||{}).entries)||[]).includes('menuItem:jc-base-mi')));
+    A.openSettings();await settle();
+    const drift=q('#plugin-selfcheck .plugin-selfcheck-drift');
+    eq('自检基线','设置弹窗渲染基线差异区','data-drift-removed','3',drift?drift.dataset.driftRemoved:'-');
+    eq('自检基线','设置弹窗渲染新增数','data-drift-added','0',drift?drift.dataset.driftAdded:'-');
+    eq('自检基线','差异条目带 code 与入口 id','items','ENTRY_MISSING_SINCE_BASELINE/menuItem/jc-base-mi,ENTRY_MISSING_SINCE_BASELINE/menuPlugin/jc-base-p,ENTRY_MISSING_SINCE_BASELINE/plugin/jc-base-p',qa('#plugin-selfcheck .plugin-selfcheck-drift-item').map(x=>x.dataset.code+'/'+x.dataset.kind+'/'+x.dataset.entryId).join(','));
+    eq('自检基线','差异提示不改变通过状态','state','ok',q('#plugin-selfcheck [data-plugin-check-state]')&&q('#plugin-selfcheck [data-plugin-check-state]').dataset.pluginCheckState||'-');
+    const acceptBtn=q('#plugin-selfcheck-accept');
+    eq('自检基线','提供以此为新基线按钮','aria-label','以此为新基线',acceptBtn?acceptBtn.getAttribute('aria-label'):'-');
+    await withClipboard(async clip=>{
+      q('#plugin-selfcheck-copy').click();await settle();
+      eq('自检基线','复制诊断包含基线段','含基线行','true',String(clip.text.includes('基线：')));
+      eq('自检基线','复制诊断包含缺失入口 code','含 ENTRY_MISSING_SINCE_BASELINE','true',String(clip.text.includes('[ENTRY_MISSING_SINCE_BASELINE][警告]')));
+      eq('自检基线','复制诊断包含缺失入口 id','含 menuItem=jc-base-mi','true',String(clip.text.includes('少了菜单项：jc-base-mi')));
+    });
+    clearToasts();
+    q('#plugin-selfcheck-accept').click();await settle();
+    eq('自检基线','接受新基线后提示','toast','true',String(qa('#toast-wrap .toast').some(x=>x.textContent.includes('已更新自检基线'))));
+    eq('自检基线','接受新基线后差异区消失','不存在','false',String(!!q('#plugin-selfcheck .plugin-selfcheck-drift')));
+    eq('自检基线','接受后基线不再含旧入口','含 menuItem:jc-base-mi','false',String((((readBase()||{}).entries)||[]).includes('menuItem:jc-base-mi')));
+    eq('自检基线','接受后再次自检无减少','removed','0',String((A.runPluginSelfCheck().drift&&A.runPluginSelfCheck().drift.removed.length)||0));
+    const p2=A.registerPlugin({id:'jc-base-p2',name:'新增插件',permissions:['menus'],menus:[{id:'jc-base-mi2',label:'新增菜单项',contexts:['editor'],run(){}}]});
+    const r2=A.runPluginSelfCheck();
+    eq('自检基线','新增入口记入差异','added','menuItem:jc-base-mi2,menuPlugin:jc-base-p2,plugin:jc-base-p2',((r2.drift&&r2.drift.added)||[]).map(e=>e.key).join(',')||'-');
+    eq('自检基线','仅新增时自动刷新基线','含 plugin:jc-base-p2','true',String((((readBase()||{}).entries)||[]).includes('plugin:jc-base-p2')));
+    A.unregisterPlugin(p2);
+    W.localStorage.setItem(BK,'{bad json');
+    const r3=A.runPluginSelfCheck();
+    eq('自检基线','坏基线数据不抛错并重建','ok+drift','true/null',String(r3.ok)+'/'+String(r3.drift));
+    eq('自检基线','坏基线被合法基线覆盖','可解析','true',String(!!(readBase()&&Array.isArray(readBase().entries))));
+    W.localStorage.setItem(BK,JSON.stringify({version:'1.0.0',at:'昨天',entries:['plugin:jc-ghost']}));
+    const warnId=A.registerPlugin({id:'jc-base-warn',name:'带问题插件',permissions:['menus'],menus:[{id:'jc-base-warn-mi',label:'缺命令项',contexts:['editor'],command:'jc-base-warn.gone'}]});
+    A.openSettings();await settle();
+    eq('自检基线','有问题时仍提示基线差异','data-drift-removed','1',q('#plugin-selfcheck .plugin-selfcheck-drift')&&q('#plugin-selfcheck .plugin-selfcheck-drift').dataset.driftRemoved||'-');
+    clearToasts();
+    q('#plugin-selfcheck [data-selfcheck-disable]').click();await settle();
+    eq('自检基线','停用插件后同步接受新基线','差异区','false',String(!!q('#plugin-selfcheck .plugin-selfcheck-drift')));
+    eq('自检基线','停用后旧幽灵入口被清出新基线','含 plugin:jc-ghost','false',String((((readBase()||{}).entries)||[]).includes('plugin:jc-ghost')));
+    A.unregisterPlugin(warnId);
+    clearToasts();
+    q('#settings-modal').classList.remove('show');
+    W.localStorage.removeItem(BK);
+    A.runPluginSelfCheck();
+  });
+
   test('多标签流程','标签右键关闭右侧/其他/全部','标签右键 → 关闭右侧 → 关闭其他 → 关闭全部',async()=>{
     resetOne('tab-0.md','# 0');
     for(let i=1;i<=3;i++)addSavedTab('tab-'+i+'.md','# '+i);

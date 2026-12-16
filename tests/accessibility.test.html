@@ -162,11 +162,18 @@ async function run(){
     const copyAllBtn=d.querySelector('#plugin-selfcheck-copy'),rerunBtn=d.querySelector('#plugin-selfcheck-run');
     ok('自检复制按钮有可读名称',copyAllBtn&&(copyAllBtn.getAttribute('aria-label')||'').length>0,copyAllBtn&&copyAllBtn.getAttribute('aria-label'));
     ok('自检重新运行按钮有可读名称',rerunBtn&&(rerunBtn.getAttribute('aria-label')||'').length>0,rerunBtn&&rerunBtn.getAttribute('aria-label'));
+    w.localStorage.setItem('me-plugin-selfcheck-baseline',JSON.stringify({version:'1.0.0',at:'昨天',entries:['plugin:a11y-ghost']}));
     w.ME.registerPlugin({id:'a11y-selfcheck-bad',name:'无障碍测试坏插件',activate(){throw new Error('a11y boom');}});
     w.ME.openSettings();await frame();
     const issueBtns=Array.from(d.querySelectorAll('#plugin-selfcheck .plugin-selfcheck-issue button'));
     ok('自检问题处置按钮 type=button',issueBtns.length>0&&issueBtns.every(b=>b.getAttribute('type')==='button'),issueBtns.length);
     ok('自检问题处置按钮均有 aria-label',issueBtns.length>0&&issueBtns.every(b=>(b.getAttribute('aria-label')||'').length>0),issueBtns.map(b=>b.getAttribute('aria-label')).join(','));
+    const acceptBtn2=d.querySelector('#plugin-selfcheck-accept');
+    ok('自检基线差异按钮 type=button',acceptBtn2&&acceptBtn2.getAttribute('type')==='button',acceptBtn2&&acceptBtn2.getAttribute('type'));
+    ok('自检基线差异按钮有可读名称',acceptBtn2&&(acceptBtn2.getAttribute('aria-label')||'').includes('基线'),acceptBtn2&&acceptBtn2.getAttribute('aria-label'));
+    const driftItems=Array.from(d.querySelectorAll('#plugin-selfcheck .plugin-selfcheck-drift-item'));
+    ok('自检基线差异条目带 data-code',driftItems.length>0&&driftItems.every(el=>el.getAttribute('data-code')==='ENTRY_MISSING_SINCE_BASELINE'),driftItems.length);
+    w.localStorage.removeItem('me-plugin-selfcheck-baseline');
     w.ME.unregisterPlugin('a11y-selfcheck-bad');
     d.querySelector('#settings-modal').classList.remove('show');
     const cmdk=d.querySelector('#cmdk');

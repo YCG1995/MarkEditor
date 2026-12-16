@@ -1,6 +1,6 @@
 # MarkEditor 菜单信息架构与评审口径
 
-> 适用版本：v2.9.55 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
+> 适用版本：v2.9.56 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
 > 门禁：`npm run check:menus`（`scripts/check-menu-layout.mjs`），基线：`docs/menu-density-baseline.json`（`menus` + `leaves` + `surfaces`）。
 > 本页第 4 节的「当前清单」表由门禁校验：可点项数与叶级条目数必须与 `MENUS` 实际一致，否则 `check:menus` 失败；第 7 节的其他入口约束同样由门禁校验。
 
@@ -166,3 +166,25 @@ MarkEditor 插件入口自检 v2.9.55
 - 复制走 `copyText`（`src/modules/line-type.js`）：优先 Clipboard API，非安全上下文回退 `execCommand`；失败降级 toast「复制失败，请手动选择文本」。
 
 **约束**：停用动作只能调 `setPluginEnabled`，不要直接改 `settings` 或删插件记录——插件列表、菜单项、命令与自检快照都依赖同一份启用状态；停用后必须立刻复跑 `runPluginSelfCheck()`，否则界面会显示过期结论。
+
+### 7.5 自检入口基线与减少提示（v2.9.56 起）
+
+自检只比当前状态，发现不了「某插件升级后悄悄少注册了一个菜单项」这类不破坏静态一致性的退化。基线机制补上时间轴：记住上次通过时的入口清单，下次对比当前快照。
+
+**入口键**（`collectEntrySnapshot`，稳定排序）：`plugin:<id>`（仅 `status==='active'`）、`menuPlugin:<id>`、`menuItem:<id>`、`command:<id>`（仅启用中插件前缀的命令，不含内置命令）。基线存 `localStorage['me-plugin-selfcheck-baseline']`，结构 `{version, at, entries}`。
+
+**基线刷新规则**（`runPluginSelfCheck({acceptBaseline})`）：
+
+| 当前状态 | 动作 |
+| --- | --- |
+| 无基线（首次） | 通过时写入；`drift: null` |
+| 通过，且无减少（可含新增） | 自动刷新为当前快照；`drift.added` 反映本次新增 |
+| 通过，但有减少 | **保留旧基线**，`drift.removed` 持续提示 |
+| 不通过 | 不动基线 |
+| `acceptBaseline: true` 或 `acceptPluginSelfCheckBaseline()` | 强制写入当前快照并清空 `drift`（「以此为新基线」按钮与「停用插件」动作都走这里） |
+
+**结果与问题 code**：结果新增 `snapshot` 与 `drift: {baselineVersion, baselineAt, added, removed}`；每条减少的入口由 `baselineDriftIssues(drift)` 转成 `code: 'ENTRY_MISSING_SINCE_BASELINE'`、`severity: 'warning'` 的问题（`plugin`/`menuPlugin` 的 id 落 `pluginId`，`menuItem` 落 `itemId`，`command` 两者皆空），文案 `相比上次通过（v… · 时间）少了<种类>：<id>`。**警告不计入 `ok`**，`issues` 仍只放静态问题。
+
+**界面**：`#plugin-selfcheck` 摘要行下方渲染 `.plugin-selfcheck-drift`（`data-drift-removed` / `data-drift-added`），逐条 `.plugin-selfcheck-drift-item[data-code][data-kind][data-entry-id]`，减少时出现 `#plugin-selfcheck-accept`（`aria-label="以此为新基线"`）。启动自检 / 手动自检在通过但有减少时 toast「插件入口自检：相比上次通过少了 N 项（…）（详见 偏好设置 → 插件自检）」并 `warnLog`。复制诊断的文本在 `formatPluginSelfCheck` 末尾追加 `基线：v… · 时间，相比少了 N 项，新增 M 项` 与逐条警告行。
+
+**约束**：不要把基线差异并入 `issues` 或 `ok`——否则启动 toast 会变成常驻告警，且用户无意的变更（停用插件）会被当成故障；`parsePluginBaseline` 必须对坏数据返回 `null` 而不是抛错，坏基线在下次通过时会被重建。
