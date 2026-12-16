@@ -1,6 +1,6 @@
 # MarkEditor 菜单信息架构与评审口径
 
-> 适用版本：v2.9.54 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
+> 适用版本：v2.9.55 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
 > 门禁：`npm run check:menus`（`scripts/check-menu-layout.mjs`），基线：`docs/menu-density-baseline.json`（`menus` + `leaves` + `surfaces`）。
 > 本页第 4 节的「当前清单」表由门禁校验：可点项数与叶级条目数必须与 `MENUS` 实际一致，否则 `check:menus` 失败；第 7 节的其他入口约束同样由门禁校验。
 
@@ -137,3 +137,32 @@
 | `PLUGIN_COMMAND_UNMAPPED` / `COMMAND_INVALID` | 插件前缀命令未进入 `CmdMap`，或运行时命令的 `run` 不可调用 |
 
 界面诊断：启动自检发现问题时 `warnLog` 并 toast「插件入口自检发现 N 个问题：…（详见 偏好设置 → 插件自检）」；偏好设置弹窗底部常驻 `#plugin-selfcheck`（`role="status" aria-live="polite"`），显示状态徽标、快照计数、逐条问题（带 `data-code` / `data-severity`）与「重新自检」按钮；命令面板提供 `pluginSelfCheck`（标题「插件入口自检」）可随时手动复跑并 toast 汇总。
+
+### 7.4 自检问题的处置动作（v2.9.55 起）
+
+自检不只要「看见」，还要能就地处置。每条问题右侧按条件渲染两个动作按钮：
+
+| 动作 | 选择器 | 渲染条件 | 行为 |
+| --- | --- | --- | --- |
+| 停用插件 | `[data-selfcheck-disable="<pluginId>"]` | 问题带 `pluginId`，且插件存在、`enabled !== false`、`status !== 'disabled'` | `setPluginEnabled(id,false)` → 立即复跑自检 → 重渲染诊断区 → 同步设置面板该插件启用复选框为未选中 → toast「已停用插件“id”，自检已重新运行」 |
+| 复制 | `[data-selfcheck-copy="<idx>"]` | 恒有 | 复制**仅这一条**问题的诊断文本（同样的报告结构，`issues` 只含一条） |
+
+头部另有 `#plugin-selfcheck-copy`「复制全部」，复制整份报告；三者都带 `aria-label`，纯图标化时也不会失名。
+
+诊断文案由 `src/modules/plugins/self-check.js` 的两个纯函数产出，界面与剪贴板共用同一套格式：
+
+```
+MarkEditor 插件入口自检 v2.9.55
+插件 3 / 菜单插件 2 / 菜单项 5 / 命令 130
+结论：发现 1 个问题
+时间：2026/12/16 14:10:00
+版本：2.9.55
+
+- [PLUGIN_ERROR][错误] 插件“坏插件”启用失败：boom（plugin=bad）
+```
+
+- `formatPluginSelfCheckIssue(issue)` → `[CODE][错误|警告] 消息（plugin=…, item=…）`，字段缺失自动省略括号。
+- `formatPluginSelfCheck(result, {version, at})` → 上述多行报告；空结果输出 3 行（标题 / 计数 / 结论），便于测试逐行断言。
+- 复制走 `copyText`（`src/modules/line-type.js`）：优先 Clipboard API，非安全上下文回退 `execCommand`；失败降级 toast「复制失败，请手动选择文本」。
+
+**约束**：停用动作只能调 `setPluginEnabled`，不要直接改 `settings` 或删插件记录——插件列表、菜单项、命令与自检快照都依赖同一份启用状态；停用后必须立刻复跑 `runPluginSelfCheck()`，否则界面会显示过期结论。

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import './browser-env.mjs';
-import { checkPluginEntries } from '../../src/modules/plugins/self-check.js';
+import { checkPluginEntries, formatPluginSelfCheck, formatPluginSelfCheckIssue } from '../../src/modules/plugins/self-check.js';
 const core = await import('../../src/modules/core.js');
 const host = await import('../../src/modules/plugins/index.js');
 const menu = await import('../../src/modules/menu-registry.js');
@@ -139,4 +139,27 @@ test('运行时自检：真实插件宿主注册缺命令菜单与失败插件�
   assert.equal(r2.issues.length, 0);
   host.resetPluginsForTest();
   menu.resetContextMenuItemsForTest();
+});
+
+test('诊断文案：单条与整份报告格式稳定，便于直接贴 issue', () => {
+  const issue = { code: 'PLUGIN_ERROR', severity: 'error', message: '插件“坏插件”启用失败：boom', pluginId: 'bad', itemId: '' };
+  assert.equal(formatPluginSelfCheckIssue(issue), '[PLUGIN_ERROR][错误] 插件“坏插件”启用失败：boom（plugin=bad）');
+  assert.equal(formatPluginSelfCheckIssue({ code: 'X', message: 'm', pluginId: 'p', itemId: 'i' }), '[X][问题] m（plugin=p, item=i）');
+  assert.equal(formatPluginSelfCheckIssue(null), '');
+  const report = formatPluginSelfCheck({
+    ok: false,
+    issues: [issue, { code: 'MENU_ITEM_COMMAND_MISSING', severity: 'error', message: '菜单项缺命令', pluginId: 'p1', itemId: 'i1' }],
+    summary: { plugins: 2, menuPlugins: 1, menuItems: 3, commands: 120 },
+  }, { version: '2.9.55', at: '2026-12-16 13:30' });
+  const lines = report.split('\n');
+  assert.equal(lines[0], 'MarkEditor 插件入口自检 v2.9.55');
+  assert.equal(lines[1], '插件 2 / 菜单插件 1 / 菜单项 3 / 命令 120');
+  assert.equal(lines[2], '结论：发现 2 个问题');
+  assert.ok(report.includes('时间：2026-12-16 13:30'));
+  assert.ok(report.includes('- [PLUGIN_ERROR][错误] 插件“坏插件”启用失败：boom（plugin=bad）'));
+  assert.ok(report.includes('- [MENU_ITEM_COMMAND_MISSING][错误] 菜单项缺命令（plugin=p1, item=i1）'));
+  const pass = formatPluginSelfCheck({ ok: true, issues: [], summary: { plugins: 0, menuPlugins: 0, menuItems: 0, commands: 5 } });
+  assert.equal(pass.split('\n')[2], '结论：通过（0 个问题）');
+  assert.equal(pass.split('\n').length, 3);
+  assert.equal(formatPluginSelfCheck(null).split('\n')[2], '结论：通过（0 个问题）');
 });

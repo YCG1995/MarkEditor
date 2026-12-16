@@ -1037,7 +1037,13 @@ body.me-show-markers.p0-readonly .editing>.md-marker{opacity:.36!important}
 .plugin-selfcheck-state{font-size:12px;font-weight:600;border-radius:999px;padding:1px 8px}
 .plugin-selfcheck-state.ok{color:#1a7f37;background:rgba(26,127,55,.12)}
 .plugin-selfcheck-state.bad{color:#c0392b;background:rgba(192,57,43,.12)}
-.plugin-selfcheck-list{margin:0;padding-left:18px;font-size:12px;color:#c0392b;display:flex;flex-direction:column;gap:3px}
+.plugin-selfcheck-list{margin:0;padding-left:18px;font-size:12px;color:#c0392b;display:flex;flex-direction:column;gap:5px}
+.plugin-selfcheck-issue{display:flex;align-items:flex-start;gap:6px;flex-wrap:wrap}
+.plugin-selfcheck-msg{flex:1 1 220px;min-width:0;word-break:break-word}
+.plugin-selfcheck-actions{display:flex;gap:4px;flex:0 0 auto}
+.plugin-selfcheck-actions .psc-act{font-size:11px;line-height:1.5;padding:0 7px;border:1px solid var(--ui-border);border-radius:999px;background:var(--ui-bg);color:var(--ui-text);cursor:pointer}
+.plugin-selfcheck-actions .psc-act:hover{background:var(--ui-hover)}
+.plugin-selfcheck-actions .psc-act[data-selfcheck-disable]{color:#c0392b;border-color:rgba(192,57,43,.4)}
 @media(max-width:620px){.plugin-settings-fields{grid-template-columns:1fr}}
 
 /* 通用围栏渲染块：插件注册的 markmap / wavedrom / chart 等 */
@@ -1470,7 +1476,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.54";
+  var APP_VERSION = "2.9.55";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -20544,6 +20550,29 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }
     };
   }
+  var SEVERITY_LABEL = { error: "错误", warning: "警告" };
+  function formatPluginSelfCheckIssue(item) {
+    if (!item || typeof item !== "object") return "";
+    const sev = SEVERITY_LABEL[item.severity] || item.severity || "问题";
+    const where = [];
+    if (item.pluginId) where.push("plugin=" + item.pluginId);
+    if (item.itemId) where.push("item=" + item.itemId);
+    return "[" + (item.code || "UNKNOWN") + "][" + sev + "] " + String(item.message || "") + (where.length ? "（" + where.join(", ") + "）" : "");
+  }
+  function formatPluginSelfCheck(result, meta = {}) {
+    const res = result && typeof result === "object" ? result : { ok: true, issues: [], summary: {} };
+    const s = res.summary || {};
+    const issues = Array.isArray(res.issues) ? res.issues : [];
+    const head = "MarkEditor 插件入口自检" + (meta.version ? " v" + meta.version : "");
+    const counts = "插件 " + (s.plugins || 0) + " / 菜单插件 " + (s.menuPlugins || 0) + " / 菜单项 " + (s.menuItems || 0) + " / 命令 " + (s.commands || 0);
+    const verdict = res.ok ? "结论：通过（0 个问题）" : "结论：发现 " + issues.length + " 个问题";
+    const lines = [head, counts, verdict];
+    if (meta.at) lines.push("时间：" + meta.at);
+    if (meta.version) lines.push("版本：" + meta.version);
+    if (issues.length) lines.push("");
+    for (const item of issues) lines.push("- " + formatPluginSelfCheckIssue(item));
+    return lines.join("\n");
+  }
 
   // src/modules/plugins/self-check-runtime.js
   function runPluginSelfCheck() {
@@ -20572,13 +20601,62 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     } catch (e) {
     }
   }
+  function copyDiagnostics(text2, label) {
+    return copyText(String(text2 == null ? "" : text2)).then(() => {
+      try {
+        toast("已复制" + (label || "诊断信息"), 2400);
+      } catch (e) {
+      }
+      return true;
+    }).catch(() => {
+      try {
+        toast("复制失败，请手动选择文本", 3e3);
+      } catch (e) {
+      }
+      return false;
+    });
+  }
+  function reportText(result) {
+    return formatPluginSelfCheck(result, { version: APP_VERSION, at: (/* @__PURE__ */ new Date()).toLocaleString() });
+  }
+  function bindIssueActions(box, root, res) {
+    for (const btn of $$("[data-selfcheck-disable]", box)) {
+      btn.onclick = () => {
+        const pluginId = btn.dataset.selfcheckDisable;
+        const ok = setPluginEnabled(pluginId, false);
+        const next = runPluginSelfCheck();
+        renderPluginSelfCheck(root, next);
+        const cb = $('#settings-plugins [data-plugin-id="' + pluginId + '"] [data-plugin-enabled]', root);
+        if (cb) cb.checked = false;
+        try {
+          toast(ok ? "已停用插件“" + pluginId + "”，自检已重新运行" : "插件“" + pluginId + "”停用失败", 3200);
+        } catch (e) {
+        }
+        return next;
+      };
+    }
+    for (const btn of $$("[data-selfcheck-copy]", box)) {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.selfcheckCopy);
+        const item = res.issues[idx];
+        if (!item) return Promise.resolve(false);
+        const text2 = reportText({ ok: false, issues: [item], summary: res.summary });
+        return copyDiagnostics(text2, "该问题的诊断信息");
+      };
+    }
+  }
   function renderPluginSelfCheck(root = document, result = null) {
     const box = $("#plugin-selfcheck", root);
     if (!box) return null;
     const res = result || runPluginSelfCheck();
     const s = res.summary;
     const state = res.ok ? "ok" : "issues";
-    box.innerHTML = '<div class="plugin-selfcheck-head"><strong>插件入口自检</strong><span class="plugin-selfcheck-state ' + (res.ok ? "ok" : "bad") + '" data-plugin-check-state="' + state + '">' + (res.ok ? "通过" : "发现 " + res.issues.length + " 个问题") + '</span><button type="button" class="btn" id="plugin-selfcheck-run">重新自检</button></div><div class="easy-hint" data-plugin-check-summary>检查 ' + s.plugins + " 个插件 / " + s.menuPlugins + " 个菜单插件 / " + s.menuItems + " 个菜单项 / " + s.commands + " 条命令</div>" + (res.issues.length ? '<ul class="plugin-selfcheck-list">' + res.issues.map((item) => '<li class="plugin-selfcheck-issue" data-code="' + escapeAttr(item.code) + '" data-severity="' + escapeAttr(item.severity) + '">' + escapeHtml(item.message) + "</li>").join("") + "</ul>" : "");
+    const plugins3 = listPlugins();
+    const canDisable = (id) => {
+      const plugin = plugins3.find((p) => p.id === id);
+      return !!plugin && plugin.enabled !== false && plugin.status !== "disabled";
+    };
+    box.innerHTML = '<div class="plugin-selfcheck-head"><strong>插件入口自检</strong><span class="plugin-selfcheck-state ' + (res.ok ? "ok" : "bad") + '" data-plugin-check-state="' + state + '">' + (res.ok ? "通过" : "发现 " + res.issues.length + " 个问题") + '</span><button type="button" class="btn" id="plugin-selfcheck-copy" aria-label="复制全部诊断信息">复制全部</button><button type="button" class="btn" id="plugin-selfcheck-run" aria-label="重新运行插件入口自检">重新自检</button></div><div class="easy-hint" data-plugin-check-summary>检查 ' + s.plugins + " 个插件 / " + s.menuPlugins + " 个菜单插件 / " + s.menuItems + " 个菜单项 / " + s.commands + " 条命令</div>" + (res.issues.length ? '<ul class="plugin-selfcheck-list">' + res.issues.map((item, idx) => '<li class="plugin-selfcheck-issue" data-code="' + escapeAttr(item.code) + '" data-severity="' + escapeAttr(item.severity) + '"><span class="plugin-selfcheck-msg">' + escapeHtml(item.message) + '</span><span class="plugin-selfcheck-actions">' + (item.pluginId && canDisable(item.pluginId) ? '<button type="button" class="psc-act" data-selfcheck-disable="' + escapeAttr(item.pluginId) + '" aria-label="停用插件 ' + escapeAttr(item.pluginId) + '">停用插件</button>' : "") + '<button type="button" class="psc-act" data-selfcheck-copy="' + idx + '" aria-label="复制该问题的诊断信息">复制</button></span></li>').join("") + "</ul>" : "");
     const btn = box.querySelector("#plugin-selfcheck-run");
     if (btn) btn.onclick = () => {
       const next = runPluginSelfCheck();
@@ -20591,6 +20669,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       } else notifyIssues(next, "插件入口自检发现 ");
       return next;
     };
+    const copyAll = box.querySelector("#plugin-selfcheck-copy");
+    if (copyAll) copyAll.onclick = () => copyDiagnostics(reportText(res), "全部诊断信息");
+    bindIssueActions(box, root, res);
     return res;
   }
   function openPluginSelfCheck() {

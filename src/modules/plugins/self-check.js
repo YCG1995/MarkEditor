@@ -134,3 +134,32 @@ export function checkPluginEntries(input = {}) {
     },
   };
 }
+
+/* 诊断文案：单条与整份报告都用同一套格式，方便用户直接贴到 issue 里。 */
+const SEVERITY_LABEL = { error: '错误', warning: '警告' };
+
+export function formatPluginSelfCheckIssue(item) {
+  if (!item || typeof item !== 'object') return '';
+  const sev = SEVERITY_LABEL[item.severity] || item.severity || '问题';
+  const where = [];
+  if (item.pluginId) where.push('plugin=' + item.pluginId);
+  if (item.itemId) where.push('item=' + item.itemId);
+  return '[' + (item.code || 'UNKNOWN') + '][' + sev + '] ' + String(item.message || '') +
+    (where.length ? '（' + where.join(', ') + '）' : '');
+}
+
+export function formatPluginSelfCheck(result, meta = {}) {
+  const res = result && typeof result === 'object' ? result : { ok: true, issues: [], summary: {} };
+  const s = res.summary || {};
+  const issues = Array.isArray(res.issues) ? res.issues : [];
+  const head = 'MarkEditor 插件入口自检' + (meta.version ? ' v' + meta.version : '');
+  const counts = '插件 ' + (s.plugins || 0) + ' / 菜单插件 ' + (s.menuPlugins || 0) +
+    ' / 菜单项 ' + (s.menuItems || 0) + ' / 命令 ' + (s.commands || 0);
+  const verdict = res.ok ? '结论：通过（0 个问题）' : '结论：发现 ' + issues.length + ' 个问题';
+  const lines = [head, counts, verdict];
+  if (meta.at) lines.push('时间：' + meta.at);
+  if (meta.version) lines.push('版本：' + meta.version);
+  if (issues.length) lines.push('');
+  for (const item of issues) lines.push('- ' + formatPluginSelfCheckIssue(item));
+  return lines.join('\n');
+}

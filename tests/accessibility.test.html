@@ -159,6 +159,15 @@ async function run(){
     ok('插件自检区域 role=status',pcheck&&pcheck.getAttribute('role')==='status',pcheck&&pcheck.getAttribute('role'));
     ok('插件自检区域 aria-live=polite',pcheck&&pcheck.getAttribute('aria-live')==='polite',pcheck&&pcheck.getAttribute('aria-live'));
     ok('插件自检区域有可读名称',pcheck&&!!pcheck.getAttribute('aria-label'),pcheck&&pcheck.getAttribute('aria-label'));
+    const copyAllBtn=d.querySelector('#plugin-selfcheck-copy'),rerunBtn=d.querySelector('#plugin-selfcheck-run');
+    ok('自检复制按钮有可读名称',copyAllBtn&&(copyAllBtn.getAttribute('aria-label')||'').length>0,copyAllBtn&&copyAllBtn.getAttribute('aria-label'));
+    ok('自检重新运行按钮有可读名称',rerunBtn&&(rerunBtn.getAttribute('aria-label')||'').length>0,rerunBtn&&rerunBtn.getAttribute('aria-label'));
+    w.ME.registerPlugin({id:'a11y-selfcheck-bad',name:'无障碍测试坏插件',activate(){throw new Error('a11y boom');}});
+    w.ME.openSettings();await frame();
+    const issueBtns=Array.from(d.querySelectorAll('#plugin-selfcheck .plugin-selfcheck-issue button'));
+    ok('自检问题处置按钮 type=button',issueBtns.length>0&&issueBtns.every(b=>b.getAttribute('type')==='button'),issueBtns.length);
+    ok('自检问题处置按钮均有 aria-label',issueBtns.length>0&&issueBtns.every(b=>(b.getAttribute('aria-label')||'').length>0),issueBtns.map(b=>b.getAttribute('aria-label')).join(','));
+    w.ME.unregisterPlugin('a11y-selfcheck-bad');
     d.querySelector('#settings-modal').classList.remove('show');
     const cmdk=d.querySelector('#cmdk');
     ok('命令面板 role=dialog',cmdk&&cmdk.getAttribute('role')==='dialog');

@@ -835,6 +835,42 @@ async function run(){
     q('#settings-modal').classList.remove('show');
   });
 
+  test('自检处置','停用插件与复制诊断','自检问题 → 停用插件 → 复制诊断',async()=>{
+    const disableId=A.registerPlugin({id:'jc-handle-bad',name:'待停用插件',activate(){throw new Error('handle boom');}});
+    A.openSettings();await settle();
+    const issue=q('#plugin-selfcheck .plugin-selfcheck-issue');
+    eq('自检处置','问题条目渲染停用按钮','data-selfcheck-disable','jc-handle-bad',issue&&issue.querySelector('[data-selfcheck-disable]')&&issue.querySelector('[data-selfcheck-disable]').dataset.selfcheckDisable||'-');
+    eq('自检处置','停用按钮有可读名称','aria-label','停用插件 jc-handle-bad',issue&&issue.querySelector('[data-selfcheck-disable]')&&issue.querySelector('[data-selfcheck-disable]').getAttribute('aria-label')||'-');
+    eq('自检处置','停用按钮 type=button','type','button',issue&&issue.querySelector('[data-selfcheck-disable]')&&issue.querySelector('[data-selfcheck-disable]').getAttribute('type')||'-');
+    await withClipboard(async clip=>{
+      q('#plugin-selfcheck-copy').click();await settle();
+      eq('自检处置','复制全部写入剪贴板','写入次数','1',String(clip.copies));
+      eq('自检处置','复制内容含结论行','含结论','true',String(clip.text.includes('结论：发现')));
+      eq('自检处置','复制内容含问题 code','含 PLUGIN_ERROR','true',String(clip.text.includes('[PLUGIN_ERROR]')));
+      eq('自检处置','复制内容含插件 id','含 plugin=jc-handle-bad','true',String(clip.text.includes('plugin=jc-handle-bad')));
+      eq('自检处置','复制全部弹出提示','toast','true',String(qa('#toast-wrap .toast').some(x=>x.textContent.includes('已复制全部诊断信息'))));
+      clearToasts();
+      const oneBtn=q('#plugin-selfcheck .plugin-selfcheck-issue [data-selfcheck-copy]');
+      eq('自检处置','单条复制按钮存在','存在','true',String(!!oneBtn));
+      oneBtn.click();await settle();
+      eq('自检处置','单条复制只含一条问题','条数','1',String((clip.text.match(/^- /gm)||[]).length));
+      eq('自检处置','单条复制弹出提示','toast','true',String(qa('#toast-wrap .toast').some(x=>x.textContent.includes('已复制该问题的诊断信息'))));
+    });
+    clearToasts();
+    q('#plugin-selfcheck [data-selfcheck-disable]').click();await settle();
+    eq('自检处置','停用后插件状态为 disabled','status','disabled',A.getPlugin(disableId)&&A.getPlugin(disableId).status||'-');
+    eq('自检处置','停用后自检状态恢复通过','state','ok',q('#plugin-selfcheck [data-plugin-check-state]')&&q('#plugin-selfcheck [data-plugin-check-state]').dataset.pluginCheckState||'-');
+    eq('自检处置','停用后问题列表清空','条数','0',String(qa('#plugin-selfcheck .plugin-selfcheck-issue').length));
+    const enableBox=q('#settings-plugins [data-plugin-id="jc-handle-bad"] [data-plugin-enabled]');
+    eq('自检处置','设置面板启用复选框同步取消','checked','false',enableBox?String(enableBox.checked):'missing');
+    eq('自检处置','停用后弹出提示','toast','true',String(qa('#toast-wrap .toast').some(x=>x.textContent.includes('已停用插件“jc-handle-bad”'))));
+    eq('自检处置','停用后不再列入启用插件','enabled','false',String(A.getPlugin(disableId)&&A.getPlugin(disableId).enabled));
+    A.unregisterPlugin(disableId);
+    clearToasts();
+    q('#settings-modal').classList.remove('show');
+    eq('自检处置','清理后自检通过','ok',true,A.runPluginSelfCheck().ok);
+  });
+
   test('多标签流程','标签右键关闭右侧/其他/全部','标签右键 → 关闭右侧 → 关闭其他 → 关闭全部',async()=>{
     resetOne('tab-0.md','# 0');
     for(let i=1;i<=3;i++)addSavedTab('tab-'+i+'.md','# '+i);
