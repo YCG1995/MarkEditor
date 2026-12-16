@@ -3424,6 +3424,84 @@ function tabSig(){
     closeUI();
   });
 
+  test('右键菜单键盘','编辑器右键菜单：role/方向键/Esc 回焦/Enter 执行','Shift+F10 打开 → Home/End/↓ → Esc；选中 hello → Enter 执行加粗',async()=>{
+    closeUI();load('hello world');await settle();
+    const menu=q('#ctx-menu');
+    eq('右键菜单键盘','菜单声明 role=menu','读 #ctx-menu 属性','menu',menu.getAttribute('role'));
+    eq('右键菜单键盘','菜单有可读名称','aria-label','编辑器右键菜单',menu.getAttribute('aria-label'));
+    const selectStr=str=>{const walker=D.createTreeWalker(editor,W.NodeFilter.SHOW_TEXT);let n;while(n=walker.nextNode()){const i=n.nodeValue.indexOf(str);if(i>=0){const r=D.createRange();r.setStart(n,i);r.setEnd(n,i+str.length);const s=W.getSelection();s.removeAllRanges();s.addRange(r);return true;}}return false;};
+    ok('右键菜单键盘','选中 hello 文本','Range 选中 hello',selectStr('hello'),'selection='+String(W.getSelection()).slice(0,24));
+    editor.focus();
+    keydown(editor,'F10',{shiftKey:true});await settle();
+    const items=qa('#ctx-menu button.mi');
+    eq('右键菜单键盘','Shift+F10 打开右键菜单','#ctx-menu.show','true',String(menu.classList.contains('show')));
+    eq('右键菜单键盘','所有项声明 role=menuitem','逐项统计',items.length+'/'+items.length,items.filter(x=>x.getAttribute('role')==='menuitem').length+'/'+items.length);
+    eq('右键菜单键盘','分隔线声明 role=separator','separator 数=分隔线数',String(menu.querySelectorAll('.mi-sep').length),String(menu.querySelectorAll('[role="separator"]').length));
+    eq('右键菜单键盘','打开后焦点落在首项','activeElement.dataset.cmd','bold',D.activeElement&&D.activeElement.dataset?D.activeElement.dataset.cmd:'-');
+    keydown(D.activeElement,'ArrowDown');await settle();
+    eq('右键菜单键盘','↓ 移到下一项','activeElement.dataset.cmd','italic',D.activeElement&&D.activeElement.dataset?D.activeElement.dataset.cmd:'-');
+    keydown(D.activeElement,'End');await settle();
+    eq('右键菜单键盘','End 跳到末项','activeElement=末项','true',String(D.activeElement===items[items.length-1]));
+    keydown(D.activeElement,'Home');await settle();
+    eq('右键菜单键盘','Home 回到首项','activeElement.dataset.cmd','bold',D.activeElement&&D.activeElement.dataset?D.activeElement.dataset.cmd:'-');
+    keydown(D.activeElement,'Enter');await settle();
+    eq('右键菜单键盘','Enter 执行首项（加粗）','mdTail()','**hello** world',mdTail());
+    eq('右键菜单键盘','执行后菜单关闭','#ctx-menu.show','false',String(menu.classList.contains('show')));
+    eq('右键菜单键盘','执行后焦点回到编辑器','activeElement.id','editor',D.activeElement&&D.activeElement.id);
+    // 鼠标右键打开同样把焦点送到首项；Esc 关闭并把焦点还给编辑器
+    selectStr('world');editor.focus();
+    editor.dispatchEvent(contextmenuEvent());await settle();
+    eq('右键菜单键盘','鼠标右键打开也聚焦首项','activeElement.dataset.cmd','bold',D.activeElement&&D.activeElement.dataset?D.activeElement.dataset.cmd:'-');
+    keydown(D.activeElement,'Escape');await settle();
+    eq('右键菜单键盘','Esc 关闭右键菜单','#ctx-menu.show','false',String(menu.classList.contains('show')));
+    eq('右键菜单键盘','Esc 后焦点回到编辑器','activeElement.id','editor',D.activeElement&&D.activeElement.id);
+    // ContextMenu 键等价于 Shift+F10；Tab 关闭菜单并回焦
+    keydown(editor,'ContextMenu');await settle();
+    eq('右键菜单键盘','ContextMenu 键打开菜单','#ctx-menu.show','true',String(menu.classList.contains('show')));
+    keydown(D.activeElement,'Tab');await settle();
+    eq('右键菜单键盘','Tab 关闭菜单','#ctx-menu.show','false',String(menu.classList.contains('show')));
+    eq('右键菜单键盘','Tab 后焦点回到编辑器','activeElement.id','editor',D.activeElement&&D.activeElement.id);
+  });
+
+  test('选区工具栏键盘','选区浮动工具栏：role/Alt+F10/方向键/Esc','选中 hello → Alt+F10 → → / End / Home → Enter → Esc',async()=>{
+    closeUI();load('hello world');await settle();
+    const tb=q('#sel-toolbar');
+    eq('选区工具栏键盘','工具栏声明 role=toolbar','读 #sel-toolbar 属性','toolbar',tb.getAttribute('role'));
+    eq('选区工具栏键盘','工具栏有可读名称','aria-label','选区格式工具栏',tb.getAttribute('aria-label'));
+    eq('选区工具栏键盘','工具栏声明快捷键 Alt+F10','aria-keyshortcuts','Alt+F10',tb.getAttribute('aria-keyshortcuts'));
+    const selectStr=str=>{const walker=D.createTreeWalker(editor,W.NodeFilter.SHOW_TEXT);let n;while(n=walker.nextNode()){const i=n.nodeValue.indexOf(str);if(i>=0){const r=D.createRange();r.setStart(n,i);r.setEnd(n,i+str.length);const s=W.getSelection();s.removeAllRanges();s.addRange(r);return true;}}return false;};
+    ok('选区工具栏键盘','选中 hello 文本','Range 选中 hello',selectStr('hello'),'selection='+String(W.getSelection()).slice(0,24));
+    D.dispatchEvent(new W.Event('selectionchange'));await sleep(80);await settle();
+    eq('选区工具栏键盘','选中文本后工具栏显示','#sel-toolbar.show','true',String(tb.classList.contains('show')));
+    const btns=qa('#sel-toolbar .sel-btn');
+    eq('选区工具栏键盘','8 个格式按钮','.sel-btn 数量','8',String(btns.length));
+    eq('选区工具栏键盘','按钮均声明 type=button','逐项统计',btns.length+'/'+btns.length,btns.filter(b=>b.getAttribute('type')==='button').length+'/'+btns.length);
+    eq('选区工具栏键盘','加粗按钮有可读名称（含快捷键）','aria-label','加粗（Ctrl+B）',(q('#sel-toolbar .sel-btn[data-cmd="bold"]')||{getAttribute:()=>''}).getAttribute('aria-label'));
+    eq('选区工具栏键盘','分隔线声明 role=separator','separator 数','1',String(tb.querySelectorAll('[role="separator"]').length));
+    editor.focus();
+    keydown(editor,'F10',{altKey:true});await settle();
+    eq('选区工具栏键盘','Alt+F10 聚焦首按钮','activeElement.dataset.cmd','bold',D.activeElement&&D.activeElement.dataset?D.activeElement.dataset.cmd:'-');
+    keydown(D.activeElement,'ArrowRight');await settle();
+    eq('选区工具栏键盘','→ 移到下一按钮','activeElement.dataset.cmd','italic',D.activeElement&&D.activeElement.dataset?D.activeElement.dataset.cmd:'-');
+    const visBtns=btns.filter(b=>b.offsetParent!==null);
+    keydown(D.activeElement,'End');await settle();
+    eq('选区工具栏键盘','End 跳到末个可见按钮','activeElement.dataset.cmd',visBtns[visBtns.length-1].dataset.cmd,D.activeElement&&D.activeElement.dataset?D.activeElement.dataset.cmd:'-');
+    keydown(D.activeElement,'Home');await settle();
+    eq('选区工具栏键盘','Home 回到首按钮','activeElement.dataset.cmd','bold',D.activeElement&&D.activeElement.dataset?D.activeElement.dataset.cmd:'-');
+    keydown(D.activeElement,'Enter');await settle();
+    eq('选区工具栏键盘','Enter 执行加粗','mdTail()','**hello** world',mdTail());
+    eq('选区工具栏键盘','执行后焦点回到编辑器','activeElement.id','editor',D.activeElement&&D.activeElement.id);
+    // Esc 收起并回焦
+    closeUI();load('hello world');await settle();
+    ok('选区工具栏键盘','重新选中 hello 文本','Range 选中 hello',selectStr('hello'),'selection='+String(W.getSelection()).slice(0,24));
+    D.dispatchEvent(new W.Event('selectionchange'));await sleep(80);await settle();
+    eq('选区工具栏键盘','重新选中后工具栏再次显示','#sel-toolbar.show','true',String(tb.classList.contains('show')));
+    editor.focus();keydown(editor,'F10',{altKey:true});await settle();
+    keydown(D.activeElement,'Escape');await settle();
+    eq('选区工具栏键盘','Esc 收起工具栏','#sel-toolbar.show','false',String(tb.classList.contains('show')));
+    eq('选区工具栏键盘','Esc 后焦点回到编辑器','activeElement.id','editor',D.activeElement&&D.activeElement.id);
+  });
+
   test('移动端菜单','390×844 下列宽菜单不产生内部滚动','iframe 缩到手机尺寸 → 文件 / 编辑 / 视图菜单',async()=>{
     const oldStyle=F.getAttribute('style')||'';
     F.style.width='390px';F.style.height='844px';

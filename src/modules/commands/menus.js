@@ -1,5 +1,5 @@
 /* 菜单、最近记录与选区浮动工具栏：与命令实现解耦。 */
-import { $, $$, State, editor, escapeHtml, toast, log, warnLog, ensureHandlePermission, recentAll, recentDelete, recentPut, lsSet, confirmDiscard } from '../core.js';
+import { $, $$, State, editor, editorHost, escapeHtml, toast, log, warnLog, ensureHandlePermission, recentAll, recentDelete, recentPut, lsSet, confirmDiscard } from '../core.js';
 import { CmdMap, hotLabel } from './registry.js';
 import { THEMES, setTheme } from './settings.js';
 import { openMdFile, refreshFileTree, switchSidebarPane, cancelPendingWorkspaceRestore } from '../io.js';
@@ -268,15 +268,63 @@ export function refreshMenuChecks(){
 /* ---------- 选区浮动工具栏 ---------- */
 /* 导出为常量供静态门禁读取：每项 [命令id, 显示文本]，分隔符写 ['|']。改这里必须同步基线 surfaces.selectionToolbar。 */
 export const SEL_TOOLBAR=[['bold','B'],['italic','I'],['underline','U'],['strike','S'],['mark','≡'],['inlineCode','</>'],['|'],['link','↗'],['clearInline','⌫']];
+function selToolbarButtons(tb){
+  return Array.from(tb.querySelectorAll('.sel-btn')).filter(b=>b.offsetParent!==null);
+}
+export function focusSelToolbar(index=0){
+  const tb=$('#sel-toolbar');if(!tb||!tb.classList.contains('show'))return false;
+  const btns=selToolbarButtons(tb);if(!btns.length)return false;
+  const i=Math.max(0,Math.min(btns.length-1,index));
+  tb.querySelectorAll('.sel-btn').forEach(b=>{b.tabIndex=-1;});
+  const el=btns[i];el.tabIndex=0;
+  try{el.focus({preventScroll:true});}catch(e){el.focus();}
+  return true;
+}
 export function buildSelToolbar(){
   const tb=$('#sel-toolbar');
+  let firstButton=true;
   SEL_TOOLBAR.forEach(d=>{
-    if(d[0]==='|'){const s=document.createElement('div');s.className='sel-sep';tb.appendChild(s);return;}
-    const b=document.createElement('button');b.className='sel-btn';b.textContent=d[1];b.title=CmdMap[d[0]].title;b.dataset.cmd=d[0];
+    if(d[0]==='|'){const s=document.createElement('div');s.className='sel-sep';s.setAttribute('role','separator');s.setAttribute('aria-orientation','vertical');tb.appendChild(s);return;}
+    const c=CmdMap[d[0]];
+    const b=document.createElement('button');b.type='button';b.className='sel-btn';b.textContent=d[1];b.title=c.title;
+    const hot=c.hot?('（'+hotLabel(c.hot)+'）'):'';
+    b.setAttribute('aria-label',c.title+hot);
+    b.dataset.cmd=d[0];b.tabIndex=firstButton?0:-1;firstButton=false;
     b.addEventListener('mousedown',e=>e.preventDefault());
-    b.addEventListener('click',()=>{emit('history:update-view');CmdMap[d[0]].run();emit('history:commit','struct');});
+    b.addEventListener('click',()=>{
+      emit('history:update-view');CmdMap[d[0]].run();emit('history:commit','struct');
+      // 键盘激活（焦点在工具栏内）后把焦点还给编辑器；鼠标点击因 mousedown 阻止默认，本来就还在编辑器
+      if(tb.contains(document.activeElement)){try{editor.focus({preventScroll:true});}catch(e){editor.focus();}}
+    });
     tb.appendChild(b);
   });
+  tb.addEventListener('keydown',e=>{
+    const btns=selToolbarButtons(tb);if(!btns.length)return;
+    const i=btns.indexOf(document.activeElement);
+    const k=e.key;
+    if(k==='Escape'||k==='Tab'){
+      e.preventDefault();e.stopPropagation();
+      tb.classList.remove('show');
+      try{editor.focus({preventScroll:true});}catch(err){editor.focus();}
+      return;
+    }
+    if(k==='ArrowRight'||k==='ArrowDown'){e.preventDefault();e.stopPropagation();focusSelToolbar(i<0?0:Math.min(btns.length-1,i+1));return;}
+    if(k==='ArrowLeft'||k==='ArrowUp'){e.preventDefault();e.stopPropagation();focusSelToolbar(i<0?btns.length-1:Math.max(0,i-1));return;}
+    if(k==='Home'){e.preventDefault();e.stopPropagation();focusSelToolbar(0);return;}
+    if(k==='End'){e.preventDefault();e.stopPropagation();focusSelToolbar(btns.length-1);return;}
+    if(k==='Enter'||k===' '){if(i>=0){e.preventDefault();e.stopPropagation();btns[i].click();}return;}
+  });
+  // 键盘进入工具栏：选中文本且工具栏显示时按 Alt+F10 聚焦首按钮；方向键 roving，Esc/Tab 收起并回焦编辑器。
+  if(!tb.dataset.kbdBound){
+    tb.dataset.kbdBound='1';
+    // 绑在稳定的 editorHost 上：切标签时 #editor 根节点会被换掉，绑 editor 会丢失监听
+    editorHost.addEventListener('keydown',e=>{
+      if(e.key==='F10'&&e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){
+        const bar=$('#sel-toolbar');
+        if(bar&&bar.classList.contains('show')){e.preventDefault();e.stopPropagation();focusSelToolbar(0);}
+      }
+    });
+  }
 }
 export function updateSelToolbar(){
   const tb=$('#sel-toolbar');

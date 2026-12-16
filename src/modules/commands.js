@@ -501,7 +501,7 @@ document.addEventListener('mousedown',e=>{
   const t=e.target;
   if(!t.closest('.menu-root'))closeMenus();
   if(!t.closest('.mi-sub'))closeSubmenus();
-  if(!t.closest('#ctx-menu'))$('#ctx-menu').classList.remove('show');
+  if(!t.closest('#ctx-menu'))closeEditorContextMenu(false);
   if(!t.closest('#img-ctx-menu'))$('#img-ctx-menu').classList.remove('show');
   if(!t.closest('#file-ctx-menu')&&!t.closest('#file-tree .tree-row'))hideFileContextMenu();
 });
@@ -539,29 +539,121 @@ $('#cmdk').addEventListener('mousedown',e=>{if(e.target.id==='cmdk')e.target.cla
 $('#file-search-input').addEventListener('input',()=>{fileSearchReset();(currentFileSearchMode()==='quick'?quickSearchInput:globalSearchInput)();});
 $('#file-search').addEventListener('keydown',e=>{if(e.key==='Escape')$('#file-search').classList.remove('show');else if(e.key==='ArrowDown'){e.preventDefault();fileSearchMove(1);paintWorkspaceSearch();}else if(e.key==='ArrowUp'){e.preventDefault();fileSearchMove(-1);paintWorkspaceSearch();}else if(e.key==='Enter'){e.preventDefault();openWorkspaceSelected();}});
 $('#file-search').addEventListener('mousedown',e=>{if(e.target.id==='file-search')e.currentTarget.classList.remove('show');});
-editorHost.addEventListener('contextmenu',e=>{
-  e.preventDefault();const m=$('#ctx-menu');
-  m.innerHTML='';contextMenuItems('editor',CTX).forEach(entry=>{if(entry==='-'){m.insertAdjacentHTML('beforeend','<div class="mi-sep"></div>');return;}
+/* ---------- 编辑器右键菜单：ARIA menu + 键盘可达 ---------- */
+let ctxMenuReturnFocus=null;
+function ctxMenuButtons(m){return Array.from(m.querySelectorAll('button.mi'));}
+function focusCtxMenuItem(m,index){
+  const items=ctxMenuButtons(m);if(!items.length)return;
+  const i=Math.max(0,Math.min(items.length-1,index));
+  items.forEach(el=>{el.tabIndex=-1;});
+  const el=items[i];el.tabIndex=0;
+  try{el.focus({preventScroll:true});}catch(e){el.focus();}
+}
+function closeEditorContextMenu(restoreFocus){
+  const m=$('#ctx-menu');if(!m)return;
+  const wasOpen=m.classList.contains('show');
+  m.classList.remove('show');
+  const target=ctxMenuReturnFocus;ctxMenuReturnFocus=null;
+  if(restoreFocus&&wasOpen){
+    const dest=(target&&document.contains(target)&&typeof target.focus==='function')?target:editor;
+    try{dest.focus({preventScroll:true});}catch(e){try{dest.focus();}catch(err){}}
+  }
+}
+/* Shift+F10 / ContextMenu 键没有鼠标坐标：以选区（或光标所在块）的矩形为锚点，再用和鼠标一致的视口夹取。 */
+function editorCaretPoint(){
+  const sel=getSelection();
+  let r=null;
+  if(sel&&sel.rangeCount){
+    const range=sel.getRangeAt(0);
+    try{r=range.getBoundingClientRect();}catch(e){}
+    if(!r||(!r.width&&!r.height)){
+      const rects=range.getClientRects&&range.getClientRects();
+      if(rects&&rects.length)r=rects[rects.length-1];
+    }
+  }
+  if(!r||(!r.width&&!r.height&&!r.top&&!r.left)){
+    const b=activeBlock();if(b)r=b.getBoundingClientRect();
+  }
+  if(!r||(!r.width&&!r.height&&!r.top&&!r.left)){
+    const er=editor.getBoundingClientRect();
+    r={left:er.left+24,top:er.top+24,right:er.left+24,bottom:er.top+24,width:0,height:0};
+  }
+  return {x:Math.round(r.left+Math.min(12,(r.width||0)/2)),y:Math.round(r.bottom||r.top)};
+}
+function openEditorContextMenu(x,y,opts){
+  const m=$('#ctx-menu');if(!m)return;
+  const viaKeyboard=!!(opts&&opts.viaKeyboard);
+  const ae=document.activeElement;
+  ctxMenuReturnFocus=(ae&&ae!==document.body&&!m.contains(ae))?ae:editor;
+  m.innerHTML='';
+  contextMenuItems('editor',CTX).forEach(entry=>{
+    if(entry==='-'){
+      const sep=document.createElement('div');sep.className='mi-sep';sep.setAttribute('role','separator');
+      m.appendChild(sep);return;
+    }
     const plugin=typeof entry==='object'&&entry?entry:null;
     const c=plugin?(plugin.command?CmdMap[plugin.command]:null):CmdMap[entry];
     if(!c&&!(plugin&&plugin.run))return;
     const label=c?c.title:(plugin.label||'');
-    const b=document.createElement('button');b.className='mi'+(plugin&&plugin.danger?' danger':'');
+    const b=document.createElement('button');b.type='button';b.className='mi'+(plugin&&plugin.danger?' danger':'');
+    b.setAttribute('role','menuitem');b.tabIndex=-1;
+    if(c)b.dataset.cmd=c.id;
     b.dataset.menuId=plugin?plugin.id:'';
     b.innerHTML='<span>'+escapeHtml(label)+'</span><span class="mi-k">'+(c&&c.hot?escapeHtml(hotLabel(c.hot)):'')+'</span>';
     // 与菜单栏一致：mousedown 不抢编辑器焦点/选区；执行前刷新当前帧视图，撤销才能回到右键位置而不是上一次编辑处
     b.addEventListener('mousedown',ev=>ev.preventDefault());
-    b.onclick=async()=>{m.classList.remove('show');updateCurrentHistoryView();
+    b.onclick=async()=>{
+      const restoreTo=ctxMenuReturnFocus;
+      closeEditorContextMenu(false);
+      updateCurrentHistoryView();
       if(c)c.run();else if(plugin&&plugin.run)await plugin.run({editor,context:'editor'});
-      if(!c||(c.id!=='undo'&&c.id!=='redo'))commitHistory('struct');};m.appendChild(b);});
+      if(!c||(c.id!=='undo'&&c.id!=='redo'))commitHistory('struct');
+      // 键盘激活后焦点停在已隐藏的菜单按钮上；命令自己没接管焦点（如没打开弹窗）时还给编辑器
+      const now=document.activeElement;
+      if(!now||now===document.body||m.contains(now)){
+        const dest=(restoreTo&&document.contains(restoreTo)&&typeof restoreTo.focus==='function')?restoreTo:editor;
+        try{dest.focus({preventScroll:true});}catch(e){try{dest.focus();}catch(err){}}
+      }
+    };
+    m.appendChild(b);
+  });
   m.classList.add('show');
   // 菜单项较多时用双列压缩高度；再按真实尺寸夹取到视口内，避免在屏幕下方右键时越界。
   m.classList.toggle('two-col',m.querySelectorAll('.mi').length>=10);
   m.style.left='0px';m.style.top='0px';
   const mr=m.getBoundingClientRect();
-  const left=Math.max(8,Math.min(e.clientX,window.innerWidth-mr.width-8));
-  const top=Math.max(8,Math.min(e.clientY,window.innerHeight-mr.height-8));
+  const left=Math.max(8,Math.min(x,window.innerWidth-mr.width-8));
+  const top=Math.max(8,Math.min(y,window.innerHeight-mr.height-8));
   m.style.left=left+'px';m.style.top=top+'px';
+  const items=ctxMenuButtons(m);
+  if(items.length){items[0].tabIndex=0;focusCtxMenuItem(m,0);}
+  void viaKeyboard;
+}
+editorHost.addEventListener('contextmenu',e=>{
+  e.preventDefault();
+  let x=e.clientX,y=e.clientY;
+  if(x===0&&y===0){const pt=editorCaretPoint();x=pt.x;y=pt.y;}
+  openEditorContextMenu(x,y);
+});
+editorHost.addEventListener('keydown',e=>{
+  if(e.isComposing)return;
+  if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){
+    e.preventDefault();e.stopPropagation();
+    const pt=editorCaretPoint();
+    openEditorContextMenu(pt.x,pt.y,{viaKeyboard:true});
+  }
+});
+$('#ctx-menu').addEventListener('keydown',e=>{
+  const m=e.currentTarget,items=ctxMenuButtons(m);
+  if(!items.length)return;
+  const i=items.indexOf(document.activeElement);
+  const k=e.key;
+  if(k==='Escape'||k==='Tab'){e.preventDefault();e.stopPropagation();closeEditorContextMenu(true);return;}
+  if(k==='ArrowDown'){e.preventDefault();e.stopPropagation();focusCtxMenuItem(m,i<0?0:Math.min(items.length-1,i+1));return;}
+  if(k==='ArrowUp'){e.preventDefault();e.stopPropagation();focusCtxMenuItem(m,i<0?items.length-1:Math.max(0,i-1));return;}
+  if(k==='Home'){e.preventDefault();e.stopPropagation();focusCtxMenuItem(m,0);return;}
+  if(k==='End'){e.preventDefault();e.stopPropagation();focusCtxMenuItem(m,items.length-1);return;}
+  if((k==='Enter'||k===' ')&&i>=0){e.preventDefault();e.stopPropagation();items[i].click();return;}
 });
 $('#outline-filter').addEventListener('input',refreshOutline);
 $('#outline-level').addEventListener('click',()=>{State.outlineMaxLevel=State.outlineMaxLevel===6?3:State.outlineMaxLevel===3?2:6;$('#outline-level').textContent='H'+State.outlineMaxLevel;refreshOutline();});

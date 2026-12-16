@@ -1177,9 +1177,9 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
 </div>
 
 <!-- 选择工具栏 -->
-<div id="sel-toolbar"></div>
+<div id="sel-toolbar" role="toolbar" aria-label="选区格式工具栏" aria-controls="editor" aria-keyshortcuts="Alt+F10"></div>
 <!-- 右键菜单 -->
-<div id="ctx-menu"></div>
+<div id="ctx-menu" role="menu" aria-label="编辑器右键菜单"></div>
 <div id="tab-ctx-menu" class="ctx-menu" role="menu" aria-label="标签页菜单"></div>
 
 <!-- 链接弹窗 -->
@@ -1460,7 +1460,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.51";
+  var APP_VERSION = "2.9.52";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -13684,6 +13684,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     fillAboutModal: () => fillAboutModal,
     findIdx: () => findIdx,
     findMatches: () => findMatches,
+    focusSelToolbar: () => focusSelToolbar,
     fuzzyMatch: () => fuzzyMatch,
     getHeadingOffsets: () => getHeadingOffsets,
     globalKeydown: () => globalKeydown,
@@ -21407,28 +21408,127 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     });
   }
   var SEL_TOOLBAR = [["bold", "B"], ["italic", "I"], ["underline", "U"], ["strike", "S"], ["mark", "≡"], ["inlineCode", "</>"], ["|"], ["link", "↗"], ["clearInline", "⌫"]];
+  function selToolbarButtons(tb) {
+    return Array.from(tb.querySelectorAll(".sel-btn")).filter((b) => b.offsetParent !== null);
+  }
+  function focusSelToolbar(index = 0) {
+    const tb = $("#sel-toolbar");
+    if (!tb || !tb.classList.contains("show")) return false;
+    const btns = selToolbarButtons(tb);
+    if (!btns.length) return false;
+    const i2 = Math.max(0, Math.min(btns.length - 1, index));
+    tb.querySelectorAll(".sel-btn").forEach((b) => {
+      b.tabIndex = -1;
+    });
+    const el = btns[i2];
+    el.tabIndex = 0;
+    try {
+      el.focus({ preventScroll: true });
+    } catch (e) {
+      el.focus();
+    }
+    return true;
+  }
   function buildSelToolbar() {
     const tb = $("#sel-toolbar");
+    let firstButton = true;
     SEL_TOOLBAR.forEach((d) => {
       if (d[0] === "|") {
         const s = document.createElement("div");
         s.className = "sel-sep";
+        s.setAttribute("role", "separator");
+        s.setAttribute("aria-orientation", "vertical");
         tb.appendChild(s);
         return;
       }
+      const c = CmdMap[d[0]];
       const b = document.createElement("button");
+      b.type = "button";
       b.className = "sel-btn";
       b.textContent = d[1];
-      b.title = CmdMap[d[0]].title;
+      b.title = c.title;
+      const hot = c.hot ? "（" + hotLabel(c.hot) + "）" : "";
+      b.setAttribute("aria-label", c.title + hot);
       b.dataset.cmd = d[0];
+      b.tabIndex = firstButton ? 0 : -1;
+      firstButton = false;
       b.addEventListener("mousedown", (e) => e.preventDefault());
       b.addEventListener("click", () => {
         emit("history:update-view");
         CmdMap[d[0]].run();
         emit("history:commit", "struct");
+        if (tb.contains(document.activeElement)) {
+          try {
+            editor.focus({ preventScroll: true });
+          } catch (e) {
+            editor.focus();
+          }
+        }
       });
       tb.appendChild(b);
     });
+    tb.addEventListener("keydown", (e) => {
+      const btns = selToolbarButtons(tb);
+      if (!btns.length) return;
+      const i2 = btns.indexOf(document.activeElement);
+      const k = e.key;
+      if (k === "Escape" || k === "Tab") {
+        e.preventDefault();
+        e.stopPropagation();
+        tb.classList.remove("show");
+        try {
+          editor.focus({ preventScroll: true });
+        } catch (err2) {
+          editor.focus();
+        }
+        return;
+      }
+      if (k === "ArrowRight" || k === "ArrowDown") {
+        e.preventDefault();
+        e.stopPropagation();
+        focusSelToolbar(i2 < 0 ? 0 : Math.min(btns.length - 1, i2 + 1));
+        return;
+      }
+      if (k === "ArrowLeft" || k === "ArrowUp") {
+        e.preventDefault();
+        e.stopPropagation();
+        focusSelToolbar(i2 < 0 ? btns.length - 1 : Math.max(0, i2 - 1));
+        return;
+      }
+      if (k === "Home") {
+        e.preventDefault();
+        e.stopPropagation();
+        focusSelToolbar(0);
+        return;
+      }
+      if (k === "End") {
+        e.preventDefault();
+        e.stopPropagation();
+        focusSelToolbar(btns.length - 1);
+        return;
+      }
+      if (k === "Enter" || k === " ") {
+        if (i2 >= 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          btns[i2].click();
+        }
+        return;
+      }
+    });
+    if (!tb.dataset.kbdBound) {
+      tb.dataset.kbdBound = "1";
+      editorHost.addEventListener("keydown", (e) => {
+        if (e.key === "F10" && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+          const bar = $("#sel-toolbar");
+          if (bar && bar.classList.contains("show")) {
+            e.preventDefault();
+            e.stopPropagation();
+            focusSelToolbar(0);
+          }
+        }
+      });
+    }
   }
   function updateSelToolbar() {
     const tb = $("#sel-toolbar");
@@ -23001,7 +23101,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       const t = e.target;
       if (!t.closest(".menu-root")) closeMenus();
       if (!t.closest(".mi-sub")) closeSubmenus();
-      if (!t.closest("#ctx-menu")) $("#ctx-menu").classList.remove("show");
+      if (!t.closest("#ctx-menu")) closeEditorContextMenu(false);
       if (!t.closest("#img-ctx-menu")) $("#img-ctx-menu").classList.remove("show");
       if (!t.closest("#file-ctx-menu") && !t.closest("#file-tree .tree-row")) hideFileContextMenu();
     });
@@ -23093,13 +23193,81 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     $("#file-search").addEventListener("mousedown", (e) => {
       if (e.target.id === "file-search") e.currentTarget.classList.remove("show");
     });
-    editorHost.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
+    let ctxMenuReturnFocus = null;
+    function ctxMenuButtons(m) {
+      return Array.from(m.querySelectorAll("button.mi"));
+    }
+    function focusCtxMenuItem(m, index) {
+      const items2 = ctxMenuButtons(m);
+      if (!items2.length) return;
+      const i2 = Math.max(0, Math.min(items2.length - 1, index));
+      items2.forEach((el2) => {
+        el2.tabIndex = -1;
+      });
+      const el = items2[i2];
+      el.tabIndex = 0;
+      try {
+        el.focus({ preventScroll: true });
+      } catch (e) {
+        el.focus();
+      }
+    }
+    function closeEditorContextMenu(restoreFocus) {
       const m = $("#ctx-menu");
+      if (!m) return;
+      const wasOpen = m.classList.contains("show");
+      m.classList.remove("show");
+      const target = ctxMenuReturnFocus;
+      ctxMenuReturnFocus = null;
+      if (restoreFocus && wasOpen) {
+        const dest = target && document.contains(target) && typeof target.focus === "function" ? target : editor;
+        try {
+          dest.focus({ preventScroll: true });
+        } catch (e) {
+          try {
+            dest.focus();
+          } catch (err2) {
+          }
+        }
+      }
+    }
+    function editorCaretPoint() {
+      const sel = getSelection();
+      let r = null;
+      if (sel && sel.rangeCount) {
+        const range = sel.getRangeAt(0);
+        try {
+          r = range.getBoundingClientRect();
+        } catch (e) {
+        }
+        if (!r || !r.width && !r.height) {
+          const rects = range.getClientRects && range.getClientRects();
+          if (rects && rects.length) r = rects[rects.length - 1];
+        }
+      }
+      if (!r || !r.width && !r.height && !r.top && !r.left) {
+        const b = activeBlock();
+        if (b) r = b.getBoundingClientRect();
+      }
+      if (!r || !r.width && !r.height && !r.top && !r.left) {
+        const er = editor.getBoundingClientRect();
+        r = { left: er.left + 24, top: er.top + 24, right: er.left + 24, bottom: er.top + 24, width: 0, height: 0 };
+      }
+      return { x: Math.round(r.left + Math.min(12, (r.width || 0) / 2)), y: Math.round(r.bottom || r.top) };
+    }
+    function openEditorContextMenu(x2, y, opts) {
+      const m = $("#ctx-menu");
+      if (!m) return;
+      const viaKeyboard = !!(opts && opts.viaKeyboard);
+      const ae = document.activeElement;
+      ctxMenuReturnFocus = ae && ae !== document.body && !m.contains(ae) ? ae : editor;
       m.innerHTML = "";
       contextMenuItems("editor", CTX).forEach((entry) => {
         if (entry === "-") {
-          m.insertAdjacentHTML("beforeend", '<div class="mi-sep"></div>');
+          const sep = document.createElement("div");
+          sep.className = "mi-sep";
+          sep.setAttribute("role", "separator");
+          m.appendChild(sep);
           return;
         }
         const plugin = typeof entry === "object" && entry ? entry : null;
@@ -23107,16 +23275,33 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         if (!c && !(plugin && plugin.run)) return;
         const label = c ? c.title : plugin.label || "";
         const b = document.createElement("button");
+        b.type = "button";
         b.className = "mi" + (plugin && plugin.danger ? " danger" : "");
+        b.setAttribute("role", "menuitem");
+        b.tabIndex = -1;
+        if (c) b.dataset.cmd = c.id;
         b.dataset.menuId = plugin ? plugin.id : "";
         b.innerHTML = "<span>" + escapeHtml(label) + '</span><span class="mi-k">' + (c && c.hot ? escapeHtml(hotLabel(c.hot)) : "") + "</span>";
         b.addEventListener("mousedown", (ev) => ev.preventDefault());
         b.onclick = async () => {
-          m.classList.remove("show");
+          const restoreTo = ctxMenuReturnFocus;
+          closeEditorContextMenu(false);
           updateCurrentHistoryView();
           if (c) c.run();
           else if (plugin && plugin.run) await plugin.run({ editor, context: "editor" });
           if (!c || c.id !== "undo" && c.id !== "redo") commitHistory("struct");
+          const now = document.activeElement;
+          if (!now || now === document.body || m.contains(now)) {
+            const dest = restoreTo && document.contains(restoreTo) && typeof restoreTo.focus === "function" ? restoreTo : editor;
+            try {
+              dest.focus({ preventScroll: true });
+            } catch (e) {
+              try {
+                dest.focus();
+              } catch (err2) {
+              }
+            }
+          }
         };
         m.appendChild(b);
       });
@@ -23125,10 +23310,77 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       m.style.left = "0px";
       m.style.top = "0px";
       const mr = m.getBoundingClientRect();
-      const left = Math.max(8, Math.min(e.clientX, window.innerWidth - mr.width - 8));
-      const top = Math.max(8, Math.min(e.clientY, window.innerHeight - mr.height - 8));
+      const left = Math.max(8, Math.min(x2, window.innerWidth - mr.width - 8));
+      const top = Math.max(8, Math.min(y, window.innerHeight - mr.height - 8));
       m.style.left = left + "px";
       m.style.top = top + "px";
+      const items2 = ctxMenuButtons(m);
+      if (items2.length) {
+        items2[0].tabIndex = 0;
+        focusCtxMenuItem(m, 0);
+      }
+      void viaKeyboard;
+    }
+    editorHost.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      let x2 = e.clientX, y = e.clientY;
+      if (x2 === 0 && y === 0) {
+        const pt = editorCaretPoint();
+        x2 = pt.x;
+        y = pt.y;
+      }
+      openEditorContextMenu(x2, y);
+    });
+    editorHost.addEventListener("keydown", (e) => {
+      if (e.isComposing) return;
+      if (e.key === "ContextMenu" || e.shiftKey && e.key === "F10") {
+        e.preventDefault();
+        e.stopPropagation();
+        const pt = editorCaretPoint();
+        openEditorContextMenu(pt.x, pt.y, { viaKeyboard: true });
+      }
+    });
+    $("#ctx-menu").addEventListener("keydown", (e) => {
+      const m = e.currentTarget, items2 = ctxMenuButtons(m);
+      if (!items2.length) return;
+      const i2 = items2.indexOf(document.activeElement);
+      const k = e.key;
+      if (k === "Escape" || k === "Tab") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeEditorContextMenu(true);
+        return;
+      }
+      if (k === "ArrowDown") {
+        e.preventDefault();
+        e.stopPropagation();
+        focusCtxMenuItem(m, i2 < 0 ? 0 : Math.min(items2.length - 1, i2 + 1));
+        return;
+      }
+      if (k === "ArrowUp") {
+        e.preventDefault();
+        e.stopPropagation();
+        focusCtxMenuItem(m, i2 < 0 ? items2.length - 1 : Math.max(0, i2 - 1));
+        return;
+      }
+      if (k === "Home") {
+        e.preventDefault();
+        e.stopPropagation();
+        focusCtxMenuItem(m, 0);
+        return;
+      }
+      if (k === "End") {
+        e.preventDefault();
+        e.stopPropagation();
+        focusCtxMenuItem(m, items2.length - 1);
+        return;
+      }
+      if ((k === "Enter" || k === " ") && i2 >= 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        items2[i2].click();
+        return;
+      }
     });
     $("#outline-filter").addEventListener("input", refreshOutline);
     $("#outline-level").addEventListener("click", () => {

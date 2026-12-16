@@ -94,6 +94,28 @@ async function run(){
     ok('Escape 关闭菜单',!ctx.classList.contains('show'));
     ok('Escape 焦点返回触发标签',d.activeElement===trigger,d.activeElement&&d.activeElement.className);
 
+    // 编辑器右键菜单：ARIA 菜单语义 + 键盘导航 + Esc 回焦
+    // 切标签后 setEditorRoot() 会换掉 #editor 根节点：这里重新取当前节点，不能用切换前的旧引用
+    const editorNow=d.querySelector('#editor');
+    editorNow.focus();
+    editorNow.dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:220,clientY:120,button:2}));
+    await frame();
+    const ectx=d.querySelector('#ctx-menu');
+    ok('编辑器右键菜单 role=menu',ectx&&ectx.getAttribute('role')==='menu',ectx&&ectx.getAttribute('role'));
+    ok('编辑器右键菜单有可读名称',ectx&&!!ectx.getAttribute('aria-label'),ectx&&ectx.getAttribute('aria-label'));
+    const eitems=Array.from(ectx?ectx.querySelectorAll('button.mi'):[]);
+    ok('编辑器右键菜单项 role=menuitem',eitems.length>0&&eitems.every(el=>el.getAttribute('role')==='menuitem'),eitems.length);
+    ok('编辑器右键菜单分隔线 role=separator',Array.from(ectx?ectx.querySelectorAll('.mi-sep'):[]).every(el=>el.getAttribute('role')==='separator'));
+    ok('编辑器右键菜单打开后首项获得焦点',ectx&&ectx.contains(d.activeElement),d.activeElement&&d.activeElement.textContent);
+    const firstE=d.activeElement;
+    firstE.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+    await frame();
+    ok('编辑器右键菜单 ↓ 移动焦点',d.activeElement!==firstE,d.activeElement&&d.activeElement.textContent);
+    d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    await frame();
+    ok('编辑器右键菜单 Esc 关闭',!ectx.classList.contains('show'));
+    ok('编辑器右键菜单 Esc 回焦编辑器',d.activeElement===editorNow,d.activeElement&&(d.activeElement.id||d.activeElement.tagName));
+
     // 表格工具栏：role、aria-label、按钮可聚焦
     w.ME.loadMarkdown('# 标题\n\n| H1 | H2 |\n| --- | --- |\n| A | B |\n\n![像素图]('+IMG+')');await sleep(500);await frame();
     const cell=d.querySelector('#editor .table-block td');
@@ -150,6 +172,34 @@ async function run(){
     ok('移动栏 9 个按钮',mbtns.length===9,mbtns.length);
     ok('移动栏按钮均有 aria-label',mbtns.every(b=>(b.getAttribute('aria-label')||'').length>0));
     ok('移动栏按钮 type=button',mbtns.every(b=>b.getAttribute('type')==='button'));
+
+    // 选区浮动工具栏：ARIA + Alt+F10 键盘进入 + 方向键 + Esc 回焦
+    w.ME.loadMarkdown('hello world');await sleep(350);await frame();
+    const ed2=d.querySelector('#editor');
+    const textNode=(()=>{const tw=d.createTreeWalker(ed2,w.NodeFilter.SHOW_TEXT);let n;while(n=tw.nextNode()){if(n.nodeValue.includes('hello'))return n;}return null;})();
+    if(textNode){const r=d.createRange();r.setStart(textNode,0);r.setEnd(textNode,5);const s=w.getSelection();s.removeAllRanges();s.addRange(r);}
+    d.dispatchEvent(new w.Event('selectionchange'));await sleep(120);await frame();await frame();
+    const stb=d.querySelector('#sel-toolbar');
+    ok('选区工具栏 role=toolbar',stb&&stb.getAttribute('role')==='toolbar',stb&&stb.getAttribute('role'));
+    ok('选区工具栏有可读名称',stb&&!!stb.getAttribute('aria-label'),stb&&stb.getAttribute('aria-label'));
+    ok('选区工具栏声明 Alt+F10 快捷键',stb&&stb.getAttribute('aria-keyshortcuts')==='Alt+F10',stb&&stb.getAttribute('aria-keyshortcuts'));
+    const sbtns=Array.from(stb?stb.querySelectorAll('.sel-btn'):[]);
+    ok('选区工具栏 8 个按钮',sbtns.length===8,sbtns.length);
+    ok('选区工具栏按钮均有 aria-label',sbtns.every(b=>(b.getAttribute('aria-label')||'').length>0),sbtns.map(b=>b.getAttribute('aria-label')).join(','));
+    ok('选区工具栏按钮 type=button',sbtns.every(b=>b.getAttribute('type')==='button'));
+    ok('选区工具栏分隔线 role=separator',Array.from(stb?stb.querySelectorAll('.sel-sep'):[]).every(el=>el.getAttribute('role')==='separator'));
+    ok('选区工具栏已显示',stb&&stb.classList.contains('show'),stb&&stb.className+' display='+(stb&&stb.offsetWidth));
+    ed2.focus();await frame();
+    ed2.dispatchEvent(new w.KeyboardEvent('keydown',{key:'F10',altKey:true,bubbles:true,cancelable:true}));
+    await frame();
+    ok('Alt+F10 聚焦工具栏首按钮',d.activeElement===stb.querySelector('.sel-btn[data-cmd="bold"]'),'active='+(d.activeElement&&(d.activeElement.id||(d.activeElement.dataset&&d.activeElement.dataset.cmd)||d.activeElement.tagName))+' tb='+(stb&&stb.className));
+    d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}));
+    await frame();
+    ok('工具栏 → 移到下一按钮',d.activeElement===stb.querySelector('.sel-btn[data-cmd="italic"]'),d.activeElement&&d.activeElement.dataset&&d.activeElement.dataset.cmd);
+    d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    await frame();
+    ok('工具栏 Esc 收起',!stb.classList.contains('show'));
+    ok('工具栏 Esc 回焦编辑器',d.activeElement===ed2,d.activeElement&&(d.activeElement.id||d.activeElement.tagName));
   }catch(e){
     ok('exception',false,e&&(e.stack||e.message||String(e)));
   }finally{

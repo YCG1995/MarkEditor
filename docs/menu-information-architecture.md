@@ -1,6 +1,6 @@
 # MarkEditor 菜单信息架构与评审口径
 
-> 适用版本：v2.9.51 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
+> 适用版本：v2.9.52 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
 > 门禁：`npm run check:menus`（`scripts/check-menu-layout.mjs`），基线：`docs/menu-density-baseline.json`（`menus` + `leaves` + `surfaces`）。
 > 本页第 4 节的「当前清单」表由门禁校验：可点项数与叶级条目数必须与 `MENUS` 实际一致，否则 `check:menus` 失败；第 7 节的其他入口约束同样由门禁校验。
 
@@ -103,3 +103,12 @@
 - **上限不是硬塞**：`CTX` 超过 10 项会用双列布局，16 个命令已是 8 行 × 2 列；`SEL_TOOLBAR` 浮在选区上方，窄屏超过 10 个按钮会遮挡正文。超上限时从高频到低频取舍，低频动作留给顶部菜单和命令面板。
 - **插件追加项不在静态基线内**：`contextMenuItems()` / `registerMenuPlugin()` 运行时追加的 `{id, command|run, label, danger}` 由插件自行负责；门禁只约束内置的 `CTX` / `SEL_TOOLBAR` 字面量。
 - **改完同样走第 5 节流程**：`--update` 会先打印 `入口名单变化：• 新增/移除/排列调整…`，把 `surfaces` 的 diff 与理由一起提交。
+
+### 7.1 键盘与读屏（v2.9.52 起）
+
+| 入口 | ARIA | 打开/进入 | 键盘操作 | 退出 |
+| --- | --- | --- | --- | --- |
+| 编辑器右键菜单 `#ctx-menu` | 容器 `role=menu` + `aria-label="编辑器右键菜单"`；项 `role=menuitem`；分隔线 `role=separator` | 鼠标右键、`Shift+F10`、`ContextMenu` 键；打开后焦点落首项，`Shift+F10`/ContextMenu 以选区矩形为锚点 | `↑/↓` 逐项移动（夹到首尾），`Home/End` 跳首尾，`Enter/Space` 执行当前项 | `Esc` 或 `Tab` 关闭并把焦点还给编辑器；执行命令后若命令没接管焦点也回到编辑器 |
+| 选区浮动工具栏 `#sel-toolbar` | 容器 `role=toolbar` + `aria-label="选区格式工具栏"` + `aria-keyshortcuts="Alt+F10"`；按钮 `type=button`，`aria-label` 为「命令名（快捷键）」（如 `加粗（Ctrl+B）`）；分隔线 `role=separator` | 选中文本后显示；按 `Alt+F10` 聚焦首个可见按钮（roving tabindex，Tab 不逐个停留） | `←/→`（或 `↑/↓`）移动，`Home/End` 跳首尾，`Enter/Space` 执行当前按钮并回到编辑器 | `Esc` 或 `Tab` 收起工具栏并把焦点还给编辑器 |
+
+实现约束：`Alt+F10` 监听挂在稳定的 `#editor-host` 上（切标签时 `#editor` 根节点会换，直接绑 `editor` 会丢监听）；右键菜单的键盘监听挂在 `#ctx-menu` 自身，文档级「点击外部关闭」继续生效。
