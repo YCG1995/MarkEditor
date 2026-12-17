@@ -189,6 +189,9 @@ async function run(){
     ok('命令面板 role=dialog',cmdk&&cmdk.getAttribute('role')==='dialog');
     ok('命令面板 aria-modal',cmdk&&cmdk.getAttribute('aria-modal')==='true');
     w.ME.openPalette();await frame();
+    const cmdkHealth=d.querySelector('#cmdk-health');
+    ok('命令面板健康度行 role=status',cmdkHealth&&cmdkHealth.getAttribute('role')==='status',cmdkHealth&&cmdkHealth.getAttribute('role'));
+    ok('命令面板健康度行有可读名称',cmdkHealth&&cmdkHealth.getAttribute('aria-label')==='插件入口健康度',cmdkHealth&&cmdkHealth.getAttribute('aria-label'));
     const cmdkInput=d.querySelector('#cmdk-input');
     ok('命令面板输入 role=combobox',cmdkInput&&cmdkInput.getAttribute('role')==='combobox');
     ok('命令面板 aria-expanded=true',cmdkInput&&cmdkInput.getAttribute('aria-expanded')==='true');

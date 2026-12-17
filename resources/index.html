@@ -521,6 +521,16 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .cmdk-item .cmdk-recent{margin-left:auto;padding:1px 6px;border-radius:999px;font-size:11px;color:var(--accent,#0969da);background:var(--ui-hover)}
 .cmdk-item .cmdk-recent+.ck{margin-left:6px}
 .cmdk-empty{padding:22px;text-align:center;color:var(--muted)}
+.cmdk-health{display:flex;align-items:center;gap:6px;padding:6px 18px;border-bottom:1px solid var(--ui-border);font-size:12px;color:var(--muted)}
+.cmdk-health[hidden]{display:none}
+.cmdk-health-dot{width:7px;height:7px;border-radius:50%;background:#1a7f37;flex:0 0 auto}
+.cmdk-health-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmdk-health.drift .cmdk-health-dot{background:#bf8700}
+.cmdk-health.drift .cmdk-health-text{color:#8a6200;font-weight:600}
+.cmdk-health.issues .cmdk-health-dot{background:#c0392b}
+.cmdk-health.issues .cmdk-health-text{color:#c0392b;font-weight:600}
+.cmdk-health-open{margin-left:auto;font-size:11px;line-height:1.5;padding:0 8px;border:1px solid var(--ui-border);border-radius:999px;background:var(--ui-bg);color:var(--ui-text);cursor:pointer;flex:0 0 auto}
+.cmdk-health-open:hover{background:var(--ui-hover)}
 
 /* context menu */
 #ctx-menu{position:fixed;z-index:150;min-width:200px;max-height:calc(100vh - 16px);overflow-y:auto;background:var(--ui-bg);border:1px solid var(--ui-border);border-radius:8px;box-shadow:var(--menu-shadow);padding:5px;display:none}
@@ -1383,6 +1393,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
 <div id="cmdk" role="dialog" aria-modal="true" aria-label="命令面板">
   <div class="cmdk-box" role="listbox" aria-label="命令列表">
     <input id="cmdk-input" placeholder="输入命令名称或快捷键…" role="combobox" aria-autocomplete="list" aria-controls="cmdk-list" aria-expanded="true">
+    <div id="cmdk-health" class="cmdk-health" role="status" aria-live="polite" aria-label="插件入口健康度" data-health-state="ok"></div>
     <div id="cmdk-list" role="listbox" aria-label="命令列表"></div>
   </div>
 </div>
@@ -1492,7 +1503,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.58";
+  var APP_VERSION = "2.9.59";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -13773,6 +13784,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     refreshVersionList: () => refreshVersionList,
     renderMenuItems: () => renderMenuItems,
     renderPalette: () => renderPalette,
+    renderPaletteHealth: () => renderPaletteHealth,
     renderRecentPanel: () => renderRecentPanel,
     renderWorkspaceSearch: () => renderWorkspaceSearch,
     replaceAll: () => replaceAll,
@@ -20808,6 +20820,22 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     savePluginBaseline(baseline);
     return baseline;
   }
+  function peekPluginSelfCheck() {
+    const input = buildSelfCheckInput();
+    const res = checkPluginEntries(input);
+    const entries = collectEntrySnapshot(input);
+    res.snapshot = entries;
+    const saved = loadPluginBaseline();
+    if (saved) {
+      const diff = diffEntrySnapshot(saved.entries, entries, saved.owners || null);
+      res.drift = { baselineVersion: saved.version, baselineAt: saved.at, added: diff.added, removed: diff.removed };
+    } else {
+      res.drift = null;
+    }
+    res.baselineVersion = saved ? saved.version || "" : "";
+    res.baselineAt = saved ? saved.at || "" : "";
+    return res;
+  }
   function runPluginSelfCheck(opts = {}) {
     const input = buildSelfCheckInput();
     const res = checkPluginEntries(input);
@@ -22797,7 +22825,43 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     loadPaletteRecent();
     palIdx = 0;
     renderPalette();
+    renderPaletteHealth();
     setTimeout(() => inp.focus(), 30);
+  }
+  function renderPaletteHealth() {
+    const box = $("#cmdk-health");
+    if (!box) return null;
+    let health = null;
+    try {
+      health = summarizePluginHealth(peekPluginSelfCheck());
+    } catch (e) {
+      health = null;
+    }
+    if (!health) {
+      box.hidden = true;
+      return null;
+    }
+    box.hidden = false;
+    box.dataset.healthState = health.state;
+    box.dataset.healthIssues = String(health.issues);
+    box.dataset.healthRemoved = String(health.removed);
+    box.className = "cmdk-health " + health.state;
+    box.innerHTML = '<span class="cmdk-health-dot" aria-hidden="true"></span><span class="cmdk-health-text">插件入口：' + escapeHtml(health.badge) + "</span>" + (health.state === "ok" ? "" : '<button type="button" class="cmdk-health-open" aria-label="打开插件入口自检">查看</button>');
+    const openBtn = box.querySelector(".cmdk-health-open");
+    if (openBtn) openBtn.onclick = (ev) => {
+      ev.stopPropagation();
+      try {
+        $("#cmdk").classList.remove("show");
+      } catch (e) {
+      }
+      try {
+        openSettings();
+        const panel = $("#plugin-selfcheck");
+        if (panel && typeof panel.scrollIntoView === "function") panel.scrollIntoView({ block: "center" });
+      } catch (e) {
+      }
+    };
+    return health;
   }
   function renderPalette() {
     const q = $("#cmdk-input").value.trim();

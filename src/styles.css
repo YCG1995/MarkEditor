@@ -514,6 +514,16 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .cmdk-item .cmdk-recent{margin-left:auto;padding:1px 6px;border-radius:999px;font-size:11px;color:var(--accent,#0969da);background:var(--ui-hover)}
 .cmdk-item .cmdk-recent+.ck{margin-left:6px}
 .cmdk-empty{padding:22px;text-align:center;color:var(--muted)}
+.cmdk-health{display:flex;align-items:center;gap:6px;padding:6px 18px;border-bottom:1px solid var(--ui-border);font-size:12px;color:var(--muted)}
+.cmdk-health[hidden]{display:none}
+.cmdk-health-dot{width:7px;height:7px;border-radius:50%;background:#1a7f37;flex:0 0 auto}
+.cmdk-health-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmdk-health.drift .cmdk-health-dot{background:#bf8700}
+.cmdk-health.drift .cmdk-health-text{color:#8a6200;font-weight:600}
+.cmdk-health.issues .cmdk-health-dot{background:#c0392b}
+.cmdk-health.issues .cmdk-health-text{color:#c0392b;font-weight:600}
+.cmdk-health-open{margin-left:auto;font-size:11px;line-height:1.5;padding:0 8px;border:1px solid var(--ui-border);border-radius:999px;background:var(--ui-bg);color:var(--ui-text);cursor:pointer;flex:0 0 auto}
+.cmdk-health-open:hover{background:var(--ui-hover)}
 
 /* context menu */
 #ctx-menu{position:fixed;z-index:150;min-width:200px;max-height:calc(100vh - 16px);overflow-y:auto;background:var(--ui-bg);border:1px solid var(--ui-border);border-radius:8px;box-shadow:var(--menu-shadow);padding:5px;display:none}

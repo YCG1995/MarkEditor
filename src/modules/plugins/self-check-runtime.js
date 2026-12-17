@@ -37,6 +37,24 @@ export function acceptPluginSelfCheckBaseline() {
 
 /* 结果字段：problems（原 issues）+ snapshot（当前入口键）+ drift（对比上次通过基线）。
    基线只在「通过且没有减少的入口」时自动刷新；有减少时保留旧基线并在面板持续提示，直到用户选择「以此为新基线」。 */
+/* 只读快照：与 runPluginSelfCheck 同一套校验与基线对比，但不写 localStorage、不刷新基线。 */
+export function peekPluginSelfCheck() {
+  const input = buildSelfCheckInput();
+  const res = checkPluginEntries(input);
+  const entries = collectEntrySnapshot(input);
+  res.snapshot = entries;
+  const saved = loadPluginBaseline();
+  if (saved) {
+    const diff = diffEntrySnapshot(saved.entries, entries, saved.owners || null);
+    res.drift = { baselineVersion: saved.version, baselineAt: saved.at, added: diff.added, removed: diff.removed };
+  } else {
+    res.drift = null;
+  }
+  res.baselineVersion = saved ? saved.version || '' : '';
+  res.baselineAt = saved ? saved.at || '' : '';
+  return res;
+}
+
 export function runPluginSelfCheck(opts = {}) {
   const input = buildSelfCheckInput();
   const res = checkPluginEntries(input);

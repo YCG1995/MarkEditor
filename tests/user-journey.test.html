@@ -1039,6 +1039,50 @@ async function run(){
     A.runPluginSelfCheck();
   });
 
+  test('命令面板健康度','面板顶部显示插件入口状态并可跳转自检','清空基线 → 通过 → 基线减少 → 有问题 → 查看',async()=>{
+    const BK='me-plugin-selfcheck-baseline';
+    const health=()=>q('#cmdk-health');
+    const htext=()=>{const el=health()&&health().querySelector('.cmdk-health-text');return el?el.textContent:'-';};
+    W.localStorage.removeItem(BK);
+    clearToasts();
+    const pid=A.registerPlugin({id:'jc-pal-p',name:'面板插件',permissions:['menus'],menus:[{id:'jc-pal-mi',label:'面板菜单项',contexts:['editor'],run(){}}]});
+    A.runPluginSelfCheck();
+    A.openPalette();await settle();
+    eq('命令面板健康度','面板渲染健康度行','存在','true',String(!!health()));
+    eq('命令面板健康度','通过时状态为 ok','data-health-state','ok',health()&&health().dataset.healthState||'-');
+    eq('命令面板健康度','通过时文案','text','插件入口：通过',htext());
+    eq('命令面板健康度','通过时不显示查看按钮','open btn','false',String(!!q('#cmdk-health .cmdk-health-open')));
+    eq('命令面板健康度','健康度行有可读名称','aria-label','插件入口健康度',health()&&health().getAttribute('aria-label')||'-');
+    eq('命令面板健康度','健康度行 role=status','role','status',health()&&health().getAttribute('role')||'-');
+    q('#cmdk').classList.remove('show');
+    A.unregisterPlugin(pid);
+    A.openPalette();await settle();
+    eq('命令面板健康度','基线减少时状态为 drift','data-health-state','drift',health()&&health().dataset.healthState||'-');
+    eq('命令面板健康度','基线减少时记录减少数','data-health-removed','3',health()&&health().dataset.healthRemoved||'-');
+    eq('命令面板健康度','基线减少时文案带项数','text','插件入口：通过 · 基线少 3 项',htext());
+    const openBtn=q('#cmdk-health .cmdk-health-open');
+    eq('命令面板健康度','drift 时显示查看按钮','aria-label','打开插件入口自检',openBtn&&openBtn.getAttribute('aria-label')||'-');
+    eq('命令面板健康度','查看按钮 type=button','type','button',openBtn&&openBtn.getAttribute('type')||'-');
+    eq('命令面板健康度','只读预览不写基线','baseline 仍含 menuItem:jc-pal-mi','true',String((((JSON.parse(W.localStorage.getItem(BK)||'{}')||{}).entries)||[]).includes('menuItem:jc-pal-mi')));
+    openBtn.click();await settle();
+    eq('命令面板健康度','点击查看关闭面板','cmdk show','false',String(q('#cmdk').classList.contains('show')));
+    eq('命令面板健康度','点击查看打开设置','settings show','true',String(q('#settings-modal').classList.contains('show')));
+    eq('命令面板健康度','设置内自检面板显示基线差异','drift items','3',String(qa('#plugin-selfcheck .plugin-selfcheck-drift-item').length));
+    q('#settings-modal').classList.remove('show');
+    const badId=A.registerPlugin({id:'jc-pal-bad',name:'面板坏插件',activate(){throw new Error('pal boom');}});
+    A.openPalette();await settle();
+    eq('命令面板健康度','有问题时状态为 issues','data-health-state','issues',health()&&health().dataset.healthState||'-');
+    eq('命令面板健康度','有问题时记录问题数','data-health-issues','1',health()&&health().dataset.healthIssues||'-');
+    eq('命令面板健康度','有问题时文案带问题数','text','插件入口：发现 1 个问题',htext());
+    eq('命令面板健康度','有问题时状态样式带 issues 类','class','true',String(!!health()&&health().classList.contains('issues')));
+    A.unregisterPlugin(badId);
+    W.localStorage.removeItem(BK);
+    A.runPluginSelfCheck();
+    q('#cmdk').classList.remove('show');
+    q('#settings-modal').classList.remove('show');
+    clearToasts();
+  });
+
   test('多标签流程','标签右键关闭右侧/其他/全部','标签右键 → 关闭右侧 → 关闭其他 → 关闭全部',async()=>{
     resetOne('tab-0.md','# 0');
     for(let i=1;i<=3;i++)addSavedTab('tab-'+i+'.md','# '+i);

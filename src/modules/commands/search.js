@@ -5,6 +5,9 @@ import { PALETTE_RECENT_KEY, PALETTE_RECENT_MAX, parsePaletteRecent, touchPalett
 import { openMdFile, refreshWorkspaceIndex } from '../io.js';
 import { emit } from '../events.js';
 import { parseSearchTerms, matchAllTerms, previewSearchText, highlightSearchTerms } from '../search-query.js';
+import { openSettings } from './settings.js';
+import { peekPluginSelfCheck } from '../plugins/self-check-runtime.js';
+import { summarizePluginHealth } from '../plugins/self-check.js';
 
 export function paletteReset(){palIdx=0;}
 export function paletteMove(delta){palIdx=Math.max(0,Math.min(palList.length-1,palIdx+delta));}
@@ -26,8 +29,30 @@ export function openPalette(){
   const sel=getSelection();
   paletteRange=sel&&sel.rangeCount&&editor.contains(sel.anchorNode)?sel.getRangeAt(0).cloneRange():null;
   const box=$('#cmdk');box.classList.add('show');
-  const inp=$('#cmdk-input');inp.value='';loadPaletteRecent();palIdx=0;renderPalette();
+  const inp=$('#cmdk-input');inp.value='';loadPaletteRecent();palIdx=0;renderPalette();renderPaletteHealth();
   setTimeout(()=>inp.focus(),30);
+}
+/* 命令面板顶部的插件入口健康度行：只读当前自检与基线，不触发基线刷新。 */
+export function renderPaletteHealth(){
+  const box=$('#cmdk-health');
+  if(!box)return null;
+  let health=null;
+  try{health=summarizePluginHealth(peekPluginSelfCheck());}catch(e){health=null;}
+  if(!health){box.hidden=true;return null;}
+  box.hidden=false;
+  box.dataset.healthState=health.state;
+  box.dataset.healthIssues=String(health.issues);
+  box.dataset.healthRemoved=String(health.removed);
+  box.className='cmdk-health '+health.state;
+  box.innerHTML='<span class="cmdk-health-dot" aria-hidden="true"></span><span class="cmdk-health-text">插件入口：'+escapeHtml(health.badge)+'</span>'+
+    (health.state==='ok'?'':'<button type="button" class="cmdk-health-open" aria-label="打开插件入口自检">查看</button>');
+  const openBtn=box.querySelector('.cmdk-health-open');
+  if(openBtn)openBtn.onclick=(ev)=>{
+    ev.stopPropagation();
+    try{$('#cmdk').classList.remove('show');}catch(e){}
+    try{openSettings();const panel=$('#plugin-selfcheck');if(panel&&typeof panel.scrollIntoView==='function')panel.scrollIntoView({block:'center'});}catch(e){}
+  };
+  return health;
 }
 export function renderPalette(){
   const q=$('#cmdk-input').value.trim();

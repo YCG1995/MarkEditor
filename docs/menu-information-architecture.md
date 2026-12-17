@@ -1,6 +1,6 @@
 # MarkEditor 菜单信息架构与评审口径
 
-> 适用版本：v2.9.58 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
+> 适用版本：v2.9.59 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
 > 门禁：`npm run check:menus`（`scripts/check-menu-layout.mjs`），基线：`docs/menu-density-baseline.json`（`menus` + `leaves` + `surfaces`）。
 > 本页第 4 节的「当前清单」表由门禁校验：可点项数与叶级条目数必须与 `MENUS` 实际一致，否则 `check:menus` 失败；第 7 节的其他入口约束同样由门禁校验。
 
@@ -205,3 +205,11 @@ MarkEditor 插件入口自检 v2.9.55
 - **结果字段**：`runPluginSelfCheck` 写回生效基线元信息 `res.baselineVersion` / `res.baselineAt`（自动刷新或强制接受取新基线，否则取旧基线；不通过且无旧基线为空串）。
 - **DOM 契约**：`.plugin-selfcheck-health[role=group][aria-label="插件入口健康度"]`，带 `data-plugin-health-state`（`ok|drift|issues`）与 `data-health-issues` / `data-health-removed` / `data-health-added`；chip 为 `[data-health-kpi="state|issues|removed|lastpass"]`，状态 chip 带 `ok|warn|bad` 类；`#plugin-selfcheck-health-copy`（`type=button`，`aria-label="复制健康度摘要"`）复制短摘要并 toast「已复制健康度摘要」。
 - **短摘要**：`formatPluginHealthSummary(result, meta)` 固定 4 行（`插件入口健康度：…` / `当前问题：N（错误 a / 警告 b）` / `基线差异：少了 N 项，新增 M 项` / `最近一次通过：…`），有 `meta.at` 时追加 `生成时间：…`。完整报告仍由 `#plugin-selfcheck-copy` 的 `formatPluginSelfCheck` 提供。
+
+### 7.8 命令面板顶部的健康度行（v2.9.59 起）
+
+7.7 的健康度只在偏好设置里可见。本节把它接到命令面板顶部，让用户不打开设置也能看到插件入口状态：
+
+- **只读预览**：`peekPluginSelfCheck()`（`self-check-runtime.js`）与 `runPluginSelfCheck` 同一套校验与基线对比，但**不写 localStorage、不刷新基线**。任何只想展示状态的调用方都应走它——用 `runPluginSelfCheck` 读一眼可能会更新基线。
+- **DOM 契约**：`#cmdk-health[role=status][aria-live=polite][aria-label="插件入口健康度"]`，位于 `#cmdk-input` 与 `#cmdk-list` 之间。`openPalette()` 末尾调用 `renderPaletteHealth()`（`commands/search.js`）写入 `data-health-state`（`ok|drift|issues`）、`data-health-issues`、`data-health-removed`，盒子类名 `cmdk-health <state>`，文本 `插件入口：<summarizePluginHealth.badge>`。
+- **查看按钮**：非 `ok` 时渲染 `button.cmdk-health-open[type=button][aria-label="打开插件入口自检"]`「查看」，点击关闭面板 → `openSettings()` → 把 `#plugin-selfcheck` 滚入视野；`ok` 时不渲染按钮。异常时整行 `hidden=true`，不影响命令面板。
