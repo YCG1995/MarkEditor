@@ -1088,6 +1088,12 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
 .plugin-selfcheck-locate:hover{background:var(--ui-hover)}
 .plugin-selfcheck-drift-item{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .plugin-settings.plugin-card-focus{box-shadow:0 0 0 2px rgba(191,135,0,.7);border-radius:6px}
+.plugin-selfcheck-health{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12px}
+.psc-health-chip{border:1px solid var(--ui-border);border-radius:999px;padding:1px 8px;background:var(--ui-bg);color:var(--ui-text);white-space:nowrap}
+.psc-health-chip.ok{color:#1a7f37;border-color:rgba(26,127,55,.4);font-weight:600}
+.psc-health-chip.warn{color:#8a6200;border-color:rgba(191,135,0,.5);font-weight:600}
+.psc-health-chip.bad{color:#c0392b;border-color:rgba(192,57,43,.4);font-weight:600}
+.plugin-selfcheck-health .btn{margin-left:auto;padding:2px 9px;font-size:11px}
 
 </style>
 </head>
@@ -1486,7 +1492,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.57";
+  var APP_VERSION = "2.9.58";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -20730,6 +20736,46 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const removed = Array.isArray(drift && drift.removed) ? drift.removed : [];
     return removed.filter((e) => e && e.kind && e.id != null).map((entry) => driftIssue(drift, entry));
   }
+  function summarizePluginHealth(result = {}) {
+    const res = result && typeof result === "object" ? result : {};
+    const issues = Array.isArray(res.issues) ? res.issues : [];
+    const drift = res.drift && typeof res.drift === "object" ? res.drift : null;
+    const removed = drift && Array.isArray(drift.removed) ? drift.removed : [];
+    const added = drift && Array.isArray(drift.added) ? drift.added : [];
+    const ok = res.ok !== false && issues.length === 0;
+    const state = !ok ? "issues" : removed.length ? "drift" : "ok";
+    const errors2 = issues.filter((item) => item && item.severity !== "warning").length;
+    const warnings = issues.length - errors2;
+    const lastPassAt = (res.baselineAt || drift && drift.baselineAt || "").toString();
+    const lastPassVersion = (res.baselineVersion || drift && drift.baselineVersion || "").toString();
+    const lastPassText = lastPassAt || lastPassVersion ? [lastPassVersion ? "v" + lastPassVersion : "", lastPassAt].filter(Boolean).join(" · ") : "尚无通过记录";
+    const badge = state === "issues" ? "发现 " + issues.length + " 个问题" : state === "drift" ? "通过 · 基线少 " + removed.length + " 项" : "通过";
+    return {
+      state,
+      ok,
+      badge,
+      issues: issues.length,
+      errors: errors2,
+      warnings,
+      removed: removed.length,
+      added: added.length,
+      lastPassAt,
+      lastPassVersion,
+      lastPassText
+    };
+  }
+  function formatPluginHealthSummary(result, meta = {}) {
+    const h = summarizePluginHealth(result);
+    const m = meta && typeof meta === "object" ? meta : {};
+    const lines = [
+      "插件入口健康度：" + h.badge + (m.version ? "（MarkEditor v" + m.version + "）" : ""),
+      "当前问题：" + h.issues + "（错误 " + h.errors + " / 警告 " + h.warnings + "）",
+      "基线差异：少了 " + h.removed + " 项，新增 " + h.added + " 项",
+      "最近一次通过：" + h.lastPassText
+    ];
+    if (m.at) lines.push("生成时间：" + m.at);
+    return lines.join("\n");
+  }
 
   // src/modules/plugins/self-check-runtime.js
   function buildSelfCheckInput() {
@@ -20775,10 +20821,14 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     } else {
       res.drift = null;
     }
+    let effective = saved;
     if (accept || res.ok && (!res.drift || !res.drift.removed.length)) {
-      savePluginBaseline(makePluginBaseline(input, { version: APP_VERSION, at: (/* @__PURE__ */ new Date()).toLocaleString() }));
+      effective = makePluginBaseline(input, { version: APP_VERSION, at: (/* @__PURE__ */ new Date()).toLocaleString() });
+      savePluginBaseline(effective);
       if (accept) res.drift = null;
     }
+    res.baselineVersion = effective ? effective.version || "" : "";
+    res.baselineAt = effective ? effective.at || "" : "";
     return res;
   }
   function okToastText(result) {
@@ -20917,6 +20967,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       return '<li class="plugin-selfcheck-drift-item" data-code="ENTRY_MISSING_SINCE_BASELINE" data-kind="' + escapeAttr(entry.kind) + '" data-entry-id="' + escapeAttr(entry.id) + '"' + (owner ? ' data-owner="' + escapeAttr(owner) + '"' : "") + '><span class="plugin-selfcheck-drift-msg">少了' + escapeHtml(ENTRY_KIND_LABEL[entry.kind] || entry.kind) + "：" + escapeHtml(entry.id) + (owner ? '<span class="plugin-selfcheck-drift-owner">插件：' + escapeHtml(owner) + "</span>" : "") + "</span>" + (registered3(owner) ? '<button type="button" class="plugin-selfcheck-locate" data-selfcheck-locate="' + escapeAttr(owner) + '" aria-label="定位到插件 ' + escapeAttr(owner) + ' 的设置卡片">定位插件</button>' : "") + "</li>";
     }).join("") + '</ul><button type="button" class="btn" id="plugin-selfcheck-accept" aria-label="以此为新基线">以此为新基线</button>' : "") + "</div>";
   }
+  function healthHtml(res) {
+    const h = summarizePluginHealth(res);
+    const tone = h.state === "issues" ? "bad" : h.state === "drift" ? "warn" : "ok";
+    return '<div class="plugin-selfcheck-health" role="group" aria-label="插件入口健康度" data-plugin-health-state="' + escapeAttr(h.state) + '" data-health-issues="' + h.issues + '" data-health-removed="' + h.removed + '" data-health-added="' + h.added + '"><span class="psc-health-chip ' + tone + '" data-health-kpi="state">' + escapeHtml(h.badge) + '</span><span class="psc-health-chip" data-health-kpi="issues">问题 ' + h.issues + '</span><span class="psc-health-chip" data-health-kpi="removed">基线少 ' + h.removed + ' 项</span><span class="psc-health-chip" data-health-kpi="lastpass">最近通过：' + escapeHtml(h.lastPassText) + '</span><button type="button" class="btn" id="plugin-selfcheck-health-copy" aria-label="复制健康度摘要">复制摘要</button></div>';
+  }
   function renderPluginSelfCheck(root = document, result = null) {
     const box = $("#plugin-selfcheck", root);
     if (!box) return null;
@@ -20928,7 +20983,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       const plugin = plugins3.find((p) => p.id === id);
       return !!plugin && plugin.enabled !== false && plugin.status !== "disabled";
     };
-    box.innerHTML = '<div class="plugin-selfcheck-head"><strong>插件入口自检</strong><span class="plugin-selfcheck-state ' + (res.ok ? "ok" : "bad") + '" data-plugin-check-state="' + state + '">' + (res.ok ? "通过" : "发现 " + res.issues.length + " 个问题") + '</span><button type="button" class="btn" id="plugin-selfcheck-copy" aria-label="复制全部诊断信息">复制全部</button><button type="button" class="btn" id="plugin-selfcheck-run" aria-label="重新运行插件入口自检">重新自检</button></div><div class="easy-hint" data-plugin-check-summary>检查 ' + s.plugins + " 个插件 / " + s.menuPlugins + " 个菜单插件 / " + s.menuItems + " 个菜单项 / " + s.commands + " 条命令</div>" + driftHtml(res, plugins3) + (res.issues.length ? '<ul class="plugin-selfcheck-list">' + res.issues.map((item, idx) => '<li class="plugin-selfcheck-issue" data-code="' + escapeAttr(item.code) + '" data-severity="' + escapeAttr(item.severity) + '"><span class="plugin-selfcheck-msg">' + escapeHtml(item.message) + '</span><span class="plugin-selfcheck-actions">' + (item.pluginId && canDisable(item.pluginId) ? '<button type="button" class="psc-act" data-selfcheck-disable="' + escapeAttr(item.pluginId) + '" aria-label="停用插件 ' + escapeAttr(item.pluginId) + '">停用插件</button>' : "") + '<button type="button" class="psc-act" data-selfcheck-copy="' + idx + '" aria-label="复制该问题的诊断信息">复制</button></span></li>').join("") + "</ul>" : "");
+    box.innerHTML = '<div class="plugin-selfcheck-head"><strong>插件入口自检</strong><span class="plugin-selfcheck-state ' + (res.ok ? "ok" : "bad") + '" data-plugin-check-state="' + state + '">' + (res.ok ? "通过" : "发现 " + res.issues.length + " 个问题") + '</span><button type="button" class="btn" id="plugin-selfcheck-copy" aria-label="复制全部诊断信息">复制全部</button><button type="button" class="btn" id="plugin-selfcheck-run" aria-label="重新运行插件入口自检">重新自检</button></div>' + healthHtml(res) + '<div class="easy-hint" data-plugin-check-summary>检查 ' + s.plugins + " 个插件 / " + s.menuPlugins + " 个菜单插件 / " + s.menuItems + " 个菜单项 / " + s.commands + " 条命令</div>" + driftHtml(res, plugins3) + (res.issues.length ? '<ul class="plugin-selfcheck-list">' + res.issues.map((item, idx) => '<li class="plugin-selfcheck-issue" data-code="' + escapeAttr(item.code) + '" data-severity="' + escapeAttr(item.severity) + '"><span class="plugin-selfcheck-msg">' + escapeHtml(item.message) + '</span><span class="plugin-selfcheck-actions">' + (item.pluginId && canDisable(item.pluginId) ? '<button type="button" class="psc-act" data-selfcheck-disable="' + escapeAttr(item.pluginId) + '" aria-label="停用插件 ' + escapeAttr(item.pluginId) + '">停用插件</button>' : "") + '<button type="button" class="psc-act" data-selfcheck-copy="' + idx + '" aria-label="复制该问题的诊断信息">复制</button></span></li>').join("") + "</ul>" : "");
     const btn = box.querySelector("#plugin-selfcheck-run");
     if (btn) btn.onclick = () => {
       const next = runPluginSelfCheck();
@@ -20952,6 +21007,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     };
     const copyAll = box.querySelector("#plugin-selfcheck-copy");
     if (copyAll) copyAll.onclick = () => copyDiagnostics(reportText(res), "全部诊断信息");
+    const healthCopy = box.querySelector("#plugin-selfcheck-health-copy");
+    if (healthCopy) healthCopy.onclick = () => copyDiagnostics(
+      formatPluginHealthSummary(res, { version: APP_VERSION, at: (/* @__PURE__ */ new Date()).toLocaleString() }),
+      "健康度摘要"
+    );
     bindIssueActions(box, root, res);
     return res;
   }

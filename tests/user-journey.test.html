@@ -975,6 +975,70 @@ async function run(){
     A.runPluginSelfCheck();
   });
 
+  test('健康度摘要','顶部摘要条随自检状态联动并支持复制摘要','清空基线 → 通过 → 基线减少 → 有问题 → 复制摘要',async()=>{
+    const BK='me-plugin-selfcheck-baseline';
+    W.localStorage.removeItem(BK);
+    const pid=A.registerPlugin({id:'jc-health-p',name:'健康度插件',permissions:['menus'],menus:[{id:'jc-health-mi',label:'健康度菜单项',contexts:['editor'],run(){}}]});
+    const r0=A.runPluginSelfCheck();
+    eq('健康度摘要','建立基线自检通过','ok',true,r0.ok);
+    eq('健康度摘要','自检结果记录当前基线时间','baselineAt','true',String(!!r0.baselineAt));
+    A.openSettings();await settle();
+    const health=()=>q('#plugin-selfcheck .plugin-selfcheck-health');
+    eq('健康度摘要','设置面板渲染健康度摘要条','存在','true',String(!!health()));
+    eq('健康度摘要','通过时摘要状态为 ok','data-plugin-health-state','ok',health()&&health().dataset.pluginHealthState||'-');
+    eq('健康度摘要','通过时摘要问题数为 0','data-health-issues','0',health()&&health().dataset.healthIssues||'-');
+    eq('健康度摘要','通过时摘要减少数为 0','data-health-removed','0',health()&&health().dataset.healthRemoved||'-');
+    eq('健康度摘要','摘要状态徽标文案','badge','通过',health()&&health().querySelector('[data-health-kpi="state"]')&&health().querySelector('[data-health-kpi="state"]').textContent||'-');
+    eq('健康度摘要','摘要问题 chip 文案','chip','问题 0',health()&&health().querySelector('[data-health-kpi="issues"]')&&health().querySelector('[data-health-kpi="issues"]').textContent||'-');
+    eq('健康度摘要','摘要最近通过带版本号','lastpass','true',String((health()&&health().querySelector('[data-health-kpi="lastpass"]')&&health().querySelector('[data-health-kpi="lastpass"]').textContent.includes('最近通过：v'+A.APP_VERSION))||false));
+    const hcopy=q('#plugin-selfcheck-health-copy');
+    eq('健康度摘要','摘要区提供复制摘要按钮','aria-label','复制健康度摘要',hcopy&&hcopy.getAttribute('aria-label')||'-');
+    eq('健康度摘要','复制摘要按钮 type=button','type','button',hcopy&&hcopy.getAttribute('type')||'-');
+    await withClipboard(async clip=>{
+      hcopy.click();await settle();
+      eq('健康度摘要','复制摘要写入剪贴板','copies','1',String(clip.copies));
+      const lines=String(clip.text||'').split('\n');
+      eq('健康度摘要','摘要首行含状态与版本','line0','插件入口健康度：通过（MarkEditor v'+A.APP_VERSION+'）',lines[0]||'-');
+      eq('健康度摘要','摘要含当前问题行','line1','当前问题：0（错误 0 / 警告 0）',lines[1]||'-');
+      eq('健康度摘要','摘要含基线差异行','line2','基线差异：少了 0 项，新增 0 项',lines[2]||'-');
+      eq('健康度摘要','摘要含最近通过行','line3 含版本','true',String((lines[3]||'').startsWith('最近一次通过：v'+A.APP_VERSION)));
+      eq('健康度摘要','复制摘要弹出提示','toast','true',String(qa('#toast-wrap .toast').some(x=>x.textContent.includes('已复制健康度摘要'))));
+    });
+    clearToasts();
+    A.unregisterPlugin(pid);
+    q('#plugin-selfcheck-run').click();await settle();
+    eq('健康度摘要','基线减少时摘要状态为 drift','data-plugin-health-state','drift',health()&&health().dataset.pluginHealthState||'-');
+    eq('健康度摘要','基线减少时摘要减少数为 3','data-health-removed','3',health()&&health().dataset.healthRemoved||'-');
+    eq('健康度摘要','基线减少时摘要徽标文案','badge','通过 · 基线少 3 项',health()&&health().querySelector('[data-health-kpi="state"]')&&health().querySelector('[data-health-kpi="state"]').textContent||'-');
+    eq('健康度摘要','基线减少时静态状态仍为 ok','state','ok',q('#plugin-selfcheck [data-plugin-check-state]')&&q('#plugin-selfcheck [data-plugin-check-state]').dataset.pluginCheckState||'-');
+    await withClipboard(async clip=>{
+      q('#plugin-selfcheck-health-copy').click();await settle();
+      eq('健康度摘要','减少态摘要首行反映基线减少','line0 含','true',String(String(clip.text||'').split('\n')[0].includes('通过 · 基线少 3 项')));
+      eq('健康度摘要','减少态摘要差异行','line2','基线差异：少了 3 项，新增 0 项',String(clip.text||'').split('\n')[2]||'-');
+    });
+    clearToasts();
+    q('#plugin-selfcheck-accept').click();await settle();
+    eq('健康度摘要','接受新基线后摘要回到 ok','data-plugin-health-state','ok',health()&&health().dataset.pluginHealthState||'-');
+    eq('健康度摘要','接受新基线后摘要减少数归零','data-health-removed','0',health()&&health().dataset.healthRemoved||'-');
+    const badId=A.registerPlugin({id:'jc-health-bad',name:'健康度坏插件',activate(){throw new Error('health boom');}});
+    q('#plugin-selfcheck-run').click();await settle();
+    eq('健康度摘要','有问题时摘要状态为 issues','data-plugin-health-state','issues',health()&&health().dataset.pluginHealthState||'-');
+    eq('健康度摘要','有问题时摘要问题数为 1','data-health-issues','1',health()&&health().dataset.healthIssues||'-');
+    eq('健康度摘要','有问题时摘要徽标文案','badge','发现 1 个问题',health()&&health().querySelector('[data-health-kpi="state"]')&&health().querySelector('[data-health-kpi="state"]').textContent||'-');
+    ok('健康度摘要','有问题时摘要状态徽标带 bad 样式','state chip class',(health()&&health().querySelector('[data-health-kpi="state"]')&&health().querySelector('[data-health-kpi="state"]').classList.contains('bad'))===true,'chip class='+(health()&&health().querySelector('[data-health-kpi="state"]')&&health().querySelector('[data-health-kpi="state"]').getAttribute('class')||'-'));
+    await withClipboard(async clip=>{
+      q('#plugin-selfcheck-health-copy').click();await settle();
+      eq('健康度摘要','问题态摘要问题行','line1','当前问题：1（错误 1 / 警告 0）',String(clip.text||'').split('\n')[1]||'-');
+    });
+    A.unregisterPlugin(badId);
+    clearToasts();
+    q('#plugin-selfcheck-run').click();await settle();
+    eq('健康度摘要','清理后摘要恢复 ok','data-plugin-health-state','ok',health()&&health().dataset.pluginHealthState||'-');
+    q('#settings-modal').classList.remove('show');
+    W.localStorage.removeItem(BK);
+    A.runPluginSelfCheck();
+  });
+
   test('多标签流程','标签右键关闭右侧/其他/全部','标签右键 → 关闭右侧 → 关闭其他 → 关闭全部',async()=>{
     resetOne('tab-0.md','# 0');
     for(let i=1;i<=3;i++)addSavedTab('tab-'+i+'.md','# '+i);

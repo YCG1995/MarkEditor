@@ -1081,3 +1081,9 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
 .plugin-selfcheck-locate:hover{background:var(--ui-hover)}
 .plugin-selfcheck-drift-item{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .plugin-settings.plugin-card-focus{box-shadow:0 0 0 2px rgba(191,135,0,.7);border-radius:6px}
+.plugin-selfcheck-health{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12px}
+.psc-health-chip{border:1px solid var(--ui-border);border-radius:999px;padding:1px 8px;background:var(--ui-bg);color:var(--ui-text);white-space:nowrap}
+.psc-health-chip.ok{color:#1a7f37;border-color:rgba(26,127,55,.4);font-weight:600}
+.psc-health-chip.warn{color:#8a6200;border-color:rgba(191,135,0,.5);font-weight:600}
+.psc-health-chip.bad{color:#c0392b;border-color:rgba(192,57,43,.4);font-weight:600}
+.plugin-selfcheck-health .btn{margin-left:auto;padding:2px 9px;font-size:11px}

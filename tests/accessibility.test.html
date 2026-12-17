@@ -156,6 +156,12 @@ async function run(){
     }
     w.ME.openSettings();await frame();
     const pcheck=d.querySelector('#plugin-selfcheck');
+    const phealth=d.querySelector('#plugin-selfcheck .plugin-selfcheck-health');
+    ok('健康度摘要区域 role=group',phealth&&phealth.getAttribute('role')==='group',phealth&&phealth.getAttribute('role'));
+    ok('健康度摘要区域有可读名称',phealth&&phealth.getAttribute('aria-label')==='插件入口健康度',phealth&&phealth.getAttribute('aria-label'));
+    const hcopyBtn=d.querySelector('#plugin-selfcheck-health-copy');
+    ok('健康度复制按钮 type=button',hcopyBtn&&hcopyBtn.getAttribute('type')==='button',hcopyBtn&&hcopyBtn.getAttribute('type'));
+    ok('健康度复制按钮有可读名称',hcopyBtn&&(hcopyBtn.getAttribute('aria-label')||'').includes('健康度'),hcopyBtn&&hcopyBtn.getAttribute('aria-label'));
     ok('插件自检区域 role=status',pcheck&&pcheck.getAttribute('role')==='status',pcheck&&pcheck.getAttribute('role'));
     ok('插件自检区域 aria-live=polite',pcheck&&pcheck.getAttribute('aria-live')==='polite',pcheck&&pcheck.getAttribute('aria-live'));
     ok('插件自检区域有可读名称',pcheck&&!!pcheck.getAttribute('aria-label'),pcheck&&pcheck.getAttribute('aria-label'));

@@ -1,6 +1,6 @@
 # MarkEditor 菜单信息架构与评审口径
 
-> 适用版本：v2.9.57 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
+> 适用版本：v2.9.58 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
 > 门禁：`npm run check:menus`（`scripts/check-menu-layout.mjs`），基线：`docs/menu-density-baseline.json`（`menus` + `leaves` + `surfaces`）。
 > 本页第 4 节的「当前清单」表由门禁校验：可点项数与叶级条目数必须与 `MENUS` 实际一致，否则 `check:menus` 失败；第 7 节的其他入口约束同样由门禁校验。
 
@@ -196,3 +196,12 @@ MarkEditor 插件入口自检 v2.9.55
 - **归属映射**：`collectEntryOwners(input)` 生成 `入口键 → 插件 id`（按 key 排序）：`plugin`/`menuPlugin` 为自身 id，`menuItem` 取 `item.plugin`（无归属为空串），`command` 取启用中插件前缀。`makePluginBaseline` 把它写进基线的 `owners` 字段；`parsePluginBaseline` 宽容解析（旧基线缺 `owners` 给 `{}`，非对象/非字符串值丢弃）。
 - **差异条目**：`diffEntrySnapshot(base, current, owners)` 给每个 `{key,kind,id}` 附 `owner`。`baselineDriftIssues` 的 `pluginId` 优先取 `entry.owner`（`plugin`/`menuPlugin` 无 owner 时回退 `entry.id`），`itemId` 仍只给 `menuItem`——报告中 `menuItem` 行形如 `…少了菜单项：m1（plugin=p1, item=m1）`。
 - **界面**：`.plugin-selfcheck-drift-item` 带 `data-owner="<pluginId>"`，文案追加 `插件：<id>`；当归属插件**当前仍在 `listPlugins()`** 时渲染 `button.plugin-selfcheck-locate[data-selfcheck-locate="<pluginId>"][type=button][aria-label="定位到插件 <id> 的设置卡片"]`，点击调用 `locatePluginCard(id)`：在 `#settings-plugins` 找 `.plugin-settings[data-plugin-id=…]`（用 `CSS.escape`），`scrollIntoView({block:'center'})` 并加 `plugin-card-focus` 类，2.2s 后自动移除；卡片缺失 toast「未找到插件“id”的设置卡片」。插件已卸载时不渲染定位按钮。
+
+### 7.7 插件入口健康度摘要（v2.9.58 起）
+
+7.3 ~ 7.6 的信息分布在诊断区多段里。本节在 `#plugin-selfcheck` 头部下方加一条摘要（`.plugin-selfcheck-health`），作为用户确认「现在健康吗」的单一入口：
+
+- **纯函数**：`summarizePluginHealth(result)` → `{state, ok, badge, issues, errors, warnings, removed, added, lastPassAt, lastPassVersion, lastPassText}`。`state` 三态：`issues`（静态问题，优先）> `drift`（静态通过但有基线减少）> `ok`；`badge` 分别为 `发现 N 个问题` / `通过 · 基线少 N 项` / `通过`；`errors/warnings` 按 `severity !== 'warning'` 划分；`lastPassText` 取 `res.baselineVersion/At`，回退 `drift.baselineVersion/At`，都无则为「尚无通过记录」。
+- **结果字段**：`runPluginSelfCheck` 写回生效基线元信息 `res.baselineVersion` / `res.baselineAt`（自动刷新或强制接受取新基线，否则取旧基线；不通过且无旧基线为空串）。
+- **DOM 契约**：`.plugin-selfcheck-health[role=group][aria-label="插件入口健康度"]`，带 `data-plugin-health-state`（`ok|drift|issues`）与 `data-health-issues` / `data-health-removed` / `data-health-added`；chip 为 `[data-health-kpi="state|issues|removed|lastpass"]`，状态 chip 带 `ok|warn|bad` 类；`#plugin-selfcheck-health-copy`（`type=button`，`aria-label="复制健康度摘要"`）复制短摘要并 toast「已复制健康度摘要」。
+- **短摘要**：`formatPluginHealthSummary(result, meta)` 固定 4 行（`插件入口健康度：…` / `当前问题：N（错误 a / 警告 b）` / `基线差异：少了 N 项，新增 M 项` / `最近一次通过：…`），有 `meta.at` 时追加 `生成时间：…`。完整报告仍由 `#plugin-selfcheck-copy` 的 `formatPluginSelfCheck` 提供。

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import './browser-env.mjs';
-import { checkPluginEntries, formatPluginSelfCheck, formatPluginSelfCheckIssue, collectEntrySnapshot, collectEntryOwners, parseEntryKey, diffEntrySnapshot, makePluginBaseline, parsePluginBaseline, baselineDriftIssues, PLUGIN_BASELINE_KEY, ENTRY_KIND_LABEL } from '../../src/modules/plugins/self-check.js';
+import { checkPluginEntries, formatPluginSelfCheck, formatPluginSelfCheckIssue, collectEntrySnapshot, collectEntryOwners, parseEntryKey, diffEntrySnapshot, makePluginBaseline, parsePluginBaseline, baselineDriftIssues, summarizePluginHealth, formatPluginHealthSummary, PLUGIN_BASELINE_KEY, ENTRY_KIND_LABEL } from '../../src/modules/plugins/self-check.js';
 const core = await import('../../src/modules/core.js');
 const host = await import('../../src/modules/plugins/index.js');
 const menu = await import('../../src/modules/menu-registry.js');
@@ -329,4 +329,70 @@ test('诊断报告在有基线差异时追加基线段', () => {
   assert.equal(lines[5], '- [ENTRY_MISSING_SINCE_BASELINE][警告] 相比上次通过（v2.9.55 · 2026/12/16 14:00）少了菜单项：m1（item=m1）');
   const noDrift = formatPluginSelfCheck({ ok: true, issues: [], summary: {}, drift: { removed: [], added: [] } });
   assert.equal(noDrift.includes('基线'), false);
+});
+
+test('健康度摘要：通过 / 基线减少 / 有问题三态与最近通过时间', () => {
+  const okRes = { ok: true, issues: [], drift: null, baselineVersion: '2.9.58', baselineAt: '2026/12/17 10:00' };
+  const h0 = summarizePluginHealth(okRes);
+  assert.equal(h0.state, 'ok');
+  assert.equal(h0.ok, true);
+  assert.equal(h0.badge, '通过');
+  assert.deepEqual([h0.issues, h0.errors, h0.warnings, h0.removed, h0.added], [0, 0, 0, 0, 0]);
+  assert.equal(h0.lastPassText, 'v2.9.58 · 2026/12/17 10:00');
+
+  const driftRes = {
+    ok: true,
+    issues: [],
+    baselineVersion: '',
+    baselineAt: '',
+    drift: { baselineVersion: '2.9.57', baselineAt: '2026/12/16 09:00', removed: [{ key: 'a', kind: 'plugin', id: 'a' }, { key: 'b', kind: 'menuItem', id: 'b' }], added: [{ key: 'c', kind: 'plugin', id: 'c' }] },
+  };
+  const h1 = summarizePluginHealth(driftRes);
+  assert.equal(h1.state, 'drift');
+  assert.equal(h1.badge, '通过 · 基线少 2 项');
+  assert.deepEqual([h1.removed, h1.added], [2, 1]);
+  assert.equal(h1.lastPassText, 'v2.9.57 · 2026/12/16 09:00');
+
+  const badRes = {
+    ok: false,
+    issues: [{ code: 'PLUGIN_ERROR', severity: 'error' }, { code: 'ENTRY_MISSING_SINCE_BASELINE', severity: 'warning' }, { code: 'X' }],
+    baselineVersion: '2.9.58', baselineAt: '2026/12/17 10:05',
+    drift: { baselineVersion: '2.9.57', baselineAt: 'x', removed: [{ key: 'a', kind: 'plugin', id: 'a' }], added: [] },
+  };
+  const h2 = summarizePluginHealth(badRes);
+  assert.equal(h2.state, 'issues');
+  assert.equal(h2.badge, '发现 3 个问题');
+  assert.deepEqual([h2.issues, h2.errors, h2.warnings, h2.removed], [3, 2, 1, 1]);
+  assert.equal(h2.lastPassText, 'v2.9.58 · 2026/12/17 10:05');
+
+  const bare = summarizePluginHealth();
+  assert.equal(bare.state, 'ok');
+  assert.equal(bare.lastPassText, '尚无通过记录');
+  assert.equal(summarizePluginHealth(null).badge, '通过');
+  assert.equal(summarizePluginHealth({ issues: [{ severity: 'error' }] }).state, 'issues');
+  assert.equal(summarizePluginHealth({ ok: true, issues: [], baselineAt: '2026/12/17 10:00' }).lastPassText, '2026/12/17 10:00');
+  assert.equal(summarizePluginHealth({ ok: true, issues: [], baselineVersion: '2.9.58' }).lastPassText, 'v2.9.58');
+});
+
+test('健康度摘要文案：四行固定结构 + 可选生成时间', () => {
+  const text = formatPluginHealthSummary({
+    ok: true, issues: [],
+    baselineVersion: '2.9.58', baselineAt: '2026/12/17 10:00',
+    drift: { baselineVersion: '2.9.57', baselineAt: '2026/12/16 09:00', removed: [{ key: 'a', kind: 'plugin', id: 'a' }], added: [] },
+  }, { version: '2.9.58', at: '2026/12/17 10:01' });
+  assert.deepEqual(text.split('\n'), [
+    '插件入口健康度：通过 · 基线少 1 项（MarkEditor v2.9.58）',
+    '当前问题：0（错误 0 / 警告 0）',
+    '基线差异：少了 1 项，新增 0 项',
+    '最近一次通过：v2.9.58 · 2026/12/17 10:00',
+    '生成时间：2026/12/17 10:01',
+  ]);
+  const short = formatPluginHealthSummary({ ok: false, issues: [{ severity: 'error' }] });
+  assert.deepEqual(short.split('\n'), [
+    '插件入口健康度：发现 1 个问题',
+    '当前问题：1（错误 1 / 警告 0）',
+    '基线差异：少了 0 项，新增 0 项',
+    '最近一次通过：尚无通过记录',
+  ]);
+  assert.equal(formatPluginHealthSummary(null, null).split('\n')[0], '插件入口健康度：通过');
 });

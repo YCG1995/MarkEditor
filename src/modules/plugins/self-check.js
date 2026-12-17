@@ -311,3 +311,51 @@ export function baselineDriftIssues(drift = {}) {
   const removed = Array.isArray(drift && drift.removed) ? drift.removed : [];
   return removed.filter(e => e && e.kind && e.id != null).map(entry => driftIssue(drift, entry));
 }
+
+/* ── 插件入口健康度摘要（v2.9.58） ──
+   把自检结果（当前问题 / 基线差异 / 最近一次通过）压成一组可直接展示或复制的字段，
+   供设置弹窗顶部的单一入口与「复制摘要」使用；纯函数，不依赖 DOM。 */
+export function summarizePluginHealth(result = {}) {
+  const res = result && typeof result === 'object' ? result : {};
+  const issues = Array.isArray(res.issues) ? res.issues : [];
+  const drift = res.drift && typeof res.drift === 'object' ? res.drift : null;
+  const removed = drift && Array.isArray(drift.removed) ? drift.removed : [];
+  const added = drift && Array.isArray(drift.added) ? drift.added : [];
+  const ok = res.ok !== false && issues.length === 0;
+  const state = !ok ? 'issues' : (removed.length ? 'drift' : 'ok');
+  const errors = issues.filter(item => item && item.severity !== 'warning').length;
+  const warnings = issues.length - errors;
+  const lastPassAt = (res.baselineAt || (drift && drift.baselineAt) || '').toString();
+  const lastPassVersion = (res.baselineVersion || (drift && drift.baselineVersion) || '').toString();
+  const lastPassText = (lastPassAt || lastPassVersion)
+    ? [lastPassVersion ? 'v' + lastPassVersion : '', lastPassAt].filter(Boolean).join(' · ')
+    : '尚无通过记录';
+  const badge = state === 'issues' ? '发现 ' + issues.length + ' 个问题'
+    : state === 'drift' ? '通过 · 基线少 ' + removed.length + ' 项' : '通过';
+  return {
+    state,
+    ok,
+    badge,
+    issues: issues.length,
+    errors,
+    warnings,
+    removed: removed.length,
+    added: added.length,
+    lastPassAt,
+    lastPassVersion,
+    lastPassText,
+  };
+}
+
+export function formatPluginHealthSummary(result, meta = {}) {
+  const h = summarizePluginHealth(result);
+  const m = meta && typeof meta === 'object' ? meta : {};
+  const lines = [
+    '插件入口健康度：' + h.badge + (m.version ? '（MarkEditor v' + m.version + '）' : ''),
+    '当前问题：' + h.issues + '（错误 ' + h.errors + ' / 警告 ' + h.warnings + '）',
+    '基线差异：少了 ' + h.removed + ' 项，新增 ' + h.added + ' 项',
+    '最近一次通过：' + h.lastPassText,
+  ];
+  if (m.at) lines.push('生成时间：' + m.at);
+  return lines.join('\n');
+}

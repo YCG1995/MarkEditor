@@ -7,6 +7,7 @@ import { copyText } from '../line-type.js';
 import {
   checkPluginEntries, formatPluginSelfCheck, collectEntrySnapshot, diffEntrySnapshot,
   makePluginBaseline, parsePluginBaseline, PLUGIN_BASELINE_KEY, ENTRY_KIND_LABEL,
+  summarizePluginHealth, formatPluginHealthSummary,
 } from './self-check.js';
 
 export function buildSelfCheckInput() {
@@ -49,10 +50,14 @@ export function runPluginSelfCheck(opts = {}) {
   } else {
     res.drift = null;
   }
+  let effective = saved;
   if (accept || (res.ok && (!res.drift || !res.drift.removed.length))) {
-    savePluginBaseline(makePluginBaseline(input, { version: APP_VERSION, at: new Date().toLocaleString() }));
+    effective = makePluginBaseline(input, { version: APP_VERSION, at: new Date().toLocaleString() });
+    savePluginBaseline(effective);
     if (accept) res.drift = null;
   }
+  res.baselineVersion = effective ? effective.version || '' : '';
+  res.baselineAt = effective ? effective.at || '' : '';
   return res;
 }
 
@@ -177,6 +182,19 @@ function driftHtml(res, plugins = []) {
     '</div>';
 }
 
+/* 顶部健康度摘要：状态 / 问题数 / 基线差异 / 最近一次通过 / 复制摘要。 */
+function healthHtml(res) {
+  const h = summarizePluginHealth(res);
+  const tone = h.state === 'issues' ? 'bad' : h.state === 'drift' ? 'warn' : 'ok';
+  return '<div class="plugin-selfcheck-health" role="group" aria-label="插件入口健康度" data-plugin-health-state="' + escapeAttr(h.state) + '" data-health-issues="' + h.issues + '" data-health-removed="' + h.removed + '" data-health-added="' + h.added + '">' +
+    '<span class="psc-health-chip ' + tone + '" data-health-kpi="state">' + escapeHtml(h.badge) + '</span>' +
+    '<span class="psc-health-chip" data-health-kpi="issues">问题 ' + h.issues + '</span>' +
+    '<span class="psc-health-chip" data-health-kpi="removed">基线少 ' + h.removed + ' 项</span>' +
+    '<span class="psc-health-chip" data-health-kpi="lastpass">最近通过：' + escapeHtml(h.lastPassText) + '</span>' +
+    '<button type="button" class="btn" id="plugin-selfcheck-health-copy" aria-label="复制健康度摘要">复制摘要</button>' +
+    '</div>';
+}
+
 export function renderPluginSelfCheck(root = document, result = null) {
   const box = $('#plugin-selfcheck', root);
   if (!box) return null;
@@ -193,6 +211,7 @@ export function renderPluginSelfCheck(root = document, result = null) {
     (res.ok ? '通过' : '发现 ' + res.issues.length + ' 个问题') + '</span>' +
     '<button type="button" class="btn" id="plugin-selfcheck-copy" aria-label="复制全部诊断信息">复制全部</button>' +
     '<button type="button" class="btn" id="plugin-selfcheck-run" aria-label="重新运行插件入口自检">重新自检</button></div>' +
+    healthHtml(res) +
     '<div class="easy-hint" data-plugin-check-summary>检查 ' + s.plugins + ' 个插件 / ' + s.menuPlugins + ' 个菜单插件 / ' + s.menuItems + ' 个菜单项 / ' + s.commands + ' 条命令</div>' +
     driftHtml(res, plugins) +
     (res.issues.length ? '<ul class="plugin-selfcheck-list">' + res.issues.map((item, idx) =>
@@ -224,6 +243,11 @@ export function renderPluginSelfCheck(root = document, result = null) {
   };
   const copyAll = box.querySelector('#plugin-selfcheck-copy');
   if (copyAll) copyAll.onclick = () => copyDiagnostics(reportText(res), '全部诊断信息');
+  const healthCopy = box.querySelector('#plugin-selfcheck-health-copy');
+  if (healthCopy) healthCopy.onclick = () => copyDiagnostics(
+    formatPluginHealthSummary(res, { version: APP_VERSION, at: new Date().toLocaleString() }),
+    '健康度摘要'
+  );
   bindIssueActions(box, root, res);
   return res;
 }
