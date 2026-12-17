@@ -933,6 +933,48 @@ async function run(){
     A.runPluginSelfCheck();
   });
 
+  test('基线定位','减少条目显示归属插件并可定位到设置卡片','基线差异 → 归属插件 → 定位高亮',async()=>{
+    const BK='me-plugin-selfcheck-baseline';
+    const readBase=()=>{try{return JSON.parse(W.localStorage.getItem(BK)||'null');}catch(e){return null;}};
+    W.localStorage.removeItem(BK);
+    const pid=A.registerPlugin({id:'jc-loc-p',name:'定位插件',permissions:['menus'],menus:[{id:'jc-loc-mi',label:'定位菜单项',contexts:['editor'],run(){}}]});
+    eq('基线定位','注册带菜单插件返回 id','id','jc-loc-p',pid);
+    const r0=A.runPluginSelfCheck();
+    eq('基线定位','建立基线时自检通过','ok',true,r0.ok);
+    eq('基线定位','基线写入菜单项归属','owner','jc-loc-p',((readBase()||{}).owners||{})['menuItem:jc-loc-mi']||'-');
+    A.unregisterContextMenuItem('jc-loc-mi');
+    const r1=A.runPluginSelfCheck();
+    const rem=(r1.drift&&r1.drift.removed)||[];
+    eq('基线定位','菜单项消失后检出减少','removed','menuItem:jc-loc-mi',rem.map(e=>e.key).join(',')||'-');
+    eq('基线定位','减少条目带上归属插件','owner','jc-loc-p',rem[0]&&rem[0].owner||'-');
+    eq('基线定位','有静态问题时差异仍可见','ok','false',String(r1.ok));
+    A.openSettings();await settle();
+    const item=q('#plugin-selfcheck .plugin-selfcheck-drift-item');
+    eq('基线定位','差异条目标记归属插件','data-owner','jc-loc-p',item&&item.dataset.owner||'-');
+    eq('基线定位','差异条目展示归属文案','text','true',String(!!item&&item.textContent.includes('插件：jc-loc-p')));
+    const loc=item&&item.querySelector('[data-selfcheck-locate]');
+    eq('基线定位','仍注册的归属插件提供定位按钮','data-selfcheck-locate','jc-loc-p',loc&&loc.dataset.selfcheckLocate||'-');
+    eq('基线定位','定位按钮 type=button','type','button',loc&&loc.getAttribute('type')||'-');
+    eq('基线定位','定位按钮有可读名称','aria-label','定位到插件 jc-loc-p 的设置卡片',loc&&loc.getAttribute('aria-label')||'-');
+    const card=q('#settings-plugins .plugin-settings[data-plugin-id="jc-loc-p"]');
+    eq('基线定位','设置面板存在对应插件卡片','found','true',String(!!card));
+    eq('基线定位','点击前卡片未高亮','focus','false',String(!!card&&card.classList.contains('plugin-card-focus')));
+    loc.click();await settle();
+    eq('基线定位','点击定位后卡片高亮','class','plugin-card-focus',card&&card.classList.contains('plugin-card-focus')?'plugin-card-focus':'missing');
+    await withClipboard(async clip=>{
+      q('#plugin-selfcheck-copy').click();await settle();
+      eq('基线定位','复制诊断带出归属插件','含 plugin=jc-loc-p','true',String(clip.text.includes('plugin=jc-loc-p')));
+    });
+    clearToasts();
+    q('#plugin-selfcheck-accept').click();await settle();
+    eq('基线定位','接受新基线后差异区消失','drift','false',String(!!q('#plugin-selfcheck .plugin-selfcheck-drift')));
+    A.unregisterPlugin(pid);
+    clearToasts();
+    q('#settings-modal').classList.remove('show');
+    W.localStorage.removeItem(BK);
+    A.runPluginSelfCheck();
+  });
+
   test('多标签流程','标签右键关闭右侧/其他/全部','标签右键 → 关闭右侧 → 关闭其他 → 关闭全部',async()=>{
     resetOne('tab-0.md','# 0');
     for(let i=1;i<=3;i++)addSavedTab('tab-'+i+'.md','# '+i);

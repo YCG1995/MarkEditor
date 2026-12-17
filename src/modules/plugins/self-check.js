@@ -210,6 +210,37 @@ export function collectEntrySnapshot(input = {}) {
   return Array.from(keys).sort();
 }
 
+/* 入口归属：入口键 → 所属插件 id（menuItem 取 item.plugin；command 取前缀插件；其余为自身 id）。 */
+export function collectEntryOwners(input = {}) {
+  const plugins = Array.isArray(input.plugins) ? input.plugins : [];
+  const menuPlugins = Array.isArray(input.menuPlugins) ? input.menuPlugins : [];
+  const menuItems = Array.isArray(input.menuItems) ? input.menuItems : [];
+  const commands = Array.isArray(input.commands) ? input.commands : [];
+  const map = {};
+  for (const p of plugins) {
+    if (p && p.id && p.status === 'active') map[entryKey('plugin', p.id)] = String(p.id);
+  }
+  for (const mp of menuPlugins) {
+    if (mp && mp.id) map[entryKey('menuPlugin', mp.id)] = String(mp.id);
+  }
+  for (const item of menuItems) {
+    const id = item && item.id != null ? String(item.id).trim() : '';
+    if (id) map[entryKey('menuItem', id)] = item.plugin ? String(item.plugin) : '';
+  }
+  for (const p of plugins) {
+    if (!p || !p.id || p.status !== 'active') continue;
+    const prefix = String(p.id) + '.';
+    for (const cmd of commands) {
+      if (!cmd || !cmd.id) continue;
+      const id = String(cmd.id);
+      if (id.startsWith(prefix)) map[entryKey('command', id)] = String(p.id);
+    }
+  }
+  const out = {};
+  for (const key of Object.keys(map).sort()) out[key] = map[key];
+  return out;
+}
+
 export function parseEntryKey(key) {
   const s = String(key == null ? '' : key);
   const i = s.indexOf(':');
@@ -217,13 +248,14 @@ export function parseEntryKey(key) {
   return { key: s, kind: s.slice(0, i), id: s.slice(i + 1) };
 }
 
-export function diffEntrySnapshot(baseEntries = [], currentEntries = []) {
+export function diffEntrySnapshot(baseEntries = [], currentEntries = [], owners = null) {
   const base = new Set((Array.isArray(baseEntries) ? baseEntries : []).map(String));
   const cur = new Set((Array.isArray(currentEntries) ? currentEntries : []).map(String));
+  const ownerOf = key => (owners && typeof owners === 'object' && typeof owners[key] === 'string') ? owners[key] : '';
   const removed = [];
   const added = [];
-  for (const key of base) if (!cur.has(key)) { const e = parseEntryKey(key); if (e) removed.push(e); }
-  for (const key of cur) if (!base.has(key)) { const e = parseEntryKey(key); if (e) added.push(e); }
+  for (const key of base) if (!cur.has(key)) { const e = parseEntryKey(key); if (e) { e.owner = ownerOf(key); removed.push(e); } }
+  for (const key of cur) if (!base.has(key)) { const e = parseEntryKey(key); if (e) { e.owner = ownerOf(key); added.push(e); } }
   const cmp = (a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   removed.sort(cmp);
   added.sort(cmp);
@@ -235,6 +267,7 @@ export function makePluginBaseline(input = {}, meta = {}) {
     version: meta.version ? String(meta.version) : '',
     at: meta.at ? String(meta.at) : '',
     entries: collectEntrySnapshot(input),
+    owners: collectEntryOwners(input),
   };
 }
 
@@ -246,10 +279,18 @@ export function parsePluginBaseline(raw) {
   }
   if (!obj || typeof obj !== 'object' || !Array.isArray(obj.entries)) return null;
   const entries = Array.from(new Set(obj.entries.filter(x => typeof x === 'string' && parseEntryKey(x)))).sort();
+  const owners = {};
+  if (obj.owners && typeof obj.owners === 'object' && !Array.isArray(obj.owners)) {
+    for (const key of Object.keys(obj.owners).sort()) {
+      const value = obj.owners[key];
+      if (typeof value === 'string' && value) owners[key] = value;
+    }
+  }
   return {
     version: typeof obj.version === 'string' ? obj.version : '',
     at: typeof obj.at === 'string' ? obj.at : '',
     entries,
+    owners,
   };
 }
 
@@ -261,7 +302,7 @@ function driftIssue(drift, entry) {
     code: 'ENTRY_MISSING_SINCE_BASELINE',
     severity: 'warning',
     message: '相比上次通过' + (meta ? '（' + meta + '）' : '') + '少了' + label + '：' + entry.id,
-    pluginId: entry.kind === 'plugin' || entry.kind === 'menuPlugin' ? entry.id : '',
+    pluginId: entry.owner || (entry.kind === 'plugin' || entry.kind === 'menuPlugin' ? entry.id : ''),
     itemId: entry.kind === 'menuItem' ? entry.id : '',
   };
 }

@@ -1,6 +1,6 @@
 # MarkEditor 菜单信息架构与评审口径
 
-> 适用版本：v2.9.56 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
+> 适用版本：v2.9.57 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
 > 门禁：`npm run check:menus`（`scripts/check-menu-layout.mjs`），基线：`docs/menu-density-baseline.json`（`menus` + `leaves` + `surfaces`）。
 > 本页第 4 节的「当前清单」表由门禁校验：可点项数与叶级条目数必须与 `MENUS` 实际一致，否则 `check:menus` 失败；第 7 节的其他入口约束同样由门禁校验。
 
@@ -188,3 +188,11 @@ MarkEditor 插件入口自检 v2.9.55
 **界面**：`#plugin-selfcheck` 摘要行下方渲染 `.plugin-selfcheck-drift`（`data-drift-removed` / `data-drift-added`），逐条 `.plugin-selfcheck-drift-item[data-code][data-kind][data-entry-id]`，减少时出现 `#plugin-selfcheck-accept`（`aria-label="以此为新基线"`）。启动自检 / 手动自检在通过但有减少时 toast「插件入口自检：相比上次通过少了 N 项（…）（详见 偏好设置 → 插件自检）」并 `warnLog`。复制诊断的文本在 `formatPluginSelfCheck` 末尾追加 `基线：v… · 时间，相比少了 N 项，新增 M 项` 与逐条警告行。
 
 **约束**：不要把基线差异并入 `issues` 或 `ok`——否则启动 toast 会变成常驻告警，且用户无意的变更（停用插件）会被当成故障；`parsePluginBaseline` 必须对坏数据返回 `null` 而不是抛错，坏基线在下次通过时会被重建。
+
+### 7.6 基线差异的入口级定位（v2.9.57 起）
+
+7.5 的基线只存入口键，少了 `menuItem`/`command` 时不知道归属。本节补上**归属映射 + 一键定位**：
+
+- **归属映射**：`collectEntryOwners(input)` 生成 `入口键 → 插件 id`（按 key 排序）：`plugin`/`menuPlugin` 为自身 id，`menuItem` 取 `item.plugin`（无归属为空串），`command` 取启用中插件前缀。`makePluginBaseline` 把它写进基线的 `owners` 字段；`parsePluginBaseline` 宽容解析（旧基线缺 `owners` 给 `{}`，非对象/非字符串值丢弃）。
+- **差异条目**：`diffEntrySnapshot(base, current, owners)` 给每个 `{key,kind,id}` 附 `owner`。`baselineDriftIssues` 的 `pluginId` 优先取 `entry.owner`（`plugin`/`menuPlugin` 无 owner 时回退 `entry.id`），`itemId` 仍只给 `menuItem`——报告中 `menuItem` 行形如 `…少了菜单项：m1（plugin=p1, item=m1）`。
+- **界面**：`.plugin-selfcheck-drift-item` 带 `data-owner="<pluginId>"`，文案追加 `插件：<id>`；当归属插件**当前仍在 `listPlugins()`** 时渲染 `button.plugin-selfcheck-locate[data-selfcheck-locate="<pluginId>"][type=button][aria-label="定位到插件 <id> 的设置卡片"]`，点击调用 `locatePluginCard(id)`：在 `#settings-plugins` 找 `.plugin-settings[data-plugin-id=…]`（用 `CSS.escape`），`scrollIntoView({block:'center'})` 并加 `plugin-card-focus` 类，2.2s 后自动移除；卡片缺失 toast「未找到插件“id”的设置卡片」。插件已卸载时不渲染定位按钮。

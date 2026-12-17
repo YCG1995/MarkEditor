@@ -44,7 +44,7 @@ export function runPluginSelfCheck(opts = {}) {
   const accept = !!opts.acceptBaseline;
   const saved = accept ? null : loadPluginBaseline();
   if (saved) {
-    const diff = diffEntrySnapshot(saved.entries, entries);
+    const diff = diffEntrySnapshot(saved.entries, entries, saved.owners || null);
     res.drift = { baselineVersion: saved.version, baselineAt: saved.at, added: diff.added, removed: diff.removed };
   } else {
     res.drift = null;
@@ -128,19 +128,50 @@ function bindIssueActions(box, root, res) {
   }
 }
 
-function driftHtml(res) {
+/* 把基线里的归属插件定位到设置面板里的卡片：滚动到可见并短暂高亮。 */
+export function locatePluginCard(pluginId, root = document) {
+  const id = String(pluginId || '');
+  const box = $('#settings-plugins', root);
+  let card = null;
+  if (box && id) {
+    try {
+      const esc = window.CSS && typeof window.CSS.escape === 'function' ? window.CSS.escape(id) : id.replace(/["\\]/g, '\\$&');
+      card = box.querySelector('.plugin-settings[data-plugin-id="' + esc + '"]');
+    } catch (e) { card = null; }
+  }
+  if (!card) {
+    try { toast('未找到插件“' + id + '”的设置卡片', 3000); } catch (e) {}
+    return false;
+  }
+  try { if (typeof card.scrollIntoView === 'function') card.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+  card.classList.add('plugin-card-focus');
+  try { clearTimeout(card._selfcheckFocusTimer); } catch (e) {}
+  card._selfcheckFocusTimer = setTimeout(() => { try { card.classList.remove('plugin-card-focus'); } catch (e) {} }, 2200);
+  return true;
+}
+
+function driftHtml(res, plugins = []) {
   const drift = res && res.drift;
   const removed = drift && Array.isArray(drift.removed) ? drift.removed : [];
   const added = drift && Array.isArray(drift.added) ? drift.added : [];
   if (!drift || (!removed.length && !added.length)) return '';
   const meta = [drift.baselineVersion ? 'v' + drift.baselineVersion : '', drift.baselineAt || '未知时间'].filter(Boolean).join(' · ');
+  const registered = id => id && plugins.some(p => p && String(p.id) === String(id));
   return '<div class="plugin-selfcheck-drift" data-drift-removed="' + removed.length + '" data-drift-added="' + added.length + '">' +
     '<div class="plugin-selfcheck-drift-head">相比上次通过（' + escapeHtml(meta) + '）：' +
     (removed.length ? '少了 ' + removed.length + ' 项' : '无减少') + '，新增 ' + added.length + ' 项</div>' +
     (removed.length
-      ? '<ul class="plugin-selfcheck-drift-list">' + removed.map(entry =>
-          '<li class="plugin-selfcheck-drift-item" data-code="ENTRY_MISSING_SINCE_BASELINE" data-kind="' + escapeAttr(entry.kind) +
-          '" data-entry-id="' + escapeAttr(entry.id) + '">少了' + escapeHtml(ENTRY_KIND_LABEL[entry.kind] || entry.kind) + '：' + escapeHtml(entry.id) + '</li>').join('') + '</ul>' +
+      ? '<ul class="plugin-selfcheck-drift-list">' + removed.map(entry => {
+          const owner = entry.owner ? String(entry.owner) : '';
+          return '<li class="plugin-selfcheck-drift-item" data-code="ENTRY_MISSING_SINCE_BASELINE" data-kind="' + escapeAttr(entry.kind) +
+            '" data-entry-id="' + escapeAttr(entry.id) + '"' + (owner ? ' data-owner="' + escapeAttr(owner) + '"' : '') + '>' +
+            '<span class="plugin-selfcheck-drift-msg">少了' + escapeHtml(ENTRY_KIND_LABEL[entry.kind] || entry.kind) + '：' + escapeHtml(entry.id) +
+            (owner ? '<span class="plugin-selfcheck-drift-owner">插件：' + escapeHtml(owner) + '</span>' : '') + '</span>' +
+            (registered(owner)
+              ? '<button type="button" class="plugin-selfcheck-locate" data-selfcheck-locate="' + escapeAttr(owner) + '" aria-label="定位到插件 ' + escapeAttr(owner) + ' 的设置卡片">定位插件</button>'
+              : '') +
+            '</li>';
+        }).join('') + '</ul>' +
         '<button type="button" class="btn" id="plugin-selfcheck-accept" aria-label="以此为新基线">以此为新基线</button>'
       : '') +
     '</div>';
@@ -163,7 +194,7 @@ export function renderPluginSelfCheck(root = document, result = null) {
     '<button type="button" class="btn" id="plugin-selfcheck-copy" aria-label="复制全部诊断信息">复制全部</button>' +
     '<button type="button" class="btn" id="plugin-selfcheck-run" aria-label="重新运行插件入口自检">重新自检</button></div>' +
     '<div class="easy-hint" data-plugin-check-summary>检查 ' + s.plugins + ' 个插件 / ' + s.menuPlugins + ' 个菜单插件 / ' + s.menuItems + ' 个菜单项 / ' + s.commands + ' 条命令</div>' +
-    driftHtml(res) +
+    driftHtml(res, plugins) +
     (res.issues.length ? '<ul class="plugin-selfcheck-list">' + res.issues.map((item, idx) =>
       '<li class="plugin-selfcheck-issue" data-code="' + escapeAttr(item.code) + '" data-severity="' + escapeAttr(item.severity) + '">' +
       '<span class="plugin-selfcheck-msg">' + escapeHtml(item.message) + '</span>' +
@@ -180,6 +211,9 @@ export function renderPluginSelfCheck(root = document, result = null) {
     notifyResult(next, '插件入口自检发现 ');
     return next;
   };
+  for (const locateBtn of $$('[data-selfcheck-locate]', box)) {
+    locateBtn.onclick = () => locatePluginCard(locateBtn.dataset.selfcheckLocate, root);
+  }
   const acceptBtn = box.querySelector('#plugin-selfcheck-accept');
   if (acceptBtn) acceptBtn.onclick = () => {
     acceptPluginSelfCheckBaseline();

@@ -1075,3 +1075,9 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
 .plugin-selfcheck-drift-head{color:#8a6200;font-weight:600}
 .plugin-selfcheck-drift-list{margin:0;padding-left:18px;color:#8a6200;display:flex;flex-direction:column;gap:2px}
 .plugin-selfcheck-drift .btn{align-self:flex-start;padding:2px 9px;font-size:11px}
+.plugin-selfcheck-drift-msg{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.plugin-selfcheck-drift-owner{font-size:11px;color:#8a6200;opacity:.85}
+.plugin-selfcheck-locate{font-size:11px;line-height:1.5;padding:0 7px;border:1px solid rgba(138,98,0,.45);border-radius:999px;background:var(--ui-bg);color:#8a6200;cursor:pointer;flex:0 0 auto}
+.plugin-selfcheck-locate:hover{background:var(--ui-hover)}
+.plugin-selfcheck-drift-item{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.plugin-settings.plugin-card-focus{box-shadow:0 0 0 2px rgba(191,135,0,.7);border-radius:6px}

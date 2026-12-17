@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import './browser-env.mjs';
-import { checkPluginEntries, formatPluginSelfCheck, formatPluginSelfCheckIssue, collectEntrySnapshot, parseEntryKey, diffEntrySnapshot, makePluginBaseline, parsePluginBaseline, baselineDriftIssues, PLUGIN_BASELINE_KEY, ENTRY_KIND_LABEL } from '../../src/modules/plugins/self-check.js';
+import { checkPluginEntries, formatPluginSelfCheck, formatPluginSelfCheckIssue, collectEntrySnapshot, collectEntryOwners, parseEntryKey, diffEntrySnapshot, makePluginBaseline, parsePluginBaseline, baselineDriftIssues, PLUGIN_BASELINE_KEY, ENTRY_KIND_LABEL } from '../../src/modules/plugins/self-check.js';
 const core = await import('../../src/modules/core.js');
 const host = await import('../../src/modules/plugins/index.js');
 const menu = await import('../../src/modules/menu-registry.js');
@@ -206,15 +206,79 @@ test('快照对比给出新增与减少，按 key 排序并忽略坏键', () => 
 
 test('基线生成与宽容解析，坏数据不抛错', () => {
   const b = makePluginBaseline({ plugins: [{ id: 'p1', status: 'active' }], menuPlugins: [], menuItems: [], commands: [] }, { version: '2.9.55', at: '2026/12/16 14:00' });
-  assert.deepEqual(b, { version: '2.9.55', at: '2026/12/16 14:00', entries: ['plugin:p1'] });
+  assert.deepEqual(b, { version: '2.9.55', at: '2026/12/16 14:00', entries: ['plugin:p1'], owners: { 'plugin:p1': 'p1' } });
   assert.deepEqual(parsePluginBaseline(JSON.stringify(b)), b);
   assert.deepEqual(makePluginBaseline().entries, []);
+  assert.deepEqual(makePluginBaseline().owners, {});
   assert.equal(parsePluginBaseline('{oops'), null);
   assert.equal(parsePluginBaseline(null), null);
   assert.equal(parsePluginBaseline({ entries: 'x' }), null);
   assert.equal(parsePluginBaseline('123'), null);
-  assert.deepEqual(parsePluginBaseline({ entries: ['plugin:a', 'plugin:a', 123, 'bad', null] }), { version: '', at: '', entries: ['plugin:a'] });
-  assert.deepEqual(parsePluginBaseline({ version: 3, at: null, entries: [] }), { version: '', at: '', entries: [] });
+  assert.deepEqual(parsePluginBaseline({ entries: ['plugin:a', 'plugin:a', 123, 'bad', null] }), { version: '', at: '', entries: ['plugin:a'], owners: {} });
+  assert.deepEqual(parsePluginBaseline({ version: 3, at: null, entries: [] }), { version: '', at: '', entries: [], owners: {} });
+  assert.deepEqual(parsePluginBaseline({ entries: [], owners: { 'menuItem:m': 'p1', 'menuItem:x': 5, 'menuItem:y': '' } }).owners, { 'menuItem:m': 'p1' });
+  assert.deepEqual(parsePluginBaseline({ entries: [], owners: ['bad'] }).owners, {});
+});
+
+test('入口归属映射：各 kind 对应到所属插件，按 key 排序', () => {
+  const input = {
+    plugins: [
+      { id: 'p1', status: 'active' },
+      { id: 'off', status: 'disabled' },
+    ],
+    menuPlugins: [{ id: 'mp1', itemIds: ['m1'] }],
+    menuItems: [{ id: 'm1', plugin: 'mp1' }, { id: 'm2', plugin: '' }],
+    commands: [{ id: 'p1.run' }, { id: 'off.run' }, { id: 'bold' }],
+  };
+  const owners = collectEntryOwners(input);
+  assert.deepEqual(owners, {
+    'command:p1.run': 'p1',
+    'menuItem:m1': 'mp1',
+    'menuItem:m2': '',
+    'menuPlugin:mp1': 'mp1',
+    'plugin:p1': 'p1',
+  });
+  assert.deepEqual(Object.keys(owners), Object.keys(owners).slice().sort());
+  assert.deepEqual(collectEntryOwners(), {});
+});
+
+test('快照对比可带归属映射，缺失映射给空串', () => {
+  const d = diffEntrySnapshot(
+    ['plugin:p1', 'menuItem:m1', 'command:p1.run'],
+    ['plugin:p1'],
+    { 'menuItem:m1': 'p1', 'command:p1.run': 'p1' },
+  );
+  assert.deepEqual(d.removed, [
+    { key: 'command:p1.run', kind: 'command', id: 'p1.run', owner: 'p1' },
+    { key: 'menuItem:m1', kind: 'menuItem', id: 'm1', owner: 'p1' },
+  ]);
+  const noOwner = diffEntrySnapshot(['menuItem:m9'], [], null);
+  assert.equal(noOwner.removed[0].owner, '');
+  const addedWithOwner = diffEntrySnapshot([], ['menuItem:new'], { 'menuItem:new': 'p2' });
+  assert.equal(addedWithOwner.added[0].owner, 'p2');
+});
+
+test('差异问题的归属落点：有 owner 时 menuItem / command 也填 pluginId', () => {
+  const out = baselineDriftIssues({
+    baselineVersion: '2.9.56', baselineAt: '2026/12/17 09:00',
+    removed: [
+      { key: 'menuItem:m1', kind: 'menuItem', id: 'm1', owner: 'p1' },
+      { key: 'command:p1.run', kind: 'command', id: 'p1.run', owner: 'p1' },
+      { key: 'menuItem:m2', kind: 'menuItem', id: 'm2', owner: '' },
+    ],
+  });
+  assert.equal(out[0].pluginId, 'p1');
+  assert.equal(out[0].itemId, 'm1');
+  assert.equal(out[0].message, '相比上次通过（v2.9.56 · 2026/12/17 09:00）少了菜单项：m1');
+  assert.equal(out[1].pluginId, 'p1');
+  assert.equal(out[1].itemId, '');
+  assert.equal(out[2].pluginId, '');
+  assert.equal(out[2].itemId, 'm2');
+  const report = formatPluginSelfCheck({
+    ok: true, issues: [], summary: {},
+    drift: { baselineVersion: '2.9.56', baselineAt: '2026/12/17 09:00', added: [], removed: [{ key: 'menuItem:m1', kind: 'menuItem', id: 'm1', owner: 'p1' }] },
+  });
+  assert.ok(report.includes('- [ENTRY_MISSING_SINCE_BASELINE][警告] 相比上次通过（v2.9.56 · 2026/12/17 09:00）少了菜单项：m1（plugin=p1, item=m1）'));
 });
 
 test('基线差异转成警告问题：kind 决定 pluginId / itemId 落点', () => {
