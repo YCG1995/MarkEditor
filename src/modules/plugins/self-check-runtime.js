@@ -7,7 +7,7 @@ import { copyText } from '../line-type.js';
 import {
   checkPluginEntries, formatPluginSelfCheck, collectEntrySnapshot, diffEntrySnapshot,
   makePluginBaseline, parsePluginBaseline, PLUGIN_BASELINE_KEY, ENTRY_KIND_LABEL,
-  summarizePluginHealth, formatPluginHealthSummary,
+  summarizePluginHealth, formatPluginHealthSummary, formatPluginHealthTitle,
 } from './self-check.js';
 
 export function buildSelfCheckInput() {
@@ -76,7 +76,28 @@ export function runPluginSelfCheck(opts = {}) {
   }
   res.baselineVersion = effective ? effective.version || '' : '';
   res.baselineAt = effective ? effective.at || '' : '';
+  try { renderStatusPluginHealth(res); } catch (e) {}
   return res;
+}
+
+/* 状态栏常驻小圆点：只读预览插件入口健康度，title/aria-label 给出一行提示；点击/键盘行为由 commands.js 绑定。 */
+export function renderStatusPluginHealth(result = null) {
+  const el = $('#st-plugin-health');
+  if (!el) return null;
+  let res = result;
+  if (!res) {
+    try { res = peekPluginSelfCheck(); } catch (e) { el.hidden = true; return null; }
+  }
+  const h = summarizePluginHealth(res);
+  const title = formatPluginHealthTitle(res);
+  el.hidden = false;
+  el.dataset.healthState = h.state;
+  el.dataset.healthIssues = String(h.issues);
+  el.dataset.healthRemoved = String(h.removed);
+  el.className = 'st-btn st-plugin-health ' + h.state;
+  el.setAttribute('title', title);
+  el.setAttribute('aria-label', title);
+  return h;
 }
 
 function okToastText(result) {

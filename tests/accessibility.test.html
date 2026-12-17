@@ -189,6 +189,10 @@ async function run(){
     ok('命令面板 role=dialog',cmdk&&cmdk.getAttribute('role')==='dialog');
     ok('命令面板 aria-modal',cmdk&&cmdk.getAttribute('aria-modal')==='true');
     w.ME.openPalette();await frame();
+    const sth=d.querySelector('#st-plugin-health');
+    ok('状态栏插件健康度 role=button',sth&&sth.getAttribute('role')==='button',sth&&sth.getAttribute('role'));
+    ok('状态栏插件健康度可键盘聚焦',sth&&sth.getAttribute('tabindex')==='0',sth&&sth.getAttribute('tabindex'));
+    ok('状态栏插件健康度有可读名称',sth&&(sth.getAttribute('aria-label')||'').includes('插件入口'),sth&&sth.getAttribute('aria-label'));
     const cmdkHealth=d.querySelector('#cmdk-health');
     ok('命令面板健康度行 role=status',cmdkHealth&&cmdkHealth.getAttribute('role')==='status',cmdkHealth&&cmdkHealth.getAttribute('role'));
     ok('命令面板健康度行有可读名称',cmdkHealth&&cmdkHealth.getAttribute('aria-label')==='插件入口健康度',cmdkHealth&&cmdkHealth.getAttribute('aria-label'));

@@ -415,6 +415,14 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .st-spacer{flex:1}
 .st-btn{padding:3px 8px;border-radius:5px;display:flex;align-items:center;gap:5px;transition:var(--transition)}
 .st-btn:hover{background:var(--ui-hover);color:var(--ui-text)}
+.st-plugin-health{position:relative}
+.st-plugin-health[hidden]{display:none}
+.st-health-dot{width:9px;height:9px;border-radius:50%;background:#1a7f37;display:inline-block;box-shadow:0 0 0 2px rgba(26,127,55,.18)}
+.st-plugin-health.drift .st-health-dot{background:#bf8700;box-shadow:0 0 0 2px rgba(191,135,0,.22)}
+.st-plugin-health.issues .st-health-dot{background:#c0392b;box-shadow:0 0 0 2px rgba(192,57,43,.22);animation:st-health-pulse 1.4s ease-in-out infinite}
+.st-plugin-health:focus-visible{outline:2px solid var(--accent,#0969da);outline-offset:1px}
+@keyframes st-health-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.st-plugin-health.issues .st-health-dot{animation:none}}
 .st-btn.on{color:var(--accent)}
 #st-zoom{min-width:46px;text-align:center}
 
@@ -1207,6 +1215,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     <span class="st-btn" id="st-eol" title="当前文档换行符，点击切换">LF</span>
     <span class="st-btn" id="st-hn" title="标题自动编号起始级别，点击循环切换" style="display:none"></span>
     <span class="st-spacer"></span>
+    <span class="st-btn st-plugin-health ok" id="st-plugin-health" role="button" tabindex="0" aria-label="插件入口健康度" title="插件入口：通过"><span class="st-health-dot" aria-hidden="true"></span></span>
     <span class="st-btn" id="st-source">源码</span>
     <span class="st-btn" id="st-focus">专注</span>
     <span class="st-btn" id="st-typewriter">打字机</span>
@@ -1503,7 +1512,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.59";
+  var APP_VERSION = "2.9.60";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -20788,6 +20797,10 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (m.at) lines.push("生成时间：" + m.at);
     return lines.join("\n");
   }
+  function formatPluginHealthTitle(result) {
+    const h = summarizePluginHealth(result);
+    return "插件入口：" + h.badge + (h.lastPassAt || h.lastPassVersion ? " · 最近通过 " + h.lastPassText : " · 尚无通过记录");
+  }
 
   // src/modules/plugins/self-check-runtime.js
   function buildSelfCheckInput() {
@@ -20857,7 +20870,34 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
     res.baselineVersion = effective ? effective.version || "" : "";
     res.baselineAt = effective ? effective.at || "" : "";
+    try {
+      renderStatusPluginHealth(res);
+    } catch (e) {
+    }
     return res;
+  }
+  function renderStatusPluginHealth(result = null) {
+    const el = $("#st-plugin-health");
+    if (!el) return null;
+    let res = result;
+    if (!res) {
+      try {
+        res = peekPluginSelfCheck();
+      } catch (e) {
+        el.hidden = true;
+        return null;
+      }
+    }
+    const h = summarizePluginHealth(res);
+    const title = formatPluginHealthTitle(res);
+    el.hidden = false;
+    el.dataset.healthState = h.state;
+    el.dataset.healthIssues = String(h.issues);
+    el.dataset.healthRemoved = String(h.removed);
+    el.className = "st-btn st-plugin-health " + h.state;
+    el.setAttribute("title", title);
+    el.setAttribute("aria-label", title);
+    return h;
   }
   function okToastText(result) {
     const s = result.summary;
@@ -24226,6 +24266,22 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     $("#zoom-in").onclick = () => setZoom(State.zoom + 0.1);
     $("#zoom-out").onclick = () => setZoom(State.zoom - 0.1);
     $("#st-zoom").onclick = () => setZoom(1);
+    (function() {
+      const sth = $("#st-plugin-health");
+      if (!sth) return;
+      const openHealth = () => {
+        openSettings();
+        const p = $("#plugin-selfcheck");
+        if (p && typeof p.scrollIntoView === "function") p.scrollIntoView({ block: "center" });
+      };
+      sth.addEventListener("click", openHealth);
+      sth.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openHealth();
+        }
+      });
+    })();
     document.addEventListener("click", (e) => {
       const el = e.target.closest && e.target.closest("#st-hn");
       if (!el) return;

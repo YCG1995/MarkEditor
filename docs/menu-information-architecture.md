@@ -1,6 +1,6 @@
 # MarkEditor 菜单信息架构与评审口径
 
-> 适用版本：v2.9.59 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
+> 适用版本：v2.9.60 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
 > 门禁：`npm run check:menus`（`scripts/check-menu-layout.mjs`），基线：`docs/menu-density-baseline.json`（`menus` + `leaves` + `surfaces`）。
 > 本页第 4 节的「当前清单」表由门禁校验：可点项数与叶级条目数必须与 `MENUS` 实际一致，否则 `check:menus` 失败；第 7 节的其他入口约束同样由门禁校验。
 
@@ -213,3 +213,11 @@ MarkEditor 插件入口自检 v2.9.55
 - **只读预览**：`peekPluginSelfCheck()`（`self-check-runtime.js`）与 `runPluginSelfCheck` 同一套校验与基线对比，但**不写 localStorage、不刷新基线**。任何只想展示状态的调用方都应走它——用 `runPluginSelfCheck` 读一眼可能会更新基线。
 - **DOM 契约**：`#cmdk-health[role=status][aria-live=polite][aria-label="插件入口健康度"]`，位于 `#cmdk-input` 与 `#cmdk-list` 之间。`openPalette()` 末尾调用 `renderPaletteHealth()`（`commands/search.js`）写入 `data-health-state`（`ok|drift|issues`）、`data-health-issues`、`data-health-removed`，盒子类名 `cmdk-health <state>`，文本 `插件入口：<summarizePluginHealth.badge>`。
 - **查看按钮**：非 `ok` 时渲染 `button.cmdk-health-open[type=button][aria-label="打开插件入口自检"]`「查看」，点击关闭面板 → `openSettings()` → 把 `#plugin-selfcheck` 滚入视野；`ok` 时不渲染按钮。异常时整行 `hidden=true`，不影响命令面板。
+
+### 7.9 状态栏常驻插件入口健康度圆点（v2.9.60 起）
+
+7.8 把健康度放到命令面板，但不打开面板仍看不到。本节在状态栏常驻一枚圆点作为全局哨兵：
+
+- **纯函数**：`formatPluginHealthTitle(result)` → `插件入口：<badge> · 最近通过 vX · 时间`；无通过记录时为 `插件入口：<badge> · 尚无通过记录`。
+- **DOM 契约**：`#st-plugin-health[role=button][tabindex=0][aria-label="插件入口健康度"]`，位于状态栏 `.st-spacer` 之后、`#st-source` 之前；内部 `.st-health-dot` 圆点。`renderStatusPluginHealth(result)`（无参走 `peekPluginSelfCheck()` 只读预览）写入 `data-health-state`（`ok|drift|issues`）、`data-health-issues`、`data-health-removed`，类名 `st-btn st-plugin-health <state>`，`title` 与 `aria-label` 同为 `formatPluginHealthTitle`；`runPluginSelfCheck` 返回前自动调用刷新。
+- **交互**：`commands.js` 绑定点击 / `Enter` / `Space`（`preventDefault`）→ `openSettings()` 并把 `#plugin-selfcheck` 滚入视野。`issues` 圆点带呼吸动画，`prefers-reduced-motion: reduce` 下停用。

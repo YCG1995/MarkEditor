@@ -359,3 +359,9 @@ export function formatPluginHealthSummary(result, meta = {}) {
   if (m.at) lines.push('生成时间：' + m.at);
   return lines.join('\n');
 }
+
+/* 状态栏 / title 用的一行提示：插件入口：<徽标> · 最近通过 <版本 · 时间>（无记录时显示「尚无通过记录」）。 */
+export function formatPluginHealthTitle(result) {
+  const h = summarizePluginHealth(result);
+  return '插件入口：' + h.badge + (h.lastPassAt || h.lastPassVersion ? ' · 最近通过 ' + h.lastPassText : ' · 尚无通过记录');
+}

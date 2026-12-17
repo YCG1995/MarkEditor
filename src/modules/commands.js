@@ -704,6 +704,12 @@ $('#install-app-window').onclick=()=>{closeModal('#install-modal');openAppWindow
 $('#zoom-in').onclick=()=>setZoom(State.zoom+0.1);
 $('#zoom-out').onclick=()=>setZoom(State.zoom-0.1);
 $('#st-zoom').onclick=()=>setZoom(1);
+(function(){
+  const sth=$('#st-plugin-health');if(!sth)return;
+  const openHealth=()=>{openSettings();const p=$('#plugin-selfcheck');if(p&&typeof p.scrollIntoView==='function')p.scrollIntoView({block:'center'});};
+  sth.addEventListener('click',openHealth);
+  sth.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openHealth();}});
+})();
 document.addEventListener('click',e=>{const el=e.target.closest&&e.target.closest('#st-hn');if(!el)return;const next=(State.hn.startLevel||1)>=4?1:(State.hn.startLevel||1)+1;setHeadingStartLevel(next);});
 (function(){
   const handle=$('#sb-resize');let dragging=false;

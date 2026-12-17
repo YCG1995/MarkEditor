@@ -1083,6 +1083,48 @@ async function run(){
     clearToasts();
   });
 
+  test('状态栏健康度','右下角小圆点随自检状态联动并可点击/键盘打开自检','清空基线 → 通过 → 点击/键盘 → 减少 → 有问题',async()=>{
+    const BK='me-plugin-selfcheck-baseline';
+    const sh=()=>q('#st-plugin-health');
+    W.localStorage.removeItem(BK);
+    clearToasts();
+    const pid=A.registerPlugin({id:'jc-st-p',name:'状态栏插件',permissions:['menus'],menus:[{id:'jc-st-mi',label:'状态栏菜单项',contexts:['editor'],run(){}}]});
+    A.runPluginSelfCheck();
+    eq('状态栏健康度','状态栏渲染插件健康度圆点','存在','true',String(!!sh()));
+    eq('状态栏健康度','通过时状态为 ok','data-health-state','ok',sh()&&sh().dataset.healthState||'-');
+    eq('状态栏健康度','title 含状态与最近通过版本','title 含','true',String(((sh()&&sh().getAttribute('title'))||'').includes('插件入口：通过 · 最近通过 v'+A.APP_VERSION)));
+    eq('状态栏健康度','aria-label 与 title 一致','equal','true',String(!!sh()&&sh().getAttribute('aria-label')===sh().getAttribute('title')));
+    eq('状态栏健康度','通过时圆点带 ok 类','class','true',String(!!sh()&&sh().classList.contains('ok')));
+    sh().click();await settle();
+    eq('状态栏健康度','点击圆点打开偏好设置','settings show','true',String(q('#settings-modal').classList.contains('show')));
+    eq('状态栏健康度','点击圆点定位到自检区域','panel','true',String(!!q('#plugin-selfcheck .plugin-selfcheck-health')));
+    q('#settings-modal').classList.remove('show');
+    keydown(sh(),'Enter');await settle();
+    eq('状态栏健康度','Enter 键打开偏好设置','settings show','true',String(q('#settings-modal').classList.contains('show')));
+    q('#settings-modal').classList.remove('show');
+    keydown(sh(),' ');await settle();
+    eq('状态栏健康度','空格键打开偏好设置','settings show','true',String(q('#settings-modal').classList.contains('show')));
+    q('#settings-modal').classList.remove('show');
+    A.unregisterPlugin(pid);
+    A.runPluginSelfCheck();
+    eq('状态栏健康度','基线减少时状态为 drift','data-health-state','drift',sh()&&sh().dataset.healthState||'-');
+    eq('状态栏健康度','基线减少时记录减少数','data-health-removed','3',sh()&&sh().dataset.healthRemoved||'-');
+    eq('状态栏健康度','基线减少时 title 含项数','title 含','true',String(((sh()&&sh().getAttribute('title'))||'').includes('插件入口：通过 · 基线少 3 项')));
+    eq('状态栏健康度','基线减少时圆点带 drift 类','class','true',String(!!sh()&&sh().classList.contains('drift')));
+    const badId=A.registerPlugin({id:'jc-st-bad',name:'状态栏坏插件',activate(){throw new Error('st boom');}});
+    A.runPluginSelfCheck();
+    eq('状态栏健康度','有问题时状态为 issues','data-health-state','issues',sh()&&sh().dataset.healthState||'-');
+    eq('状态栏健康度','有问题时记录问题数','data-health-issues','1',sh()&&sh().dataset.healthIssues||'-');
+    eq('状态栏健康度','有问题时 title 含问题数','title 含','true',String(((sh()&&sh().getAttribute('title'))||'').includes('插件入口：发现 1 个问题')));
+    eq('状态栏健康度','有问题时圆点带 issues 类','class','true',String(!!sh()&&sh().classList.contains('issues')));
+    A.unregisterPlugin(badId);
+    W.localStorage.removeItem(BK);
+    A.runPluginSelfCheck();
+    eq('状态栏健康度','清理后状态栏恢复 ok','data-health-state','ok',sh()&&sh().dataset.healthState||'-');
+    q('#settings-modal').classList.remove('show');
+    clearToasts();
+  });
+
   test('多标签流程','标签右键关闭右侧/其他/全部','标签右键 → 关闭右侧 → 关闭其他 → 关闭全部',async()=>{
     resetOne('tab-0.md','# 0');
     for(let i=1;i<=3;i++)addSavedTab('tab-'+i+'.md','# '+i);

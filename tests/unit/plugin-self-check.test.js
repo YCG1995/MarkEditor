@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import './browser-env.mjs';
-import { checkPluginEntries, formatPluginSelfCheck, formatPluginSelfCheckIssue, collectEntrySnapshot, collectEntryOwners, parseEntryKey, diffEntrySnapshot, makePluginBaseline, parsePluginBaseline, baselineDriftIssues, summarizePluginHealth, formatPluginHealthSummary, PLUGIN_BASELINE_KEY, ENTRY_KIND_LABEL } from '../../src/modules/plugins/self-check.js';
+import { checkPluginEntries, formatPluginSelfCheck, formatPluginSelfCheckIssue, collectEntrySnapshot, collectEntryOwners, parseEntryKey, diffEntrySnapshot, makePluginBaseline, parsePluginBaseline, baselineDriftIssues, summarizePluginHealth, formatPluginHealthSummary, formatPluginHealthTitle, PLUGIN_BASELINE_KEY, ENTRY_KIND_LABEL } from '../../src/modules/plugins/self-check.js';
 const core = await import('../../src/modules/core.js');
 const host = await import('../../src/modules/plugins/index.js');
 const menu = await import('../../src/modules/menu-registry.js');
@@ -395,4 +395,15 @@ test('健康度摘要文案：四行固定结构 + 可选生成时间', () => {
     '最近一次通过：尚无通过记录',
   ]);
   assert.equal(formatPluginHealthSummary(null, null).split('\n')[0], '插件入口健康度：通过');
+});
+
+test('健康度一行提示：状态徽标 + 最近通过，无记录时提示尚无通过记录', () => {
+  assert.equal(formatPluginHealthTitle({ ok: true, issues: [], baselineVersion: '2.9.60', baselineAt: '2026/12/17 12:00' }),
+    '插件入口：通过 · 最近通过 v2.9.60 · 2026/12/17 12:00');
+  assert.equal(formatPluginHealthTitle({
+    ok: true, issues: [],
+    drift: { baselineVersion: '2.9.59', baselineAt: '2026/12/17 09:00', removed: [{ key: 'a', kind: 'plugin', id: 'a' }], added: [] },
+  }), '插件入口：通过 · 基线少 1 项 · 最近通过 v2.9.59 · 2026/12/17 09:00');
+  assert.equal(formatPluginHealthTitle({ ok: false, issues: [{ severity: 'error' }] }), '插件入口：发现 1 个问题 · 尚无通过记录');
+  assert.equal(formatPluginHealthTitle(), '插件入口：通过 · 尚无通过记录');
 });
