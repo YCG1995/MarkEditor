@@ -1125,6 +1125,56 @@ async function run(){
     clearToasts();
   });
 
+  test('健康度迁移','状态变化时圆点闪一下并记录迁移方向，状态未变不标记；点圆点后焦点落到自检面板','通过 → 有问题 → 恢复 → 未变 → 基线减少 → 清理 → 点击/Enter 聚焦',async()=>{
+    const BK='me-plugin-selfcheck-baseline';
+    const sh=()=>q('#st-plugin-health');
+    W.localStorage.removeItem(BK);
+    clearToasts();
+    const pid=A.registerPlugin({id:'jc-tr-p',name:'迁移插件',permissions:['menus'],menus:[{id:'jc-tr-mi',label:'迁移菜单项',contexts:['editor'],run(){}}]});
+    A.runPluginSelfCheck();
+    A.runPluginSelfCheck();
+    eq('健康度迁移','连续两次同态渲染后不留迁移前态','no prev','true',String(!sh().dataset.healthPrev));
+    eq('健康度迁移','连续两次同态渲染后不带 attn 类','no attn','true',String(!sh().classList.contains('attn')));
+    eq('健康度迁移','同态渲染后迁移方向为空','dir','-',sh().dataset.healthDir||'-');
+    const badId=A.registerPlugin({id:'jc-tr-bad',name:'迁移坏插件',activate(){throw new Error('tr boom');}});
+    A.runPluginSelfCheck();
+    eq('健康度迁移','出问题时记录迁移前态 ok','data-health-prev','ok',sh().dataset.healthPrev||'-');
+    eq('健康度迁移','出问题时迁移方向为 down','data-health-dir','down',sh().dataset.healthDir||'-');
+    eq('健康度迁移','出问题时圆点带 attn 类','attn','true',String(sh().classList.contains('attn')));
+    A.unregisterPlugin(badId);
+    A.runPluginSelfCheck();
+    eq('健康度迁移','恢复时记录迁移前态 issues','data-health-prev','issues',sh().dataset.healthPrev||'-');
+    eq('健康度迁移','恢复时迁移方向为 up','data-health-dir','up',sh().dataset.healthDir||'-');
+    eq('健康度迁移','恢复时圆点带 attn 类','attn','true',String(sh().classList.contains('attn')));
+    A.runPluginSelfCheck();
+    eq('健康度迁移','再次同态时清除迁移前态','no prev','true',String(!sh().dataset.healthPrev));
+    eq('健康度迁移','再次同态时清除 attn 类','no attn','true',String(!sh().classList.contains('attn')));
+    A.unregisterPlugin(pid);
+    A.runPluginSelfCheck();
+    eq('健康度迁移','基线减少时记录迁移前态 ok','data-health-prev','ok',sh().dataset.healthPrev||'-');
+    eq('健康度迁移','基线减少时迁移方向为 down','data-health-dir','down',sh().dataset.healthDir||'-');
+    eq('健康度迁移','基线减少时圆点带 attn 类','attn','true',String(sh().classList.contains('attn')));
+    eq('健康度迁移','基线减少时状态为 drift','data-health-state','drift',sh().dataset.healthState||'-');
+    sh().click();await settle();
+    eq('健康度迁移','点击圆点后焦点落到自检面板','activeElement','plugin-selfcheck',(D.activeElement&&D.activeElement.id)||'-');
+    eq('健康度迁移','自检面板 tabindex=-1','tabindex','-1',q('#plugin-selfcheck').getAttribute('tabindex')||'-');
+    q('#settings-modal').classList.remove('show');
+    sh().focus();
+    keydown(sh(),'Enter');await settle();
+    eq('健康度迁移','Enter 打开后焦点落到自检面板','activeElement','plugin-selfcheck',(D.activeElement&&D.activeElement.id)||'-');
+    q('#settings-modal').classList.remove('show');
+    sh().focus();
+    keydown(sh(),' ');await settle();
+    eq('健康度迁移','空格打开后焦点落到自检面板','activeElement','plugin-selfcheck',(D.activeElement&&D.activeElement.id)||'-');
+    q('#settings-modal').classList.remove('show');
+    W.localStorage.removeItem(BK);
+    A.runPluginSelfCheck();
+    eq('健康度迁移','清理后恢复 ok 且记录迁移前态 drift','data-health-prev','drift',sh().dataset.healthPrev||'-');
+    eq('健康度迁移','清理后迁移方向为 up','data-health-dir','up',sh().dataset.healthDir||'-');
+    eq('健康度迁移','清理后状态为 ok','data-health-state','ok',sh().dataset.healthState||'-');
+    clearToasts();
+  });
+
   test('多标签流程','标签右键关闭右侧/其他/全部','标签右键 → 关闭右侧 → 关闭其他 → 关闭全部',async()=>{
     resetOne('tab-0.md','# 0');
     for(let i=1;i<=3;i++)addSavedTab('tab-'+i+'.md','# '+i);

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import './browser-env.mjs';
-import { checkPluginEntries, formatPluginSelfCheck, formatPluginSelfCheckIssue, collectEntrySnapshot, collectEntryOwners, parseEntryKey, diffEntrySnapshot, makePluginBaseline, parsePluginBaseline, baselineDriftIssues, summarizePluginHealth, formatPluginHealthSummary, formatPluginHealthTitle, PLUGIN_BASELINE_KEY, ENTRY_KIND_LABEL } from '../../src/modules/plugins/self-check.js';
+import { checkPluginEntries, formatPluginSelfCheck, formatPluginSelfCheckIssue, collectEntrySnapshot, collectEntryOwners, parseEntryKey, diffEntrySnapshot, makePluginBaseline, parsePluginBaseline, baselineDriftIssues, summarizePluginHealth, formatPluginHealthSummary, formatPluginHealthTitle, healthTransition, PLUGIN_BASELINE_KEY, ENTRY_KIND_LABEL } from '../../src/modules/plugins/self-check.js';
 const core = await import('../../src/modules/core.js');
 const host = await import('../../src/modules/plugins/index.js');
 const menu = await import('../../src/modules/menu-registry.js');
@@ -406,4 +406,22 @@ test('健康度一行提示：状态徽标 + 最近通过，无记录时提示�
   }), '插件入口：通过 · 基线少 1 项 · 最近通过 v2.9.59 · 2026/12/17 09:00');
   assert.equal(formatPluginHealthTitle({ ok: false, issues: [{ severity: 'error' }] }), '插件入口：发现 1 个问题 · 尚无通过记录');
   assert.equal(formatPluginHealthTitle(), '插件入口：通过 · 尚无通过记录');
+});
+
+test('健康度状态迁移：同态或无前值返回 null，变差/好转给出方向与迁移文案', () => {
+  const good = { ok: true, issues: [] };
+  const drift = { ok: true, issues: [], drift: { removed: [{ kind: 'plugin', id: 'a' }], added: [] } };
+  const bad = { ok: false, issues: [{ severity: 'error' }] };
+  assert.equal(healthTransition(null, good), null);
+  assert.equal(healthTransition(good), null);
+  assert.equal(healthTransition(good, { ok: true, issues: [] }), null);
+  assert.deepEqual(healthTransition(good, bad), { from: 'ok', to: 'issues', direction: 'down', text: '插件入口健康度：通过 → 发现 1 个问题' });
+  assert.deepEqual(healthTransition({ ok: true, issues: [] }, drift), { from: 'ok', to: 'drift', direction: 'down', text: '插件入口健康度：通过 → 通过 · 基线少 1 项' });
+  assert.deepEqual(healthTransition(bad, good), { from: 'issues', to: 'ok', direction: 'up', text: '插件入口健康度：发现 1 个问题 → 通过' });
+  assert.equal(healthTransition(drift, bad).direction, 'down');
+  assert.equal(healthTransition(drift, bad).text, '插件入口健康度：通过 · 基线少 1 项 → 发现 1 个问题');
+  assert.equal(healthTransition(bad, drift).direction, 'up');
+  assert.equal(healthTransition(bad, drift).to, 'drift');
+  // 直接传 summary 对象也可
+  assert.equal(healthTransition({ state: 'ok', badge: '通过' }, { state: 'issues', badge: '发现 2 个问题' }).text, '插件入口健康度：通过 → 发现 2 个问题');
 });

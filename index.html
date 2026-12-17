@@ -421,8 +421,14 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .st-plugin-health.drift .st-health-dot{background:#bf8700;box-shadow:0 0 0 2px rgba(191,135,0,.22)}
 .st-plugin-health.issues .st-health-dot{background:#c0392b;box-shadow:0 0 0 2px rgba(192,57,43,.22);animation:st-health-pulse 1.4s ease-in-out infinite}
 .st-plugin-health:focus-visible{outline:2px solid var(--accent,#0969da);outline-offset:1px}
+.st-plugin-health.attn::after{content:"";position:absolute;inset:-2px;border-radius:8px;border:2px solid #1a7f37;opacity:0;pointer-events:none;animation:st-health-ring 1.6s ease-out 1}
+.st-plugin-health.attn[data-health-dir="down"]::after{border-color:#c0392b}
+.st-plugin-health.attn[data-health-dir="up"]::after{border-color:#1a7f37}
 @keyframes st-health-pulse{0%,100%{opacity:1}50%{opacity:.45}}
-@media (prefers-reduced-motion:reduce){.st-plugin-health.issues .st-health-dot{animation:none}}
+@keyframes st-health-ring{0%{opacity:.85;transform:scale(.85)}100%{opacity:0;transform:scale(1.35)}}
+@media (prefers-reduced-motion:reduce){.st-plugin-health.issues .st-health-dot{animation:none}.st-plugin-health.attn::after{animation:none;display:none}}
+.plugin-selfcheck:focus{outline:none}
+.plugin-selfcheck:focus-visible{outline:2px solid var(--accent,#0969da);outline-offset:2px;border-radius:6px}
 .st-btn.on{color:var(--accent)}
 #st-zoom{min-width:46px;text-align:center}
 
@@ -1296,7 +1302,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   <label class="full">正文字体（留空使用默认）<input id="set-editor-font" type="text" placeholder="例如：Noto Serif SC, Songti SC, serif"></label>
   <label class="full">页眉<input id="set-header" type="text"></label><label class="full">页脚<input id="set-footer" type="text"></label>
   <div class="full plugin-settings-wrap" id="settings-plugins" hidden></div>
-  <div class="full plugin-selfcheck" id="plugin-selfcheck" role="status" aria-live="polite" aria-label="插件入口自检"></div>
+  <div class="full plugin-selfcheck" id="plugin-selfcheck" role="status" aria-live="polite" aria-label="插件入口自检" tabindex="-1"></div>
 </div><div class="modal-foot"><button class="btn" data-close>取消</button><button class="btn" id="settings-reset">恢复默认</button><button class="btn btn-primary" id="settings-ok">保存设置</button></div></div></div>
 
 <!-- 版本历史弹窗 -->
@@ -1512,7 +1518,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.60";
+  var APP_VERSION = "2.9.61";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -20801,6 +20807,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const h = summarizePluginHealth(result);
     return "插件入口：" + h.badge + (h.lastPassAt || h.lastPassVersion ? " · 最近通过 " + h.lastPassText : " · 尚无通过记录");
   }
+  function healthTransition(prev, next) {
+    if (!prev || !next) return null;
+    const asSummary = (x2) => x2 && typeof x2.state === "string" && typeof x2.badge === "string" ? x2 : summarizePluginHealth(x2);
+    const a = asSummary(prev), b = asSummary(next);
+    if (a.state === b.state) return null;
+    const rank = { ok: 0, drift: 1, issues: 2 };
+    const direction = (rank[b.state] || 0) > (rank[a.state] || 0) ? "down" : "up";
+    return { from: a.state, to: b.state, direction, text: "插件入口健康度：" + a.badge + " → " + b.badge };
+  }
 
   // src/modules/plugins/self-check-runtime.js
   function buildSelfCheckInput() {
@@ -20876,6 +20891,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
     return res;
   }
+  var lastHealthSummary = null;
+  var healthAttnTimer = 0;
   function renderStatusPluginHealth(result = null) {
     const el = $("#st-plugin-health");
     if (!el) return null;
@@ -20889,14 +20906,30 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }
     }
     const h = summarizePluginHealth(res);
+    const transition = healthTransition(lastHealthSummary, h);
+    lastHealthSummary = h;
     const title = formatPluginHealthTitle(res);
     el.hidden = false;
     el.dataset.healthState = h.state;
     el.dataset.healthIssues = String(h.issues);
     el.dataset.healthRemoved = String(h.removed);
     el.className = "st-btn st-plugin-health " + h.state;
+    if (transition) {
+      el.dataset.healthPrev = transition.from;
+      el.dataset.healthDir = transition.direction;
+      el.classList.add("attn");
+      if (healthAttnTimer) clearTimeout(healthAttnTimer);
+      healthAttnTimer = setTimeout(() => {
+        healthAttnTimer = 0;
+        el.classList.remove("attn");
+      }, 1600);
+    } else {
+      delete el.dataset.healthPrev;
+      delete el.dataset.healthDir;
+    }
     el.setAttribute("title", title);
     el.setAttribute("aria-label", title);
+    h.transition = transition;
     return h;
   }
   function okToastText(result) {
@@ -21051,6 +21084,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       const plugin = plugins3.find((p) => p.id === id);
       return !!plugin && plugin.enabled !== false && plugin.status !== "disabled";
     };
+    box.setAttribute("tabindex", "-1");
     box.innerHTML = '<div class="plugin-selfcheck-head"><strong>插件入口自检</strong><span class="plugin-selfcheck-state ' + (res.ok ? "ok" : "bad") + '" data-plugin-check-state="' + state + '">' + (res.ok ? "通过" : "发现 " + res.issues.length + " 个问题") + '</span><button type="button" class="btn" id="plugin-selfcheck-copy" aria-label="复制全部诊断信息">复制全部</button><button type="button" class="btn" id="plugin-selfcheck-run" aria-label="重新运行插件入口自检">重新自检</button></div>' + healthHtml(res) + '<div class="easy-hint" data-plugin-check-summary>检查 ' + s.plugins + " 个插件 / " + s.menuPlugins + " 个菜单插件 / " + s.menuItems + " 个菜单项 / " + s.commands + " 条命令</div>" + driftHtml(res, plugins3) + (res.issues.length ? '<ul class="plugin-selfcheck-list">' + res.issues.map((item, idx) => '<li class="plugin-selfcheck-issue" data-code="' + escapeAttr(item.code) + '" data-severity="' + escapeAttr(item.severity) + '"><span class="plugin-selfcheck-msg">' + escapeHtml(item.message) + '</span><span class="plugin-selfcheck-actions">' + (item.pluginId && canDisable(item.pluginId) ? '<button type="button" class="psc-act" data-selfcheck-disable="' + escapeAttr(item.pluginId) + '" aria-label="停用插件 ' + escapeAttr(item.pluginId) + '">停用插件</button>' : "") + '<button type="button" class="psc-act" data-selfcheck-copy="' + idx + '" aria-label="复制该问题的诊断信息">复制</button></span></li>').join("") + "</ul>" : "");
     const btn = box.querySelector("#plugin-selfcheck-run");
     if (btn) btn.onclick = () => {
@@ -24272,7 +24306,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       const openHealth = () => {
         openSettings();
         const p = $("#plugin-selfcheck");
-        if (p && typeof p.scrollIntoView === "function") p.scrollIntoView({ block: "center" });
+        if (!p) return;
+        if (typeof p.scrollIntoView === "function") p.scrollIntoView({ block: "center" });
+        if (typeof p.focus === "function") p.focus({ preventScroll: true });
       };
       sth.addEventListener("click", openHealth);
       sth.addEventListener("keydown", (e) => {

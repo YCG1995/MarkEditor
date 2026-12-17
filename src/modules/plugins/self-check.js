@@ -365,3 +365,16 @@ export function formatPluginHealthTitle(result) {
   const h = summarizePluginHealth(result);
   return '插件入口：' + h.badge + (h.lastPassAt || h.lastPassVersion ? ' · 最近通过 ' + h.lastPassText : ' · 尚无通过记录');
 }
+
+/* 健康度状态迁移（v2.9.61）：对比前后两次健康度（原始结果或 summarizePluginHealth 摘要），
+   状态变化时返回 {from, to, direction, text}，其中 direction 为 up（好转）/ down（变差）；
+   无前值或状态未变返回 null。供状态栏圆点的迁移闪烁与提示使用。 */
+export function healthTransition(prev, next) {
+  if (!prev || !next) return null;
+  const asSummary = x => (x && typeof x.state === 'string' && typeof x.badge === 'string') ? x : summarizePluginHealth(x);
+  const a = asSummary(prev), b = asSummary(next);
+  if (a.state === b.state) return null;
+  const rank = { ok: 0, drift: 1, issues: 2 };
+  const direction = (rank[b.state] || 0) > (rank[a.state] || 0) ? 'down' : 'up';
+  return { from: a.state, to: b.state, direction, text: '插件入口健康度：' + a.badge + ' → ' + b.badge };
+}

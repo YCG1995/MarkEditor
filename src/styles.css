@@ -414,8 +414,14 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 .st-plugin-health.drift .st-health-dot{background:#bf8700;box-shadow:0 0 0 2px rgba(191,135,0,.22)}
 .st-plugin-health.issues .st-health-dot{background:#c0392b;box-shadow:0 0 0 2px rgba(192,57,43,.22);animation:st-health-pulse 1.4s ease-in-out infinite}
 .st-plugin-health:focus-visible{outline:2px solid var(--accent,#0969da);outline-offset:1px}
+.st-plugin-health.attn::after{content:"";position:absolute;inset:-2px;border-radius:8px;border:2px solid #1a7f37;opacity:0;pointer-events:none;animation:st-health-ring 1.6s ease-out 1}
+.st-plugin-health.attn[data-health-dir="down"]::after{border-color:#c0392b}
+.st-plugin-health.attn[data-health-dir="up"]::after{border-color:#1a7f37}
 @keyframes st-health-pulse{0%,100%{opacity:1}50%{opacity:.45}}
-@media (prefers-reduced-motion:reduce){.st-plugin-health.issues .st-health-dot{animation:none}}
+@keyframes st-health-ring{0%{opacity:.85;transform:scale(.85)}100%{opacity:0;transform:scale(1.35)}}
+@media (prefers-reduced-motion:reduce){.st-plugin-health.issues .st-health-dot{animation:none}.st-plugin-health.attn::after{animation:none;display:none}}
+.plugin-selfcheck:focus{outline:none}
+.plugin-selfcheck:focus-visible{outline:2px solid var(--accent,#0969da);outline-offset:2px;border-radius:6px}
 .st-btn.on{color:var(--accent)}
 #st-zoom{min-width:46px;text-align:center}
 

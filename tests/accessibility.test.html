@@ -165,6 +165,7 @@ async function run(){
     ok('插件自检区域 role=status',pcheck&&pcheck.getAttribute('role')==='status',pcheck&&pcheck.getAttribute('role'));
     ok('插件自检区域 aria-live=polite',pcheck&&pcheck.getAttribute('aria-live')==='polite',pcheck&&pcheck.getAttribute('aria-live'));
     ok('插件自检区域有可读名称',pcheck&&!!pcheck.getAttribute('aria-label'),pcheck&&pcheck.getAttribute('aria-label'));
+    ok('插件自检区域可被脚本聚焦 tabindex=-1',pcheck&&pcheck.getAttribute('tabindex')==='-1',pcheck&&pcheck.getAttribute('tabindex'));
     const copyAllBtn=d.querySelector('#plugin-selfcheck-copy'),rerunBtn=d.querySelector('#plugin-selfcheck-run');
     ok('自检复制按钮有可读名称',copyAllBtn&&(copyAllBtn.getAttribute('aria-label')||'').length>0,copyAllBtn&&copyAllBtn.getAttribute('aria-label'));
     ok('自检重新运行按钮有可读名称',rerunBtn&&(rerunBtn.getAttribute('aria-label')||'').length>0,rerunBtn&&rerunBtn.getAttribute('aria-label'));

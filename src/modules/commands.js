@@ -706,7 +706,7 @@ $('#zoom-out').onclick=()=>setZoom(State.zoom-0.1);
 $('#st-zoom').onclick=()=>setZoom(1);
 (function(){
   const sth=$('#st-plugin-health');if(!sth)return;
-  const openHealth=()=>{openSettings();const p=$('#plugin-selfcheck');if(p&&typeof p.scrollIntoView==='function')p.scrollIntoView({block:'center'});};
+  const openHealth=()=>{openSettings();const p=$('#plugin-selfcheck');if(!p)return;if(typeof p.scrollIntoView==='function')p.scrollIntoView({block:'center'});if(typeof p.focus==='function')p.focus({preventScroll:true});};
   sth.addEventListener('click',openHealth);
   sth.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openHealth();}});
 })();

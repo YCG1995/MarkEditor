@@ -1,6 +1,6 @@
 # MarkEditor 菜单信息架构与评审口径
 
-> 适用版本：v2.9.60 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
+> 适用版本：v2.9.61 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
 > 门禁：`npm run check:menus`（`scripts/check-menu-layout.mjs`），基线：`docs/menu-density-baseline.json`（`menus` + `leaves` + `surfaces`）。
 > 本页第 4 节的「当前清单」表由门禁校验：可点项数与叶级条目数必须与 `MENUS` 实际一致，否则 `check:menus` 失败；第 7 节的其他入口约束同样由门禁校验。
 
@@ -221,3 +221,11 @@ MarkEditor 插件入口自检 v2.9.55
 - **纯函数**：`formatPluginHealthTitle(result)` → `插件入口：<badge> · 最近通过 vX · 时间`；无通过记录时为 `插件入口：<badge> · 尚无通过记录`。
 - **DOM 契约**：`#st-plugin-health[role=button][tabindex=0][aria-label="插件入口健康度"]`，位于状态栏 `.st-spacer` 之后、`#st-source` 之前；内部 `.st-health-dot` 圆点。`renderStatusPluginHealth(result)`（无参走 `peekPluginSelfCheck()` 只读预览）写入 `data-health-state`（`ok|drift|issues`）、`data-health-issues`、`data-health-removed`，类名 `st-btn st-plugin-health <state>`，`title` 与 `aria-label` 同为 `formatPluginHealthTitle`；`runPluginSelfCheck` 返回前自动调用刷新。
 - **交互**：`commands.js` 绑定点击 / `Enter` / `Space`（`preventDefault`）→ `openSettings()` 并把 `#plugin-selfcheck` 滚入视野。`issues` 圆点带呼吸动画，`prefers-reduced-motion: reduce` 下停用。
+
+### 7.10 健康度状态迁移闪烁与自检面板焦点（v2.9.61 起）
+
+7.9 的圆点只显示当前态；本节让状态变化可见，并让点击后的键盘焦点真正落进自检面板：
+
+- **纯函数**：`healthTransition(prev, next)` 接受原始结果或健康度摘要；无前值或 `state` 未变返回 `null`；否则返回 `{ from, to, direction, text }`，`direction` 为 `down`（变差）/ `up`（好转），`text` 形如 `插件入口健康度：通过 → 发现 1 个问题`。
+- **迁移标记**：`renderStatusPluginHealth` 模块级记忆上一次摘要 `lastHealthSummary`，状态变化时写 `data-health-prev`（迁移前状态）与 `data-health-dir`（`up|down`），并给圆点加 `attn` 类 1.6s（`st-health-ring` 光环动画，变差红 / 恢复绿，`prefers-reduced-motion` 下不显示）；状态未变则清除两属性。返回值 `h.transition` 为迁移对象或 `null`。不额外弹 toast（各条自检路径已有提示）。
+- **焦点契约**：`#plugin-selfcheck[tabindex="-1"]`（模板与 `renderPluginSelfCheck` 双写）；状态栏圆点点击 / `Enter` / `Space` → `openSettings()` → `scrollIntoView({block:'center'})` → `focus({preventScroll:true})`。`.plugin-selfcheck:focus` 去默认轮廓，`:focus-visible` 保留强调色描边。

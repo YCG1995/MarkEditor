@@ -7,7 +7,7 @@ import { copyText } from '../line-type.js';
 import {
   checkPluginEntries, formatPluginSelfCheck, collectEntrySnapshot, diffEntrySnapshot,
   makePluginBaseline, parsePluginBaseline, PLUGIN_BASELINE_KEY, ENTRY_KIND_LABEL,
-  summarizePluginHealth, formatPluginHealthSummary, formatPluginHealthTitle,
+  summarizePluginHealth, formatPluginHealthSummary, formatPluginHealthTitle, healthTransition,
 } from './self-check.js';
 
 export function buildSelfCheckInput() {
@@ -80,7 +80,10 @@ export function runPluginSelfCheck(opts = {}) {
   return res;
 }
 
-/* 状态栏常驻小圆点：只读预览插件入口健康度，title/aria-label 给出一行提示；点击/键盘行为由 commands.js 绑定。 */
+/* 状态栏常驻小圆点：只读预览插件入口健康度，title/aria-label 给出一行提示；点击/键盘行为由 commands.js 绑定。
+   同时记忆上一次摘要：状态发生变化时给圆点加 attn 类闪烁 1.6s，并在 data-health-prev / data-health-dir 记录迁移。 */
+let lastHealthSummary = null;
+let healthAttnTimer = 0;
 export function renderStatusPluginHealth(result = null) {
   const el = $('#st-plugin-health');
   if (!el) return null;
@@ -89,14 +92,27 @@ export function renderStatusPluginHealth(result = null) {
     try { res = peekPluginSelfCheck(); } catch (e) { el.hidden = true; return null; }
   }
   const h = summarizePluginHealth(res);
+  const transition = healthTransition(lastHealthSummary, h);
+  lastHealthSummary = h;
   const title = formatPluginHealthTitle(res);
   el.hidden = false;
   el.dataset.healthState = h.state;
   el.dataset.healthIssues = String(h.issues);
   el.dataset.healthRemoved = String(h.removed);
   el.className = 'st-btn st-plugin-health ' + h.state;
+  if (transition) {
+    el.dataset.healthPrev = transition.from;
+    el.dataset.healthDir = transition.direction;
+    el.classList.add('attn');
+    if (healthAttnTimer) clearTimeout(healthAttnTimer);
+    healthAttnTimer = setTimeout(() => { healthAttnTimer = 0; el.classList.remove('attn'); }, 1600);
+  } else {
+    delete el.dataset.healthPrev;
+    delete el.dataset.healthDir;
+  }
   el.setAttribute('title', title);
   el.setAttribute('aria-label', title);
+  h.transition = transition;
   return h;
 }
 
@@ -245,6 +261,7 @@ export function renderPluginSelfCheck(root = document, result = null) {
     const plugin = plugins.find(p => p.id === id);
     return !!plugin && plugin.enabled !== false && plugin.status !== 'disabled';
   };
+  box.setAttribute('tabindex', '-1');
   box.innerHTML = '<div class="plugin-selfcheck-head"><strong>插件入口自检</strong>' +
     '<span class="plugin-selfcheck-state ' + (res.ok ? 'ok' : 'bad') + '" data-plugin-check-state="' + state + '">' +
     (res.ok ? '通过' : '发现 ' + res.issues.length + ' 个问题') + '</span>' +
