@@ -95,7 +95,9 @@
 | 入口 | 定义位置 | 当前内容 | 上限 | 硬规则 |
 | --- | --- | --- | --- | --- |
 | 右键菜单 | `menus.js` 的 `export const CTX`（渲染时由 `contextMenuItems('editor', CTX)` 再追加插件项） | 15 个命令 + 3 条分隔线 | 16 个命令（`surfaces.contextMenu.maxCommands`） | 只能放命令 id 字符串与 `'-'` 分隔线，扁平无子菜单（对象/子菜单项不会显示）；分隔线不能开头/结尾/连续；命令不能重复；每个命令必须在某个顶部菜单的叶级名单里有归属 |
-| 选区浮动工具栏 | `menus.js` 的 `export const SEL_TOOLBAR`（`buildSelToolbar()` 渲染） | 9 个按钮 + 1 条分隔线 | 10 个按钮（`surfaces.selectionToolbar.maxButtons`） | 每项 `[命令id, 按钮显示文本]`，分隔符写 `['|']`；分隔线不能开头/结尾/连续；命令不能重复；每个命令必须在叶级名单里有归属 |
+| 选区浮动工具栏 | `menus.js` 的 `export const SEL_TOOLBAR`（`buildSelToolbar()` 渲染） | 9 个按钮 + 1 条分隔线 |
+
+> 手机端（窄屏）选区工具栏隐藏删除线、高亮、行内代码、清除格式，只保留加粗 / 斜体 / 下划线 / 链接 / AI 五个高频按钮，避免换行遮挡选区。 10 个按钮（`surfaces.selectionToolbar.maxButtons`） | 每项 `[命令id, 按钮显示文本]`，分隔符写 `['|']`；分隔线不能开头/结尾/连续；命令不能重复；每个命令必须在叶级名单里有归属 |
 | 命令面板 | `Cmds` 注册表（`cmd()` / `registerCommand()`），`palette !== false` 的命令全部可搜 | 自动包含全部已注册命令 | — | 门禁静态扫描 `src/**/*.js` 的 `cmd('id'` / `registerCommand('id'` 字面量注册点：`MENUS`、`CTX`、`SEL_TOOLBAR` 引用的每个命令都必须能在注册表里找到，否则既不会出现在命令面板，菜单点了也没反应 |
 
 设计原则：

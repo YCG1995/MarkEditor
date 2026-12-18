@@ -668,7 +668,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   #sel-toolbar{max-width:94vw;flex-wrap:wrap}
   .sel-btn{width:38px;height:38px;font-size:15px}
   /* 手机端只保留高频格式，避免工具栏换成两行遮住选中的文字 */
-  .sel-btn[data-cmd="strike"],.sel-btn[data-cmd="inlineCode"],.sel-btn[data-cmd="clearInline"]{display:none}
+  .sel-btn[data-cmd="strike"],.sel-btn[data-cmd="mark"],.sel-btn[data-cmd="inlineCode"],.sel-btn[data-cmd="clearInline"]{display:none}
   /* find bar full width */
   #findbar{top:8px;left:8px;right:8px;width:auto;border-radius:10px}
   /* modals & command palette */
