@@ -206,12 +206,38 @@ const start=async()=>{
     const mbarBtns=Array.from(d.querySelectorAll('#mobile-bar .mbar-btn'));
     ok('mobile bar touch targets >=34',mbarBtns.every(b=>b.getBoundingClientRect().height>=34),mbarBtns.map(b=>Math.round(b.getBoundingClientRect().height)).join(','));
 
+    // 设置弹窗：390×844 下内容区必须可滚动，底部保存按钮始终可见
+    w.ME.openSettings();await sleep(160);await frame();
+    const sm=d.querySelector('#settings-modal'),smModal=sm.querySelector('.modal'),smBody=sm.querySelector('.modal-body'),smFoot=sm.querySelector('.modal-foot');
+    const smRect=smModal.getBoundingClientRect(),smBodyRect=smBody.getBoundingClientRect(),vh=w.innerHeight;
+    ok('settings modal opens on mobile',sm.classList.contains('show')&&smModal.offsetHeight>0);
+    ok('settings modal fits viewport',smRect.top>=0&&smRect.bottom<=vh+1,Math.round(smRect.top)+'..'+Math.round(smRect.bottom)+' / '+vh);
+    ok('settings modal body is scrollable',smBody.scrollHeight>smBody.clientHeight+4&&['auto','scroll'].includes(w.getComputedStyle(smBody).overflowY),smBody.scrollHeight+'/'+smBody.clientHeight+' overflowY='+w.getComputedStyle(smBody).overflowY);
+    smBody.scrollTop=smBody.scrollHeight;await frame();
+    ok('settings modal scrolls to bottom',smBody.scrollTop>0&&smBody.scrollTop+smBody.clientHeight>=smBody.scrollHeight-2,Math.round(smBody.scrollTop)+'/'+Math.round(smBody.scrollHeight-smBody.clientHeight));
+    const aiKeyRect=d.querySelector('#set-ai-key').getBoundingClientRect();
+    ok('AI key field reachable after scroll',aiKeyRect.top>=smBodyRect.top-1&&aiKeyRect.bottom<=smBodyRect.bottom+1,Math.round(aiKeyRect.top)+'..'+Math.round(aiKeyRect.bottom)+' in '+Math.round(smBodyRect.top)+'..'+Math.round(smBodyRect.bottom));
+    const okBtn=d.querySelector('#settings-ok'),okRect=okBtn.getBoundingClientRect(),footRect=smFoot.getBoundingClientRect();
+    ok('settings footer stays visible while scrolling',footRect.bottom<=smRect.bottom+1&&footRect.top>=smBodyRect.bottom-1,Math.round(footRect.top)+'..'+Math.round(footRect.bottom));
+    ok('settings save button inside viewport',okRect.top>=0&&okRect.bottom<=vh+1&&okRect.left>=0&&okRect.right<=vw+1,Math.round(okRect.left)+'..'+Math.round(okRect.right)+' / '+Math.round(okRect.bottom));
+    ok('settings modal header stays visible while scrolling',sm.querySelector('.modal-head').getBoundingClientRect().top>=smRect.top-1);
+    sm.querySelector('.modal-foot [data-close]').click();await sleep(80);await frame();
+    ok('settings modal closes by cancel',!sm.classList.contains('show'));
+
     // 横屏：布局仍不溢出，切回竖屏
     app.style.width='844px';app.style.height='390px';w.dispatchEvent(new w.Event('resize'));await sleep(500);await frame();
     const lvw=d.documentElement.clientWidth;
     const lpaper=d.querySelector('#paper').getBoundingClientRect();
     ok('landscape paper fits',lvw>=800&&lpaper.right<=lvw+1,`${Math.round(lpaper.right)}/${lvw}`);
     ok('landscape no page overflow',d.documentElement.scrollWidth<=lvw+2,`${d.documentElement.scrollWidth}/${lvw}`);
+    // 横屏矮视口：设置弹窗仍限制高度且内容区可滚动
+    w.ME.openSettings();await sleep(160);await frame();
+    const lsm=d.querySelector('#settings-modal'),lsmRect=lsm.querySelector('.modal').getBoundingClientRect(),lsmBody=lsm.querySelector('.modal-body');
+    const lvh=w.innerHeight;
+    ok('landscape settings modal fits viewport',lsm.classList.contains('show')&&lsmRect.bottom<=lvh+1&&lsmRect.top>=0,Math.round(lsmRect.top)+'..'+Math.round(lsmRect.bottom)+' / '+lvh);
+    ok('landscape settings body scrollable',lsmBody.scrollHeight>lsmBody.clientHeight+4&&['auto','scroll'].includes(w.getComputedStyle(lsmBody).overflowY),lsmBody.scrollHeight+'/'+lsmBody.clientHeight);
+    lsm.querySelector('.modal-foot [data-close]').click();await sleep(80);await frame();
+    ok('landscape settings closes',!lsm.classList.contains('show'));
     app.style.width='390px';app.style.height='844px';w.dispatchEvent(new w.Event('resize'));await sleep(400);await frame();
   }catch(e){
     ok('exception', false, e && (e.stack||e.message||String(e)));

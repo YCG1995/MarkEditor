@@ -246,3 +246,13 @@ MarkEditor 插件入口自检 v2.9.55
 - **取文与写回**：`runAiAction(actionId)` 依次检查 Key → Base URL / 模型 → 取文：源码模式取 `sourceArea` 选区；渲染模式取同一文本块内选区（`getCaret` 的源码偏移）；无选区时回退到光标所在**纯段落**（列表/标题/引用/代码/表格会提示先选中，避免误改前缀）。「替换选区」按原偏移 `rerenderBlock` 写回（源码模式 `setRangeText`），「插入下方」按空行拆段 `buildTextBlock` 插到原块之后；两条路径都走 `markDirty() → saveDraft() → commitHistory('struct')`。
 - **结果弹窗 DOM 契约**：`#ai-modal[role=dialog][aria-modal=true][aria-label="AI 助手"]`，含 `#ai-modal-title`、`#ai-modal-model`、`#ai-target-preview`、`#ai-instruction-row[hidden]`（仅 `custom` 显示）+ `#ai-instruction` + `#ai-generate`、`#ai-output[tabindex=0][aria-label="AI 生成结果"]`、`#ai-status[role=status][aria-live=polite]`（`data-tone=busy|ok|warn|bad`），底部按钮 `#ai-stop` / `#ai-copy` / `#ai-insert` / `#ai-replace` / `#ai-discard`（无内容时复制/插入/替换 `disabled`）。流式输出期间只有「停止生成」可用；`Esc` 关闭并 abort。结果永远先预览、由用户点「替换选区」或「插入下方」才写入，绝不自动覆盖原文。
 - **结果视图（v2.9.63 起）**：弹窗内 `.ai-view-switch[role=group][aria-label="AI 结果视图"]` 提供「结果」`#ai-view-text` 与「对比原文」`#ai-view-diff` 两个切换按钮（`aria-pressed` 反映当前视图，无结果时对比按钮 `disabled`）。对比视图 `#ai-diff` 左右两栏 `#ai-diff-left` / `#ai-diff-right` 显示词级差异（`diffTokens`）：原文侧被删的字用 `<del>`、结果侧新增的字用 `<ins>`，两栏均用 `textContent` 赋值，绝不拼 HTML。`#ai-diff-stats[aria-live=polite]` 显示「相似度 N% · 新增 x · 删除 y」。每次打开弹窗重置为结果视图，流式生成中对比按钮禁用。
+
+### 7.12 移动端弹窗滚动（v2.9.64 起）
+
+设置弹窗在手机端内容超过一屏，旧版无内部滚动导致底部字段与保存按钮不可达。本版不改 DOM 结构和菜单，只调整 `src/styles.css`：
+
+- **全局遮罩**：`.modal-mask` 增加 `overflow-y:auto`、`overscroll-behavior:contain` 与底部留白，桌面端矮窗口下长弹窗可整页滚动兜底。
+- **手机端（`max-width:820px`）**：`.modal` 限高 `calc(100dvh - 12vh)`（回退 `100vh`）并改为 flex 列；`.modal-head` / `.ai-modal-meta` / `.modal-foot` 固定不压缩，`.modal-body` 承担内部滚动（`flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain`）；`.modal-foot` 允许换行；遮罩底部避开 `safe-area-inset-bottom`。
+- **矮视口横屏（`max-height:520px`）**：同样套用限高 + 头尾固定 + 内容区内部滚动 + 按钮换行，上下留白 12px，保证 844×390 等横屏下设置仍可滚动到底并点到保存。
+- **回归契约**：`tests/mobile.test.html` 断言竖屏与横屏下弹窗整体在视口内、内容区 `overflowY` 为 `auto/scroll` 且可滚动到底、滚动时头尾保持可见、`#set-ai-key` 滚入可见区、`#settings-ok` 在视口内、`[data-close]` 可关闭。
+
