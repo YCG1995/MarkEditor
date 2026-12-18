@@ -148,3 +148,65 @@ export function sanitizeAiOutput(text) {
   if (fence) out = fence[1].trim();
   return out;
 }
+
+/* ---------- 词级差异（结果对比视图） ---------- */
+
+/* 把文本切成可比较的最小单位：中文逐字、英文数字按词、空白与标点各自成块。
+   这样「润色」类改写会落在词级，能看出改了哪几个字，而不是整段替换。 */
+export function splitDiffTokens(text) {
+  const s = String(text == null ? '' : text).replace(/\r\n/g, '\n');
+  if (!s) return [];
+  const out = s.match(/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]|[A-Za-z0-9_]+|\s+|[^\s]/g);
+  return out || [];
+}
+
+/* 词级 LCS 差异：返回 [{type:'same'|'del'|'ins', text}] 与统计。
+   ops 顺序按「原文为主、插入紧跟其前一个相同块」排列，便于左右两栏同时渲染。
+   超长文本（>1500 token 任一侧）退化为整段删+整段增，避免 O(n·m) 卡死界面。 */
+export const AI_DIFF_TOKEN_LIMIT = 1500;
+export function diffTokens(before, after) {
+  const a = splitDiffTokens(before);
+  const b = splitDiffTokens(after);
+  const lenA = String(before == null ? '' : before).length;
+  const lenB = String(after == null ? '' : after).length;
+  if (!a.length && !b.length) return { ops: [], stats: { added: 0, removed: 0, same: 0, similarity: 100 }, truncated: false };
+  const truncated = a.length > AI_DIFF_TOKEN_LIMIT || b.length > AI_DIFF_TOKEN_LIMIT;
+  if (truncated) {
+    const ops = [];
+    if (a.length) ops.push({ type: 'del', text: a.join('') });
+    if (b.length) ops.push({ type: 'ins', text: b.join('') });
+    return { ops, stats: { added: lenB, removed: lenA, same: 0, similarity: 0 }, truncated: true };
+  }
+  /* LCS 动态规划（(n+1)×(m+1) 的 Uint32 表，1500² 最多 2.25M 项） */
+  const n = a.length, m = b.length;
+  const w = m + 1;
+  const dp = new Uint32Array((n + 1) * w);
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i * w + j] = a[i] === b[j] ? dp[(i + 1) * w + j + 1] + 1 : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1]);
+    }
+  }
+  const ops = [];
+  const push = (type, text) => {
+    const last = ops[ops.length - 1];
+    if (last && last.type === type) last.text += text;
+    else ops.push({ type, text });
+  };
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { push('same', a[i]); i++; j++; }
+    else if (dp[(i + 1) * w + j] >= dp[i * w + j + 1]) { push('del', a[i]); i++; }
+    else { push('ins', b[j]); j++; }
+  }
+  while (i < n) { push('del', a[i]); i++; }
+  while (j < m) { push('ins', b[j]); j++; }
+  let same = 0, added = 0, removed = 0;
+  for (const op of ops) {
+    if (op.type === 'same') same += splitDiffTokens(op.text).length;
+    else if (op.type === 'ins') added += splitDiffTokens(op.text).length;
+    else removed += splitDiffTokens(op.text).length;
+  }
+  const base = Math.max(same + added, same + removed);
+  const similarity = base ? Math.round((same / base) * 100) : 100;
+  return { ops, stats: { added, removed, same, similarity }, truncated: false };
+}

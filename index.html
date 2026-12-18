@@ -1143,6 +1143,21 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
 .ai-status[data-tone="warn"]{color:#bf8700}
 .ai-status[data-tone="bad"]{color:#c0392b}
 .ai-modal-foot .btn:disabled{opacity:.45;cursor:not-allowed}
+.ai-view-switch{display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap}
+.ai-view-btn{font-size:12px;padding:3px 10px;border:1px solid var(--ui-border);border-radius:999px;background:transparent;color:var(--ui-muted);cursor:pointer;transition:var(--transition)}
+.ai-view-btn:hover{color:var(--ui-text);border-color:var(--accent)}
+.ai-view-btn.on{background:var(--ui-hover);color:var(--ui-text);border-color:var(--accent);font-weight:600}
+.ai-view-btn:disabled{opacity:.45;cursor:not-allowed}
+.ai-view-btn:focus-visible{outline:2px solid var(--accent,#0969da);outline-offset:1px}
+.ai-diff-stats{font-size:11.5px;color:var(--ui-muted);margin-left:auto;white-space:nowrap}
+.ai-diff{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.ai-diff[hidden]{display:none}
+.ai-diff-col{display:flex;flex-direction:column;min-width:0;border:1px solid var(--ui-border);border-radius:8px;overflow:hidden;background:var(--ui-bg2)}
+.ai-diff-head{font-size:11.5px;color:var(--ui-muted);padding:5px 9px;border-bottom:1px solid var(--ui-border);background:var(--ui-bg)}
+.ai-diff-body{white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.7;padding:9px 10px;max-height:38vh;overflow:auto;color:var(--ui-text)}
+.ai-diff-body del{text-decoration:line-through;background:rgba(192,57,43,.16);color:#a03024;border-radius:3px;padding:0 1px}
+.ai-diff-body ins{text-decoration:none;background:rgba(26,127,55,.16);color:#146b2e;border-radius:3px;padding:0 1px}
+.ai-diff-empty{color:var(--ui-muted);font-size:12px}
 
 </style>
 </head>
@@ -1353,7 +1368,22 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
         <input id="ai-instruction" type="text" placeholder="告诉 AI 怎么改，例如：改得更正式、压缩到 100 字以内" aria-label="自定义指令">
         <button type="button" class="btn" id="ai-generate" aria-label="按自定义指令生成">生成</button>
       </div>
+      <div class="ai-view-switch" role="group" aria-label="AI 结果视图">
+        <button type="button" class="ai-view-btn on" id="ai-view-text" aria-pressed="true" aria-label="查看 AI 结果">结果</button>
+        <button type="button" class="ai-view-btn" id="ai-view-diff" aria-pressed="false" aria-label="与原文逐词对比">对比原文</button>
+        <span class="ai-diff-stats" id="ai-diff-stats" aria-live="polite"></span>
+      </div>
       <div class="ai-output" id="ai-output" tabindex="0" aria-label="AI 生成结果"></div>
+      <div class="ai-diff" id="ai-diff" hidden>
+        <div class="ai-diff-col">
+          <div class="ai-diff-head">原文</div>
+          <div class="ai-diff-body" id="ai-diff-left" aria-label="原文与结果的差异（删除部分）"></div>
+        </div>
+        <div class="ai-diff-col">
+          <div class="ai-diff-head">AI 结果</div>
+          <div class="ai-diff-body" id="ai-diff-right" aria-label="原文与结果的差异（新增部分）"></div>
+        </div>
+      </div>
       <div class="ai-status" id="ai-status" role="status" aria-live="polite"></div>
     </div>
     <div class="modal-foot ai-modal-foot">
@@ -1579,7 +1609,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.62";
+  var APP_VERSION = "2.9.63";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -21274,6 +21304,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   var ai_core_exports = {};
   __export(ai_core_exports, {
     AI_ACTIONS: () => AI_ACTIONS,
+    AI_DIFF_TOKEN_LIMIT: () => AI_DIFF_TOKEN_LIMIT,
     AI_FALLBACK_PRESET: () => AI_FALLBACK_PRESET,
     AI_KEY_STORAGE: () => AI_KEY_STORAGE,
     AI_PROVIDERS: () => AI_PROVIDERS,
@@ -21283,11 +21314,13 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     buildActionMessages: () => buildActionMessages,
     buildAiRequest: () => buildAiRequest,
     describeAiHttpError: () => describeAiHttpError,
+    diffTokens: () => diffTokens,
     extractAiContent: () => extractAiContent,
     maskAiKey: () => maskAiKey,
     normalizeAiConfig: () => normalizeAiConfig,
     parseSseBuffer: () => parseSseBuffer,
-    sanitizeAiOutput: () => sanitizeAiOutput
+    sanitizeAiOutput: () => sanitizeAiOutput,
+    splitDiffTokens: () => splitDiffTokens
   });
   var AI_KEY_STORAGE = "me-ai-key";
   var AI_PROVIDERS = [
@@ -21416,6 +21449,72 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (fence2) out = fence2[1].trim();
     return out;
   }
+  function splitDiffTokens(text2) {
+    const s = String(text2 == null ? "" : text2).replace(/\r\n/g, "\n");
+    if (!s) return [];
+    const out = s.match(/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]|[A-Za-z0-9_]+|\s+|[^\s]/g);
+    return out || [];
+  }
+  var AI_DIFF_TOKEN_LIMIT = 1500;
+  function diffTokens(before, after) {
+    const a = splitDiffTokens(before);
+    const b = splitDiffTokens(after);
+    const lenA = String(before == null ? "" : before).length;
+    const lenB = String(after == null ? "" : after).length;
+    if (!a.length && !b.length) return { ops: [], stats: { added: 0, removed: 0, same: 0, similarity: 100 }, truncated: false };
+    const truncated = a.length > AI_DIFF_TOKEN_LIMIT || b.length > AI_DIFF_TOKEN_LIMIT;
+    if (truncated) {
+      const ops2 = [];
+      if (a.length) ops2.push({ type: "del", text: a.join("") });
+      if (b.length) ops2.push({ type: "ins", text: b.join("") });
+      return { ops: ops2, stats: { added: lenB, removed: lenA, same: 0, similarity: 0 }, truncated: true };
+    }
+    const n = a.length, m = b.length;
+    const w = m + 1;
+    const dp = new Uint32Array((n + 1) * w);
+    for (let i3 = n - 1; i3 >= 0; i3--) {
+      for (let j2 = m - 1; j2 >= 0; j2--) {
+        dp[i3 * w + j2] = a[i3] === b[j2] ? dp[(i3 + 1) * w + j2 + 1] + 1 : Math.max(dp[(i3 + 1) * w + j2], dp[i3 * w + j2 + 1]);
+      }
+    }
+    const ops = [];
+    const push = (type, text2) => {
+      const last = ops[ops.length - 1];
+      if (last && last.type === type) last.text += text2;
+      else ops.push({ type, text: text2 });
+    };
+    let i2 = 0, j = 0;
+    while (i2 < n && j < m) {
+      if (a[i2] === b[j]) {
+        push("same", a[i2]);
+        i2++;
+        j++;
+      } else if (dp[(i2 + 1) * w + j] >= dp[i2 * w + j + 1]) {
+        push("del", a[i2]);
+        i2++;
+      } else {
+        push("ins", b[j]);
+        j++;
+      }
+    }
+    while (i2 < n) {
+      push("del", a[i2]);
+      i2++;
+    }
+    while (j < m) {
+      push("ins", b[j]);
+      j++;
+    }
+    let same = 0, added = 0, removed = 0;
+    for (const op of ops) {
+      if (op.type === "same") same += splitDiffTokens(op.text).length;
+      else if (op.type === "ins") added += splitDiffTokens(op.text).length;
+      else removed += splitDiffTokens(op.text).length;
+    }
+    const base2 = Math.max(same + added, same + removed);
+    const similarity = base2 ? Math.round(same / base2 * 100) : 100;
+    return { ops, stats: { added, removed, same, similarity }, truncated: false };
+  }
 
   // src/modules/ai/ai-runtime.js
   var aiMemoryKey = "";
@@ -21423,6 +21522,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   var lastTarget = null;
   var lastAction = null;
   var lastOutput = "";
+  var aiView = "text";
   function loadAiKey() {
     try {
       const k = window.localStorage.getItem(AI_KEY_STORAGE);
@@ -21582,6 +21682,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     dis("ai-copy", !hasOutput);
     dis("ai-replace", !hasOutput);
     dis("ai-insert", !hasOutput);
+    dis("ai-view-diff", !hasOutput);
     const gen = $("#ai-generate");
     if (gen) gen.disabled = !!running;
   }
@@ -21591,6 +21692,76 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     el.textContent = text2;
     if (tone) el.dataset.tone = tone;
     else delete el.dataset.tone;
+  }
+  function resetAiDiff() {
+    const stats = $("#ai-diff-stats");
+    if (stats) stats.textContent = "";
+    const left = $("#ai-diff-left"), right = $("#ai-diff-right");
+    if (left) left.textContent = "";
+    if (right) right.textContent = "";
+  }
+  function renderAiDiff() {
+    const left = $("#ai-diff-left"), right = $("#ai-diff-right"), stats = $("#ai-diff-stats");
+    if (!left || !right) return null;
+    if (!lastOutput || !lastTarget) {
+      resetAiDiff();
+      if (stats) stats.textContent = "";
+      return null;
+    }
+    const d = diffTokens(lastTarget.text, lastOutput);
+    left.textContent = "";
+    right.textContent = "";
+    const fragL = document.createDocumentFragment(), fragR = document.createDocumentFragment();
+    for (const op of d.ops) {
+      const mk = (tag, text2) => {
+        const el = document.createElement(tag);
+        el.textContent = text2;
+        return el;
+      };
+      if (op.type === "same") {
+        fragL.appendChild(mk("span", op.text));
+        fragR.appendChild(mk("span", op.text));
+      } else if (op.type === "del") {
+        fragL.appendChild(mk("del", op.text));
+      } else {
+        fragR.appendChild(mk("ins", op.text));
+      }
+    }
+    if (!fragL.childNodes.length) {
+      const e = document.createElement("span");
+      e.className = "ai-diff-empty";
+      e.textContent = "（原文整段被改写）";
+      fragL.appendChild(e);
+    }
+    if (!fragR.childNodes.length) {
+      const e = document.createElement("span");
+      e.className = "ai-diff-empty";
+      e.textContent = "（结果为空）";
+      fragR.appendChild(e);
+    }
+    left.appendChild(fragL);
+    right.appendChild(fragR);
+    if (stats) stats.textContent = "相似度 " + d.stats.similarity + "% · 新增 " + d.stats.added + " · 删除 " + d.stats.removed + (d.truncated ? "（文本过长，按整段对比）" : "");
+    return d;
+  }
+  function setAiView(view2) {
+    aiView = view2 === "diff" ? "diff" : "text";
+    const textBtn = $("#ai-view-text"), diffBtn = $("#ai-view-diff");
+    const out = $("#ai-output"), diff = $("#ai-diff");
+    const on2 = aiView === "diff";
+    if (textBtn) {
+      textBtn.classList.toggle("on", !on2);
+      textBtn.setAttribute("aria-pressed", String(!on2));
+    }
+    if (diffBtn) {
+      diffBtn.classList.toggle("on", on2);
+      diffBtn.setAttribute("aria-pressed", String(on2));
+    }
+    if (out) out.hidden = on2;
+    if (diff) diff.hidden = !on2;
+    if (on2) renderAiDiff();
+    else resetAiDiff();
+    return aiView;
   }
   function openAiModal(action, target) {
     const modal = $("#ai-modal");
@@ -21607,6 +21778,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (preview) preview.textContent = target.text.length > 240 ? target.text.slice(0, 240) + "…" : target.text;
     const out = $("#ai-output");
     if (out) out.textContent = "";
+    resetAiDiff();
+    setAiView("text");
     setAiStatus("", "");
     const row = $("#ai-instruction-row");
     if (row) row.hidden = action.id !== "custom";
@@ -21717,6 +21890,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }
       setAiStatus("已生成 " + finalText.length + " 个字符，确认后可替换选区或插入下方", "ok");
       setAiButtons({ running: false, hasOutput: true });
+      if (aiView === "diff") renderAiDiff();
       return { ok: true, output: finalText, action: action.id };
     } catch (e) {
       if (e && e.name === "AbortError") {
@@ -21947,6 +22121,16 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
           toast("复制失败，请手动选择文本");
         }
       };
+      const textBtn = $("#ai-view-text");
+      if (textBtn) textBtn.onclick = () => setAiView("text");
+      const diffBtn = $("#ai-view-diff");
+      if (diffBtn) diffBtn.onclick = () => {
+        if (!lastOutput) {
+          toast("还没有可对比的 AI 结果");
+          return;
+        }
+        setAiView(aiView === "diff" ? "text" : "diff");
+      };
       const rep = $("#ai-replace");
       if (rep) rep.onclick = () => applyAiResult("replace");
       const ins = $("#ai-insert");
@@ -21979,6 +22163,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         }
       });
     }
+    setAiButtons({ running: false, hasOutput: false });
     renderAiSettings();
   }
 
@@ -31818,6 +32003,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "aiAction",
     "buildActionMessages",
     "sanitizeAiOutput",
+    "diffTokens",
+    "splitDiffTokens",
+    "AI_DIFF_TOKEN_LIMIT",
     "runAiAction",
     "applyAiResult",
     "closeAiModal",

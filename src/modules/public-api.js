@@ -706,7 +706,7 @@ export const ME_API=[
   "renderPluginSelfCheck",
   "openPluginSelfCheck",
   "bootstrapPluginSelfCheck",
-  "AI_KEY_STORAGE","AI_PROVIDERS","AI_FALLBACK_PRESET","aiPreset","normalizeAiConfig","aiEndpoint","maskAiKey","buildAiRequest","parseSseBuffer","extractAiContent","describeAiHttpError","AI_ACTIONS","aiAction","buildActionMessages","sanitizeAiOutput",
+  "AI_KEY_STORAGE","AI_PROVIDERS","AI_FALLBACK_PRESET","aiPreset","normalizeAiConfig","aiEndpoint","maskAiKey","buildAiRequest","parseSseBuffer","extractAiContent","describeAiHttpError","AI_ACTIONS","aiAction","buildActionMessages","sanitizeAiOutput","diffTokens","splitDiffTokens","AI_DIFF_TOKEN_LIMIT",
   "runAiAction","applyAiResult","closeAiModal","bindAiUi","renderAiSettings","commitAiSettingsForm","testAiConnection","loadAiKey","saveAiKey","clearAiKey","getAiConfig"
 ];
 

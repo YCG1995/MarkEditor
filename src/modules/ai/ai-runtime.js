@@ -11,7 +11,7 @@ import { copyText } from '../line-type.js';
 import { CmdMap } from '../commands/registry.js';
 import {
   AI_KEY_STORAGE, AI_PROVIDERS, aiPreset, aiAction, normalizeAiConfig, maskAiKey, buildAiRequest,
-  parseSseBuffer, extractAiContent, describeAiHttpError, buildActionMessages, sanitizeAiOutput,
+  parseSseBuffer, extractAiContent, describeAiHttpError, buildActionMessages, sanitizeAiOutput, diffTokens,
 } from './ai-core.js';
 
 let aiMemoryKey = '';
@@ -19,6 +19,7 @@ let activeRun = null;
 let lastTarget = null;
 let lastAction = null;
 let lastOutput = '';
+let aiView = 'text';
 
 /* ---------- 本机 Key 存储（绝不内置、绝不随设置导出） ---------- */
 export function loadAiKey() {
@@ -137,6 +138,7 @@ function setAiButtons({ running, hasOutput }) {
   dis('ai-copy', !hasOutput);
   dis('ai-replace', !hasOutput);
   dis('ai-insert', !hasOutput);
+  dis('ai-view-diff', !hasOutput);
   const gen = $('#ai-generate'); if (gen) gen.disabled = !!running;
 }
 function setAiStatus(text, tone) {
@@ -144,6 +146,51 @@ function setAiStatus(text, tone) {
   el.textContent = text;
   if (tone) el.dataset.tone = tone; else delete el.dataset.tone;
 }
+/* ---------- 结果视图：纯文本 / 与原文逐词对比 ---------- */
+function resetAiDiff() {
+  const stats = $('#ai-diff-stats'); if (stats) stats.textContent = '';
+  const left = $('#ai-diff-left'), right = $('#ai-diff-right');
+  if (left) left.textContent = '';
+  if (right) right.textContent = '';
+}
+function renderAiDiff() {
+  const left = $('#ai-diff-left'), right = $('#ai-diff-right'), stats = $('#ai-diff-stats');
+  if (!left || !right) return null;
+  if (!lastOutput || !lastTarget) {
+    resetAiDiff();
+    if (stats) stats.textContent = '';
+    return null;
+  }
+  const d = diffTokens(lastTarget.text, lastOutput);
+  left.textContent = '';
+  right.textContent = '';
+  const fragL = document.createDocumentFragment(), fragR = document.createDocumentFragment();
+  for (const op of d.ops) {
+    const mk = (tag, text) => { const el = document.createElement(tag); el.textContent = text; return el; };
+    if (op.type === 'same') { fragL.appendChild(mk('span', op.text)); fragR.appendChild(mk('span', op.text)); }
+    else if (op.type === 'del') { fragL.appendChild(mk('del', op.text)); }
+    else { fragR.appendChild(mk('ins', op.text)); }
+  }
+  if (!fragL.childNodes.length) { const e = document.createElement('span'); e.className = 'ai-diff-empty'; e.textContent = '（原文整段被改写）'; fragL.appendChild(e); }
+  if (!fragR.childNodes.length) { const e = document.createElement('span'); e.className = 'ai-diff-empty'; e.textContent = '（结果为空）'; fragR.appendChild(e); }
+  left.appendChild(fragL);
+  right.appendChild(fragR);
+  if (stats) stats.textContent = '相似度 ' + d.stats.similarity + '% · 新增 ' + d.stats.added + ' · 删除 ' + d.stats.removed + (d.truncated ? '（文本过长，按整段对比）' : '');
+  return d;
+}
+function setAiView(view) {
+  aiView = view === 'diff' ? 'diff' : 'text';
+  const textBtn = $('#ai-view-text'), diffBtn = $('#ai-view-diff');
+  const out = $('#ai-output'), diff = $('#ai-diff');
+  const on = aiView === 'diff';
+  if (textBtn) { textBtn.classList.toggle('on', !on); textBtn.setAttribute('aria-pressed', String(!on)); }
+  if (diffBtn) { diffBtn.classList.toggle('on', on); diffBtn.setAttribute('aria-pressed', String(on)); }
+  if (out) out.hidden = on;
+  if (diff) diff.hidden = !on;
+  if (on) renderAiDiff(); else resetAiDiff();
+  return aiView;
+}
+
 function openAiModal(action, target) {
   const modal = $('#ai-modal'); if (!modal) return;
   lastTarget = target; lastAction = action; lastOutput = '';
@@ -153,6 +200,8 @@ function openAiModal(action, target) {
   const preview = $('#ai-target-preview');
   if (preview) preview.textContent = target.text.length > 240 ? target.text.slice(0, 240) + '…' : target.text;
   const out = $('#ai-output'); if (out) out.textContent = '';
+  resetAiDiff();
+  setAiView('text');
   setAiStatus('', '');
   const row = $('#ai-instruction-row'); if (row) row.hidden = action.id !== 'custom';
   const inp = $('#ai-instruction'); if (inp) inp.value = '';
@@ -235,6 +284,7 @@ async function startAiRun(messages, action) {
     }
     setAiStatus('已生成 ' + finalText.length + ' 个字符，确认后可替换选区或插入下方', 'ok');
     setAiButtons({ running: false, hasOutput: true });
+    if (aiView === 'diff') renderAiDiff();
     return { ok: true, output: finalText, action: action.id };
   } catch (e) {
     if (e && e.name === 'AbortError') {
@@ -375,6 +425,11 @@ export function bindAiUi() {
       if (!lastOutput) { toast('还没有可复制的 AI 结果'); return; }
       try { await copyText(lastOutput); toast('已复制 AI 结果'); } catch (e) { toast('复制失败，请手动选择文本'); }
     };
+    const textBtn = $('#ai-view-text'); if (textBtn) textBtn.onclick = () => setAiView('text');
+    const diffBtn = $('#ai-view-diff'); if (diffBtn) diffBtn.onclick = () => {
+      if (!lastOutput) { toast('还没有可对比的 AI 结果'); return; }
+      setAiView(aiView === 'diff' ? 'text' : 'diff');
+    };
     const rep = $('#ai-replace'); if (rep) rep.onclick = () => applyAiResult('replace');
     const ins = $('#ai-insert'); if (ins) ins.onclick = () => applyAiResult('insert');
     const gen = $('#ai-generate'); if (gen) gen.onclick = () => {
@@ -391,5 +446,6 @@ export function bindAiUi() {
       if (e.key === 'Escape') { e.preventDefault(); closeAiModal(); }
     });
   }
+  setAiButtons({ running: false, hasOutput: false });
   renderAiSettings();
 }

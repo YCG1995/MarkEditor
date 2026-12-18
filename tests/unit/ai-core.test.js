@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   AI_KEY_STORAGE, AI_PROVIDERS, AI_FALLBACK_PRESET, AI_ACTIONS, aiPreset, normalizeAiConfig, aiEndpoint,
   maskAiKey, buildAiRequest, parseSseBuffer, extractAiContent, describeAiHttpError, aiAction,
-  buildActionMessages, sanitizeAiOutput,
+  buildActionMessages, sanitizeAiOutput, diffTokens, splitDiffTokens, AI_DIFF_TOKEN_LIMIT,
 } from '../../src/modules/ai/ai-core.js';
 
 test('AI 预设不内置任何密钥：字段只有 id/label/baseUrl/model/note，源码无 sk- 字面量', () => {
@@ -179,4 +179,74 @@ test('sanitizeAiOutput：去首尾空白、统一换行、拆掉整段代码围�
   assert.equal(sanitizeAiOutput(''), '');
   assert.equal(sanitizeAiOutput(null), '');
   assert.equal(sanitizeAiOutput(undefined), '');
+});
+
+test('splitDiffTokens：中文逐字、英文按词、空白与标点各自成块，空值返回空数组', () => {
+  assert.deepEqual(splitDiffTokens('润色'), ['润', '色']);
+  assert.deepEqual(splitDiffTokens('AI 助手 v2'), ['AI', ' ', '助', '手', ' ', 'v2']);
+  assert.deepEqual(splitDiffTokens('a, b.'), ['a', ',', ' ', 'b', '.']);
+  assert.deepEqual(splitDiffTokens(''), []);
+  assert.deepEqual(splitDiffTokens(null), []);
+  assert.deepEqual(splitDiffTokens('一\r\n二'), ['一', '\n', '二']);
+});
+
+test('diffTokens：完全一致时只有一个 same 且相似度 100', () => {
+  const r = diffTokens('润色后的文字。', '润色后的文字。');
+  assert.deepEqual(r.ops, [{ type: 'same', text: '润色后的文字。' }]);
+  assert.deepEqual(r.stats, { added: 0, removed: 0, same: 7, similarity: 100 });
+  assert.equal(r.truncated, false);
+});
+
+test('diffTokens：插入与删除混合，相邻同类型已合并', () => {
+  const r = diffTokens('这是需要润色的文字。', '润色后的文字。');
+  assert.deepEqual(r.ops, [
+    { type: 'del', text: '这是需要' },
+    { type: 'same', text: '润色' },
+    { type: 'ins', text: '后' },
+    { type: 'same', text: '的文字。' },
+  ]);
+  assert.deepEqual(r.stats, { added: 1, removed: 4, same: 6, similarity: 60 });
+  const t = diffTokens('a b c', 'a x c');
+  assert.deepEqual(t.ops, [{ type: 'same', text: 'a ' }, { type: 'del', text: 'b' }, { type: 'ins', text: 'x' }, { type: 'same', text: ' c' }]);
+  assert.deepEqual(t.stats, { added: 1, removed: 1, same: 4, similarity: 80 });
+});
+
+test('diffTokens：整段替换与纯新增/纯删除', () => {
+  const all = diffTokens('旧句子。', '全新的句子。');
+  assert.deepEqual(all.ops.map(o => o.type), ['del', 'ins', 'same']);
+  assert.deepEqual(all.ops[0], { type: 'del', text: '旧' });
+  assert.deepEqual(all.ops[2], { type: 'same', text: '句子。' });
+  assert.deepEqual(all.stats, { added: 3, removed: 1, same: 3, similarity: 50 });
+  const addOnly = diffTokens('', '新加的段落。');
+  assert.deepEqual(addOnly.ops, [{ type: 'ins', text: '新加的段落。' }]);
+  assert.deepEqual(addOnly.stats, { added: 6, removed: 0, same: 0, similarity: 0 });
+  const delOnly = diffTokens('被删掉的段落。', '');
+  assert.deepEqual(delOnly.ops, [{ type: 'del', text: '被删掉的段落。' }]);
+  assert.deepEqual(delOnly.stats, { added: 0, removed: 7, same: 0, similarity: 0 });
+  assert.deepEqual(diffTokens('', ''), { ops: [], stats: { added: 0, removed: 0, same: 0, similarity: 100 }, truncated: false });
+});
+
+test('diffTokens：超长文本退化为整段删增并置 truncated', () => {
+  const big = '字'.repeat(AI_DIFF_TOKEN_LIMIT + 10);
+  const r = diffTokens(big, '短');
+  assert.equal(r.truncated, true);
+  assert.deepEqual(r.ops.map(o => o.type), ['del', 'ins']);
+  assert.equal(r.stats.same, 0);
+  assert.equal(r.stats.similarity, 0);
+  assert.equal(r.stats.removed, big.length);
+  const okLen = diffTokens('字'.repeat(AI_DIFF_TOKEN_LIMIT), '字'.repeat(AI_DIFF_TOKEN_LIMIT));
+  assert.equal(okLen.truncated, false);
+  assert.equal(okLen.stats.similarity, 100);
+});
+
+test('diffTokens：ops 拼接后能还原两侧原文，且不含 HTML 注入风险字符', () => {
+  const before = '原句 **加粗** 与 `代码`';
+  const after = '改写后的 **加粗** 与 `代码`';
+  const r = diffTokens(before, after);
+  const left = r.ops.filter(o => o.type !== 'ins').map(o => o.text).join('');
+  const right = r.ops.filter(o => o.type !== 'del').map(o => o.text).join('');
+  assert.equal(left, before);
+  assert.equal(right, after);
+  const xss = diffTokens('<img src=x onerror=alert(1)>', '<b>safe</b>');
+  assert.ok(xss.ops.some(o => o.text.includes('onerror') && o.type === 'del'), JSON.stringify(xss.ops));
 });

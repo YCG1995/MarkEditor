@@ -276,6 +276,20 @@ async function run(){
     ok('AI 弹窗按钮均 type=button',aiModalBtns.every(b=>b.getAttribute('type')==='button'),aiModalBtns.map(b=>b.id).join(','));
     ok('AI 弹窗按钮均有 aria-label',aiModalBtns.every(b=>(b.getAttribute('aria-label')||'').length>0),aiModalBtns.map(b=>b.id+':'+b.getAttribute('aria-label')).join(','));
     ok('AI 弹窗初始未显示',aiModal&&!aiModal.classList.contains('show'));
+    const vs=d.querySelector('.ai-view-switch');
+    ok('AI 结果视图切换 role=group',vs&&vs.getAttribute('role')==='group',vs&&vs.getAttribute('role'));
+    ok('AI 结果视图切换有可读名称',vs&&vs.getAttribute('aria-label')==='AI 结果视图',vs&&vs.getAttribute('aria-label'));
+    const vText=d.querySelector('#ai-view-text'),vDiff=d.querySelector('#ai-view-diff'),vStats=d.querySelector('#ai-diff-stats');
+    ok('AI 结果视图按钮 type=button',vText&&vText.getAttribute('type')==='button'&&vDiff&&vDiff.getAttribute('type')==='button');
+    ok('AI 结果视图按钮有可读名称',vText&&(vText.getAttribute('aria-label')||'').length>0&&vDiff&&(vDiff.getAttribute('aria-label')||'').length>0,(vText&&vText.getAttribute('aria-label'))+' / '+(vDiff&&vDiff.getAttribute('aria-label')));
+    ok('AI 默认选中结果视图 aria-pressed=true',vText&&vText.getAttribute('aria-pressed')==='true',vText&&vText.getAttribute('aria-pressed'));
+    ok('AI 对比视图默认未选中 aria-pressed=false',vDiff&&vDiff.getAttribute('aria-pressed')==='false',vDiff&&vDiff.getAttribute('aria-pressed'));
+    ok('AI 对比视图按钮默认可访问（未生成时禁用）',vDiff&&vDiff.disabled===true,'disabled='+(vDiff&&vDiff.disabled));
+    const dWrap=d.querySelector('#ai-diff'),dLeft=d.querySelector('#ai-diff-left'),dRight=d.querySelector('#ai-diff-right');
+    ok('AI 对比区默认隐藏',dWrap&&dWrap.hasAttribute('hidden'));
+    ok('AI 对比区原文栏有可读名称',dLeft&&(dLeft.getAttribute('aria-label')||'').includes('原文'),dLeft&&dLeft.getAttribute('aria-label'));
+    ok('AI 对比区结果栏有可读名称',dRight&&(dRight.getAttribute('aria-label')||'').includes('新增'),dRight&&dRight.getAttribute('aria-label'));
+    ok('AI 对比统计 aria-live=polite',vStats&&vStats.getAttribute('aria-live')==='polite',vStats&&vStats.getAttribute('aria-live'));
     d.querySelector('#settings-modal').classList.remove('show');
   }catch(e){
     ok('exception',false,e&&(e.stack||e.message||String(e)));

@@ -215,7 +215,22 @@
         <input id="ai-instruction" type="text" placeholder="告诉 AI 怎么改，例如：改得更正式、压缩到 100 字以内" aria-label="自定义指令">
         <button type="button" class="btn" id="ai-generate" aria-label="按自定义指令生成">生成</button>
       </div>
+      <div class="ai-view-switch" role="group" aria-label="AI 结果视图">
+        <button type="button" class="ai-view-btn on" id="ai-view-text" aria-pressed="true" aria-label="查看 AI 结果">结果</button>
+        <button type="button" class="ai-view-btn" id="ai-view-diff" aria-pressed="false" aria-label="与原文逐词对比">对比原文</button>
+        <span class="ai-diff-stats" id="ai-diff-stats" aria-live="polite"></span>
+      </div>
       <div class="ai-output" id="ai-output" tabindex="0" aria-label="AI 生成结果"></div>
+      <div class="ai-diff" id="ai-diff" hidden>
+        <div class="ai-diff-col">
+          <div class="ai-diff-head">原文</div>
+          <div class="ai-diff-body" id="ai-diff-left" aria-label="原文与结果的差异（删除部分）"></div>
+        </div>
+        <div class="ai-diff-col">
+          <div class="ai-diff-head">AI 结果</div>
+          <div class="ai-diff-body" id="ai-diff-right" aria-label="原文与结果的差异（新增部分）"></div>
+        </div>
+      </div>
       <div class="ai-status" id="ai-status" role="status" aria-live="polite"></div>
     </div>
     <div class="modal-foot ai-modal-foot">

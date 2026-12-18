@@ -4266,6 +4266,68 @@ function tabSig(){
     }
   });
 
+  test('AI 助手','结果对比原文：逐词差异、统计与视图切换','生成结果 → 对比原文 → 结果视图 → 无结果拦截',async()=>{
+    const origFetch=W.fetch;
+    const cfg={provider:'zhipu',baseUrl:'https://open.bigmodel.cn/api/paas/v4',model:'glm-4.7-flash'};
+    W.localStorage.removeItem('me-ai-key');A.saveAiKey('sk-jc-ai-test-1234',true);
+    A.State.settings.ai=cfg;A.saveSettings();A.renderAiSettings();
+    try{
+      resetOne('ai.md','这是需要润色的文字。');await settle();
+      selectBlock(0,0,10);
+      W.fetch=async()=>{
+        const body='data: '+JSON.stringify({choices:[{delta:{content:'润色后的文字。'}}]})+'\n\n'+'data: [DONE]\n\n';
+        return new W.Response(body,{status:200,headers:{'Content-Type':'text/event-stream'}});
+      };
+      const r=await A.runAiAction('polish');await settle();
+      ok('AI 助手','生成成功后可进入对比视图','result.ok=true',r&&r.ok===true,JSON.stringify(r));
+      eq('AI 助手','对比按钮在生成完成后启用','#ai-view-diff.disabled','false',String(q('#ai-view-diff').disabled));
+      eq('AI 助手','默认仍在结果视图','#ai-diff.hidden','true',String(q('#ai-diff').hidden));
+      clearToasts();
+      clickEl(q('#ai-view-diff'));await settle();
+      eq('AI 助手','切到对比视图后对比区显示','#ai-diff.hidden','false',String(q('#ai-diff').hidden));
+      eq('AI 助手','切到对比视图后纯文本结果区隐藏','#ai-output.hidden','true',String(q('#ai-output').hidden));
+      eq('AI 助手','对比按钮 aria-pressed=true','#ai-view-diff aria-pressed','true',q('#ai-view-diff').getAttribute('aria-pressed'));
+      eq('AI 助手','结果按钮 aria-pressed=false','#ai-view-text aria-pressed','false',q('#ai-view-text').getAttribute('aria-pressed'));
+      const dels=qa('#ai-diff-left del'),inss=qa('#ai-diff-right ins');
+      eq('AI 助手','原文栏标出被删掉的 4 个字','#ai-diff-left del 文本','这是需要',dels.map(x=>x.textContent).join(''));
+      eq('AI 助手','结果栏标出新增的 1 个字','#ai-diff-right ins 文本','后',inss.map(x=>x.textContent).join(''));
+      eq('AI 助手','两栏未变部分保持一致','#ai-diff-left span 拼接','润色的文字。',qa('#ai-diff-left span').map(x=>x.textContent).join(''));
+      eq('AI 助手','对比统计给出相似度与增删字数','#ai-diff-stats','相似度 60% · 新增 1 · 删除 4',q('#ai-diff-stats').textContent);
+      ok('AI 助手','对比区不生成任何可执行标签（AI 文本按纯文本渲染）','#ai-diff img/script 数量为 0',q('#ai-diff').querySelectorAll('img,script,iframe').length===0,String(q('#ai-diff').querySelectorAll('img,script,iframe').length));
+      clearToasts();
+      clickEl(q('#ai-view-text'));await settle();
+      eq('AI 助手','切回结果视图恢复纯文本结果区','#ai-output.hidden','false',String(q('#ai-output').hidden));
+      eq('AI 助手','切回结果视图隐藏对比区','#ai-diff.hidden','true',String(q('#ai-diff').hidden));
+      eq('AI 助手','切回后对比统计清空','#ai-diff-stats','',q('#ai-diff-stats').textContent);
+      // XSS：AI 返回 HTML 文本时只作为文字渲染
+      A.closeAiModal();await settle();
+      resetOne('ai.md','原文一段。');await settle();selectBlock(0,0,3);
+      W.fetch=async()=>{
+        const body='data: '+JSON.stringify({choices:[{delta:{content:'<img src=x onerror="alert(1)">危险'}}]})+'\n\n'+'data: [DONE]\n\n';
+        return new W.Response(body,{status:200,headers:{'Content-Type':'text/event-stream'}});
+      };
+      const rx=await A.runAiAction('polish');await settle();
+      ok('AI 助手','AI 返回的 HTML 文本原样进入结果区','result.output 含 <img',rx&&rx.ok===true&&rx.output.includes('<img'),JSON.stringify(rx&&rx.output));
+      eq('AI 助手','结果区不渲染 AI 返回的标签','#ai-output img 数量','0',String(q('#ai-output').querySelectorAll('img').length));
+      clickEl(q('#ai-view-diff'));await settle();
+      ok('AI 助手','对比视图也不渲染 AI 返回的标签','#ai-diff img/script 数量为 0',q('#ai-diff').querySelectorAll('img,script').length===0,String(q('#ai-diff').querySelectorAll('img,script').length));
+      ok('AI 助手','对比视图把危险片段作为文字显示','#ai-diff-right ins 含 onerror',qa('#ai-diff-right ins').map(x=>x.textContent).join('').includes('onerror'),qa('#ai-diff-right ins').map(x=>x.textContent).join('').slice(0,80));
+      A.closeAiModal();await settle();
+      // 无结果时对比按钮禁用（用自定义指令打开一个空结果弹窗）
+      A.closeAiModal();await settle();
+      resetOne('ai.md','待处理的段落。');await settle();selectBlock(0,0,3);
+      const rp=await A.runAiAction('custom');await settle();
+      ok('AI 助手','自定义指令打开的空结果弹窗处于等待状态','pending=true',rp&&rp.pending===true,JSON.stringify(rp));
+      eq('AI 助手','无结果时对比按钮禁用（避免空对比）','#ai-view-diff.disabled','true',String(q('#ai-view-diff').disabled));
+      eq('AI 助手','无结果时对比区保持隐藏','#ai-diff.hidden','true',String(q('#ai-diff').hidden));
+      A.closeAiModal();await settle();
+    }finally{
+      W.fetch=origFetch;closeUI();clearToasts();
+      W.localStorage.removeItem('me-ai-key');A.clearAiKey();
+      A.State.settings.ai={provider:'zhipu',baseUrl:'',model:''};A.saveSettings();A.renderAiSettings();
+    }
+  });
+
   // 运行全部测试
   for(const t of T){
     progress(t.category+' / '+t.name);
