@@ -19,7 +19,7 @@ export const MENUS=[
  {label:'文件',items:['new','tabNew','openFile',{sub:'工作区',items:['open','refreshWorkspace','resourceManager']},'-',{sub:'最近文件',recent:'file'},{sub:'最近工作区',recent:'workspace'},'-','save','saveAs','-',{sub:'导出与打印',items:['exportHtml','exportEditable','exportDocx','exportWord','copyMd','print']},{sub:'版本与备份',items:['versionHistory','backupExport','backupImport']},{sub:'模板',items:['templateNew','templateSave']}]},
  {label:'编辑',items:['undo','redo','-','find','replace','globalSearch','quickOpen','palette','-','mdPadding','copyRich','-',{sub:'检查与修复',items:['markdownLint','easyModify','spellcheck']},'-','navBack','navForward']},
  {label:'段落',items:['text',{sub:'标题',items:['h1','h2','h3','h4','h5','h6']},'-','quote','ul','ol','task','-','indent','outdent','easyUnwrapBlock']},
- {label:'格式',items:['bold','italic','underline','strike','mark','inlineCode','-','clearInline','removeBlankLines','formatEnhance','-',{sub:'文本转换',items:[{cmd:'textUpper',label:'转为大写'},{cmd:'textLower',label:'转为小写'},{cmd:'textTitle',label:'单词首字母大写'},{cmd:'textFullWidth',label:'转为全角'},{cmd:'textHalfWidth',label:'转为半角'},{cmd:'textSortLines',label:'按行排序'},{cmd:'textUniqueLines',label:'按行去重'},{cmd:'textTrimEnds',label:'去除行尾空格'}]},{sub:'文字样式',items:[{cmd:'styleSuper',label:'上标'},{cmd:'styleSub',label:'下标'},{cmd:'styleFontUp',label:'增大字号'},{cmd:'styleFontDown',label:'减小字号'},{cmd:'styleSpacingUp',label:'增大字距'},{cmd:'styleSpacingDown',label:'减小字距'},{cmd:'styleClear',label:'清除文字样式'}]}]},
+ {label:'格式',items:['bold','italic','underline','strike','mark','inlineCode','-','clearInline','removeBlankLines','formatEnhance','-',{sub:'文本转换',items:[{cmd:'textUpper',label:'转为大写'},{cmd:'textLower',label:'转为小写'},{cmd:'textTitle',label:'单词首字母大写'},{cmd:'textFullWidth',label:'转为全角'},{cmd:'textHalfWidth',label:'转为半角'},{cmd:'textSortLines',label:'按行排序'},{cmd:'textUniqueLines',label:'按行去重'},{cmd:'textTrimEnds',label:'去除行尾空格'}]},{sub:'文字样式',items:[{cmd:'styleSuper',label:'上标'},{cmd:'styleSub',label:'下标'},{cmd:'styleFontUp',label:'增大字号'},{cmd:'styleFontDown',label:'减小字号'},{cmd:'styleSpacingUp',label:'增大字距'},{cmd:'styleSpacingDown',label:'减小字距'},{cmd:'styleClear',label:'清除文字样式'}]},{sub:'AI 助手',items:['aiPolish','aiRewrite','aiTranslate','aiSummarize','aiContinue','aiCustom']}]},
  {label:'插入',items:['codeblock','mathblock',{sub:'图表',items:['mermaidblock','markmapblock','wavedromblock','chartblock','functionplotblock']},'-','table','tableEnhance','hr','toc','-','link','image','dateTime']},
  {label:'视图',items:['sidebar',{sub:'面板',items:['showFiles','showOutline','rightOutline','actionDock','appWindow']},{sub:'阅读',items:['focus','typewriter','readOnly','noImage','staticMarkers','blurMode']},'-','source','fullscreen','-',{sub:'折叠全部',items:['collapseAll','expandAll','collapseAllLists','expandAllLists']},{sub:'书签',items:['bookmarkToggle','bookmarkList','bookmarkPrev','bookmarkNext']},'-',{sub:'主题',items:THEMES.map(t=>({theme:t[0],label:t[1]}))},{sub:'页面宽度',items:['pageNarrow','pageStandard','pageWide','pageFull']},{sub:'缩放',items:['zoomOut','zoomReset','zoomIn']},'-',{sub:'标题编号',items:['headingNumber',{cmd:'headingStart1',label:'从 H1 开始'},{cmd:'headingStart2',label:'从 H2 开始'},{cmd:'headingStart3',label:'从 H3 开始'},{cmd:'headingStart4',label:'从 H4 开始'}]}]},
  {label:'帮助',items:['settings','installGuide','hotkeys','-','about','welcome']},
@@ -267,7 +267,7 @@ export function refreshMenuChecks(){
 
 /* ---------- 选区浮动工具栏 ---------- */
 /* 导出为常量供静态门禁读取：每项 [命令id, 显示文本]，分隔符写 ['|']。改这里必须同步基线 surfaces.selectionToolbar。 */
-export const SEL_TOOLBAR=[['bold','B'],['italic','I'],['underline','U'],['strike','S'],['mark','≡'],['inlineCode','</>'],['|'],['link','↗'],['clearInline','⌫']];
+export const SEL_TOOLBAR=[['bold','B'],['italic','I'],['underline','U'],['strike','S'],['mark','≡'],['inlineCode','</>'],['aiPolish','AI'],['|'],['link','↗'],['clearInline','⌫']];
 function selToolbarButtons(tb){
   return Array.from(tb.querySelectorAll('.sel-btn')).filter(b=>b.offsetParent!==null);
 }
@@ -431,7 +431,7 @@ export function openTableModal(){
 }
 
 /* ---------- 右键菜单 ---------- */
-export const CTX=['bold','italic','underline','strike','inlineCode','-','link','image','-','ul','ol','task','quote','-','codeblock','table','hr'];
+export const CTX=['bold','italic','underline','strike','inlineCode','-','link','image','aiPolish','-','ul','ol','task','quote','-','codeblock','table','hr'];
 
 /* 大纲/目录/标题编号已拆分到 ./commands/outline.js。 */
 

@@ -188,9 +188,45 @@
   <label>行高<input id="set-editor-lh" type="number" min="1.2" max="2.4" step="0.05"></label>
   <label class="full">正文字体（留空使用默认）<input id="set-editor-font" type="text" placeholder="例如：Noto Serif SC, Songti SC, serif"></label>
   <label class="full">页眉<input id="set-header" type="text"></label><label class="full">页脚<input id="set-footer" type="text"></label>
+  <div class="full ai-settings" id="settings-ai" role="group" aria-label="AI 助手设置">
+    <div class="ai-settings-title">AI 助手（自带 Key，不内置任何密钥）</div>
+    <div class="ai-settings-grid">
+      <label>服务商<select id="set-ai-provider"></select></label>
+      <label>模型名<input id="set-ai-model" type="text" placeholder="gpt-4o-mini"></label>
+      <label class="full">接口地址（Base URL）<input id="set-ai-base" type="url" placeholder="https://api.openai.com/v1"></label>
+      <label class="full">API Key<input id="set-ai-key" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴你自己的 Key；留空表示不修改"></label>
+      <label class="check-row full"><input id="set-ai-remember" type="checkbox" checked>记住 Key（仅存本机浏览器；取消则只在本次会话有效）</label>
+    </div>
+    <div class="ai-settings-actions"><button type="button" class="btn" id="set-ai-test" aria-label="测试 AI 连接">测试连接</button><button type="button" class="btn" id="set-ai-clear" aria-label="清除已保存的 AI Key">清除已存 Key</button></div>
+    <div class="easy-hint" id="set-ai-hint"></div>
+  </div>
   <div class="full plugin-settings-wrap" id="settings-plugins" hidden></div>
   <div class="full plugin-selfcheck" id="plugin-selfcheck" role="status" aria-live="polite" aria-label="插件入口自检" tabindex="-1"></div>
 </div><div class="modal-foot"><button class="btn" data-close>取消</button><button class="btn" id="settings-reset">恢复默认</button><button class="btn btn-primary" id="settings-ok">保存设置</button></div></div></div>
+
+<!-- AI 助手结果弹窗 -->
+<div class="modal-mask" id="ai-modal" role="dialog" aria-modal="true" aria-label="AI 助手">
+  <div class="modal" style="width:680px">
+    <div class="modal-head" id="ai-modal-title">AI 助手</div>
+    <div class="ai-modal-meta"><span class="ai-model-chip" id="ai-modal-model"></span><span>结果需手动确认后才会写入文档</span></div>
+    <div class="modal-body">
+      <div class="ai-target-preview" id="ai-target-preview" aria-label="待处理原文"></div>
+      <div class="ai-instruction-row" id="ai-instruction-row" hidden>
+        <input id="ai-instruction" type="text" placeholder="告诉 AI 怎么改，例如：改得更正式、压缩到 100 字以内" aria-label="自定义指令">
+        <button type="button" class="btn" id="ai-generate" aria-label="按自定义指令生成">生成</button>
+      </div>
+      <div class="ai-output" id="ai-output" tabindex="0" aria-label="AI 生成结果"></div>
+      <div class="ai-status" id="ai-status" role="status" aria-live="polite"></div>
+    </div>
+    <div class="modal-foot ai-modal-foot">
+      <button type="button" class="btn" id="ai-stop" aria-label="停止生成">停止生成</button>
+      <button type="button" class="btn" id="ai-copy" aria-label="复制 AI 结果">复制结果</button>
+      <button type="button" class="btn" id="ai-insert" aria-label="把 AI 结果插入到下方">插入下方</button>
+      <button type="button" class="btn btn-primary" id="ai-replace" aria-label="用 AI 结果替换选区">替换选区</button>
+      <button type="button" class="btn" id="ai-discard" aria-label="放弃 AI 结果">放弃</button>
+    </div>
+  </div>
+</div>
 
 <!-- 版本历史弹窗 -->
 <div class="modal-mask" id="version-modal" role="dialog" aria-modal="true" aria-label="版本历史">

@@ -1119,6 +1119,31 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
 .psc-health-chip.bad{color:#c0392b;border-color:rgba(192,57,43,.4);font-weight:600}
 .plugin-selfcheck-health .btn{margin-left:auto;padding:2px 9px;font-size:11px}
 
+/* ---------- AI 助手（v2.9.62） ---------- */
+.ai-settings{border-top:1px solid var(--ui-border);padding-top:10px;margin-top:4px;display:flex;flex-direction:column;gap:6px}
+.ai-settings-title{font-size:12.5px;font-weight:600;color:var(--ui-text)}
+.ai-settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+.ai-settings-grid .full{grid-column:1/-1}
+.ai-settings-actions{display:flex;gap:8px;flex-wrap:wrap}
+.ai-settings-actions .btn{padding:4px 10px;font-size:12px}
+#set-ai-hint{font-size:12px;color:var(--ui-muted);line-height:1.6;word-break:break-word}
+.modal input[type=password]{width:100%;background:var(--ui-bg2);color:var(--ui-text);border:1px solid var(--ui-border);border-radius:7px;padding:8px 11px;outline:none;font-size:13.5px}
+.modal input[type=password]:focus{border-color:var(--accent)}
+.ai-modal-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--ui-muted);padding:0 18px 4px}
+.ai-model-chip{font-size:11.5px;padding:1px 7px;border-radius:999px;border:1px solid var(--ui-border);color:var(--ui-muted)}
+.ai-target-preview{font-size:12px;color:var(--ui-muted);line-height:1.6;border-left:3px solid var(--ui-border);padding:2px 8px;margin-bottom:6px;max-height:4.5em;overflow:hidden;white-space:pre-wrap;word-break:break-word}
+.ai-instruction-row{display:flex;gap:8px;align-items:center;margin:8px 0 4px}
+.ai-instruction-row[hidden]{display:none}
+.ai-instruction-row input{flex:1;min-width:0}
+.ai-output{margin-top:8px;min-height:120px;max-height:44vh;overflow:auto;white-space:pre-wrap;word-break:break-word;background:var(--ui-bg2);border:1px solid var(--ui-border);border-radius:8px;padding:10px 12px;font-size:13.5px;line-height:1.7;color:var(--ui-text)}
+.ai-output:focus-visible{outline:2px solid var(--accent,#0969da);outline-offset:1px}
+.ai-status{font-size:12px;color:var(--ui-muted);margin-top:6px;line-height:1.5;word-break:break-word}
+.ai-status[data-tone="busy"]{color:var(--accent,#0969da)}
+.ai-status[data-tone="ok"]{color:#1a7f37}
+.ai-status[data-tone="warn"]{color:#bf8700}
+.ai-status[data-tone="bad"]{color:#c0392b}
+.ai-modal-foot .btn:disabled{opacity:.45;cursor:not-allowed}
+
 </style>
 </head>
 <body>
@@ -1301,9 +1326,45 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   <label>行高<input id="set-editor-lh" type="number" min="1.2" max="2.4" step="0.05"></label>
   <label class="full">正文字体（留空使用默认）<input id="set-editor-font" type="text" placeholder="例如：Noto Serif SC, Songti SC, serif"></label>
   <label class="full">页眉<input id="set-header" type="text"></label><label class="full">页脚<input id="set-footer" type="text"></label>
+  <div class="full ai-settings" id="settings-ai" role="group" aria-label="AI 助手设置">
+    <div class="ai-settings-title">AI 助手（自带 Key，不内置任何密钥）</div>
+    <div class="ai-settings-grid">
+      <label>服务商<select id="set-ai-provider"></select></label>
+      <label>模型名<input id="set-ai-model" type="text" placeholder="gpt-4o-mini"></label>
+      <label class="full">接口地址（Base URL）<input id="set-ai-base" type="url" placeholder="https://api.openai.com/v1"></label>
+      <label class="full">API Key<input id="set-ai-key" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴你自己的 Key；留空表示不修改"></label>
+      <label class="check-row full"><input id="set-ai-remember" type="checkbox" checked>记住 Key（仅存本机浏览器；取消则只在本次会话有效）</label>
+    </div>
+    <div class="ai-settings-actions"><button type="button" class="btn" id="set-ai-test" aria-label="测试 AI 连接">测试连接</button><button type="button" class="btn" id="set-ai-clear" aria-label="清除已保存的 AI Key">清除已存 Key</button></div>
+    <div class="easy-hint" id="set-ai-hint"></div>
+  </div>
   <div class="full plugin-settings-wrap" id="settings-plugins" hidden></div>
   <div class="full plugin-selfcheck" id="plugin-selfcheck" role="status" aria-live="polite" aria-label="插件入口自检" tabindex="-1"></div>
 </div><div class="modal-foot"><button class="btn" data-close>取消</button><button class="btn" id="settings-reset">恢复默认</button><button class="btn btn-primary" id="settings-ok">保存设置</button></div></div></div>
+
+<!-- AI 助手结果弹窗 -->
+<div class="modal-mask" id="ai-modal" role="dialog" aria-modal="true" aria-label="AI 助手">
+  <div class="modal" style="width:680px">
+    <div class="modal-head" id="ai-modal-title">AI 助手</div>
+    <div class="ai-modal-meta"><span class="ai-model-chip" id="ai-modal-model"></span><span>结果需手动确认后才会写入文档</span></div>
+    <div class="modal-body">
+      <div class="ai-target-preview" id="ai-target-preview" aria-label="待处理原文"></div>
+      <div class="ai-instruction-row" id="ai-instruction-row" hidden>
+        <input id="ai-instruction" type="text" placeholder="告诉 AI 怎么改，例如：改得更正式、压缩到 100 字以内" aria-label="自定义指令">
+        <button type="button" class="btn" id="ai-generate" aria-label="按自定义指令生成">生成</button>
+      </div>
+      <div class="ai-output" id="ai-output" tabindex="0" aria-label="AI 生成结果"></div>
+      <div class="ai-status" id="ai-status" role="status" aria-live="polite"></div>
+    </div>
+    <div class="modal-foot ai-modal-foot">
+      <button type="button" class="btn" id="ai-stop" aria-label="停止生成">停止生成</button>
+      <button type="button" class="btn" id="ai-copy" aria-label="复制 AI 结果">复制结果</button>
+      <button type="button" class="btn" id="ai-insert" aria-label="把 AI 结果插入到下方">插入下方</button>
+      <button type="button" class="btn btn-primary" id="ai-replace" aria-label="用 AI 结果替换选区">替换选区</button>
+      <button type="button" class="btn" id="ai-discard" aria-label="放弃 AI 结果">放弃</button>
+    </div>
+  </div>
+</div>
 
 <!-- 版本历史弹窗 -->
 <div class="modal-mask" id="version-modal" role="dialog" aria-modal="true" aria-label="版本历史">
@@ -1518,7 +1579,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   });
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  var APP_VERSION = "2.9.61";
+  var APP_VERSION = "2.9.62";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
   var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
@@ -1613,6 +1674,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     sidebar: { allFiles: false, order: {} },
     appearance: { fontSize: 16, lineHeight: 1.7, fontFamily: "", pageWidth: null },
     export: { paper: "A4", orientation: "portrait", fontSize: 10.5, imageWidth: 100, margin: 64, frontMatter: false, header: "", footer: "" },
+    ai: { provider: "zhipu", baseUrl: "", model: "" },
     plugins: {}
   };
   function loadSettings() {
@@ -1624,6 +1686,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
         sidebar: Object.assign({}, DEFAULT_SETTINGS.sidebar, saved.sidebar),
         appearance: Object.assign({}, DEFAULT_SETTINGS.appearance, saved.appearance),
         export: Object.assign({}, DEFAULT_SETTINGS.export, saved.export),
+        ai: Object.assign({}, DEFAULT_SETTINGS.ai, saved.ai),
         plugins: Object.assign({}, DEFAULT_SETTINGS.plugins, saved.plugins)
       };
     } catch (e) {
@@ -21191,6 +21254,734 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
   }
 
+  // src/modules/ai/ai-runtime.js
+  var ai_runtime_exports = {};
+  __export(ai_runtime_exports, {
+    applyAiResult: () => applyAiResult,
+    bindAiUi: () => bindAiUi,
+    clearAiKey: () => clearAiKey,
+    closeAiModal: () => closeAiModal,
+    commitAiSettingsForm: () => commitAiSettingsForm,
+    getAiConfig: () => getAiConfig,
+    loadAiKey: () => loadAiKey,
+    renderAiSettings: () => renderAiSettings,
+    runAiAction: () => runAiAction,
+    saveAiKey: () => saveAiKey,
+    testAiConnection: () => testAiConnection
+  });
+
+  // src/modules/ai/ai-core.js
+  var ai_core_exports = {};
+  __export(ai_core_exports, {
+    AI_ACTIONS: () => AI_ACTIONS,
+    AI_FALLBACK_PRESET: () => AI_FALLBACK_PRESET,
+    AI_KEY_STORAGE: () => AI_KEY_STORAGE,
+    AI_PROVIDERS: () => AI_PROVIDERS,
+    aiAction: () => aiAction,
+    aiEndpoint: () => aiEndpoint,
+    aiPreset: () => aiPreset,
+    buildActionMessages: () => buildActionMessages,
+    buildAiRequest: () => buildAiRequest,
+    describeAiHttpError: () => describeAiHttpError,
+    extractAiContent: () => extractAiContent,
+    maskAiKey: () => maskAiKey,
+    normalizeAiConfig: () => normalizeAiConfig,
+    parseSseBuffer: () => parseSseBuffer,
+    sanitizeAiOutput: () => sanitizeAiOutput
+  });
+  var AI_KEY_STORAGE = "me-ai-key";
+  var AI_PROVIDERS = [
+    { id: "zhipu", label: "智谱 GLM（免费）", baseUrl: "https://open.bigmodel.cn/api/paas/v4", model: "glm-4.7-flash", note: "国内直连；免费模型与额度以官网为准" },
+    { id: "openai", label: "OpenAI 官方", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", note: "需自备 Key，按量计费；国内需可访问 api.openai.com 的网络" },
+    { id: "openrouter", label: "OpenRouter（含免费模型）", baseUrl: "https://openrouter.ai/api/v1", model: "openrouter/free", note: "需自备 Key；免费模型有频率限制" },
+    { id: "custom", label: "自定义（OpenAI 兼容）", baseUrl: "", model: "", note: "Ollama 可填 http://localhost:11434/v1" }
+  ];
+  var AI_FALLBACK_PRESET = { id: "custom", label: "自定义（OpenAI 兼容）", baseUrl: "", model: "", note: "" };
+  function aiPreset(id) {
+    return AI_PROVIDERS.find((p) => p.id === id) || AI_FALLBACK_PRESET;
+  }
+  function normalizeAiConfig(cfg = {}) {
+    const c = cfg && typeof cfg === "object" ? cfg : {};
+    const provider = AI_PROVIDERS.some((p) => p.id === c.provider) ? c.provider : "custom";
+    const preset = aiPreset(provider);
+    const baseUrl = String(c.baseUrl || "").trim() || preset.baseUrl || "";
+    const model = String(c.model || "").trim() || preset.model || "";
+    return { provider, baseUrl, model };
+  }
+  function aiEndpoint(baseUrl) {
+    const u = String(baseUrl || "").trim().replace(/\/+$/, "");
+    if (!u) return "";
+    if (/\/chat\/completions$/i.test(u)) return u;
+    return u + "/chat/completions";
+  }
+  function maskAiKey(key) {
+    const k = String(key || "").trim();
+    if (!k) return "";
+    if (k.length <= 8) return "*".repeat(k.length);
+    return k.slice(0, 3) + "****" + k.slice(-4);
+  }
+  function buildAiRequest({ baseUrl, model, apiKey, messages, stream = true, maxTokens = 0 } = {}) {
+    const key = String(apiKey || "").trim();
+    if (!key) throw Object.assign(new Error("缺少 API Key：请先在 偏好设置 → AI 助手 填入你自己的 Key"), { code: "AI_NO_KEY" });
+    const url = aiEndpoint(baseUrl);
+    if (!url) throw Object.assign(new Error("缺少接口地址（Base URL）"), { code: "AI_NO_URL" });
+    const body = { model: String(model || "").trim(), messages: Array.isArray(messages) ? messages : [], stream: !!stream };
+    if (maxTokens > 0) body.max_tokens = maxTokens;
+    return {
+      url,
+      body,
+      init: {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+        body: JSON.stringify(body)
+      }
+    };
+  }
+  function readSseBlock(block2, events) {
+    const dataLines = String(block2 || "").split("\n").map((l) => l.trim()).filter((l) => /^data:/.test(l)).map((l) => l.slice(5).trim());
+    if (!dataLines.length) return;
+    const payload = dataLines.join("\n");
+    if (payload === "[DONE]") {
+      events.push({ done: true });
+      return;
+    }
+    let obj;
+    try {
+      obj = JSON.parse(payload);
+    } catch (e) {
+      return;
+    }
+    if (obj && obj.error) {
+      events.push({ error: typeof obj.error === "string" ? obj.error : obj.error.message || JSON.stringify(obj.error) });
+      return;
+    }
+    const choice = obj && Array.isArray(obj.choices) ? obj.choices[0] : null;
+    const delta = choice && (choice.delta && typeof choice.delta.content === "string" && choice.delta.content || choice.message && typeof choice.message.content === "string" && choice.message.content);
+    if (delta) events.push({ delta });
+    if (choice && choice.finish_reason) events.push({ done: true });
+  }
+  function parseSseBuffer(buffer, opts = {}) {
+    const events = [];
+    let text2 = String(buffer == null ? "" : buffer).replace(/\r\n/g, "\n");
+    let idx;
+    while ((idx = text2.indexOf("\n\n")) >= 0) {
+      const block2 = text2.slice(0, idx);
+      text2 = text2.slice(idx + 2);
+      readSseBlock(block2, events);
+    }
+    if (opts.final && text2.trim()) {
+      readSseBlock(text2, events);
+      text2 = "";
+    }
+    return { events, rest: text2 };
+  }
+  function extractAiContent(data) {
+    if (!data || typeof data !== "object") return "";
+    const c = data.choices && data.choices[0];
+    const content = c && (c.message && c.message.content || c.delta && c.delta.content);
+    if (typeof content === "string") return content;
+    if (Array.isArray(content)) return content.map((x2) => x2 && x2.text || "").join("");
+    return "";
+  }
+  function describeAiHttpError(status, bodyText) {
+    const code2 = Number(status) || 0;
+    const snippet = String(bodyText || "").replace(/\s+/g, " ").trim().slice(0, 140);
+    const base2 = code2 === 401 || code2 === 403 ? "API Key 无效、已失效或没有权限（HTTP " + code2 + "）" : code2 === 402 ? "账户余额不足（HTTP 402）" : code2 === 404 ? "接口地址或模型名不存在（HTTP 404）" : code2 === 429 ? "请求太频繁或免费额度已用完（HTTP 429），请稍后再试" : code2 >= 500 ? "AI 服务暂时不可用（HTTP " + code2 + "），请稍后再试" : "AI 请求失败（HTTP " + code2 + "）";
+    return snippet ? base2 + "：" + snippet : base2;
+  }
+  var AI_ACTIONS = [
+    { id: "polish", label: "润色", system: "你是一位严谨的中文写作编辑。请润色用户提供的文字：保持原意与原有 Markdown 结构，让表达更通顺、准确、简洁。只输出润色后的正文，不要解释，不要添加代码块围栏。" },
+    { id: "rewrite", label: "改写", system: "你是一位中文写作助手。请在不改变核心含义的前提下改写用户提供的文字，使表达更清晰、更有条理。只输出改写后的正文，不要解释，不要添加代码块围栏。" },
+    { id: "translate", label: "翻译", system: "你是一位专业翻译。把用户提供的文字翻译成目标语言：原文以中文为主就译成英文，否则译成中文。保持原有 Markdown 结构。只输出译文，不要解释，不要添加代码块围栏。" },
+    { id: "summarize", label: "总结摘要", system: "你是一位擅长提炼要点的编辑。请用简洁的中文总结用户提供的文字，突出关键信息，可用短列表。只输出摘要，不要解释，不要添加代码块围栏。" },
+    { id: "continue", label: "续写", system: "你是一位中文写作助手。请紧接用户提供的文字继续写 1–2 段，保持原有语气、人称与 Markdown 风格。只输出续写的部分，不要重复原文，不要解释。" },
+    { id: "custom", label: "自定义指令", system: "你是一位写作助手。请严格按照用户给出的指令修改其提供的文字。只输出修改后的结果，不要解释，不要添加代码块围栏。" }
+  ];
+  function aiAction(id) {
+    return AI_ACTIONS.find((a) => a.id === id) || AI_ACTIONS[0];
+  }
+  function buildActionMessages(actionId, text2, opts = {}) {
+    const action = aiAction(actionId);
+    const src = String(text2 == null ? "" : text2);
+    if (action.id === "custom") {
+      const instruction = String(opts && opts.instruction || "").trim();
+      if (!instruction) throw Object.assign(new Error("请填写自定义指令"), { code: "AI_NO_INSTRUCTION" });
+      return [{ role: "system", content: action.system }, { role: "user", content: "指令：" + instruction + "\n\n文字：\n" + src }];
+    }
+    return [{ role: "system", content: action.system }, { role: "user", content: src }];
+  }
+  function sanitizeAiOutput(text2) {
+    let out = String(text2 == null ? "" : text2).replace(/\r\n/g, "\n").trim();
+    const fence2 = out.match(/^```[a-zA-Z0-9_-]*\n([\s\S]*?)\n```$/);
+    if (fence2) out = fence2[1].trim();
+    return out;
+  }
+
+  // src/modules/ai/ai-runtime.js
+  var aiMemoryKey = "";
+  var activeRun = null;
+  var lastTarget = null;
+  var lastAction = null;
+  var lastOutput = "";
+  function loadAiKey() {
+    try {
+      const k = window.localStorage.getItem(AI_KEY_STORAGE);
+      if (k) return k;
+    } catch (e) {
+    }
+    return aiMemoryKey || "";
+  }
+  function saveAiKey(key, remember) {
+    const k = String(key == null ? "" : key).trim();
+    aiMemoryKey = k;
+    try {
+      if (remember && k) window.localStorage.setItem(AI_KEY_STORAGE, k);
+      else window.localStorage.removeItem(AI_KEY_STORAGE);
+    } catch (e) {
+    }
+    return k;
+  }
+  function clearAiKey() {
+    aiMemoryKey = "";
+    try {
+      window.localStorage.removeItem(AI_KEY_STORAGE);
+    } catch (e) {
+    }
+  }
+  function getAiConfig() {
+    return normalizeAiConfig(State.settings && State.settings.ai || {});
+  }
+  function updateAiSettingsHint() {
+    const hint = $("#set-ai-hint");
+    if (!hint) return;
+    const key = loadAiKey();
+    const preset = aiPreset(getAiConfig().provider);
+    const keyText = key ? "已保存 Key：" + maskAiKey(key) + "（仅本机浏览器）" : "未配置 Key：不内置任何密钥，请填入你自己的 Key";
+    hint.textContent = keyText + (preset.note ? " · " + preset.note : "");
+  }
+  function renderAiSettings() {
+    const sel = $("#set-ai-provider");
+    if (!sel) return;
+    if (!sel.options.length) {
+      AI_PROVIDERS.forEach((p) => {
+        const o = document.createElement("option");
+        o.value = p.id;
+        o.textContent = p.label;
+        sel.appendChild(o);
+      });
+    }
+    sel.onchange = () => {
+      const p = aiPreset(sel.value);
+      const base2 = $("#set-ai-base"), model = $("#set-ai-model");
+      if (base2) base2.value = p.baseUrl;
+      if (model) model.value = p.model;
+      updateAiSettingsHint();
+    };
+    const saved = State.settings && State.settings.ai || {};
+    const cfg = normalizeAiConfig(saved);
+    sel.value = cfg.provider;
+    const baseEl = $("#set-ai-base"), modelEl = $("#set-ai-model"), keyEl = $("#set-ai-key"), rem = $("#set-ai-remember");
+    if (baseEl) baseEl.value = String(saved.baseUrl || "").trim() || cfg.baseUrl;
+    if (modelEl) modelEl.value = String(saved.model || "").trim() || cfg.model;
+    if (keyEl) keyEl.value = "";
+    let stored = false;
+    try {
+      stored = !!window.localStorage.getItem(AI_KEY_STORAGE);
+    } catch (e) {
+    }
+    if (rem) rem.checked = stored || !loadAiKey();
+    updateAiSettingsHint();
+    const clearBtn = $("#set-ai-clear");
+    if (clearBtn) clearBtn.onclick = () => {
+      clearAiKey();
+      if (keyEl) keyEl.value = "";
+      updateAiSettingsHint();
+      toast("已清除本机保存的 AI Key");
+    };
+    const testBtn = $("#set-ai-test");
+    if (testBtn) testBtn.onclick = () => {
+      testAiConnection();
+    };
+  }
+  function commitAiSettingsForm() {
+    const inp = $("#set-ai-key"), rem = $("#set-ai-remember");
+    if (!inp) return;
+    const typed = String(inp.value || "").trim();
+    const remember = rem ? rem.checked !== false : true;
+    if (typed) {
+      saveAiKey(typed, remember);
+      inp.value = "";
+      return;
+    }
+    const current = loadAiKey();
+    if (!current) return;
+    if (remember) {
+      aiMemoryKey = current;
+      try {
+        window.localStorage.setItem(AI_KEY_STORAGE, current);
+      } catch (e) {
+      }
+    } else {
+      aiMemoryKey = current;
+      try {
+        window.localStorage.removeItem(AI_KEY_STORAGE);
+      } catch (e) {
+      }
+    }
+  }
+  function aiErrorMessage(e) {
+    if (e && e.friendly) return e.message || "请求失败";
+    if (e && (e.code === "AI_NO_KEY" || e.code === "AI_NO_URL" || e.code === "AI_NO_INSTRUCTION")) return e.message;
+    const s = String(e && e.message || e || "");
+    if (/Failed to fetch|NetworkError|Load failed|fetch failed/i.test(s)) return "无法连接到 AI 服务：请检查网络、接口地址，或该服务是否允许浏览器跨域（CORS）";
+    return s || "未知错误";
+  }
+  async function testAiConnection() {
+    const hint = $("#set-ai-hint");
+    const setHint = (t) => {
+      if (hint) hint.textContent = t;
+    };
+    const provider = $("#set-ai-provider") ? $("#set-ai-provider").value : "";
+    const preset = aiPreset(provider);
+    const baseUrl = $("#set-ai-base") && $("#set-ai-base").value.trim() || preset.baseUrl || "";
+    const model = $("#set-ai-model") && $("#set-ai-model").value.trim() || preset.model || "";
+    const key = $("#set-ai-key") && $("#set-ai-key").value.trim() || loadAiKey();
+    if (!model) {
+      const msg = "请填写模型名";
+      setHint("连接失败：" + msg);
+      toast("AI 连接失败：" + msg, 4e3);
+      return { ok: false, message: msg };
+    }
+    try {
+      const req = buildAiRequest({ baseUrl, model, apiKey: key, messages: [{ role: "user", content: "ping" }], stream: false, maxTokens: 8 });
+      const res = await fetch(req.url, req.init);
+      const text2 = await res.text();
+      if (!res.ok) throw Object.assign(new Error(describeAiHttpError(res.status, text2)), { friendly: true });
+      let content = "";
+      try {
+        content = extractAiContent(JSON.parse(text2));
+      } catch (e) {
+      }
+      const reply = content ? "（返回：" + String(content).replace(/\s+/g, " ").slice(0, 30) + "）" : "";
+      setHint("连接成功：" + model + reply);
+      toast("AI 连接成功：" + model);
+      return { ok: true, model };
+    } catch (e) {
+      const msg = aiErrorMessage(e);
+      setHint("连接失败：" + msg);
+      toast("AI 连接失败：" + msg, 4500);
+      return { ok: false, message: msg };
+    }
+  }
+  function setAiButtons({ running, hasOutput }) {
+    const dis = (id, flag) => {
+      const el = $("#" + id);
+      if (el) el.disabled = !!flag;
+    };
+    dis("ai-stop", !running);
+    dis("ai-copy", !hasOutput);
+    dis("ai-replace", !hasOutput);
+    dis("ai-insert", !hasOutput);
+    const gen = $("#ai-generate");
+    if (gen) gen.disabled = !!running;
+  }
+  function setAiStatus(text2, tone) {
+    const el = $("#ai-status");
+    if (!el) return;
+    el.textContent = text2;
+    if (tone) el.dataset.tone = tone;
+    else delete el.dataset.tone;
+  }
+  function openAiModal(action, target) {
+    const modal = $("#ai-modal");
+    if (!modal) return;
+    lastTarget = target;
+    lastAction = action;
+    lastOutput = "";
+    const cfg = getAiConfig();
+    const title = $("#ai-modal-title");
+    if (title) title.textContent = "AI 助手 · " + action.label;
+    const chip = $("#ai-modal-model");
+    if (chip) chip.textContent = (cfg.model || "未配置模型") + " · " + cfg.provider;
+    const preview = $("#ai-target-preview");
+    if (preview) preview.textContent = target.text.length > 240 ? target.text.slice(0, 240) + "…" : target.text;
+    const out = $("#ai-output");
+    if (out) out.textContent = "";
+    setAiStatus("", "");
+    const row = $("#ai-instruction-row");
+    if (row) row.hidden = action.id !== "custom";
+    const inp = $("#ai-instruction");
+    if (inp) inp.value = "";
+    setAiButtons({ running: false, hasOutput: false });
+    modal.classList.add("show");
+    try {
+      if (action.id === "custom" && $("#ai-instruction")) $("#ai-instruction").focus();
+      else if ($("#ai-output")) $("#ai-output").focus({ preventScroll: true });
+    } catch (e) {
+    }
+  }
+  function closeAiModal() {
+    const m = $("#ai-modal");
+    if (m) m.classList.remove("show");
+    if (activeRun && activeRun.controller) {
+      try {
+        activeRun.controller.abort();
+      } catch (e) {
+      }
+    }
+    activeRun = null;
+  }
+  async function startAiRun(messages, action) {
+    const cfg = getAiConfig();
+    const key = loadAiKey();
+    let req;
+    try {
+      req = buildAiRequest({ baseUrl: cfg.baseUrl, model: cfg.model, apiKey: key, messages, stream: true });
+    } catch (e) {
+      const msg = aiErrorMessage(e);
+      setAiStatus("生成失败：" + msg, "bad");
+      setAiButtons({ running: false, hasOutput: false });
+      toast("AI 生成失败：" + msg, 4200);
+      return { ok: false, message: msg };
+    }
+    if (activeRun && activeRun.controller) {
+      try {
+        activeRun.controller.abort();
+      } catch (e) {
+      }
+    }
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const run2 = { controller, action: action.id };
+    activeRun = run2;
+    lastOutput = "";
+    const outEl = $("#ai-output");
+    if (outEl) outEl.textContent = "";
+    setAiButtons({ running: true, hasOutput: false });
+    setAiStatus("正在生成…", "busy");
+    const appendOut = (text2) => {
+      lastOutput = text2;
+      if (outEl) outEl.textContent = text2;
+    };
+    try {
+      const res = await fetch(req.url, Object.assign({}, req.init, controller ? { signal: controller.signal } : {}));
+      if (!res.ok) {
+        let body = "";
+        try {
+          body = await res.text();
+        } catch (e) {
+        }
+        throw Object.assign(new Error(describeAiHttpError(res.status, body)), { friendly: true });
+      }
+      const ct = res.headers && res.headers.get && res.headers.get("content-type") || "";
+      let finalText = "";
+      if (res.body && typeof res.body.getReader === "function" && !/application\/json/i.test(ct)) {
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = "", full = "";
+        while (true) {
+          const step = await reader.read();
+          if (step.done) break;
+          buf += dec.decode(step.value, { stream: true });
+          const parsed = parseSseBuffer(buf);
+          buf = parsed.rest;
+          for (const ev of parsed.events) {
+            if (ev.error) throw Object.assign(new Error("AI 返回错误：" + ev.error), { friendly: true });
+            if (ev.delta) {
+              full += ev.delta;
+              appendOut(full);
+            }
+          }
+        }
+        buf += dec.decode();
+        const tail = parseSseBuffer(buf, { final: true });
+        for (const ev of tail.events) {
+          if (ev.error) throw Object.assign(new Error("AI 返回错误：" + ev.error), { friendly: true });
+          if (ev.delta) {
+            full += ev.delta;
+            appendOut(full);
+          }
+        }
+        finalText = full;
+      } else {
+        const data = await res.json();
+        finalText = extractAiContent(data);
+        appendOut(finalText);
+      }
+      finalText = sanitizeAiOutput(finalText);
+      lastOutput = finalText;
+      if (outEl) outEl.textContent = finalText;
+      if (!finalText) {
+        setAiStatus("AI 没有返回内容", "bad");
+        setAiButtons({ running: false, hasOutput: false });
+        return { ok: false, output: "" };
+      }
+      setAiStatus("已生成 " + finalText.length + " 个字符，确认后可替换选区或插入下方", "ok");
+      setAiButtons({ running: false, hasOutput: true });
+      return { ok: true, output: finalText, action: action.id };
+    } catch (e) {
+      if (e && e.name === "AbortError") {
+        const partial = sanitizeAiOutput(lastOutput);
+        lastOutput = partial;
+        if (outEl) outEl.textContent = partial;
+        setAiStatus("已停止生成", "warn");
+        setAiButtons({ running: false, hasOutput: !!partial });
+        return { ok: false, aborted: true, output: partial };
+      }
+      const msg = aiErrorMessage(e);
+      setAiStatus("生成失败：" + msg, "bad");
+      setAiButtons({ running: false, hasOutput: !!lastOutput });
+      toast("AI 生成失败：" + msg, 4800);
+      return { ok: false, message: msg };
+    } finally {
+      if (activeRun === run2) activeRun = null;
+    }
+  }
+  function selectedEditorRange() {
+    const sel = window.getSelection && window.getSelection();
+    if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
+    const r = sel.getRangeAt(0);
+    if (!editor.contains(r.startContainer) || !editor.contains(r.endContainer)) return null;
+    return r;
+  }
+  function captureAiTarget() {
+    if (State.sourceMode) {
+      if (!sourceArea) {
+        toast("请先选中要交给 AI 处理的文字");
+        return null;
+      }
+      const s = sourceArea.selectionStart == null ? 0 : sourceArea.selectionStart;
+      const e = sourceArea.selectionEnd == null ? 0 : sourceArea.selectionEnd;
+      const text2 = s === e ? "" : sourceArea.value.slice(s, e);
+      if (!text2.trim()) {
+        toast("请先选中要交给 AI 处理的文字");
+        return null;
+      }
+      return { mode: "source", start: s, end: e, text: text2 };
+    }
+    const range = selectedEditorRange();
+    const blockOf = (node2) => {
+      const el = node2 && node2.nodeType === 3 ? node2.parentElement : node2;
+      return el && el.closest ? el.closest(".md-block") : null;
+    };
+    if (range) {
+      const sb = blockOf(range.startContainer), eb = blockOf(range.endContainer);
+      if (sb && eb && sb !== eb) {
+        toast("请在同一段落内选择文字后再使用 AI");
+        return null;
+      }
+      if (sb) {
+        if (!isTextBlock(sb)) {
+          toast("AI 助手目前只支持正文文本块");
+          return null;
+        }
+        const src2 = nodeToMd(sb);
+        const c = getCaret(sb);
+        if (!c || c.e <= c.s) {
+          toast("请先选中要交给 AI 处理的文字");
+          return null;
+        }
+        const text2 = src2.slice(c.s, c.e);
+        if (!text2.trim()) {
+          toast("请先选中要交给 AI 处理的文字");
+          return null;
+        }
+        return { mode: "rendered", block: sb, src: src2, start: c.s, end: c.e, text: text2 };
+      }
+    }
+    const b = activeBlock();
+    if (!b || !isTextBlock(b)) {
+      toast("请先选中要交给 AI 处理的文字");
+      return null;
+    }
+    const src = nodeToMd(b);
+    if (!src.trim()) {
+      toast("当前段落为空");
+      return null;
+    }
+    const stripped = src.replace(/^\s+/, "");
+    if (/^(#{1,6}\s|>|[-*+]\s|\d+\.\s|```|~~~|\|)/.test(stripped)) {
+      toast("请先选中要交给 AI 处理的文字（当前块带列表/标题等标记）");
+      return null;
+    }
+    return { mode: "rendered", block: b, src, start: 0, end: src.length, text: src, whole: true };
+  }
+  function openAiSettingsPanel() {
+    try {
+      if (CmdMap && CmdMap.settings && typeof CmdMap.settings.run === "function") CmdMap.settings.run();
+      else {
+        const m = $("#settings-modal");
+        if (m) m.classList.add("show");
+      }
+    } catch (e) {
+    }
+    const sec = $("#settings-ai");
+    if (sec) {
+      if (typeof sec.scrollIntoView === "function") sec.scrollIntoView({ block: "center" });
+      const keyEl = $("#set-ai-key");
+      if (keyEl) {
+        try {
+          keyEl.focus({ preventScroll: true });
+        } catch (e) {
+        }
+      }
+    }
+  }
+  async function runAiAction(actionId, opts = {}) {
+    const action = aiAction(actionId);
+    const cfg = getAiConfig();
+    if (!loadAiKey()) {
+      toast("请先在 偏好设置 → AI 助手 填入你自己的 API Key（不内置任何密钥）", 4800);
+      openAiSettingsPanel();
+      return null;
+    }
+    if (!cfg.baseUrl || !cfg.model) {
+      toast("请先在 偏好设置 → AI 助手 配置接口地址与模型名", 4800);
+      openAiSettingsPanel();
+      return null;
+    }
+    const target = opts.target || captureAiTarget();
+    if (!target) return null;
+    openAiModal(action, target);
+    if (action.id === "custom") {
+      setAiStatus("填写指令后点击「生成」", "");
+      return { modal: true, pending: true };
+    }
+    let messages;
+    try {
+      messages = buildActionMessages(action.id, target.text, opts);
+    } catch (e) {
+      toast(e.message || "无法生成请求");
+      return null;
+    }
+    return startAiRun(messages, action);
+  }
+  function applyAiResult(mode) {
+    const output = lastOutput, target = lastTarget;
+    if (!output) {
+      toast("还没有可用的结果");
+      return false;
+    }
+    if (!target) {
+      toast("原始选区已失效，请重新选择");
+      return false;
+    }
+    if (target.mode === "source") {
+      if (!sourceArea || !sourceArea.isConnected) {
+        toast("原始选区已失效，请重新选择");
+        return false;
+      }
+      const len = sourceArea.value.length;
+      const s = Math.max(0, Math.min(len, target.start));
+      const e = Math.max(s, Math.min(len, target.end));
+      try {
+        sourceArea.focus();
+      } catch (err2) {
+      }
+      if (mode === "replace") sourceArea.setRangeText(output, s, e, "end");
+      else {
+        const at = Math.max(s, e);
+        sourceArea.setRangeText("\n" + output, at, at, "end");
+      }
+      markDirty();
+      saveDraft();
+      commitHistory("struct");
+      closeAiModal();
+      toast(mode === "replace" ? "已替换选区为 AI 结果" : "已在下方插入 AI 结果");
+      return true;
+    }
+    const block2 = target.block;
+    if (!block2 || !block2.isConnected) {
+      toast("原始段落已失效，请重新选择");
+      return false;
+    }
+    if (mode === "replace") {
+      const src = String(target.src || "");
+      const next = src.slice(0, target.start) + output + src.slice(target.end);
+      rerenderBlock(block2, next, target.start, target.start + output.length);
+    } else {
+      const parts = String(output).replace(/\r\n/g, "\n").split(/\n{2,}/).map((s) => s.trim()).filter(Boolean);
+      let anchor = block2;
+      try {
+        for (const part of parts) {
+          const nb = buildTextBlock(part);
+          anchor.after(nb);
+          anchor = nb;
+        }
+      } catch (err2) {
+        toast("插入失败：无法生成新段落");
+        return false;
+      }
+    }
+    markDirty();
+    saveDraft();
+    commitHistory("struct");
+    closeAiModal();
+    toast(mode === "replace" ? "已替换选区为 AI 结果" : "已在下方插入 AI 结果");
+    return true;
+  }
+  function bindAiUi() {
+    const modal = $("#ai-modal");
+    if (modal && modal.dataset.bound !== "1") {
+      modal.dataset.bound = "1";
+      const discard = $("#ai-discard");
+      if (discard) discard.onclick = () => closeAiModal();
+      const stop = $("#ai-stop");
+      if (stop) stop.onclick = () => {
+        if (activeRun && activeRun.controller) {
+          try {
+            activeRun.controller.abort();
+          } catch (e) {
+          }
+        }
+      };
+      const copy = $("#ai-copy");
+      if (copy) copy.onclick = async () => {
+        if (!lastOutput) {
+          toast("还没有可复制的 AI 结果");
+          return;
+        }
+        try {
+          await copyText(lastOutput);
+          toast("已复制 AI 结果");
+        } catch (e) {
+          toast("复制失败，请手动选择文本");
+        }
+      };
+      const rep = $("#ai-replace");
+      if (rep) rep.onclick = () => applyAiResult("replace");
+      const ins = $("#ai-insert");
+      if (ins) ins.onclick = () => applyAiResult("insert");
+      const gen = $("#ai-generate");
+      if (gen) gen.onclick = () => {
+        if (!lastTarget) {
+          toast("请重新选择要处理的文字");
+          return;
+        }
+        const inp = $("#ai-instruction");
+        const instruction = inp ? inp.value : "";
+        if (!String(instruction || "").trim()) {
+          toast("请先填写自定义指令");
+          return;
+        }
+        let messages;
+        try {
+          messages = buildActionMessages("custom", lastTarget.text, { instruction });
+        } catch (e) {
+          toast(e.message || "指令无效");
+          return;
+        }
+        startAiRun(messages, lastAction || aiAction("custom"));
+      };
+      modal.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          closeAiModal();
+        }
+      });
+    }
+    renderAiSettings();
+  }
+
   // src/modules/commands/settings.js
   var THEMES = [["github-light", "GitHub Light"], ["github-dark", "GitHub Dark"], ["night", "Night"], ["newsprint", "Newsprint"], ["pixyll", "Pixyll"]];
   function setTheme(name) {
@@ -21222,6 +22013,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     $("#set-header").value = s.export.header;
     $("#set-footer").value = s.export.footer;
     renderPluginSettings();
+    renderAiSettings();
     $("#settings-modal").classList.add("show");
   }
   function commitSettings() {
@@ -21233,8 +22025,10 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       markdown: { ...prev.markdown || {}, emoji: $("#set-emoji").checked, autoDraft: $("#set-autodraft").checked, autoSave: $("#set-autosave").checked },
       appearance: { fontSize: Math.max(12, Math.min(24, +$("#set-editor-fs").value || 16)), lineHeight: Math.max(1.2, Math.min(2.4, +$("#set-editor-lh").value || 1.7)), fontFamily: $("#set-editor-font").value.trim() },
       export: { paper: $("#set-paper").value, orientation: $("#set-orient").value, fontSize: +$("#set-font-size").value || 10.5, imageWidth: +$("#set-img-width").value || 100, margin: +$("#set-margin").value || 64, frontMatter: $("#set-frontmatter").checked, header: $("#set-header").value, footer: $("#set-footer").value },
+      ai: { provider: $("#set-ai-provider") && $("#set-ai-provider").value || "custom", baseUrl: ($("#set-ai-base") && $("#set-ai-base").value || "").trim(), model: ($("#set-ai-model") && $("#set-ai-model").value || "").trim() },
       plugins: { ...prev.plugins || {} }
     };
+    commitAiSettingsForm();
     applyPluginSettingsPanel();
     saveSettings();
     applyAppearance();
@@ -21690,7 +22484,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     { label: "文件", items: ["new", "tabNew", "openFile", { sub: "工作区", items: ["open", "refreshWorkspace", "resourceManager"] }, "-", { sub: "最近文件", recent: "file" }, { sub: "最近工作区", recent: "workspace" }, "-", "save", "saveAs", "-", { sub: "导出与打印", items: ["exportHtml", "exportEditable", "exportDocx", "exportWord", "copyMd", "print"] }, { sub: "版本与备份", items: ["versionHistory", "backupExport", "backupImport"] }, { sub: "模板", items: ["templateNew", "templateSave"] }] },
     { label: "编辑", items: ["undo", "redo", "-", "find", "replace", "globalSearch", "quickOpen", "palette", "-", "mdPadding", "copyRich", "-", { sub: "检查与修复", items: ["markdownLint", "easyModify", "spellcheck"] }, "-", "navBack", "navForward"] },
     { label: "段落", items: ["text", { sub: "标题", items: ["h1", "h2", "h3", "h4", "h5", "h6"] }, "-", "quote", "ul", "ol", "task", "-", "indent", "outdent", "easyUnwrapBlock"] },
-    { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "clearInline", "removeBlankLines", "formatEnhance", "-", { sub: "文本转换", items: [{ cmd: "textUpper", label: "转为大写" }, { cmd: "textLower", label: "转为小写" }, { cmd: "textTitle", label: "单词首字母大写" }, { cmd: "textFullWidth", label: "转为全角" }, { cmd: "textHalfWidth", label: "转为半角" }, { cmd: "textSortLines", label: "按行排序" }, { cmd: "textUniqueLines", label: "按行去重" }, { cmd: "textTrimEnds", label: "去除行尾空格" }] }, { sub: "文字样式", items: [{ cmd: "styleSuper", label: "上标" }, { cmd: "styleSub", label: "下标" }, { cmd: "styleFontUp", label: "增大字号" }, { cmd: "styleFontDown", label: "减小字号" }, { cmd: "styleSpacingUp", label: "增大字距" }, { cmd: "styleSpacingDown", label: "减小字距" }, { cmd: "styleClear", label: "清除文字样式" }] }] },
+    { label: "格式", items: ["bold", "italic", "underline", "strike", "mark", "inlineCode", "-", "clearInline", "removeBlankLines", "formatEnhance", "-", { sub: "文本转换", items: [{ cmd: "textUpper", label: "转为大写" }, { cmd: "textLower", label: "转为小写" }, { cmd: "textTitle", label: "单词首字母大写" }, { cmd: "textFullWidth", label: "转为全角" }, { cmd: "textHalfWidth", label: "转为半角" }, { cmd: "textSortLines", label: "按行排序" }, { cmd: "textUniqueLines", label: "按行去重" }, { cmd: "textTrimEnds", label: "去除行尾空格" }] }, { sub: "文字样式", items: [{ cmd: "styleSuper", label: "上标" }, { cmd: "styleSub", label: "下标" }, { cmd: "styleFontUp", label: "增大字号" }, { cmd: "styleFontDown", label: "减小字号" }, { cmd: "styleSpacingUp", label: "增大字距" }, { cmd: "styleSpacingDown", label: "减小字距" }, { cmd: "styleClear", label: "清除文字样式" }] }, { sub: "AI 助手", items: ["aiPolish", "aiRewrite", "aiTranslate", "aiSummarize", "aiContinue", "aiCustom"] }] },
     { label: "插入", items: ["codeblock", "mathblock", { sub: "图表", items: ["mermaidblock", "markmapblock", "wavedromblock", "chartblock", "functionplotblock"] }, "-", "table", "tableEnhance", "hr", "toc", "-", "link", "image", "dateTime"] },
     { label: "视图", items: ["sidebar", { sub: "面板", items: ["showFiles", "showOutline", "rightOutline", "actionDock", "appWindow"] }, { sub: "阅读", items: ["focus", "typewriter", "readOnly", "noImage", "staticMarkers", "blurMode"] }, "-", "source", "fullscreen", "-", { sub: "折叠全部", items: ["collapseAll", "expandAll", "collapseAllLists", "expandAllLists"] }, { sub: "书签", items: ["bookmarkToggle", "bookmarkList", "bookmarkPrev", "bookmarkNext"] }, "-", { sub: "主题", items: THEMES.map((t) => ({ theme: t[0], label: t[1] })) }, { sub: "页面宽度", items: ["pageNarrow", "pageStandard", "pageWide", "pageFull"] }, { sub: "缩放", items: ["zoomOut", "zoomReset", "zoomIn"] }, "-", { sub: "标题编号", items: ["headingNumber", { cmd: "headingStart1", label: "从 H1 开始" }, { cmd: "headingStart2", label: "从 H2 开始" }, { cmd: "headingStart3", label: "从 H3 开始" }, { cmd: "headingStart4", label: "从 H4 开始" }] }] },
     { label: "帮助", items: ["settings", "installGuide", "hotkeys", "-", "about", "welcome"] }
@@ -22141,7 +22935,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       if (themeName) b.setAttribute("aria-checked", check.textContent ? "true" : "false");
     });
   }
-  var SEL_TOOLBAR = [["bold", "B"], ["italic", "I"], ["underline", "U"], ["strike", "S"], ["mark", "≡"], ["inlineCode", "</>"], ["|"], ["link", "↗"], ["clearInline", "⌫"]];
+  var SEL_TOOLBAR = [["bold", "B"], ["italic", "I"], ["underline", "U"], ["strike", "S"], ["mark", "≡"], ["inlineCode", "</>"], ["aiPolish", "AI"], ["|"], ["link", "↗"], ["clearInline", "⌫"]];
   function selToolbarButtons(tb) {
     return Array.from(tb.querySelectorAll(".sel-btn")).filter((b) => b.offsetParent !== null);
   }
@@ -22449,7 +23243,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     paint();
     showModal("#table-modal");
   }
-  var CTX = ["bold", "italic", "underline", "strike", "inlineCode", "-", "link", "image", "-", "ul", "ol", "task", "quote", "-", "codeblock", "table", "hr"];
+  var CTX = ["bold", "italic", "underline", "strike", "inlineCode", "-", "link", "image", "aiPolish", "-", "ul", "ol", "task", "quote", "-", "codeblock", "table", "hr"];
   on("view:refresh", () => refreshMenuChecks());
 
   // src/modules/commands/trash-ui.js
@@ -23922,6 +24716,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     cmd("headingStart4", "编号起始 · H4", "", () => setHeadingStartLevel(4));
     cmd("settings", "偏好与导出设置…", "Ctrl+,", openSettings);
     cmd("pluginSelfCheck", "插件入口自检", "", openPluginSelfCheck);
+    cmd("aiPolish", "AI 润色", "", () => runAiAction("polish"));
+    cmd("aiRewrite", "AI 改写", "", () => runAiAction("rewrite"));
+    cmd("aiTranslate", "AI 翻译", "", () => runAiAction("translate"));
+    cmd("aiSummarize", "AI 总结摘要", "", () => runAiAction("summarize"));
+    cmd("aiContinue", "AI 续写", "", () => runAiAction("continue"));
+    cmd("aiCustom", "AI 自定义指令…", "", () => runAiAction("custom"));
     fillAboutModal();
     cmd("about", "关于 MarkEditor", "", () => showModal("#about-modal"));
     cmd("welcome", "欢迎使用文档", "", loadWelcome);
@@ -31002,7 +31802,33 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     "runPluginSelfCheck",
     "renderPluginSelfCheck",
     "openPluginSelfCheck",
-    "bootstrapPluginSelfCheck"
+    "bootstrapPluginSelfCheck",
+    "AI_KEY_STORAGE",
+    "AI_PROVIDERS",
+    "AI_FALLBACK_PRESET",
+    "aiPreset",
+    "normalizeAiConfig",
+    "aiEndpoint",
+    "maskAiKey",
+    "buildAiRequest",
+    "parseSseBuffer",
+    "extractAiContent",
+    "describeAiHttpError",
+    "AI_ACTIONS",
+    "aiAction",
+    "buildActionMessages",
+    "sanitizeAiOutput",
+    "runAiAction",
+    "applyAiResult",
+    "closeAiModal",
+    "bindAiUi",
+    "renderAiSettings",
+    "commitAiSettingsForm",
+    "testAiConnection",
+    "loadAiKey",
+    "saveAiKey",
+    "clearAiKey",
+    "getAiConfig"
   ];
   var ME_PUBLIC = [
     "$",
@@ -31264,6 +32090,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   bootstrapP1G();
   bootstrapP1H();
   bootstrapPluginSelfCheck();
+  bindAiUi();
   bootstrap_io();
   bootstrapTabs();
   bootstrap_fold();
@@ -31308,7 +32135,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     p1g_exports,
     p1h_exports,
     plugins_exports,
-    search_query_exports
+    search_query_exports,
+    ai_core_exports,
+    ai_runtime_exports
   ];
   var API = new Set(ME_API);
   var PUBLIC = new Set(ME_PUBLIC);

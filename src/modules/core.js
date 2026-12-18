@@ -4,7 +4,7 @@
 export const $=(s,r=document)=>r.querySelector(s);
 export const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 /* 版本号宏：发版时与 neutralino.config.json 的 version 一同修改；下载地址由版本号推导 */
-export const APP_VERSION='2.9.61';
+export const APP_VERSION='2.9.62';
 export const APP_REPO='https://github.com/YCG1995/MarkEditor',APP_SITE='https://md.ycgi.top';
 export const APP_RELEASE=APP_REPO+'/releases/tag/v'+APP_VERSION;
 /* 调试日志开关：生产环境保持 false，需要诊断时本地改为 true */
@@ -56,6 +56,7 @@ export const DEFAULT_SETTINGS={
   sidebar:{allFiles:false,order:{}},
   appearance:{fontSize:16,lineHeight:1.7,fontFamily:'',pageWidth:null},
   export:{paper:'A4',orientation:'portrait',fontSize:10.5,imageWidth:100,margin:64,frontMatter:false,header:'',footer:''},
+  ai:{provider:'zhipu',baseUrl:'',model:''},
   plugins:{}
 };
 export function loadSettings(){try{const saved=JSON.parse(lsGet('me-settings')||'null')||{};State.settings={
@@ -64,6 +65,7 @@ export function loadSettings(){try{const saved=JSON.parse(lsGet('me-settings')||
   sidebar:Object.assign({},DEFAULT_SETTINGS.sidebar,saved.sidebar),
   appearance:Object.assign({},DEFAULT_SETTINGS.appearance,saved.appearance),
   export:Object.assign({},DEFAULT_SETTINGS.export,saved.export),
+  ai:Object.assign({},DEFAULT_SETTINGS.ai,saved.ai),
   plugins:Object.assign({},DEFAULT_SETTINGS.plugins,saved.plugins)};}catch(e){State.settings=JSON.parse(JSON.stringify(DEFAULT_SETTINGS));}}
 // 外观设置：字号与缩放相乘，保持 Ctrl+/- 的缩放语义；行高/字体直接覆盖 CSS 变量
 export function applyAppearance(){

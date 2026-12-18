@@ -1,6 +1,6 @@
 # MarkEditor 菜单信息架构与评审口径
 
-> 适用版本：v2.9.61 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
+> 适用版本：v2.9.62 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
 > 门禁：`npm run check:menus`（`scripts/check-menu-layout.mjs`），基线：`docs/menu-density-baseline.json`（`menus` + `leaves` + `surfaces`）。
 > 本页第 4 节的「当前清单」表由门禁校验：可点项数与叶级条目数必须与 `MENUS` 实际一致，否则 `check:menus` 失败；第 7 节的其他入口约束同样由门禁校验。
 
@@ -13,7 +13,7 @@
 | 文件 | 这份文档从哪来、到哪去 | 新建/打开/保存/另存、工作区、最近记录、导出与打印、版本与备份、模板 | 文档内容的编辑（那是编辑/段落/格式）、界面显示（视图） |
 | 编辑 | 对当前文本或整个工作区做「操作」 | 撤销/重做、查找/替换/全局搜索、快速打开、命令面板、中文排版、复制为富文本、检查与修复、光标后退/前进 | 插入新对象（插入）、块级结构（段落）、行内样式（格式） |
 | 段落 | 把当前块改成什么结构 | 正文段落、标题 H1–H6（子菜单）、引用、无序/有序/任务列表、缩进/反缩进、解包当前块 | 行内加粗/斜体（格式）、表格与代码块（插入） |
-| 格式 | 选中文字长什么样 | 加粗/斜体/下划线/删除线/高亮/行内代码、清除格式、移除空行、格式增强、文本转换（子菜单）、文字样式（子菜单） | 链接与图片（插入）、块结构（段落） |
+| 格式 | 选中文字长什么样 | 加粗/斜体/下划线/删除线/高亮/行内代码、清除格式、移除空行、格式增强、文本转换（子菜单）、文字样式（子菜单）、AI 助手（子菜单：润色/改写/翻译/摘要/续写/自定义指令） | 链接与图片（插入）、块结构（段落）、API Key 与服务商配置（帮助 › 偏好设置） |
 | 插入 | 往光标处放一个新对象 | 代码块、公式块、图表（Mermaid/Markmap/Wavedrom/Chart/Function Plot，子菜单）、表格、表格增强、分割线、目录、链接、图片、日期时间 | 对已有对象的样式修改（格式/段落） |
 | 视图 | 窗口和阅读界面怎么显示 | 侧边栏、面板（子菜单）、阅读（子菜单）、源码模式、全屏、折叠全部（子菜单）、书签（子菜单）、主题（子菜单）、页面宽度（子菜单）、缩放（子菜单）、标题编号（子菜单） | 文档内容的增删改（其余六个菜单） |
 | 帮助 | 应用本身怎么用、怎么装 | 偏好与导出设置、安装引导、自定义快捷键、关于、欢迎文档 | 文档级操作（文件） |
@@ -37,6 +37,7 @@
 | 标题 H1–H6 | 段落 › 标题 | 插入 / 段落顶层平铺 | 标题是块结构，收进子菜单避免顶层膨胀 |
 | 命令面板 `palette` | 编辑 | 帮助 | 它是操作入口，不是「关于应用」 |
 | 检查与修复（Markdown 检查、快速修改、拼写检查） | 编辑 › 检查与修复 | 编辑顶层平铺 | v2.9.46 为把编辑压到 12 项内收进子菜单 |
+| AI 助手（润色/改写/翻译/摘要/续写/自定义） | 格式 › AI 助手 | 编辑 / 新建顶级菜单 | 是对选中文字的加工；编辑已满 12 项，不新开第 8 个菜单，6 个动作收进子菜单 |
 
 **单一归属**：同一个命令只允许出现在一个菜单里。不设「顺手的重复入口」；用户找命令的第二条路是命令面板，不是第二个菜单。
 
@@ -58,12 +59,12 @@
 | 文件 | 11 | 14 | 3 | 6（含最近文件、最近工作区） | 19 | 文档进出：新建/打开/保存/导出/备份/模板 |
 | 编辑 | 12 | 16 | 4 | 1（检查与修复） | 14 | 检索、撤销重做、导航、排版与检查修复 |
 | 段落 | 9 | 11 | 2 | 1（标题） | 14 | 文本块结构：段落/标题/引用/列表/缩进 |
-| 格式 | 11 | 13 | 2 | 2（文本转换、文字样式） | 24 | 行内样式与字符形态转换 |
+| 格式 | 12 | 14 | 2 | 3（文本转换、文字样式、AI 助手） | 30 | 行内样式、字符形态转换与 AI 文本加工 |
 | 插入 | 10 | 12 | 2 | 1（图表） | 14 | 往文档放新对象：代码块/公式/图表/表格/链接/图片等 |
 | 视图 | 11 | 15 | 4 | 8（面板/阅读/折叠全部/书签/主题/页面宽度/缩放/标题编号） | 39 | 界面显示、阅读模式、主题、缩放与编号 |
 | 帮助 | 5 | 6 | 1 | 0 | 5 | 设置、安装引导、快捷键、关于、欢迎 |
 
-合计：顶层可点项 69，叶级条目 129（124 个命令 + 5 个主题），跨菜单重复 0。
+合计：顶层可点项 70，叶级条目 135（130 个命令 + 5 个主题），跨菜单重复 0。
 「叶级条目」= 点开所有子菜单后能触达的最终动作数；主题按 `src/modules/commands/settings.js` 里 `THEMES` 的实际选项数计（当前 5 个）。叶级名单（按显示顺序）同时记录在 `docs/menu-density-baseline.json` 的 `leaves` 字段，门禁会校验。
 
 ## 5. 改动流程
@@ -93,8 +94,8 @@
 
 | 入口 | 定义位置 | 当前内容 | 上限 | 硬规则 |
 | --- | --- | --- | --- | --- |
-| 右键菜单 | `menus.js` 的 `export const CTX`（渲染时由 `contextMenuItems('editor', CTX)` 再追加插件项） | 14 个命令 + 3 条分隔线 | 16 个命令（`surfaces.contextMenu.maxCommands`） | 只能放命令 id 字符串与 `'-'` 分隔线，扁平无子菜单（对象/子菜单项不会显示）；分隔线不能开头/结尾/连续；命令不能重复；每个命令必须在某个顶部菜单的叶级名单里有归属 |
-| 选区浮动工具栏 | `menus.js` 的 `export const SEL_TOOLBAR`（`buildSelToolbar()` 渲染） | 8 个按钮 + 1 条分隔线 | 10 个按钮（`surfaces.selectionToolbar.maxButtons`） | 每项 `[命令id, 按钮显示文本]`，分隔符写 `['|']`；分隔线不能开头/结尾/连续；命令不能重复；每个命令必须在叶级名单里有归属 |
+| 右键菜单 | `menus.js` 的 `export const CTX`（渲染时由 `contextMenuItems('editor', CTX)` 再追加插件项） | 15 个命令 + 3 条分隔线 | 16 个命令（`surfaces.contextMenu.maxCommands`） | 只能放命令 id 字符串与 `'-'` 分隔线，扁平无子菜单（对象/子菜单项不会显示）；分隔线不能开头/结尾/连续；命令不能重复；每个命令必须在某个顶部菜单的叶级名单里有归属 |
+| 选区浮动工具栏 | `menus.js` 的 `export const SEL_TOOLBAR`（`buildSelToolbar()` 渲染） | 9 个按钮 + 1 条分隔线 | 10 个按钮（`surfaces.selectionToolbar.maxButtons`） | 每项 `[命令id, 按钮显示文本]`，分隔符写 `['|']`；分隔线不能开头/结尾/连续；命令不能重复；每个命令必须在叶级名单里有归属 |
 | 命令面板 | `Cmds` 注册表（`cmd()` / `registerCommand()`），`palette !== false` 的命令全部可搜 | 自动包含全部已注册命令 | — | 门禁静态扫描 `src/**/*.js` 的 `cmd('id'` / `registerCommand('id'` 字面量注册点：`MENUS`、`CTX`、`SEL_TOOLBAR` 引用的每个命令都必须能在注册表里找到，否则既不会出现在命令面板，菜单点了也没反应 |
 
 设计原则：
@@ -229,3 +230,16 @@ MarkEditor 插件入口自检 v2.9.55
 - **纯函数**：`healthTransition(prev, next)` 接受原始结果或健康度摘要；无前值或 `state` 未变返回 `null`；否则返回 `{ from, to, direction, text }`，`direction` 为 `down`（变差）/ `up`（好转），`text` 形如 `插件入口健康度：通过 → 发现 1 个问题`。
 - **迁移标记**：`renderStatusPluginHealth` 模块级记忆上一次摘要 `lastHealthSummary`，状态变化时写 `data-health-prev`（迁移前状态）与 `data-health-dir`（`up|down`），并给圆点加 `attn` 类 1.6s（`st-health-ring` 光环动画，变差红 / 恢复绿，`prefers-reduced-motion` 下不显示）；状态未变则清除两属性。返回值 `h.transition` 为迁移对象或 `null`。不额外弹 toast（各条自检路径已有提示）。
 - **焦点契约**：`#plugin-selfcheck[tabindex="-1"]`（模板与 `renderPluginSelfCheck` 双写）；状态栏圆点点击 / `Enter` / `Space` → `openSettings()` → `scrollIntoView({block:'center'})` → `focus({preventScroll:true})`。`.plugin-selfcheck:focus` 去默认轮廓，`:focus-visible` 保留强调色描边。
+
+### 7.11 AI 助手（自带 Key，v2.9.62 起）
+
+接入 OpenAI 兼容的对话接口，**不内置任何 API Key、不需要自建后端**。纯函数在 `src/modules/ai/ai-core.js`（单测 `tests/unit/ai-core.test.js`），DOM / fetch / 编辑器集成在 `src/modules/ai/ai-runtime.js`。
+
+- **服务商预设**：`AI_PROVIDERS` 只有 `id / label / baseUrl / model / note`，**没有任何密钥字段**；内置 `zhipu`（智谱 GLM 免费模型，默认）、`openai`（OpenAI 官方）、`openrouter`（含免费模型）、`custom`（任意 OpenAI 兼容 Base URL，如 Ollama `http://localhost:11434/v1`）。`normalizeAiConfig` 在 baseUrl / model 留空时回退到预设建议值，未知 provider 归 `custom`。
+- **Key 存储**：只来自用户在设置里的输入。勾选「记住 Key」时存 `localStorage['me-ai-key']`，取消勾选只放内存（刷新即失效）；`me-ai-key` 不进 `me-settings`、不进备份。设置面板显示 `maskAiKey` 脱敏后的前 3 后 4 位，「清除已存 Key」立即删除存储并刷新提示。
+- **请求契约**：`buildAiRequest({baseUrl, model, apiKey, messages, stream, maxTokens})` → `POST <baseUrl>/chat/completions`（已带 `/chat/completions` 原样使用），头 `Authorization: Bearer <用户 Key>`、`Content-Type: application/json`，体 `{model, messages, stream}`（测试连接时 `stream:false, max_tokens:8`）。缺 Key / Base URL 抛带 `code` 的错误，不发起请求。
+- **流式解析**：`parseSseBuffer(buffer, {final})` 增量解析 `data:` 块，产出 `{delta}` / `{done}` / `{error}` 事件；`extractAiContent` 兼容非流式 JSON；`describeAiHttpError` 把 401/403、402、404、429、5xx 翻成中文提示；网络错误统一提示检查网络 / Base URL / CORS。
+- **设置面板 DOM 契约**：`#settings-ai[role=group][aria-label="AI 助手设置"]`，含 `#set-ai-provider`（change 时自动填充对应预设 Base URL 与模型）、`#set-ai-base[type=url]`、`#set-ai-model[type=text]`、`#set-ai-key[type=password][autocomplete=off]`（留空表示不修改已存 Key）、`#set-ai-remember`、`#set-ai-test`（测试连接，结果写入 `#set-ai-hint` 并 toast）、`#set-ai-clear`、`#set-ai-hint`。`openSettings()` 调 `renderAiSettings()`；`commitSettings()` 把 `ai:{provider,baseUrl,model}` 写回 `State.settings.ai` 并调 `commitAiSettingsForm()` 落 Key。
+- **动作与入口**：6 个命令 `aiPolish / aiRewrite / aiTranslate / aiSummarize / aiContinue / aiCustom` 注册在 `commands.js`，归属顶部菜单「格式 › AI 助手」；`SEL_TOOLBAR` 增加 `['aiPolish','AI']` 按钮，`CTX` 在 link/image 之后增加 `aiPolish`；命令面板自动可搜。
+- **取文与写回**：`runAiAction(actionId)` 依次检查 Key → Base URL / 模型 → 取文：源码模式取 `sourceArea` 选区；渲染模式取同一文本块内选区（`getCaret` 的源码偏移）；无选区时回退到光标所在**纯段落**（列表/标题/引用/代码/表格会提示先选中，避免误改前缀）。「替换选区」按原偏移 `rerenderBlock` 写回（源码模式 `setRangeText`），「插入下方」按空行拆段 `buildTextBlock` 插到原块之后；两条路径都走 `markDirty() → saveDraft() → commitHistory('struct')`。
+- **结果弹窗 DOM 契约**：`#ai-modal[role=dialog][aria-modal=true][aria-label="AI 助手"]`，含 `#ai-modal-title`、`#ai-modal-model`、`#ai-target-preview`、`#ai-instruction-row[hidden]`（仅 `custom` 显示）+ `#ai-instruction` + `#ai-generate`、`#ai-output[tabindex=0][aria-label="AI 生成结果"]`、`#ai-status[role=status][aria-live=polite]`（`data-tone=busy|ok|warn|bad`），底部按钮 `#ai-stop` / `#ai-copy` / `#ai-insert` / `#ai-replace` / `#ai-discard`（无内容时复制/插入/替换 `disabled`）。流式输出期间只有「停止生成」可用；`Esc` 关闭并 abort。结果永远先预览、由用户点「替换选区」或「插入下方」才写入，绝不自动覆盖原文。
