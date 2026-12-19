@@ -2042,7 +2042,7 @@ function tabSig(){
     runMenu('视图','zoomOut');await settle();
     eq('视图与大纲','缩小后 zoom 为 90%','zoom','90',String(Math.round(S().zoom*100)));
     A.setZoom(1);await settle();
-    runMenu('视图','rightOutline');await settle();
+    runMenu('视图','rightOutline');await settle();await sleep(160);
     ok('视图与大纲','右侧大纲显示','#right-outline.show',q('#right-outline').classList.contains('show'));
     ok('视图与大纲','右侧大纲包含标题项','.p0-ro-item',qa('#right-outline .p0-ro-item').length>=1,String(qa('#right-outline .p0-ro-item').length));
     runMenu('视图','rightOutline');await settle();

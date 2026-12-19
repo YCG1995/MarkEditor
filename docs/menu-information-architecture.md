@@ -229,3 +229,12 @@ MarkEditor 插件入口自检 v2.9.55
 - **纯函数**：`healthTransition(prev, next)` 接受原始结果或健康度摘要；无前值或 `state` 未变返回 `null`；否则返回 `{ from, to, direction, text }`，`direction` 为 `down`（变差）/ `up`（好转），`text` 形如 `插件入口健康度：通过 → 发现 1 个问题`。
 - **迁移标记**：`renderStatusPluginHealth` 模块级记忆上一次摘要 `lastHealthSummary`，状态变化时写 `data-health-prev`（迁移前状态）与 `data-health-dir`（`up|down`），并给圆点加 `attn` 类 1.6s（`st-health-ring` 光环动画，变差红 / 恢复绿，`prefers-reduced-motion` 下不显示）；状态未变则清除两属性。返回值 `h.transition` 为迁移对象或 `null`。不额外弹 toast（各条自检路径已有提示）。
 - **焦点契约**：`#plugin-selfcheck[tabindex="-1"]`（模板与 `renderPluginSelfCheck` 双写）；状态栏圆点点击 / `Enter` / `Space` → `openSettings()` → `scrollIntoView({block:'center'})` → `focus({preventScroll:true})`。`.plugin-selfcheck:focus` 去默认轮廓，`:focus-visible` 保留强调色描边。
+
+### 7.11 移动端弹窗滚动（v2.9.61 修订起）
+
+设置弹窗在手机端内容超过一屏，旧版无内部滚动导致底部字段与保存按钮不可达。本节不改 DOM 结构和菜单，只调整 `src/styles.css`：
+
+- **全局遮罩**：`.modal-mask` 增加 `overflow-y:auto`、`overscroll-behavior:contain` 与底部留白，桌面端矮窗口下长弹窗可整页滚动兜底。
+- **手机端（`max-width:820px`）**：`.modal` 限高 `calc(100dvh - 12vh)`（回退 `100vh`）并改为 flex 列；`.modal-head` / `.modal-foot` 固定不压缩，`.modal-body` 承担内部滚动（`flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain`）；`.modal-foot` 允许换行；遮罩底部避开 `safe-area-inset-bottom`。
+- **矮视口横屏（`max-height:520px`）**：同样套用限高 + 头尾固定 + 内容区内部滚动 + 按钮换行，上下留白 12px，保证 844×390 等横屏下设置仍可滚动到底并点到保存。
+- **回归契约**：`tests/mobile.test.html` 断言竖屏与横屏下弹窗整体在视口内、内容区 `overflowY` 为 `auto/scroll` 且可滚动到底、滚动时头尾保持可见、`#set-footer` 滚入可见区、`#settings-ok` 在视口内、`[data-close]` 可关闭。

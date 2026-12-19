@@ -450,7 +450,7 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
 ::highlight(me-find-current){background-color:rgba(255,150,40,.62)}
 
 /* ---------- Modals ---------- */
-.modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:200;display:none;align-items:flex-start;justify-content:center;padding-top:14vh}
+.modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:200;display:none;align-items:flex-start;justify-content:center;padding:14vh 12px 6vh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .modal-mask.show{display:flex;animation:fadeIn .15s ease}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 .modal{background:var(--ui-bg);border:1px solid var(--ui-border);border-radius:12px;box-shadow:var(--menu-shadow);width:420px;max-width:92vw;overflow:hidden;animation:menuIn .15s ease}
@@ -672,8 +672,12 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   /* find bar full width */
   #findbar{top:8px;left:8px;right:8px;width:auto;border-radius:10px}
   /* modals & command palette */
-  .modal-mask{padding:6vh 12px 0}
-  .modal{width:100%;max-width:100%;border-radius:12px}
+  /* 弹窗：限定在可视高度内，头部/底部固定、内容区内部滚动；底部按钮可换行 */
+  .modal-mask{padding:6vh 12px calc(6vh + env(safe-area-inset-bottom));overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+  .modal{width:100%;max-width:100%;border-radius:12px;max-height:calc(100vh - 12vh);max-height:calc(100dvh - 12vh);display:flex;flex-direction:column}
+  .modal-head,.modal-foot{flex:0 0 auto}
+  .modal-body{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;overscroll-behavior-y:contain}
+  .modal-foot{flex-wrap:wrap;row-gap:8px}
   .version-body{grid-template-columns:1fr;height:62vh}
   .version-preview{min-height:150px}
   #cmdk{padding:6vh 10px 0;align-items:flex-start}
@@ -702,6 +706,15 @@ body.cell-range-dragging .table-block th,body.cell-range-dragging .table-block t
   .menu-trigger,.mb-btn,.sel-btn,.tt-btn,.task-box,.mi,.cmdk-item{touch-action:manipulation}
   #editor{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 
+}
+
+/* 手机横屏等矮视口：弹窗同样限高并内部滚动，底部操作始终可达 */
+@media (max-height:520px){
+  .modal-mask{padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
+  .modal{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);display:flex;flex-direction:column}
+  .modal-head,.modal-foot{flex:0 0 auto}
+  .modal-body{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+  .modal-foot{flex-wrap:wrap;row-gap:8px}
 }
 @media (max-width:420px){
   #paper{padding:16px 12px 56px}
