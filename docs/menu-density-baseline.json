@@ -1,12 +1,12 @@
 {
   "$comment": "菜单密度基线：menus 是每个菜单的顶层可点项数；leaves 是各菜单按显示顺序的叶级条目（命令 id；theme:xxx 为主题项）；surfaces 是右键菜单与选区浮动工具栏的条目顺序（\"-\" / \"|\" 为分隔线）及上限。改 MENUS/CTX/SEL_TOOLBAR 必须同步这里并跑 npm run check:menus",
-  "version": "2.9.62",
+  "version": "2.9.61",
   "maxItemsPerMenu": 12,
   "menus": {
     "文件": 11,
     "编辑": 12,
     "段落": 9,
-    "格式": 12,
+    "格式": 11,
     "插入": 10,
     "视图": 11,
     "帮助": 5
@@ -89,13 +89,7 @@
       "styleFontDown",
       "styleSpacingUp",
       "styleSpacingDown",
-      "styleClear",
-      "aiPolish",
-      "aiRewrite",
-      "aiTranslate",
-      "aiSummarize",
-      "aiContinue",
-      "aiCustom"
+      "styleClear"
     ],
     "插入": [
       "codeblock",
@@ -174,7 +168,6 @@
         "-",
         "link",
         "image",
-        "aiPolish",
         "-",
         "ul",
         "ol",
@@ -195,7 +188,6 @@
         "strike",
         "mark",
         "inlineCode",
-        "aiPolish",
         "|",
         "link",
         "clearInline"

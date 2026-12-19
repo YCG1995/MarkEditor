@@ -148,7 +148,7 @@ async function run(){
     ok('表格表头使用 th',ths.length===2,ths.length);
 
     // 对话框与命令面板
-    for(const [id,label] of [['settings-modal','设置'],['link-modal','链接'],['table-modal','表格'],['about-modal','关于'],['ai-modal','AI 助手']]){
+    for(const [id,label] of [['settings-modal','设置'],['link-modal','链接'],['table-modal','表格'],['about-modal','关于']]){
       const m=d.getElementById(id);
       ok(`对话框 ${id} role=dialog`,m&&m.getAttribute('role')==='dialog',m&&m.getAttribute('role'));
       ok(`对话框 ${id} aria-modal`,m&&m.getAttribute('aria-modal')==='true');
@@ -223,7 +223,7 @@ async function run(){
     ok('选区工具栏有可读名称',stb&&!!stb.getAttribute('aria-label'),stb&&stb.getAttribute('aria-label'));
     ok('选区工具栏声明 Alt+F10 快捷键',stb&&stb.getAttribute('aria-keyshortcuts')==='Alt+F10',stb&&stb.getAttribute('aria-keyshortcuts'));
     const sbtns=Array.from(stb?stb.querySelectorAll('.sel-btn'):[]);
-    ok('选区工具栏 9 个按钮',sbtns.length===9,sbtns.length);
+    ok('选区工具栏 8 个按钮',sbtns.length===8,sbtns.length);
     ok('选区工具栏按钮均有 aria-label',sbtns.every(b=>(b.getAttribute('aria-label')||'').length>0),sbtns.map(b=>b.getAttribute('aria-label')).join(','));
     ok('选区工具栏按钮 type=button',sbtns.every(b=>b.getAttribute('type')==='button'));
     ok('选区工具栏分隔线 role=separator',Array.from(stb?stb.querySelectorAll('.sel-sep'):[]).every(el=>el.getAttribute('role')==='separator'));
@@ -239,58 +239,6 @@ async function run(){
     await frame();
     ok('工具栏 Esc 收起',!stb.classList.contains('show'));
     ok('工具栏 Esc 回焦编辑器',d.activeElement===ed2,d.activeElement&&(d.activeElement.id||d.activeElement.tagName));
-    // AI 助手设置区与结果弹窗 ARIA（v2.9.62）
-    w.ME.openSettings();await frame();
-    const aiSet=d.querySelector('#settings-ai');
-    ok('AI 设置区 role=group',aiSet&&aiSet.getAttribute('role')==='group',aiSet&&aiSet.getAttribute('role'));
-    ok('AI 设置区有可读名称',aiSet&&aiSet.getAttribute('aria-label')==='AI 助手设置',aiSet&&aiSet.getAttribute('aria-label'));
-    const aiProvider=d.querySelector('#set-ai-provider'),aiBase=d.querySelector('#set-ai-base'),aiModel=d.querySelector('#set-ai-model'),aiKey=d.querySelector('#set-ai-key'),aiRemember=d.querySelector('#set-ai-remember');
-    ok('AI 服务商下拉有 label 包裹',aiProvider&&aiProvider.closest('label')&&aiProvider.closest('label').textContent.includes('服务商'));
-    ok('AI 服务商有预设选项',aiProvider&&aiProvider.options.length>=4,'options='+(aiProvider&&aiProvider.options.length));
-    ok('AI Base URL type=url 有 label',aiBase&&aiBase.getAttribute('type')==='url'&&aiBase.closest('label')&&aiBase.closest('label').textContent.includes('接口地址'));
-    ok('AI 模型名有 label',aiModel&&aiModel.getAttribute('type')==='text'&&aiModel.closest('label')&&aiModel.closest('label').textContent.includes('模型名'));
-    ok('AI Key 输入框 type=password',aiKey&&aiKey.getAttribute('type')==='password',aiKey&&aiKey.getAttribute('type'));
-    ok('AI Key 输入框 autocomplete=off',aiKey&&aiKey.getAttribute('autocomplete')==='off',aiKey&&aiKey.getAttribute('autocomplete'));
-    ok('AI Key 输入框有 label 包裹',aiKey&&aiKey.closest('label')&&aiKey.closest('label').textContent.includes('API Key'));
-    ok('AI 记住 Key 勾选框有 label',aiRemember&&aiRemember.getAttribute('type')==='checkbox'&&aiRemember.closest('label')&&aiRemember.closest('label').textContent.includes('记住 Key'));
-    const aiTest=d.querySelector('#set-ai-test'),aiClear=d.querySelector('#set-ai-clear'),aiHint=d.querySelector('#set-ai-hint');
-    ok('AI 测试连接按钮 type=button 有可读名称',aiTest&&aiTest.getAttribute('type')==='button'&&(aiTest.getAttribute('aria-label')||'').includes('测试'),aiTest&&aiTest.getAttribute('aria-label'));
-    ok('AI 清除 Key 按钮 type=button 有可读名称',aiClear&&aiClear.getAttribute('type')==='button'&&(aiClear.getAttribute('aria-label')||'').includes('清除'),aiClear&&aiClear.getAttribute('aria-label'));
-    ok('AI 配置提示区有默认文案',aiHint&&aiHint.textContent.includes('不内置任何密钥'),aiHint&&aiHint.textContent);
-    const aiModal=d.querySelector('#ai-modal'),aiTitle=d.querySelector('#ai-modal-title'),aiModelChip=d.querySelector('#ai-modal-model'),aiPreview=d.querySelector('#ai-target-preview'),aiInstrRow=d.querySelector('#ai-instruction-row'),aiInstr=d.querySelector('#ai-instruction'),aiGen=d.querySelector('#ai-generate'),aiOut=d.querySelector('#ai-output'),aiStatus=d.querySelector('#ai-status');
-    ok('AI 弹窗 role=dialog',aiModal&&aiModal.getAttribute('role')==='dialog',aiModal&&aiModal.getAttribute('role'));
-    ok('AI 弹窗 aria-modal=true',aiModal&&aiModal.getAttribute('aria-modal')==='true');
-    ok('AI 弹窗有可读名称',aiModal&&aiModal.getAttribute('aria-label')==='AI 助手',aiModal&&aiModal.getAttribute('aria-label'));
-    ok('AI 弹窗标题可读',aiTitle&&aiTitle.textContent.length>0,aiTitle&&aiTitle.textContent);
-    ok('AI 模型标签存在',!!aiModelChip);
-    ok('AI 原文预览有可读名称',aiPreview&&aiPreview.getAttribute('aria-label')==='待处理原文',aiPreview&&aiPreview.getAttribute('aria-label'));
-    ok('AI 自定义指令行默认隐藏',aiInstrRow&&aiInstrRow.hasAttribute('hidden')&&aiInstrRow.getAttribute('hidden')!==null);
-    ok('AI 指令输入框有可读名称',aiInstr&&aiInstr.getAttribute('aria-label')==='自定义指令',aiInstr&&aiInstr.getAttribute('aria-label'));
-    ok('AI 生成按钮 type=button 有可读名称',aiGen&&aiGen.getAttribute('type')==='button'&&(aiGen.getAttribute('aria-label')||'').includes('生成'),aiGen&&aiGen.getAttribute('aria-label'));
-    ok('AI 结果区 tabindex=0',aiOut&&aiOut.getAttribute('tabindex')==='0',aiOut&&aiOut.getAttribute('tabindex'));
-    ok('AI 结果区有可读名称',aiOut&&aiOut.getAttribute('aria-label')==='AI 生成结果',aiOut&&aiOut.getAttribute('aria-label'));
-    ok('AI 状态区 role=status',aiStatus&&aiStatus.getAttribute('role')==='status',aiStatus&&aiStatus.getAttribute('role'));
-    ok('AI 状态区 aria-live=polite',aiStatus&&aiStatus.getAttribute('aria-live')==='polite',aiStatus&&aiStatus.getAttribute('aria-live'));
-    const aiModalBtns=Array.from(aiModal?aiModal.querySelectorAll('.modal-foot .btn'):[]);
-    ok('AI 弹窗底部 5 个按钮',aiModalBtns.length===5,aiModalBtns.length);
-    ok('AI 弹窗按钮均 type=button',aiModalBtns.every(b=>b.getAttribute('type')==='button'),aiModalBtns.map(b=>b.id).join(','));
-    ok('AI 弹窗按钮均有 aria-label',aiModalBtns.every(b=>(b.getAttribute('aria-label')||'').length>0),aiModalBtns.map(b=>b.id+':'+b.getAttribute('aria-label')).join(','));
-    ok('AI 弹窗初始未显示',aiModal&&!aiModal.classList.contains('show'));
-    const vs=d.querySelector('.ai-view-switch');
-    ok('AI 结果视图切换 role=group',vs&&vs.getAttribute('role')==='group',vs&&vs.getAttribute('role'));
-    ok('AI 结果视图切换有可读名称',vs&&vs.getAttribute('aria-label')==='AI 结果视图',vs&&vs.getAttribute('aria-label'));
-    const vText=d.querySelector('#ai-view-text'),vDiff=d.querySelector('#ai-view-diff'),vStats=d.querySelector('#ai-diff-stats');
-    ok('AI 结果视图按钮 type=button',vText&&vText.getAttribute('type')==='button'&&vDiff&&vDiff.getAttribute('type')==='button');
-    ok('AI 结果视图按钮有可读名称',vText&&(vText.getAttribute('aria-label')||'').length>0&&vDiff&&(vDiff.getAttribute('aria-label')||'').length>0,(vText&&vText.getAttribute('aria-label'))+' / '+(vDiff&&vDiff.getAttribute('aria-label')));
-    ok('AI 默认选中结果视图 aria-pressed=true',vText&&vText.getAttribute('aria-pressed')==='true',vText&&vText.getAttribute('aria-pressed'));
-    ok('AI 对比视图默认未选中 aria-pressed=false',vDiff&&vDiff.getAttribute('aria-pressed')==='false',vDiff&&vDiff.getAttribute('aria-pressed'));
-    ok('AI 对比视图按钮默认可访问（未生成时禁用）',vDiff&&vDiff.disabled===true,'disabled='+(vDiff&&vDiff.disabled));
-    const dWrap=d.querySelector('#ai-diff'),dLeft=d.querySelector('#ai-diff-left'),dRight=d.querySelector('#ai-diff-right');
-    ok('AI 对比区默认隐藏',dWrap&&dWrap.hasAttribute('hidden'));
-    ok('AI 对比区原文栏有可读名称',dLeft&&(dLeft.getAttribute('aria-label')||'').includes('原文'),dLeft&&dLeft.getAttribute('aria-label'));
-    ok('AI 对比区结果栏有可读名称',dRight&&(dRight.getAttribute('aria-label')||'').includes('新增'),dRight&&dRight.getAttribute('aria-label'));
-    ok('AI 对比统计 aria-live=polite',vStats&&vStats.getAttribute('aria-live')==='polite',vStats&&vStats.getAttribute('aria-live'));
-    d.querySelector('#settings-modal').classList.remove('show');
   }catch(e){
     ok('exception',false,e&&(e.stack||e.message||String(e)));
   }finally{

@@ -705,9 +705,7 @@ export const ME_API=[
   "runPluginSelfCheck",
   "renderPluginSelfCheck",
   "openPluginSelfCheck",
-  "bootstrapPluginSelfCheck",
-  "AI_KEY_STORAGE","AI_PROVIDERS","AI_FALLBACK_PRESET","aiPreset","normalizeAiConfig","aiEndpoint","maskAiKey","buildAiRequest","parseSseBuffer","extractAiContent","describeAiHttpError","AI_ACTIONS","aiAction","buildActionMessages","sanitizeAiOutput","diffTokens","splitDiffTokens","AI_DIFF_TOKEN_LIMIT",
-  "runAiAction","applyAiResult","closeAiModal","bindAiUi","renderAiSettings","commitAiSettingsForm","testAiConnection","loadAiKey","saveAiKey","clearAiKey","getAiConfig"
+  "bootstrapPluginSelfCheck"
 ];
 
 /* 分层：ME 只放稳定公共 API；测试/调试符号分别收进 ME_TEST / ME_DEBUG。 */
