@@ -25381,96 +25381,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     return out.join("\n");
   }
 
-  // src/modules/ui/flash.js
-  function flash(el) {
-    if (!el) return;
-    el.classList.remove("p0-flash");
-    void el.offsetWidth;
-    el.classList.add("p0-flash");
-    setTimeout(() => el.classList.remove("p0-flash"), 1200);
-  }
-
-  // src/modules/p0.js
-  var TEMPLATE_KEY = "me-p0-templates";
-  var ACTION_KEY = "me-p0-actions";
-  var HOTKEY_KEY = "me-p0-hotkeys";
-  var BUILTIN_TEMPLATES = [
-    { id: "blank", name: "空白文档", desc: "从零开始", filename: "untitled", md: "" },
-    { id: "meeting", name: "会议记录", desc: "主题、时间、地点、结论与待办", filename: "会议记录", md: `# 会议记录
-
-**主题：**
-
-**时间：** ${(/* @__PURE__ */ new Date()).toLocaleString("zh-CN", { hour12: false })}
-
-**地点：**
-
-## 参会人
-
--
-
-## 议题
-
-1.
-
-## 结论
-
-## 待办
-
-- [ ]
-` },
-    { id: "spec", name: "技术方案", desc: "背景、目标、方案、风险与验收", filename: "技术方案", md: `# 技术方案
-
-## 背景
-
-## 目标
-
-## 方案
-
-### 总体设计
-
-### 关键流程
-
-## 风险与取舍
-
-## 验收标准
-
-- [ ]
-` },
-    { id: "weekly", name: "工作周报", desc: "本周完成、问题与下周计划", filename: "工作周报", md: `# 工作周报
-
-**周期：** ${(/* @__PURE__ */ new Date()).toLocaleDateString("zh-CN")}
-
-## 本周完成
-
--
-
-## 问题与风险
-
--
-
-## 下周计划
-
-- [ ]
-` },
-    { id: "reading", name: "读书笔记", desc: "观点、摘录与行动", filename: "读书笔记", md: `# 读书笔记
-
-**书名：**
-
-**作者：**
-
-## 核心观点
-
-## 摘录
-
->
-
-## 我的思考
-
-## 行动清单
-
-- [ ]
-` }
-  ];
+  // src/modules/features/document-context.js
   function view() {
     if (!State.view || typeof State.view !== "object") State.view = { readOnly: false, noImage: false, blur: false, rightOutline: false, rightTab: "headings" };
     const v = State.view;
@@ -25481,6 +25392,231 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (!v.rightTab) v.rightTab = "headings";
     return v;
   }
+  function docKey() {
+    return State.currentPath || State.filename || "untitled";
+  }
+  function activeTopBlock() {
+    let b = activeBlock();
+    if (!b) return null;
+    while (b && b.parentElement !== editor) b = b.parentElement;
+    return b && b.parentElement === editor ? b : null;
+  }
+  function blockText(b) {
+    try {
+      return nodeToMd(b).replace(/\n+/g, " ").trim();
+    } catch (e) {
+      return "";
+    }
+  }
+  function blockLabel(b) {
+    if (!b) return "块";
+    if (b.dataset.type === "heading") {
+      const c = $(".block-content", b);
+      return (c ? c.textContent : blockText(b)).replace(/^#+\s*/, "").trim() || "未命名标题";
+    }
+    const text2 = blockText(b).replace(/^[#>\-*+\d.)\s\[\]xX]+/, "").trim();
+    return text2.slice(0, 42) || (b.dataset.type || "块");
+  }
+  function loadJson(key, fallback) {
+    try {
+      const value = JSON.parse(lsGet(key) || "null");
+      return value && typeof value === "object" ? value : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+  function saveJson(key, value) {
+    try {
+      lsSet(key, JSON.stringify(value));
+    } catch (e) {
+    }
+  }
+
+  // src/modules/ui/flash.js
+  function flash(el) {
+    if (!el) return;
+    el.classList.remove("p0-flash");
+    void el.offsetWidth;
+    el.classList.add("p0-flash");
+    setTimeout(() => el.classList.remove("p0-flash"), 1200);
+  }
+
+  // src/modules/features/outline.js
+  function outlineData(tab) {
+    if (State.sourceMode) {
+      const lines = sourceArea.value.split("\n");
+      if (tab === "headings") {
+        const out = [];
+        lines.forEach((line, i2) => {
+          const m = line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
+          if (m) out.push({ label: m[2], level: m[1].length, line: i2 });
+        });
+        return out;
+      }
+      return [];
+    }
+    if (tab === "headings") return $$(".heading", editor).map((h, i2) => ({ label: headingPlainText(h), level: +h.dataset.level || 1, target: h, index: i2 }));
+    if (tab === "images") return $$(".md-img", editor).map((w, i2) => {
+      const img = $("img", w);
+      return { label: img && img.getAttribute("alt") || "图片 " + (i2 + 1), target: w, image: img };
+    });
+    if (tab === "tables") return $$(".table-block", editor).map((t, i2) => {
+      const heads = $$("th", t).slice(0, 4).map((th) => th.textContent.trim()).filter(Boolean);
+      return { label: heads.length ? heads.join(" · ") : "表格 " + (i2 + 1), target: t };
+    });
+    if (tab === "code") return $$(".codeblock,.mermaid-block,.fence-block", editor).map((b, i2) => {
+      const lang = b.dataset.lang || (b.classList.contains("mermaid-block") ? "mermaid" : "code");
+      const first = (b.dataset.code || $("code", b) && $("code", b).textContent || "").split("\n").find(Boolean) || "";
+      return { label: lang + (first ? " · " + first.slice(0, 30) : ""), target: b };
+    });
+    return [];
+  }
+  function jumpToItem(item, tab) {
+    if (State.sourceMode && typeof item.line === "number") {
+      const text2 = sourceArea.value.split("\n").slice(0, item.line).join("\n");
+      const pos = text2.length ? text2.length + 1 : 0;
+      sourceArea.focus();
+      sourceArea.setSelectionRange(pos, pos);
+      const lh = parseFloat(getComputedStyle(sourceArea).lineHeight) || 22;
+      sourceArea.scrollTop = Math.max(0, (item.line - 4) * lh);
+      return;
+    }
+    if (item.image && tab === "images") {
+      openLightbox(item.image.src);
+      return;
+    }
+    if (item.target && item.target.scrollIntoView) {
+      item.target.scrollIntoView({ behavior: "smooth", block: "center" });
+      flash(item.target);
+    }
+  }
+  var refreshRightOutline = debounce(() => {
+    const panel = $("#right-outline");
+    if (!panel || !panel.classList.contains("show")) return;
+    const v = view(), tab = v.rightTab || "headings";
+    $$(".p0-ro-tab", panel).forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+    const list2 = $("#p0-ro-list", panel);
+    if (!list2) return;
+    const items2 = outlineData(tab);
+    const count = $("#p0-ro-count", panel);
+    if (count) count.textContent = String(items2.length);
+    if (!items2.length) {
+      list2.innerHTML = '<div class="p0-ro-empty">' + (State.sourceMode && tab !== "headings" ? "切回渲染模式查看" : "暂无内容") + "</div>";
+      return;
+    }
+    list2.innerHTML = "";
+    items2.forEach((item, i2) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "p0-ro-item";
+      if (tab === "headings") b.classList.add("p0-ro-l" + (item.level || 1));
+      b.innerHTML = '<span class="p0-ro-idx">' + (tab === "headings" ? item.index + 1 : i2 + 1) + '</span><span class="p0-ro-label">' + escapeHtml(item.label) + "</span>";
+      b.title = item.label;
+      b.addEventListener("click", () => jumpToItem(item, tab));
+      list2.appendChild(b);
+    });
+  }, 80);
+  function ensureRightOutline(onClose) {
+    if ($("#right-outline")) return;
+    const panel = document.createElement("aside");
+    panel.id = "right-outline";
+    panel.className = "p0-right-outline";
+    panel.setAttribute("aria-label", "右侧导航");
+    panel.innerHTML = '<div class="p0-ro-head"><span>导航</span><span id="p0-ro-count" class="p0-ro-count">0</span><button type="button" class="p0-ro-close" title="关闭">×</button></div><div class="p0-ro-tabs"><button type="button" class="p0-ro-tab active" data-tab="headings">标题</button><button type="button" class="p0-ro-tab" data-tab="images">图片</button><button type="button" class="p0-ro-tab" data-tab="tables">表格</button><button type="button" class="p0-ro-tab" data-tab="code">代码</button></div><div id="p0-ro-list" class="p0-ro-list"></div>';
+    document.body.appendChild(panel);
+    panel.addEventListener("click", (e) => {
+      if (e.target.closest(".p0-ro-close")) {
+        if (typeof onClose === "function") onClose();
+        else if (CmdMap.rightOutline) CmdMap.rightOutline.run();
+        return;
+      }
+      const tab = e.target.closest(".p0-ro-tab");
+      if (!tab) return;
+      view().rightTab = tab.dataset.tab;
+      refreshRightOutline();
+      saveDraft();
+    });
+  }
+  function scheduleCollapseControls() {
+    const run2 = () => ensureCollapseControls();
+    if (editor.children.length > 3e3 && typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(run2, { timeout: 1200 });
+    } else if (editor.children.length > 3e3) {
+      setTimeout(run2, 300);
+    } else run2();
+  }
+  function ensureCollapseControls() {
+    $$(".md-img", editor).forEach((w) => {
+      if (w.querySelector(".md-img-toggle")) return;
+      const b = document.createElement("span");
+      b.className = "md-img-toggle";
+      b.contentEditable = "false";
+      b.title = "折叠/展开图片";
+      b.textContent = "⌃";
+      b.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleImageCollapse(w);
+      });
+      w.appendChild(b);
+    });
+    $$(".table-block", editor).forEach((t) => {
+      const tools = $(".table-tools", t);
+      if (!tools || tools.querySelector('[data-act="collapse"]')) return;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "tt-btn";
+      b.dataset.act = "collapse";
+      b.textContent = "折叠";
+      b.title = "折叠/展开表格";
+      b.setAttribute("aria-label", "折叠或展开表格");
+      tools.appendChild(b);
+    });
+  }
+  function toggleImageCollapse(w) {
+    if (!w) return;
+    const on2 = w.classList.toggle("p0-img-collapsed");
+    const b = $(".md-img-toggle", w);
+    if (b) b.textContent = on2 ? "⌄" : "⌃";
+  }
+  function toggleTableCollapse(t) {
+    if (!t) return;
+    const on2 = t.classList.toggle("table-collapsed");
+    const b = $('[data-act="collapse"]', t);
+    if (b) b.textContent = on2 ? "展开" : "折叠";
+  }
+  function collapseAllBlocks(collapsed) {
+    $$(".md-img", editor).forEach((w) => {
+      if (w.classList.contains("p0-img-collapsed") !== collapsed) toggleImageCollapse(w);
+    });
+    $$(".table-block", editor).forEach((t) => {
+      if (t.classList.contains("table-collapsed") !== collapsed) toggleTableCollapse(t);
+    });
+    toast(collapsed ? "已折叠全部图片和表格" : "已展开全部图片和表格");
+  }
+  function registerOutlineCommands() {
+    cmd("collapseAll", "折叠全部图片和表格", "", () => collapseAllBlocks(true));
+    cmd("expandAll", "展开全部图片和表格", "", () => collapseAllBlocks(false));
+  }
+  function bindOutlineEvents() {
+    editorHost.addEventListener("click", (e) => {
+      const btn = e.target.closest('.tt-btn[data-act="collapse"]');
+      if (btn) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleTableCollapse(btn.closest(".table-block"));
+      }
+    }, true);
+    editorHost.addEventListener("dblclick", (e) => {
+      const img = e.target.closest(".md-img img");
+      if (!img) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openLightbox(img.src);
+    }, true);
+  }
+
+  // src/modules/features/reading-view.js
   function formatDocument() {
     if (view().readOnly) {
       toast("只读模式下不能修改文档");
@@ -25582,8 +25718,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (v.rightOutline) refreshRightOutline();
     refreshMenuChecks();
   }
+  function normalizePageWidth(px) {
+    return Math.max(560, Math.min(1500, Math.round(Number(px) || 860)));
+  }
   function setPageWidthPx(px) {
-    const n = Math.max(560, Math.min(1500, Math.round(Number(px) || 860)));
+    const n = normalizePageWidth(px);
     State.pageWidth = "custom";
     State.pageWidthPx = n;
     document.documentElement.style.setProperty("--paper-max", n + "px");
@@ -25602,157 +25741,170 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     range.value = String(value);
     if (label) label.textContent = value + "px";
   }
-  function outlineData(tab) {
-    if (State.sourceMode) {
-      const lines = sourceArea.value.split("\n");
-      if (tab === "headings") {
-        const out = [];
-        lines.forEach((line, i2) => {
-          const m = line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
-          if (m) out.push({ label: m[2], level: m[1].length, line: i2 });
-        });
-        return out;
-      }
-      return [];
-    }
-    if (tab === "headings") return $$(".heading", editor).map((h, i2) => ({ label: headingPlainText(h), level: +h.dataset.level || 1, target: h, index: i2 }));
-    if (tab === "images") return $$(".md-img", editor).map((w, i2) => {
-      const img = $("img", w);
-      return { label: img && img.getAttribute("alt") || "图片 " + (i2 + 1), target: w, image: img };
-    });
-    if (tab === "tables") return $$(".table-block", editor).map((t, i2) => {
-      const heads = $$("th", t).slice(0, 4).map((th) => th.textContent.trim()).filter(Boolean);
-      return { label: heads.length ? heads.join(" · ") : "表格 " + (i2 + 1), target: t };
-    });
-    if (tab === "code") return $$(".codeblock,.mermaid-block,.fence-block", editor).map((b, i2) => {
-      const lang = b.dataset.lang || (b.classList.contains("mermaid-block") ? "mermaid" : "code");
-      const first = (b.dataset.code || $("code", b) && $("code", b).textContent || "").split("\n").find(Boolean) || "";
-      return { label: lang + (first ? " · " + first.slice(0, 30) : ""), target: b };
-    });
-    return [];
+  function registerReadingViewBaseCommands() {
+    cmd("mdPadding", "中文排版：中英文加空格", "Ctrl+Alt+P", formatDocument);
   }
-  function jumpToItem(item, tab) {
-    if (State.sourceMode && typeof item.line === "number") {
-      const text2 = sourceArea.value.split("\n").slice(0, item.line).join("\n");
-      const pos = text2.length ? text2.length + 1 : 0;
-      sourceArea.focus();
-      sourceArea.setSelectionRange(pos, pos);
-      const lh = parseFloat(getComputedStyle(sourceArea).lineHeight) || 22;
-      sourceArea.scrollTop = Math.max(0, (item.line - 4) * lh);
-      return;
-    }
-    if (item.image && tab === "images") {
-      openLightbox(item.image.src);
-      return;
-    }
-    if (item.target && item.target.scrollIntoView) {
-      item.target.scrollIntoView({ behavior: "smooth", block: "center" });
-      flash(item.target);
-    }
+  function registerReadingViewToggleCommands() {
+    cmd("rightOutline", "右侧大纲", "", () => toggleRightOutline());
+    cmd("readOnly", "只读模式", "", () => toggleReadOnly());
+    cmd("noImage", "隐藏图片", "", () => toggleNoImage());
+    cmd("blurMode", "非当前块模糊", "", () => toggleBlur());
   }
-  var refreshRightOutline = debounce(() => {
-    const panel = $("#right-outline");
-    if (!panel || !panel.classList.contains("show")) return;
-    const v = view(), tab = v.rightTab || "headings";
-    $$(".p0-ro-tab", panel).forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-    const list2 = $("#p0-ro-list", panel);
-    if (!list2) return;
-    const items2 = outlineData(tab);
-    const count = $("#p0-ro-count", panel);
-    if (count) count.textContent = String(items2.length);
-    if (!items2.length) {
-      list2.innerHTML = '<div class="p0-ro-empty">' + (State.sourceMode && tab !== "headings" ? "切回渲染模式查看" : "暂无内容") + "</div>";
-      return;
-    }
-    list2.innerHTML = "";
-    items2.forEach((item, i2) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "p0-ro-item";
-      if (tab === "headings") b.classList.add("p0-ro-l" + (item.level || 1));
-      b.innerHTML = '<span class="p0-ro-idx">' + (tab === "headings" ? item.index + 1 : i2 + 1) + '</span><span class="p0-ro-label">' + escapeHtml(item.label) + "</span>";
-      b.title = item.label;
-      b.addEventListener("click", () => jumpToItem(item, tab));
-      list2.appendChild(b);
-    });
-  }, 80);
-  function ensureRightOutline() {
-    if ($("#right-outline")) return;
-    const panel = document.createElement("aside");
-    panel.id = "right-outline";
-    panel.className = "p0-right-outline";
-    panel.setAttribute("aria-label", "右侧导航");
-    panel.innerHTML = '<div class="p0-ro-head"><span>导航</span><span id="p0-ro-count" class="p0-ro-count">0</span><button type="button" class="p0-ro-close" title="关闭">×</button></div><div class="p0-ro-tabs"><button type="button" class="p0-ro-tab active" data-tab="headings">标题</button><button type="button" class="p0-ro-tab" data-tab="images">图片</button><button type="button" class="p0-ro-tab" data-tab="tables">表格</button><button type="button" class="p0-ro-tab" data-tab="code">代码</button></div><div id="p0-ro-list" class="p0-ro-list"></div>';
-    document.body.appendChild(panel);
-    panel.addEventListener("click", (e) => {
-      if (e.target.closest(".p0-ro-close")) {
-        toggleRightOutline(false);
+  function bindReadingViewEvents() {
+    editorHost.addEventListener("beforeinput", (e) => {
+      if (view().readOnly) {
+        e.preventDefault();
         return;
       }
-      const tab = e.target.closest(".p0-ro-tab");
-      if (!tab) return;
-      view().rightTab = tab.dataset.tab;
-      refreshRightOutline();
-      saveDraft();
-    });
+      if (e.inputType === "insertText" && e.data === "/" && !State.composing) {
+        const b = activeBlock();
+        if (b && isTextBlock(b)) {
+          const c = getCaret(b), src = nodeToMd(b), before = c ? src.slice(0, c.s) : "";
+          if (!before.trim()) {
+            e.preventDefault();
+            openPalette();
+            const inp = $("#cmdk-input");
+            if (inp) inp.placeholder = "输入命令名称…";
+            return;
+          }
+        }
+      }
+    }, true);
+    editorHost.addEventListener("keydown", (e) => {
+      if (!view().readOnly) return;
+      const k = e.key;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && ["c", "a", "f", "s"].includes(String(k).toLowerCase())) return;
+      if (k === "Tab" || k === "Escape" || k.startsWith("Arrow") || k === "Home" || k === "End" || k === "PageUp" || k === "PageDown") return;
+      if (k === "Backspace" || k === "Delete" || k === "Enter" || k.length === 1) e.preventDefault();
+    }, true);
+    editorHost.addEventListener("paste", (e) => {
+      if (view().readOnly) e.preventDefault();
+    }, true);
+    editorHost.addEventListener("drop", (e) => {
+      if (view().readOnly) e.preventDefault();
+    }, true);
+    editorHost.addEventListener("cut", (e) => {
+      if (view().readOnly) e.preventDefault();
+    }, true);
   }
-  function scheduleCollapseControls() {
-    const run2 = () => ensureCollapseControls();
-    if (editor.children.length > 3e3 && typeof window.requestIdleCallback === "function") {
-      window.requestIdleCallback(run2, { timeout: 1200 });
-    } else if (editor.children.length > 3e3) {
-      setTimeout(run2, 300);
-    } else run2();
+
+  // src/modules/ui/modal.js
+  function ensureModal({ id, className = "modal-mask", html = "", onMount = null }) {
+    if (!id) throw new Error("modal id required");
+    let mask = document.getElementById(id);
+    if (mask) return mask;
+    mask = document.createElement("div");
+    mask.className = className;
+    mask.id = id;
+    mask.innerHTML = html;
+    document.body.appendChild(mask);
+    if (typeof onMount === "function") onMount(mask);
+    return mask;
   }
-  function ensureCollapseControls() {
-    $$(".md-img", editor).forEach((w) => {
-      if (w.querySelector(".md-img-toggle")) return;
-      const b = document.createElement("span");
-      b.className = "md-img-toggle";
-      b.contentEditable = "false";
-      b.title = "折叠/展开图片";
-      b.textContent = "⌃";
-      b.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        toggleImageCollapse(w);
-      });
-      w.appendChild(b);
-    });
-    $$(".table-block", editor).forEach((t) => {
-      const tools = $(".table-tools", t);
-      if (!tools || tools.querySelector('[data-act="collapse"]')) return;
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "tt-btn";
-      b.dataset.act = "collapse";
-      b.textContent = "折叠";
-      b.title = "折叠/展开表格";
-      b.setAttribute("aria-label", "折叠或展开表格");
-      tools.appendChild(b);
-    });
+  function resolveModal(target) {
+    return typeof target === "string" ? document.getElementById(target) : target;
   }
-  function toggleImageCollapse(w) {
-    if (!w) return;
-    const on2 = w.classList.toggle("p0-img-collapsed");
-    const b = $(".md-img-toggle", w);
-    if (b) b.textContent = on2 ? "⌄" : "⌃";
+  function openModal(target, options = {}) {
+    const mask = resolveModal(target);
+    if (!mask) return null;
+    mask.classList.add("show");
+    if (options.focusSelector) focusFirst(mask, options.focusSelector);
+    return mask;
   }
-  function toggleTableCollapse(t) {
-    if (!t) return;
-    const on2 = t.classList.toggle("table-collapsed");
-    const b = $('[data-act="collapse"]', t);
-    if (b) b.textContent = on2 ? "展开" : "折叠";
+  function closeModal2(target) {
+    const mask = resolveModal(target);
+    if (!mask) return null;
+    mask.classList.remove("show");
+    return mask;
   }
-  function collapseAllBlocks(collapsed) {
-    $$(".md-img", editor).forEach((w) => {
-      if (w.classList.contains("p0-img-collapsed") !== collapsed) toggleImageCollapse(w);
-    });
-    $$(".table-block", editor).forEach((t) => {
-      if (t.classList.contains("table-collapsed") !== collapsed) toggleTableCollapse(t);
-    });
-    toast(collapsed ? "已折叠全部图片和表格" : "已展开全部图片和表格");
+  function focusFirst(container, selector = "button,input,select,textarea,[tabindex]") {
+    if (!container || typeof container.querySelector !== "function") return null;
+    const el = container.querySelector(selector);
+    if (el && typeof el.focus === "function") el.focus();
+    return el || null;
   }
+
+  // src/modules/features/templates.js
+  var TEMPLATE_KEY = "me-p0-templates";
+  var TEMPLATE_MODAL_ID = "p0-template-modal";
+  var BUILTIN_TEMPLATES = [
+    { id: "blank", name: "空白文档", desc: "从零开始", filename: "untitled", md: "" },
+    { id: "meeting", name: "会议记录", desc: "主题、时间、地点、结论与待办", filename: "会议记录", md: `# 会议记录
+
+**主题：**
+
+**时间：** ${(/* @__PURE__ */ new Date()).toLocaleString("zh-CN", { hour12: false })}
+
+**地点：**
+
+## 参会人
+
+-
+
+## 议题
+
+1.
+
+## 结论
+
+## 待办
+
+- [ ]
+` },
+    { id: "spec", name: "技术方案", desc: "背景、目标、方案、风险与验收", filename: "技术方案", md: `# 技术方案
+
+## 背景
+
+## 目标
+
+## 方案
+
+### 总体设计
+
+### 关键流程
+
+## 风险与取舍
+
+## 验收标准
+
+- [ ]
+` },
+    { id: "weekly", name: "工作周报", desc: "本周完成、问题与下周计划", filename: "工作周报", md: `# 工作周报
+
+**周期：** ${(/* @__PURE__ */ new Date()).toLocaleDateString("zh-CN")}
+
+## 本周完成
+
+-
+
+## 问题与风险
+
+-
+
+## 下周计划
+
+- [ ]
+` },
+    { id: "reading", name: "读书笔记", desc: "观点、摘录与行动", filename: "读书笔记", md: `# 读书笔记
+
+**书名：**
+
+**作者：**
+
+## 核心观点
+
+## 摘录
+
+>
+
+## 我的思考
+
+## 行动清单
+
+- [ ]
+` }
+  ];
   function getSavedTemplates() {
     try {
       const a = JSON.parse(lsGet(TEMPLATE_KEY) || "[]");
@@ -25768,29 +25920,29 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
   }
   function ensureTemplateModal() {
-    if ($("#p0-template-modal")) return;
-    const m = document.createElement("div");
-    m.className = "modal-mask";
-    m.id = "p0-template-modal";
-    m.innerHTML = '<div class="modal p0-template-modal"><div class="modal-head">从模板新建</div><div class="modal-body"><div id="p0-template-list" class="p0-template-list"></div></div><div class="modal-foot"><button class="btn" data-p0-tpl-save>保存当前为模板</button><button class="btn" data-p0-tpl-close>取消</button></div></div>';
-    document.body.appendChild(m);
-    m.addEventListener("click", (e) => {
-      if (e.target === m || e.target.closest("[data-p0-tpl-close]")) {
-        m.classList.remove("show");
-        return;
-      }
-      if (e.target.closest("[data-p0-tpl-save]")) {
-        saveCurrentTemplate();
-        return;
-      }
-      const del = e.target.closest("[data-p0-tpl-del]");
-      if (del) {
-        e.stopPropagation();
-        const list2 = getSavedTemplates();
-        list2.splice(+del.dataset.p0TplDel, 1);
-        setSavedTemplates(list2);
-        renderTemplateList();
-        return;
+    return ensureModal({
+      id: TEMPLATE_MODAL_ID,
+      html: '<div class="modal p0-template-modal"><div class="modal-head">从模板新建</div><div class="modal-body"><div id="p0-template-list" class="p0-template-list"></div></div><div class="modal-foot"><button class="btn" data-p0-tpl-save>保存当前为模板</button><button class="btn" data-p0-tpl-close>取消</button></div></div>',
+      onMount(m) {
+        m.addEventListener("click", (e) => {
+          if (e.target === m || e.target.closest("[data-p0-tpl-close]")) {
+            closeModal2(m);
+            return;
+          }
+          if (e.target.closest("[data-p0-tpl-save]")) {
+            saveCurrentTemplate();
+            return;
+          }
+          const del = e.target.closest("[data-p0-tpl-del]");
+          if (del) {
+            e.stopPropagation();
+            const list2 = getSavedTemplates();
+            list2.splice(+del.dataset.p0TplDel, 1);
+            setSavedTemplates(list2);
+            renderTemplateList();
+            return;
+          }
+        });
       }
     });
   }
@@ -25814,7 +25966,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function openTemplateModal() {
     ensureTemplateModal();
     renderTemplateList();
-    $("#p0-template-modal").classList.add("show");
+    openModal(TEMPLATE_MODAL_ID);
   }
   function applyTemplate(tpl) {
     if (!tpl) return false;
@@ -25829,8 +25981,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     updateFileStatus();
     commitHistory("struct");
     saveDraft();
-    const modal = $("#p0-template-modal");
-    if (modal) modal.classList.remove("show");
+    closeModal2(TEMPLATE_MODAL_ID);
     toast("已从模板新建：" + tpl.name);
     return true;
   }
@@ -25846,6 +25997,17 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     toast("已保存模板：" + n);
     return true;
   }
+  function registerTemplateCommands() {
+    cmd("templateNew", "从模板新建…", "", openTemplateModal);
+    cmd("templateSave", "保存当前文档为模板…", "", saveCurrentTemplate);
+  }
+  function initTemplates() {
+    ensureTemplateModal();
+  }
+
+  // src/modules/features/hotkeys.js
+  var HOTKEY_KEY = "me-p0-hotkeys";
+  var HOTKEY_MODAL_ID = "p0-hotkey-modal";
   function getHotkeyOverrides() {
     try {
       const o = JSON.parse(lsGet(HOTKEY_KEY) || "{}");
@@ -25896,25 +26058,25 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     return mods.concat([k]).join("+");
   }
   function ensureHotkeyModal() {
-    if ($("#p0-hotkey-modal")) return;
-    const m = document.createElement("div");
-    m.className = "modal-mask";
-    m.id = "p0-hotkey-modal";
-    m.innerHTML = '<div class="modal p0-hotkey-modal"><div class="modal-head">自定义快捷键</div><div class="modal-body"><div class="p0-hk-tip">点击右侧输入框后直接按组合键；Esc 取消，Backspace 清除。</div><input id="p0-hk-search" class="p0-hk-search" placeholder="搜索命令…" autocomplete="off"><div id="p0-hk-list" class="p0-hk-list"></div></div><div class="modal-foot"><button class="btn" data-p0-hk-resetall>全部恢复默认</button><button class="btn" data-p0-hk-close>关闭</button></div></div>';
-    document.body.appendChild(m);
-    m.addEventListener("click", (e) => {
-      if (e.target === m || e.target.closest("[data-p0-hk-close]")) {
-        m.classList.remove("show");
-        return;
-      }
-      if (e.target.closest("[data-p0-hk-resetall]")) {
-        setHotkeyOverrides({});
-        applyHotkeyOverrides();
-        renderHotkeyList();
-        toast("快捷键已恢复默认");
+    return ensureModal({
+      id: HOTKEY_MODAL_ID,
+      html: '<div class="modal p0-hotkey-modal"><div class="modal-head">自定义快捷键</div><div class="modal-body"><div class="p0-hk-tip">点击右侧输入框后直接按组合键；Esc 取消，Backspace 清除。</div><input id="p0-hk-search" class="p0-hk-search" placeholder="搜索命令…" autocomplete="off"><div id="p0-hk-list" class="p0-hk-list"></div></div><div class="modal-foot"><button class="btn" data-p0-hk-resetall>全部恢复默认</button><button class="btn" data-p0-hk-close>关闭</button></div></div>',
+      onMount(m) {
+        m.addEventListener("click", (e) => {
+          if (e.target === m || e.target.closest("[data-p0-hk-close]")) {
+            closeModal2(m);
+            return;
+          }
+          if (e.target.closest("[data-p0-hk-resetall]")) {
+            setHotkeyOverrides({});
+            applyHotkeyOverrides();
+            renderHotkeyList();
+            toast("快捷键已恢复默认");
+          }
+        });
+        $("#p0-hk-search", m).addEventListener("input", (e) => renderHotkeyList(e.target.value));
       }
     });
-    $("#p0-hk-search", m).addEventListener("input", (e) => renderHotkeyList(e.target.value));
   }
   function renderHotkeyList(filter = "") {
     const list2 = $("#p0-hk-list");
@@ -25966,8 +26128,14 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const s = $("#p0-hk-search");
     if (s) s.value = "";
     renderHotkeyList();
-    $("#p0-hotkey-modal").classList.add("show");
+    openModal(HOTKEY_MODAL_ID);
   }
+  function registerHotkeyCommands() {
+    cmd("hotkeys", "自定义快捷键…", "", openHotkeyModal);
+  }
+
+  // src/modules/features/action-dock.js
+  var ACTION_KEY = "me-p0-actions";
   function getActions() {
     try {
       const a = JSON.parse(lsGet(ACTION_KEY) || "null");
@@ -26032,84 +26200,35 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     add2("st-rightoutline", "右纲", "右侧大纲", () => toggleRightOutline());
     syncWidthSlider();
   }
-  function registerCommands() {
-    cmd("mdPadding", "中文排版：中英文加空格", "Ctrl+Alt+P", formatDocument);
-    cmd("templateNew", "从模板新建…", "", openTemplateModal);
-    cmd("templateSave", "保存当前文档为模板…", "", saveCurrentTemplate);
-    cmd("rightOutline", "右侧大纲", "", () => toggleRightOutline());
-    cmd("readOnly", "只读模式", "", () => toggleReadOnly());
-    cmd("noImage", "隐藏图片", "", () => toggleNoImage());
-    cmd("blurMode", "非当前块模糊", "", () => toggleBlur());
-    cmd("collapseAll", "折叠全部图片和表格", "", () => collapseAllBlocks(true));
-    cmd("expandAll", "展开全部图片和表格", "", () => collapseAllBlocks(false));
-    cmd("hotkeys", "自定义快捷键…", "", openHotkeyModal);
+  function registerActionDockCommands() {
     cmd("actionDock", "显示/隐藏快捷动作", "", () => {
       const v = view();
       v.actionDock = !v.actionDock;
       lsSet(ACTION_KEY + "-visible", v.actionDock ? "1" : "0");
       syncViewButtons();
     });
-    applyHotkeyOverrides();
-    setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
   }
-  function bootstrapP0() {
-    registerCommands();
-    ensureRightOutline();
-    ensureTemplateModal();
+  function initActionDock() {
     buildStatusControls();
     buildActionDock();
+  }
+
+  // src/modules/p0.js
+  function bootstrapP0() {
+    registerReadingViewBaseCommands();
+    registerTemplateCommands();
+    registerReadingViewToggleCommands();
+    registerOutlineCommands();
+    registerHotkeyCommands();
+    registerActionDockCommands();
+    applyHotkeyOverrides();
+    setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
+    ensureRightOutline(() => toggleRightOutline(false));
+    initTemplates();
+    initActionDock();
     applyViewPrefs();
-    editorHost.addEventListener("beforeinput", (e) => {
-      if (view().readOnly) {
-        e.preventDefault();
-        return;
-      }
-      if (e.inputType === "insertText" && e.data === "/" && !State.composing) {
-        const b = activeBlock();
-        if (b && isTextBlock(b)) {
-          const c = getCaret(b), src = nodeToMd(b), before = c ? src.slice(0, c.s) : "";
-          if (!before.trim()) {
-            e.preventDefault();
-            openPalette();
-            const inp = $("#cmdk-input");
-            if (inp) inp.placeholder = "输入命令名称…";
-            return;
-          }
-        }
-      }
-    }, true);
-    editorHost.addEventListener("keydown", (e) => {
-      if (!view().readOnly) return;
-      const k = e.key;
-      const mod = e.ctrlKey || e.metaKey;
-      if (mod && ["c", "a", "f", "s"].includes(String(k).toLowerCase())) return;
-      if (k === "Tab" || k === "Escape" || k.startsWith("Arrow") || k === "Home" || k === "End" || k === "PageUp" || k === "PageDown") return;
-      if (k === "Backspace" || k === "Delete" || k === "Enter" || k.length === 1) e.preventDefault();
-    }, true);
-    editorHost.addEventListener("paste", (e) => {
-      if (view().readOnly) e.preventDefault();
-    }, true);
-    editorHost.addEventListener("drop", (e) => {
-      if (view().readOnly) e.preventDefault();
-    }, true);
-    editorHost.addEventListener("cut", (e) => {
-      if (view().readOnly) e.preventDefault();
-    }, true);
-    editorHost.addEventListener("click", (e) => {
-      const btn = e.target.closest('.tt-btn[data-act="collapse"]');
-      if (btn) {
-        e.preventDefault();
-        e.stopPropagation();
-        toggleTableCollapse(btn.closest(".table-block"));
-      }
-    }, true);
-    editorHost.addEventListener("dblclick", (e) => {
-      const img = e.target.closest(".md-img img");
-      if (!img) return;
-      e.preventDefault();
-      e.stopPropagation();
-      openLightbox(img.src);
-    }, true);
+    bindReadingViewEvents();
+    bindOutlineEvents();
     on("view:refresh", () => {
       scheduleCollapseControls();
       syncImageAlt();
@@ -26174,6 +26293,428 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     trimLineEnds: () => trimLineEnds,
     uniqueLines: () => uniqueLines
   });
+
+  // src/modules/features/list-collapse.js
+  var LIST_KEY = "me-p1-collapsed-lists";
+  function listState() {
+    const raw = loadJson(LIST_KEY, {});
+    return raw && !Array.isArray(raw) ? raw : {};
+  }
+  function listKey(item) {
+    return docKey() + "|" + (+item.dataset.indent || 0) + "|" + blockText(item).slice(0, 80);
+  }
+  function listChildren(item, all, index) {
+    const base2 = +item.dataset.indent || 0;
+    const out = [];
+    for (let i2 = index + 1; i2 < all.length; i2++) {
+      const b = all[i2];
+      if (b.dataset.type !== "list") break;
+      if ((+b.dataset.indent || 0) <= base2) break;
+      out.push(b);
+    }
+    return out;
+  }
+  function recomputeListVisibility() {
+    const all = topBlocks();
+    const stack = [];
+    all.forEach((b) => {
+      if (b.dataset.type !== "list") {
+        stack.length = 0;
+        b.classList.remove("p1-list-hidden");
+        return;
+      }
+      const indent = +b.dataset.indent || 0;
+      while (stack.length && stack[stack.length - 1].indent >= indent) stack.pop();
+      const hidden = stack.some((x2) => x2.collapsed);
+      b.classList.toggle("p1-list-hidden", hidden);
+      if (b.dataset.p1ListCollapsed === "1") stack.push({ indent, collapsed: true });
+    });
+  }
+  function listButtons() {
+    const all = topBlocks();
+    const indexOf = new Map(all.map((b, i2) => [b, i2]));
+    const saved = listState()[docKey()] || {};
+    all.forEach((b) => {
+      if (b.dataset.type !== "list") return;
+      const children = listChildren(b, all, indexOf.get(b));
+      const old = $(".list-fold", b);
+      if (!children.length) {
+        if (old) old.remove();
+        b.dataset.p1HasChildren = "0";
+        return;
+      }
+      b.dataset.p1HasChildren = "1";
+      let btn = old;
+      if (!btn) {
+        btn = document.createElement("span");
+        btn.className = "list-fold p1-ui";
+        btn.contentEditable = "false";
+        btn.setAttribute("role", "button");
+        btn.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          toggleListCollapse(b);
+        });
+        b.insertBefore(btn, b.firstChild);
+      }
+      const key = listKey(b);
+      if (saved[key] === true) b.dataset.p1ListCollapsed = "1";
+      else if (saved[key] === false) delete b.dataset.p1ListCollapsed;
+      const collapsed = b.dataset.p1ListCollapsed === "1";
+      btn.textContent = collapsed ? "▸" : "▾";
+      btn.title = collapsed ? "展开子列表" : "折叠子列表";
+      btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    });
+    recomputeListVisibility();
+  }
+  function ensureListCollapseControls() {
+    listButtons();
+  }
+  function persistListState(item, collapsed) {
+    const all = listState();
+    const key = listKey(item);
+    const doc = all[docKey()] || (all[docKey()] = {});
+    if (collapsed) doc[key] = true;
+    else doc[key] = false;
+    const keys = Object.keys(doc);
+    if (keys.length > 500) keys.slice(0, keys.length - 500).forEach((k) => delete doc[k]);
+    saveJson(LIST_KEY, all);
+  }
+  function toggleListCollapse(item) {
+    if (!item) return false;
+    const collapsed = item.dataset.p1ListCollapsed !== "1";
+    if (collapsed) item.dataset.p1ListCollapsed = "1";
+    else delete item.dataset.p1ListCollapsed;
+    const btn = $(".list-fold", item);
+    if (btn) {
+      btn.textContent = collapsed ? "▸" : "▾";
+      btn.title = collapsed ? "展开子列表" : "折叠子列表";
+      btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    }
+    persistListState(item, collapsed);
+    recomputeListVisibility();
+    return true;
+  }
+  function collapseAllLists(collapsed) {
+    const all = topBlocks();
+    const indexOf = new Map(all.map((b, i2) => [b, i2]));
+    let changed = 0;
+    all.forEach((b) => {
+      if (b.dataset.type !== "list") return;
+      if (!listChildren(b, all, indexOf.get(b)).length) return;
+      const on2 = b.dataset.p1ListCollapsed === "1";
+      if (on2 === !!collapsed) return;
+      if (collapsed) b.dataset.p1ListCollapsed = "1";
+      else delete b.dataset.p1ListCollapsed;
+      persistListState(b, !!collapsed);
+      const btn = $(".list-fold", b);
+      if (btn) {
+        btn.textContent = collapsed ? "▸" : "▾";
+        btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      }
+      changed++;
+    });
+    recomputeListVisibility();
+    toast((collapsed ? "已折叠 " : "已展开 ") + changed + " 个列表");
+    return changed;
+  }
+  function registerListCollapseCommands() {
+    cmd("collapseAllLists", "折叠全部列表", "", () => collapseAllLists(true));
+    cmd("expandAllLists", "展开全部列表", "", () => collapseAllLists(false));
+  }
+  function bindListCollapseEvents() {
+    editorHost.addEventListener("click", (e) => {
+      const btn = e.target.closest(".list-fold");
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggleListCollapse(btn.closest(".list-item"));
+    }, true);
+  }
+
+  // src/modules/features/bookmarks.js
+  var BOOKMARK_KEY = "me-p1-bookmarks";
+  var MAX_BOOKMARK_DOCS = 60;
+  var MAX_BOOKMARKS = 100;
+  var BOOKMARK_MODAL_ID = "p1-bookmark-modal";
+  function bookmarkData() {
+    const raw = loadJson(BOOKMARK_KEY, {});
+    return raw && !Array.isArray(raw) ? raw : {};
+  }
+  function bookmarksForDoc() {
+    const data = bookmarkData();
+    const list2 = data[docKey()];
+    return Array.isArray(list2) ? list2 : [];
+  }
+  function savedBookmarks(list2) {
+    const data = bookmarkData();
+    data[docKey()] = (list2 || []).slice(0, MAX_BOOKMARKS);
+    const keys = Object.keys(data);
+    if (keys.length > MAX_BOOKMARK_DOCS) keys.slice(0, keys.length - MAX_BOOKMARK_DOCS).forEach((k) => delete data[k]);
+    saveJson(BOOKMARK_KEY, data);
+  }
+  function sameBookmark(a, b) {
+    return a === b || !!a && !!b && a.ts === b.ts && a.index === b.index && a.text === b.text;
+  }
+  function removeBookmark(list2, target) {
+    const at = list2.findIndex((bm) => sameBookmark(bm, target));
+    if (at >= 0) list2.splice(at, 1);
+    return at >= 0;
+  }
+  function resolveBookmark(bookmark, blocks) {
+    const all = blocks || topBlocks();
+    if (!all.length) return -1;
+    const text2 = String(bookmark.text || "").slice(0, 120);
+    const type = bookmark.type || "";
+    const index = Number(bookmark.index);
+    if (Number.isInteger(index) && all[index] && (!type || all[index].dataset.type === type)) {
+      const now = blockText(all[index]).slice(0, 120);
+      if (!text2 || now === text2) return index;
+    }
+    const exact = all.findIndex((b) => (!type || b.dataset.type === type) && text2 && blockText(b).slice(0, 120) === text2);
+    if (exact >= 0) return exact;
+    if (!text2) return -1;
+    return all.findIndex((b) => (!type || b.dataset.type === type) && blockText(b).startsWith(text2.slice(0, 32)));
+  }
+  function resolvedBookmarks() {
+    const blocks = topBlocks();
+    return bookmarksForDoc().map((bm) => ({ bookmark: bm, index: resolveBookmark(bm, blocks), block: null })).filter((item) => item.index >= 0).map((item) => ({ ...item, block: blocks[item.index] })).sort((a, b) => a.index - b.index);
+  }
+  function applyBookmarkMarks() {
+    if (!editor) return;
+    $$(".p1-bookmark-mark", editor).forEach((el) => el.remove());
+    $$(".p1-bookmarked", editor).forEach((el) => el.classList.remove("p1-bookmarked"));
+    resolvedBookmarks().forEach(({ block: block2, bookmark }) => {
+      block2.classList.add("p1-bookmarked");
+      const mark = document.createElement("span");
+      mark.className = "p1-bookmark-mark p1-ui";
+      mark.contentEditable = "false";
+      mark.textContent = "🔖";
+      mark.title = "书签：" + (bookmark.label || "未命名");
+      mark.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        openBookmarkList();
+      });
+      block2.appendChild(mark);
+    });
+  }
+  function toggleBookmark() {
+    const block2 = activeTopBlock();
+    if (!block2) {
+      toast("请先把光标放到一个正文块中");
+      return false;
+    }
+    const list2 = bookmarksForDoc();
+    const resolved = resolvedBookmarks();
+    const existing = resolved.find((item) => item.block === block2);
+    if (existing) {
+      removeBookmark(list2, existing.bookmark);
+      savedBookmarks(list2);
+      applyBookmarkMarks();
+      toast("已移除书签");
+      return true;
+    }
+    const blocks = topBlocks();
+    list2.push({ index: blocks.indexOf(block2), text: blockText(block2).slice(0, 120), type: block2.dataset.type || "", label: blockLabel(block2), ts: Date.now() });
+    list2.sort((a, b) => a.index - b.index);
+    savedBookmarks(list2);
+    applyBookmarkMarks();
+    toast("已添加书签：" + blockLabel(block2));
+    return true;
+  }
+  function ensureBookmarkModal() {
+    return ensureModal({
+      id: BOOKMARK_MODAL_ID,
+      html: '<div class="modal p1-bookmark-modal"><div class="modal-head">书签</div><div class="modal-body"><div id="p1-bookmark-list" class="p1-bookmark-list"></div></div><div class="modal-foot"><button class="btn" data-p1-bm-add>添加当前块</button><button class="btn" data-p1-bm-close>关闭</button></div></div>',
+      onMount(mask) {
+        mask.addEventListener("click", (e) => {
+          if (e.target === mask || e.target.closest("[data-p1-bm-close]")) {
+            closeModal2(mask);
+            return;
+          }
+          if (e.target.closest("[data-p1-bm-add]")) {
+            toggleBookmark();
+            renderBookmarkList();
+          }
+        });
+      }
+    });
+  }
+  function renderBookmarkList() {
+    const list2 = $("#p1-bookmark-list");
+    if (!list2) return;
+    const items2 = resolvedBookmarks();
+    if (!items2.length) {
+      list2.innerHTML = '<div class="p1-empty">当前文档还没有书签。把光标放到标题或段落中，点击“添加当前块”。</div>';
+      return;
+    }
+    list2.innerHTML = "";
+    items2.forEach(({ bookmark, index, block: block2 }) => {
+      const row = document.createElement("div");
+      row.className = "p1-bookmark-row";
+      row.innerHTML = '<button type="button" class="p1-bookmark-jump"><span class="p1-bookmark-idx">' + (index + 1) + '</span><span class="p1-bookmark-name">' + escapeHtml(bookmark.label || "未命名") + '</span><span class="p1-bookmark-type">' + escapeHtml(bookmark.type || "块") + '</span></button><button type="button" class="p1-bookmark-del" title="删除书签">×</button>';
+      row.querySelector(".p1-bookmark-jump").addEventListener("click", () => {
+        closeModal2(BOOKMARK_MODAL_ID);
+        block2.scrollIntoView({ behavior: "smooth", block: "center" });
+        flash(block2);
+        focusBlock(block2, 0);
+      });
+      row.querySelector(".p1-bookmark-del").addEventListener("click", () => {
+        const data = bookmarksForDoc();
+        removeBookmark(data, bookmark);
+        savedBookmarks(data);
+        applyBookmarkMarks();
+        renderBookmarkList();
+      });
+      list2.appendChild(row);
+    });
+  }
+  function openBookmarkList() {
+    ensureBookmarkModal();
+    renderBookmarkList();
+    openModal(BOOKMARK_MODAL_ID);
+  }
+  function nextBookmark(dir) {
+    const items2 = resolvedBookmarks();
+    if (!items2.length) {
+      toast("当前文档没有书签");
+      return false;
+    }
+    const current = activeTopBlock();
+    const blocks = topBlocks();
+    const currentIndex2 = current ? blocks.indexOf(current) : -1;
+    const ordered = items2.map((item) => item.index);
+    let target;
+    if (dir < 0) {
+      for (let i2 = ordered.length - 1; i2 >= 0; i2--) if (ordered[i2] < currentIndex2) {
+        target = items2[i2];
+        break;
+      }
+      if (!target) target = items2[items2.length - 1];
+    } else {
+      target = items2.find((item) => item.index > currentIndex2) || items2[0];
+    }
+    target.block.scrollIntoView({ behavior: "smooth", block: "center" });
+    flash(target.block);
+    focusBlock(target.block, 0);
+    toast("书签：" + (target.bookmark.label || "未命名"));
+    return true;
+  }
+  function clearBookmarks() {
+    if (!bookmarksForDoc().length) {
+      toast("当前文档没有书签");
+      return false;
+    }
+    if (!window.confirm("清空当前文档的全部书签？")) return false;
+    savedBookmarks([]);
+    applyBookmarkMarks();
+    if ($("#p1-bookmark-modal")?.classList.contains("show")) renderBookmarkList();
+    toast("已清空当前文档书签");
+    return true;
+  }
+  function registerBookmarkCommands() {
+    cmd("bookmarkToggle", "添加/移除书签", "Ctrl+Alt+B", toggleBookmark);
+    cmd("bookmarkList", "书签列表…", "", openBookmarkList);
+    cmd("bookmarkNext", "下一个书签", "", () => nextBookmark(1));
+    cmd("bookmarkPrev", "上一个书签", "", () => nextBookmark(-1));
+    cmd("clearBookmarks", "清空当前文档书签", "", clearBookmarks);
+  }
+  function initBookmarkModal() {
+    ensureBookmarkModal();
+  }
+
+  // src/modules/features/navigation.js
+  var MAX_CURSOR_STEPS = 80;
+  var cursorHistories = /* @__PURE__ */ new Map();
+  var cursorRecordTimer = 0;
+  var lastCursorRecordAt = 0;
+  var suppressCursorRecordUntil = 0;
+  function cursorHistory() {
+    const key = docKey();
+    let h = cursorHistories.get(key);
+    if (!h) {
+      h = { stack: [], idx: -1 };
+      cursorHistories.set(key, h);
+    }
+    return h;
+  }
+  function currentCursorPos() {
+    const block2 = activeTopBlock();
+    if (!block2) return null;
+    const blocks = topBlocks();
+    const index = blocks.indexOf(block2);
+    if (index < 0) return null;
+    const root = editableRoot(block2);
+    const caret = getCaret(root);
+    if (!caret) return null;
+    return { index, offset: caret.s, ts: Date.now() };
+  }
+  function noteCursor(force) {
+    if (State.sourceMode) return;
+    const now = Date.now();
+    if (now < suppressCursorRecordUntil) return;
+    const pos = currentCursorPos();
+    if (!pos) return;
+    const h = cursorHistory();
+    const last = h.stack[h.idx];
+    if (!force && last && last.index === pos.index && Math.abs(last.offset - pos.offset) < 8 && now - lastCursorRecordAt < 1500) return;
+    if (last && last.index === pos.index && last.offset === pos.offset) return;
+    if (h.idx < h.stack.length - 1) h.stack = h.stack.slice(0, h.idx + 1);
+    h.stack.push(pos);
+    if (h.stack.length > MAX_CURSOR_STEPS) h.stack.shift();
+    h.idx = h.stack.length - 1;
+    lastCursorRecordAt = now;
+  }
+  function scheduleNoteCursor() {
+    clearTimeout(cursorRecordTimer);
+    cursorRecordTimer = setTimeout(() => noteCursor(false), 260);
+  }
+  function jumpCursor(pos) {
+    if (!pos) return false;
+    const blocks = topBlocks();
+    const block2 = blocks[pos.index];
+    if (!block2) return false;
+    suppressCursorRecordUntil = Date.now() + 700;
+    block2.scrollIntoView({ behavior: "smooth", block: "center" });
+    focusBlock(block2, pos.offset);
+    flash(block2);
+    return true;
+  }
+  function navBack() {
+    const h = cursorHistory();
+    noteCursor(true);
+    if (h.idx <= 0) {
+      toast("已经回到最早的光标位置");
+      return false;
+    }
+    h.idx--;
+    const ok = jumpCursor(h.stack[h.idx]);
+    if (ok) toast("光标后退");
+    return ok;
+  }
+  function navForward() {
+    const h = cursorHistory();
+    if (h.idx < 0 || h.idx >= h.stack.length - 1) {
+      toast("已经到最新的光标位置");
+      return false;
+    }
+    h.idx++;
+    const ok = jumpCursor(h.stack[h.idx]);
+    if (ok) toast("光标前进");
+    return ok;
+  }
+  function resetCursorHistory() {
+    cursorHistories.delete(docKey());
+    lastCursorRecordAt = 0;
+  }
+  function registerNavigationCommands() {
+    cmd("navBack", "光标后退", "Alt+Left", navBack);
+    cmd("navForward", "光标前进", "Alt+Right", navForward);
+  }
+  function bindNavigationEvents() {
+    document.addEventListener("selectionchange", scheduleNoteCursor);
+  }
 
   // src/modules/text-transform.js
   var PROTECT_OPEN = "";
@@ -26395,6 +26936,176 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const item = TEXT_TRANSFORMS[mode];
     if (!item) return String(text2 == null ? "" : text2);
     return item.run(text2);
+  }
+
+  // src/modules/features/markdown-gateway.js
+  function currentMarkdown(options = {}) {
+    if (options && options.canonical) return currentMd();
+    return State.sourceMode ? sourceArea.value : serialize();
+  }
+  function getBlockAtNode(node2) {
+    return blockAtNode(node2);
+  }
+  function commitSourceOrRender(next, options = {}) {
+    if (State.sourceMode) {
+      const pos = sourceArea.selectionStart;
+      sourceArea.value = next;
+      const end = Math.min(next.length, pos);
+      sourceArea.setSelectionRange(end, end);
+      return;
+    }
+    loadMarkdown(next, true);
+    if (options && options.markSerializedDirty) State._serDirty = true;
+  }
+  function commitMarkdown(next, label, options = {}) {
+    const before = currentMarkdown(options);
+    if (!next || next === before) {
+      toast("没有需要修改的内容");
+      return false;
+    }
+    commitSourceOrRender(next, options);
+    markDirty();
+    saveDraft();
+    commitHistory("struct");
+    if (label) toast("已" + label);
+    return true;
+  }
+
+  // src/modules/features/text-transform.js
+  function selectedRange() {
+    const sel = getSelection();
+    if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
+    const range = sel.getRangeAt(0);
+    if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return null;
+    return range;
+  }
+  function transformCellSelection(cell, fn) {
+    const caret = getCaret(cell);
+    if (!caret || caret.s === caret.e) return false;
+    const src = nodeToMd(cell);
+    const selected = src.slice(caret.s, caret.e);
+    const out = fn(selected);
+    if (out === selected) return false;
+    const next = src.slice(0, caret.s) + out + src.slice(caret.e);
+    cell.innerHTML = cellRender2(next);
+    invalidateTextNodes(cell);
+    ensureColResizer(cell);
+    setCaret(cell, caret.s, caret.s + out.length);
+    scheduleMutate();
+    return true;
+  }
+  function transformCodeSelection(block2, fn) {
+    const code2 = $("code", block2);
+    if (!code2) return false;
+    const caret = getCaret(code2);
+    if (!caret || caret.s === caret.e) return false;
+    const src = code2.textContent;
+    const selected = src.slice(caret.s, caret.e);
+    const out = fn(selected);
+    if (out === selected) return false;
+    rerenderCode(block2, src.slice(0, caret.s) + out + src.slice(caret.e), caret.s + out.length);
+    return true;
+  }
+  function transformBlockSelection(block2, fn) {
+    const caret = getCaret(block2);
+    if (!caret || caret.s === caret.e) return false;
+    const src = nodeToMd(block2);
+    const selected = src.slice(caret.s, caret.e);
+    const out = fn(selected);
+    if (out === selected) return false;
+    rerenderBlock(block2, src.slice(0, caret.s) + out + src.slice(caret.e), caret.s, caret.s + out.length);
+    return true;
+  }
+  function transformMultiSelection(range, fn) {
+    const sb = getBlockAtNode(range.startContainer);
+    const eb = getBlockAtNode(range.endContainer);
+    if (!sb || !eb || sb === eb) return false;
+    const blocks = [];
+    let cur = sb;
+    while (cur && cur !== eb) {
+      blocks.push(cur);
+      cur = cur.nextElementSibling;
+    }
+    blocks.push(eb);
+    const startOffset = sb.contains(range.startContainer) ? offsetFromCaret(sb, range.startContainer, range.startOffset) : 0;
+    const endOffset = eb.contains(range.endContainer) ? offsetFromCaret(eb, range.endContainer, range.endOffset) : nodeToMd(eb).length;
+    let changed = false;
+    blocks.forEach((b) => {
+      if (!isTextBlock(b)) return;
+      const src = nodeToMd(b);
+      let s = 0, e = src.length;
+      if (b === sb) s = startOffset;
+      if (b === eb) e = endOffset;
+      if (e <= s) return;
+      const selected = src.slice(s, e);
+      const out = fn(selected);
+      if (out === selected) return;
+      rerenderBlock(b, src.slice(0, s) + out + src.slice(e), s, s + out.length);
+      changed = true;
+    });
+    return changed;
+  }
+  function transformTextSelection(mode) {
+    const item = TEXT_TRANSFORMS[mode];
+    if (!item) return false;
+    const fn = item.run;
+    if (State.sourceMode) {
+      const start = sourceArea.selectionStart, end = sourceArea.selectionEnd;
+      if (start === end) {
+        toast("请先选中文本");
+        return false;
+      }
+      const selected = sourceArea.value.slice(start, end);
+      const out = fn(selected);
+      if (out === selected) {
+        toast("选中文本没有需要转换的内容");
+        return false;
+      }
+      sourceArea.setRangeText(out, start, end, "select");
+      markDirty();
+      saveDraft();
+      commitHistory("struct");
+      toast("已" + item.label);
+      return true;
+    }
+    const range = selectedRange();
+    if (!range) {
+      toast("请先选中文本");
+      return false;
+    }
+    const cell = activeCell();
+    let changed = false;
+    if (cell && cell.contains(range.startContainer) && cell.contains(range.endContainer)) {
+      changed = transformCellSelection(cell, fn);
+    } else {
+      const sb = getBlockAtNode(range.startContainer);
+      const eb = getBlockAtNode(range.endContainer);
+      if (sb && eb && sb === eb) {
+        if (sb.dataset.type === "codeblock") changed = transformCodeSelection(sb, fn);
+        else if (isTextBlock(sb)) changed = transformBlockSelection(sb, fn);
+      } else if (sb && eb) {
+        changed = transformMultiSelection(range, fn);
+      }
+    }
+    if (!changed) {
+      toast("选中文本没有需要转换的内容");
+      return false;
+    }
+    markDirty();
+    saveDraft();
+    commitHistory("struct");
+    toast("已" + item.label);
+    return true;
+  }
+  function registerTextTransformCommands() {
+    cmd("textUpper", "文本转换：转为大写", "Ctrl+Alt+U", () => transformTextSelection("upper"));
+    cmd("textLower", "文本转换：转为小写", "Ctrl+Alt+L", () => transformTextSelection("lower"));
+    cmd("textTitle", "文本转换：单词首字母大写", "", () => transformTextSelection("title"));
+    cmd("textFullWidth", "文本转换：转为全角", "", () => transformTextSelection("fullWidth"));
+    cmd("textHalfWidth", "文本转换：转为半角", "", () => transformTextSelection("halfWidth"));
+    cmd("textSortLines", "文本转换：按行排序", "", () => transformTextSelection("sortLines"));
+    cmd("textUniqueLines", "文本转换：按行去重", "", () => transformTextSelection("uniqueLines"));
+    cmd("textTrimEnds", "文本转换：去除行尾空格", "", () => transformTextSelection("trimLineEnds"));
   }
 
   // src/modules/markdown-lint.js
@@ -26644,623 +27355,42 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     };
   }
 
-  // src/modules/features/markdown-gateway.js
-  function currentMarkdown(options = {}) {
-    if (options && options.canonical) return currentMd();
-    return State.sourceMode ? sourceArea.value : serialize();
-  }
-  function getBlockAtNode(node2) {
-    return blockAtNode(node2);
-  }
-  function commitSourceOrRender(next, options = {}) {
-    if (State.sourceMode) {
-      const pos = sourceArea.selectionStart;
-      sourceArea.value = next;
-      const end = Math.min(next.length, pos);
-      sourceArea.setSelectionRange(end, end);
-      return;
-    }
-    loadMarkdown(next, true);
-    if (options && options.markSerializedDirty) State._serDirty = true;
-  }
-  function commitMarkdown(next, label, options = {}) {
-    const before = currentMarkdown(options);
-    if (!next || next === before) {
-      toast("没有需要修改的内容");
-      return false;
-    }
-    commitSourceOrRender(next, options);
-    markDirty();
-    saveDraft();
-    commitHistory("struct");
-    if (label) toast("已" + label);
-    return true;
-  }
-
-  // src/modules/p1.js
-  var LIST_KEY = "me-p1-collapsed-lists";
-  var BOOKMARK_KEY = "me-p1-bookmarks";
-  var MAX_BOOKMARK_DOCS = 60;
-  var MAX_BOOKMARKS = 100;
-  var MAX_CURSOR_STEPS = 80;
-  function docKey() {
-    return State.currentPath || State.filename || "untitled";
-  }
-  function activeTopBlock() {
-    let b = activeBlock();
-    if (!b) return null;
-    while (b && b.parentElement !== editor) b = b.parentElement;
-    return b && b.parentElement === editor ? b : null;
-  }
-  function blockText(b) {
-    try {
-      return nodeToMd(b).replace(/\n+/g, " ").trim();
-    } catch (e) {
-      return "";
-    }
-  }
-  function blockLabel(b) {
-    if (!b) return "块";
-    if (b.dataset.type === "heading") {
-      const c = $(".block-content", b);
-      return (c ? c.textContent : blockText(b)).replace(/^#+\s*/, "").trim() || "未命名标题";
-    }
-    const text2 = blockText(b).replace(/^[#>\-*+\d.)\s\[\]xX]+/, "").trim();
-    return text2.slice(0, 42) || (b.dataset.type || "块");
-  }
-  function loadJson(key, fallback) {
-    try {
-      const value = JSON.parse(lsGet(key) || "null");
-      return value && typeof value === "object" ? value : fallback;
-    } catch (e) {
-      return fallback;
-    }
-  }
-  function saveJson(key, value) {
-    try {
-      lsSet(key, JSON.stringify(value));
-    } catch (e) {
-    }
-  }
-  function listState() {
-    const raw = loadJson(LIST_KEY, {});
-    return raw && !Array.isArray(raw) ? raw : {};
-  }
-  function listKey(item) {
-    return docKey() + "|" + (+item.dataset.indent || 0) + "|" + blockText(item).slice(0, 80);
-  }
-  function listChildren(item, all, index) {
-    const base2 = +item.dataset.indent || 0;
-    const out = [];
-    for (let i2 = index + 1; i2 < all.length; i2++) {
-      const b = all[i2];
-      if (b.dataset.type !== "list") break;
-      if ((+b.dataset.indent || 0) <= base2) break;
-      out.push(b);
-    }
-    return out;
-  }
-  function recomputeListVisibility() {
-    const all = topBlocks();
-    const stack = [];
-    all.forEach((b) => {
-      if (b.dataset.type !== "list") {
-        stack.length = 0;
-        b.classList.remove("p1-list-hidden");
-        return;
-      }
-      const indent = +b.dataset.indent || 0;
-      while (stack.length && stack[stack.length - 1].indent >= indent) stack.pop();
-      const hidden = stack.some((x2) => x2.collapsed);
-      b.classList.toggle("p1-list-hidden", hidden);
-      if (b.dataset.p1ListCollapsed === "1") stack.push({ indent, collapsed: true });
-    });
-  }
-  function listButtons() {
-    const all = topBlocks();
-    const indexOf = new Map(all.map((b, i2) => [b, i2]));
-    const saved = listState()[docKey()] || {};
-    all.forEach((b) => {
-      if (b.dataset.type !== "list") return;
-      const children = listChildren(b, all, indexOf.get(b));
-      const old = $(".list-fold", b);
-      if (!children.length) {
-        if (old) old.remove();
-        b.dataset.p1HasChildren = "0";
-        return;
-      }
-      b.dataset.p1HasChildren = "1";
-      let btn = old;
-      if (!btn) {
-        btn = document.createElement("span");
-        btn.className = "list-fold p1-ui";
-        btn.contentEditable = "false";
-        btn.setAttribute("role", "button");
-        btn.addEventListener("click", (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          toggleListCollapse(b);
-        });
-        b.insertBefore(btn, b.firstChild);
-      }
-      const key = listKey(b);
-      if (saved[key] === true) b.dataset.p1ListCollapsed = "1";
-      else if (saved[key] === false) delete b.dataset.p1ListCollapsed;
-      const collapsed = b.dataset.p1ListCollapsed === "1";
-      btn.textContent = collapsed ? "▸" : "▾";
-      btn.title = collapsed ? "展开子列表" : "折叠子列表";
-      btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    });
-    recomputeListVisibility();
-  }
-  function ensureListCollapseControls() {
-    listButtons();
-  }
-  function persistListState(item, collapsed) {
-    const all = listState();
-    const key = listKey(item);
-    const doc = all[docKey()] || (all[docKey()] = {});
-    if (collapsed) doc[key] = true;
-    else doc[key] = false;
-    const keys = Object.keys(doc);
-    if (keys.length > 500) keys.slice(0, keys.length - 500).forEach((k) => delete doc[k]);
-    saveJson(LIST_KEY, all);
-  }
-  function toggleListCollapse(item) {
-    if (!item) return false;
-    const collapsed = item.dataset.p1ListCollapsed !== "1";
-    if (collapsed) item.dataset.p1ListCollapsed = "1";
-    else delete item.dataset.p1ListCollapsed;
-    const btn = $(".list-fold", item);
-    if (btn) {
-      btn.textContent = collapsed ? "▸" : "▾";
-      btn.title = collapsed ? "展开子列表" : "折叠子列表";
-      btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    }
-    persistListState(item, collapsed);
-    recomputeListVisibility();
-    return true;
-  }
-  function collapseAllLists(collapsed) {
-    const all = topBlocks();
-    const indexOf = new Map(all.map((b, i2) => [b, i2]));
-    let changed = 0;
-    all.forEach((b) => {
-      if (b.dataset.type !== "list") return;
-      if (!listChildren(b, all, indexOf.get(b)).length) return;
-      const on2 = b.dataset.p1ListCollapsed === "1";
-      if (on2 === !!collapsed) return;
-      if (collapsed) b.dataset.p1ListCollapsed = "1";
-      else delete b.dataset.p1ListCollapsed;
-      persistListState(b, !!collapsed);
-      const btn = $(".list-fold", b);
-      if (btn) {
-        btn.textContent = collapsed ? "▸" : "▾";
-        btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-      }
-      changed++;
-    });
-    recomputeListVisibility();
-    toast((collapsed ? "已折叠 " : "已展开 ") + changed + " 个列表");
-    return changed;
-  }
-  function bookmarkData() {
-    const raw = loadJson(BOOKMARK_KEY, {});
-    return raw && !Array.isArray(raw) ? raw : {};
-  }
-  function bookmarksForDoc() {
-    const data = bookmarkData();
-    const list2 = data[docKey()];
-    return Array.isArray(list2) ? list2 : [];
-  }
-  function savedBookmarks(list2) {
-    const data = bookmarkData();
-    data[docKey()] = (list2 || []).slice(0, MAX_BOOKMARKS);
-    const keys = Object.keys(data);
-    if (keys.length > MAX_BOOKMARK_DOCS) keys.slice(0, keys.length - MAX_BOOKMARK_DOCS).forEach((k) => delete data[k]);
-    saveJson(BOOKMARK_KEY, data);
-  }
-  function sameBookmark(a, b) {
-    return a === b || !!a && !!b && a.ts === b.ts && a.index === b.index && a.text === b.text;
-  }
-  function removeBookmark(list2, target) {
-    const at = list2.findIndex((bm) => sameBookmark(bm, target));
-    if (at >= 0) list2.splice(at, 1);
-    return at >= 0;
-  }
-  function resolveBookmark(bookmark, blocks) {
-    const all = blocks || topBlocks();
-    if (!all.length) return -1;
-    const text2 = String(bookmark.text || "").slice(0, 120);
-    const type = bookmark.type || "";
-    const index = Number(bookmark.index);
-    if (Number.isInteger(index) && all[index] && (!type || all[index].dataset.type === type)) {
-      const now = blockText(all[index]).slice(0, 120);
-      if (!text2 || now === text2) return index;
-    }
-    const exact = all.findIndex((b) => (!type || b.dataset.type === type) && text2 && blockText(b).slice(0, 120) === text2);
-    if (exact >= 0) return exact;
-    if (!text2) return -1;
-    return all.findIndex((b) => (!type || b.dataset.type === type) && blockText(b).startsWith(text2.slice(0, 32)));
-  }
-  function resolvedBookmarks() {
-    const blocks = topBlocks();
-    return bookmarksForDoc().map((bm) => ({ bookmark: bm, index: resolveBookmark(bm, blocks), block: null })).filter((item) => item.index >= 0).map((item) => ({ ...item, block: blocks[item.index] })).sort((a, b) => a.index - b.index);
-  }
-  function applyBookmarkMarks() {
-    if (!editor) return;
-    $$(".p1-bookmark-mark", editor).forEach((el) => el.remove());
-    $$(".p1-bookmarked", editor).forEach((el) => el.classList.remove("p1-bookmarked"));
-    resolvedBookmarks().forEach(({ block: block2, bookmark }) => {
-      block2.classList.add("p1-bookmarked");
-      const mark = document.createElement("span");
-      mark.className = "p1-bookmark-mark p1-ui";
-      mark.contentEditable = "false";
-      mark.textContent = "🔖";
-      mark.title = "书签：" + (bookmark.label || "未命名");
-      mark.addEventListener("click", (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        openBookmarkList();
-      });
-      block2.appendChild(mark);
-    });
-  }
-  function toggleBookmark() {
-    const block2 = activeTopBlock();
-    if (!block2) {
-      toast("请先把光标放到一个正文块中");
-      return false;
-    }
-    const list2 = bookmarksForDoc();
-    const resolved = resolvedBookmarks();
-    const existing = resolved.find((item) => item.block === block2);
-    if (existing) {
-      removeBookmark(list2, existing.bookmark);
-      savedBookmarks(list2);
-      applyBookmarkMarks();
-      toast("已移除书签");
-      return true;
-    }
-    const blocks = topBlocks();
-    list2.push({ index: blocks.indexOf(block2), text: blockText(block2).slice(0, 120), type: block2.dataset.type || "", label: blockLabel(block2), ts: Date.now() });
-    list2.sort((a, b) => a.index - b.index);
-    savedBookmarks(list2);
-    applyBookmarkMarks();
-    toast("已添加书签：" + blockLabel(block2));
-    return true;
-  }
-  function ensureBookmarkModal() {
-    if ($("#p1-bookmark-modal")) return;
-    const mask = document.createElement("div");
-    mask.className = "modal-mask";
-    mask.id = "p1-bookmark-modal";
-    mask.innerHTML = '<div class="modal p1-bookmark-modal"><div class="modal-head">书签</div><div class="modal-body"><div id="p1-bookmark-list" class="p1-bookmark-list"></div></div><div class="modal-foot"><button class="btn" data-p1-bm-add>添加当前块</button><button class="btn" data-p1-bm-close>关闭</button></div></div>';
-    document.body.appendChild(mask);
-    mask.addEventListener("click", (e) => {
-      if (e.target === mask || e.target.closest("[data-p1-bm-close]")) {
-        mask.classList.remove("show");
-        return;
-      }
-      if (e.target.closest("[data-p1-bm-add]")) {
-        toggleBookmark();
-        renderBookmarkList();
-      }
-    });
-  }
-  function renderBookmarkList() {
-    const list2 = $("#p1-bookmark-list");
-    if (!list2) return;
-    const items2 = resolvedBookmarks();
-    if (!items2.length) {
-      list2.innerHTML = '<div class="p1-empty">当前文档还没有书签。把光标放到标题或段落中，点击“添加当前块”。</div>';
-      return;
-    }
-    list2.innerHTML = "";
-    items2.forEach(({ bookmark, index, block: block2 }) => {
-      const row = document.createElement("div");
-      row.className = "p1-bookmark-row";
-      row.innerHTML = '<button type="button" class="p1-bookmark-jump"><span class="p1-bookmark-idx">' + (index + 1) + '</span><span class="p1-bookmark-name">' + escapeHtml(bookmark.label || "未命名") + '</span><span class="p1-bookmark-type">' + escapeHtml(bookmark.type || "块") + '</span></button><button type="button" class="p1-bookmark-del" title="删除书签">×</button>';
-      row.querySelector(".p1-bookmark-jump").addEventListener("click", () => {
-        $("#p1-bookmark-modal")?.classList.remove("show");
-        block2.scrollIntoView({ behavior: "smooth", block: "center" });
-        flash(block2);
-        focusBlock(block2, 0);
-      });
-      row.querySelector(".p1-bookmark-del").addEventListener("click", () => {
-        const data = bookmarksForDoc();
-        removeBookmark(data, bookmark);
-        savedBookmarks(data);
-        applyBookmarkMarks();
-        renderBookmarkList();
-      });
-      list2.appendChild(row);
-    });
-  }
-  function openBookmarkList() {
-    ensureBookmarkModal();
-    renderBookmarkList();
-    $("#p1-bookmark-modal").classList.add("show");
-  }
-  function nextBookmark(dir) {
-    const items2 = resolvedBookmarks();
-    if (!items2.length) {
-      toast("当前文档没有书签");
-      return false;
-    }
-    const current = activeTopBlock();
-    const blocks = topBlocks();
-    const currentIndex2 = current ? blocks.indexOf(current) : -1;
-    const ordered = items2.map((item) => item.index);
-    let target;
-    if (dir < 0) {
-      for (let i2 = ordered.length - 1; i2 >= 0; i2--) if (ordered[i2] < currentIndex2) {
-        target = items2[i2];
-        break;
-      }
-      if (!target) target = items2[items2.length - 1];
-    } else {
-      target = items2.find((item) => item.index > currentIndex2) || items2[0];
-    }
-    target.block.scrollIntoView({ behavior: "smooth", block: "center" });
-    flash(target.block);
-    focusBlock(target.block, 0);
-    toast("书签：" + (target.bookmark.label || "未命名"));
-    return true;
-  }
-  function clearBookmarks() {
-    if (!bookmarksForDoc().length) {
-      toast("当前文档没有书签");
-      return false;
-    }
-    if (!window.confirm("清空当前文档的全部书签？")) return false;
-    savedBookmarks([]);
-    applyBookmarkMarks();
-    if ($("#p1-bookmark-modal")?.classList.contains("show")) renderBookmarkList();
-    toast("已清空当前文档书签");
-    return true;
-  }
-  var cursorHistories = /* @__PURE__ */ new Map();
-  var cursorRecordTimer = 0;
-  var lastCursorRecordAt = 0;
-  var suppressCursorRecordUntil = 0;
-  function cursorHistory() {
-    const key = docKey();
-    let h = cursorHistories.get(key);
-    if (!h) {
-      h = { stack: [], idx: -1 };
-      cursorHistories.set(key, h);
-    }
-    return h;
-  }
-  function currentCursorPos() {
-    const block2 = activeTopBlock();
-    if (!block2) return null;
-    const blocks = topBlocks();
-    const index = blocks.indexOf(block2);
-    if (index < 0) return null;
-    const root = editableRoot(block2);
-    const caret = getCaret(root);
-    if (!caret) return null;
-    return { index, offset: caret.s, ts: Date.now() };
-  }
-  function noteCursor(force) {
-    if (State.sourceMode) return;
-    const now = Date.now();
-    if (now < suppressCursorRecordUntil) return;
-    const pos = currentCursorPos();
-    if (!pos) return;
-    const h = cursorHistory();
-    const last = h.stack[h.idx];
-    if (!force && last && last.index === pos.index && Math.abs(last.offset - pos.offset) < 8 && now - lastCursorRecordAt < 1500) return;
-    if (last && last.index === pos.index && last.offset === pos.offset) return;
-    if (h.idx < h.stack.length - 1) h.stack = h.stack.slice(0, h.idx + 1);
-    h.stack.push(pos);
-    if (h.stack.length > MAX_CURSOR_STEPS) h.stack.shift();
-    h.idx = h.stack.length - 1;
-    lastCursorRecordAt = now;
-  }
-  function scheduleNoteCursor() {
-    clearTimeout(cursorRecordTimer);
-    cursorRecordTimer = setTimeout(() => noteCursor(false), 260);
-  }
-  function jumpCursor(pos) {
-    if (!pos) return false;
-    const blocks = topBlocks();
-    const block2 = blocks[pos.index];
-    if (!block2) return false;
-    suppressCursorRecordUntil = Date.now() + 700;
-    block2.scrollIntoView({ behavior: "smooth", block: "center" });
-    focusBlock(block2, pos.offset);
-    flash(block2);
-    return true;
-  }
-  function navBack() {
-    const h = cursorHistory();
-    noteCursor(true);
-    if (h.idx <= 0) {
-      toast("已经回到最早的光标位置");
-      return false;
-    }
-    h.idx--;
-    const ok = jumpCursor(h.stack[h.idx]);
-    if (ok) toast("光标后退");
-    return ok;
-  }
-  function navForward() {
-    const h = cursorHistory();
-    if (h.idx < 0 || h.idx >= h.stack.length - 1) {
-      toast("已经到最新的光标位置");
-      return false;
-    }
-    h.idx++;
-    const ok = jumpCursor(h.stack[h.idx]);
-    if (ok) toast("光标前进");
-    return ok;
-  }
-  function resetCursorHistory() {
-    cursorHistories.delete(docKey());
-    lastCursorRecordAt = 0;
-  }
-  function selectedRange() {
-    const sel = getSelection();
-    if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
-    const range = sel.getRangeAt(0);
-    if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return null;
-    return range;
-  }
-  function transformCellSelection(cell, fn) {
-    const caret = getCaret(cell);
-    if (!caret || caret.s === caret.e) return false;
-    const src = nodeToMd(cell);
-    const selected = src.slice(caret.s, caret.e);
-    const out = fn(selected);
-    if (out === selected) return false;
-    const next = src.slice(0, caret.s) + out + src.slice(caret.e);
-    cell.innerHTML = cellRender2(next);
-    invalidateTextNodes(cell);
-    ensureColResizer(cell);
-    setCaret(cell, caret.s, caret.s + out.length);
-    scheduleMutate();
-    return true;
-  }
-  function transformCodeSelection(block2, fn) {
-    const code2 = $("code", block2);
-    if (!code2) return false;
-    const caret = getCaret(code2);
-    if (!caret || caret.s === caret.e) return false;
-    const src = code2.textContent;
-    const selected = src.slice(caret.s, caret.e);
-    const out = fn(selected);
-    if (out === selected) return false;
-    rerenderCode(block2, src.slice(0, caret.s) + out + src.slice(caret.e), caret.s + out.length);
-    return true;
-  }
-  function transformBlockSelection(block2, fn) {
-    const caret = getCaret(block2);
-    if (!caret || caret.s === caret.e) return false;
-    const src = nodeToMd(block2);
-    const selected = src.slice(caret.s, caret.e);
-    const out = fn(selected);
-    if (out === selected) return false;
-    rerenderBlock(block2, src.slice(0, caret.s) + out + src.slice(caret.e), caret.s, caret.s + out.length);
-    return true;
-  }
-  function transformMultiSelection(range, fn) {
-    const sb = getBlockAtNode(range.startContainer);
-    const eb = getBlockAtNode(range.endContainer);
-    if (!sb || !eb || sb === eb) return false;
-    const blocks = [];
-    let cur = sb;
-    while (cur && cur !== eb) {
-      blocks.push(cur);
-      cur = cur.nextElementSibling;
-    }
-    blocks.push(eb);
-    const startOffset = sb.contains(range.startContainer) ? offsetFromCaret(sb, range.startContainer, range.startOffset) : 0;
-    const endOffset = eb.contains(range.endContainer) ? offsetFromCaret(eb, range.endContainer, range.endOffset) : nodeToMd(eb).length;
-    let changed = false;
-    blocks.forEach((b) => {
-      if (!isTextBlock(b)) return;
-      const src = nodeToMd(b);
-      let s = 0, e = src.length;
-      if (b === sb) s = startOffset;
-      if (b === eb) e = endOffset;
-      if (e <= s) return;
-      const selected = src.slice(s, e);
-      const out = fn(selected);
-      if (out === selected) return;
-      rerenderBlock(b, src.slice(0, s) + out + src.slice(e), s, s + out.length);
-      changed = true;
-    });
-    return changed;
-  }
-  function transformTextSelection(mode) {
-    const item = TEXT_TRANSFORMS[mode];
-    if (!item) return false;
-    const fn = item.run;
-    if (State.sourceMode) {
-      const start = sourceArea.selectionStart, end = sourceArea.selectionEnd;
-      if (start === end) {
-        toast("请先选中文本");
-        return false;
-      }
-      const selected = sourceArea.value.slice(start, end);
-      const out = fn(selected);
-      if (out === selected) {
-        toast("选中文本没有需要转换的内容");
-        return false;
-      }
-      sourceArea.setRangeText(out, start, end, "select");
-      markDirty();
-      saveDraft();
-      commitHistory("struct");
-      toast("已" + item.label);
-      return true;
-    }
-    const range = selectedRange();
-    if (!range) {
-      toast("请先选中文本");
-      return false;
-    }
-    const cell = activeCell();
-    let changed = false;
-    if (cell && cell.contains(range.startContainer) && cell.contains(range.endContainer)) {
-      changed = transformCellSelection(cell, fn);
-    } else {
-      const sb = getBlockAtNode(range.startContainer);
-      const eb = getBlockAtNode(range.endContainer);
-      if (sb && eb && sb === eb) {
-        if (sb.dataset.type === "codeblock") changed = transformCodeSelection(sb, fn);
-        else if (isTextBlock(sb)) changed = transformBlockSelection(sb, fn);
-      } else if (sb && eb) {
-        changed = transformMultiSelection(range, fn);
-      }
-    }
-    if (!changed) {
-      toast("选中文本没有需要转换的内容");
-      return false;
-    }
-    markDirty();
-    saveDraft();
-    commitHistory("struct");
-    toast("已" + item.label);
-    return true;
-  }
-  function ensureLintModal() {
-    if ($("#p1-lint-modal")) return;
-    const mask = document.createElement("div");
-    mask.className = "modal-mask";
-    mask.id = "p1-lint-modal";
-    mask.innerHTML = '<div class="modal p1-lint-modal"><div class="modal-head">Markdown 检查</div><div class="modal-body"><div id="p1-lint-summary" class="p1-lint-summary"></div><div id="p1-lint-list" class="p1-lint-list"></div></div><div class="modal-foot"><button class="btn" data-p1-lint-fixall>全部修复</button><button class="btn" data-p1-lint-refresh>重新检查</button><button class="btn" data-p1-lint-copy>复制报告</button><button class="btn" data-p1-lint-close>关闭</button></div></div>';
-    document.body.appendChild(mask);
-    mask.addEventListener("click", (e) => {
-      if (e.target === mask || e.target.closest("[data-p1-lint-close]")) {
-        mask.classList.remove("show");
-        return;
-      }
-      if (e.target.closest("[data-p1-lint-fixall]")) {
-        fixLintAll();
-        return;
-      }
-      if (e.target.closest("[data-p1-lint-refresh]")) {
-        renderLint();
-        return;
-      }
-      if (e.target.closest("[data-p1-lint-copy]")) {
-        copyLintReport();
-        return;
-      }
-      const fix = e.target.closest("[data-p1-lint-fix]");
-      if (fix) {
-        fixLintIssue(+fix.dataset.p1LintFix);
-        return;
-      }
-      const row = e.target.closest(".p1-lint-row");
-      if (row) jumpToLintLine(+row.dataset.line);
-    });
-  }
+  // src/modules/features/lint.js
+  var LINT_MODAL_ID = "p1-lint-modal";
   var lastLintIssues = [];
+  function ensureLintModal() {
+    return ensureModal({
+      id: LINT_MODAL_ID,
+      html: '<div class="modal p1-lint-modal"><div class="modal-head">Markdown 检查</div><div class="modal-body"><div id="p1-lint-summary" class="p1-lint-summary"></div><div id="p1-lint-list" class="p1-lint-list"></div></div><div class="modal-foot"><button class="btn" data-p1-lint-fixall>全部修复</button><button class="btn" data-p1-lint-refresh>重新检查</button><button class="btn" data-p1-lint-copy>复制报告</button><button class="btn" data-p1-lint-close>关闭</button></div></div>',
+      onMount(mask) {
+        mask.addEventListener("click", (e) => {
+          if (e.target === mask || e.target.closest("[data-p1-lint-close]")) {
+            closeModal2(mask);
+            return;
+          }
+          if (e.target.closest("[data-p1-lint-fixall]")) {
+            fixLintAll();
+            return;
+          }
+          if (e.target.closest("[data-p1-lint-refresh]")) {
+            renderLint();
+            return;
+          }
+          if (e.target.closest("[data-p1-lint-copy]")) {
+            copyLintReport();
+            return;
+          }
+          const fix = e.target.closest("[data-p1-lint-fix]");
+          if (fix) {
+            fixLintIssue(+fix.dataset.p1LintFix);
+            return;
+          }
+          const row = e.target.closest(".p1-lint-row");
+          if (row) jumpToLintLine(+row.dataset.line);
+        });
+      }
+    });
+  }
   function renderLint() {
     ensureLintModal();
     const issues = lintMarkdown(State.sourceMode ? sourceArea.value : serialize());
@@ -27336,7 +27466,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function openMarkdownLint() {
     ensureLintModal();
     renderLint();
-    $("#p1-lint-modal").classList.add("show");
+    openModal(LINT_MODAL_ID);
   }
   function refreshMarkdownLint() {
     renderLint();
@@ -27347,7 +27477,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     copyText(lines.join("\n")).then(() => toast("检查报告已复制")).catch(() => toast("复制检查报告失败", 3e3));
   }
   function jumpToLintLine(line) {
-    $("#p1-lint-modal")?.classList.remove("show");
+    closeModal2(LINT_MODAL_ID);
     const go = () => {
       const lines = sourceArea.value.split("\n");
       const target = Math.max(1, Math.min(line, lines.length));
@@ -27363,42 +27493,28 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       setTimeout(go, 80);
     } else setTimeout(go, 0);
   }
-  function registerCommands2() {
-    cmd("collapseAllLists", "折叠全部列表", "", () => collapseAllLists(true));
-    cmd("expandAllLists", "展开全部列表", "", () => collapseAllLists(false));
-    cmd("bookmarkToggle", "添加/移除书签", "Ctrl+Alt+B", toggleBookmark);
-    cmd("bookmarkList", "书签列表…", "", openBookmarkList);
-    cmd("bookmarkNext", "下一个书签", "", () => nextBookmark(1));
-    cmd("bookmarkPrev", "上一个书签", "", () => nextBookmark(-1));
-    cmd("clearBookmarks", "清空当前文档书签", "", clearBookmarks);
-    cmd("navBack", "光标后退", "Alt+Left", navBack);
-    cmd("navForward", "光标前进", "Alt+Right", navForward);
-    cmd("textUpper", "文本转换：转为大写", "Ctrl+Alt+U", () => transformTextSelection("upper"));
-    cmd("textLower", "文本转换：转为小写", "Ctrl+Alt+L", () => transformTextSelection("lower"));
-    cmd("textTitle", "文本转换：单词首字母大写", "", () => transformTextSelection("title"));
-    cmd("textFullWidth", "文本转换：转为全角", "", () => transformTextSelection("fullWidth"));
-    cmd("textHalfWidth", "文本转换：转为半角", "", () => transformTextSelection("halfWidth"));
-    cmd("textSortLines", "文本转换：按行排序", "", () => transformTextSelection("sortLines"));
-    cmd("textUniqueLines", "文本转换：按行去重", "", () => transformTextSelection("uniqueLines"));
-    cmd("textTrimEnds", "文本转换：去除行尾空格", "", () => transformTextSelection("trimLineEnds"));
+  function registerLintCommands() {
     cmd("markdownLint", "Markdown 检查…", "Ctrl+Alt+M", openMarkdownLint);
+  }
+  function initLint() {
+    ensureLintModal();
+  }
+
+  // src/modules/p1.js
+  function bootstrapP1() {
+    registerListCollapseCommands();
+    registerBookmarkCommands();
+    registerNavigationCommands();
+    registerTextTransformCommands();
+    registerLintCommands();
     for (const c of Cmds) if (c._hot == null) c._hot = parseHot(c.hot);
     setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
-  }
-  function bootstrapP1() {
-    registerCommands2();
-    ensureBookmarkModal();
-    ensureLintModal();
+    initBookmarkModal();
+    initLint();
     ensureListCollapseControls();
     applyBookmarkMarks();
-    editorHost.addEventListener("click", (e) => {
-      const btn = e.target.closest(".list-fold");
-      if (!btn) return;
-      e.preventDefault();
-      e.stopPropagation();
-      toggleListCollapse(btn.closest(".list-item"));
-    }, true);
-    document.addEventListener("selectionchange", scheduleNoteCursor);
+    bindListCollapseEvents();
+    bindNavigationEvents();
     on("view:refresh", () => {
       ensureListCollapseControls();
       applyBookmarkMarks();
@@ -27437,11 +27553,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     sortRows: () => sortRows,
     tableEnhance: () => tableEnhance
   });
+
+  // src/modules/features/table-enhance.js
   var MODAL_ID = "p1b-table-modal";
   var CTX_ID = "p1b-table-ctx";
   var tableState = { block: null, headers: [], rows: [], query: "", sortCol: -1, sortDir: "asc", page: 1, pageSize: 10 };
   var ctxBlock = null;
-  var zoomTimers = /* @__PURE__ */ new WeakMap();
   function isReadOnly() {
     return !!(State.view && State.view.readOnly);
   }
@@ -27459,36 +27576,35 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     return node2 && node2.closest ? node2.closest(".table-block") : null;
   }
   function ensureTableModal() {
-    let mask = $("#" + MODAL_ID);
-    if (mask) return mask;
-    mask = document.createElement("div");
-    mask.className = "modal-mask p1b-ui";
-    mask.id = MODAL_ID;
-    mask.innerHTML = '<div class="modal p1b-table-modal" role="dialog" aria-modal="true" aria-label="表格增强"><div class="modal-head">表格增强</div><div class="modal-body"><div class="p1b-table-bar"><input id="p1b-table-search" class="p1b-table-search" type="search" placeholder="过滤表格内容…" autocomplete="off"><select id="p1b-table-size" class="p1b-table-size" aria-label="每页行数"><option value="5">每页 5 行</option><option value="10" selected>每页 10 行</option><option value="20">每页 20 行</option><option value="50">每页 50 行</option></select></div><div id="p1b-table-view" class="p1b-table-view"></div><div class="p1b-table-foot-bar"><span id="p1b-table-status" class="p1b-table-status"></span><span class="p1b-table-pager"><button type="button" class="btn" id="p1b-table-prev">上一页</button><button type="button" class="btn" id="p1b-table-next">下一页</button></span></div></div><div class="modal-foot"><button class="btn" id="p1b-table-apply" type="button">按当前排序写回</button><button class="btn" data-p1b-table-close type="button">关闭</button></div></div>';
-    document.body.appendChild(mask);
-    mask.addEventListener("click", (e) => {
-      if (e.target === mask || e.target.closest("[data-p1b-table-close]")) closeTableEnhance();
+    return ensureModal({
+      id: MODAL_ID,
+      className: "modal-mask p1b-ui",
+      html: '<div class="modal p1b-table-modal" role="dialog" aria-modal="true" aria-label="表格增强"><div class="modal-head">表格增强</div><div class="modal-body"><div class="p1b-table-bar"><input id="p1b-table-search" class="p1b-table-search" type="search" placeholder="过滤表格内容…" autocomplete="off"><select id="p1b-table-size" class="p1b-table-size" aria-label="每页行数"><option value="5">每页 5 行</option><option value="10" selected>每页 10 行</option><option value="20">每页 20 行</option><option value="50">每页 50 行</option></select></div><div id="p1b-table-view" class="p1b-table-view"></div><div class="p1b-table-foot-bar"><span id="p1b-table-status" class="p1b-table-status"></span><span class="p1b-table-pager"><button type="button" class="btn" id="p1b-table-prev">上一页</button><button type="button" class="btn" id="p1b-table-next">下一页</button></span></div></div><div class="modal-foot"><button class="btn" id="p1b-table-apply" type="button">按当前排序写回</button><button class="btn" data-p1b-table-close type="button">关闭</button></div></div>',
+      onMount(mask) {
+        mask.addEventListener("click", (e) => {
+          if (e.target === mask || e.target.closest("[data-p1b-table-close]")) closeTableEnhance();
+        });
+        $("#p1b-table-search", mask).addEventListener("input", (e) => {
+          tableState.query = e.target.value;
+          tableState.page = 1;
+          renderTableEnhance();
+        });
+        $("#p1b-table-size", mask).addEventListener("change", (e) => {
+          tableState.pageSize = Number(e.target.value) || 10;
+          tableState.page = 1;
+          renderTableEnhance();
+        });
+        $("#p1b-table-prev", mask).addEventListener("click", () => {
+          tableState.page = Math.max(1, tableState.page - 1);
+          renderTableEnhance();
+        });
+        $("#p1b-table-next", mask).addEventListener("click", () => {
+          tableState.page += 1;
+          renderTableEnhance();
+        });
+        $("#p1b-table-apply", mask).addEventListener("click", applyTableSort);
+      }
     });
-    $("#p1b-table-search", mask).addEventListener("input", (e) => {
-      tableState.query = e.target.value;
-      tableState.page = 1;
-      renderTableEnhance();
-    });
-    $("#p1b-table-size", mask).addEventListener("change", (e) => {
-      tableState.pageSize = Number(e.target.value) || 10;
-      tableState.page = 1;
-      renderTableEnhance();
-    });
-    $("#p1b-table-prev", mask).addEventListener("click", () => {
-      tableState.page = Math.max(1, tableState.page - 1);
-      renderTableEnhance();
-    });
-    $("#p1b-table-next", mask).addEventListener("click", () => {
-      tableState.page += 1;
-      renderTableEnhance();
-    });
-    $("#p1b-table-apply", mask).addEventListener("click", applyTableSort);
-    return mask;
   }
   function visibleRows() {
     const filtered = filterRows(tableState.rows, tableState.query);
@@ -27556,11 +27672,11 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const apply = $("#p1b-table-apply", mask);
     apply.disabled = isReadOnly();
     apply.title = isReadOnly() ? "只读模式下不能写回" : "";
-    mask.classList.add("show");
+    openModal(mask);
     return true;
   }
   function closeTableEnhance() {
-    $("#" + MODAL_ID)?.classList.remove("show");
+    closeModal2(MODAL_ID);
   }
   function tableEnhance() {
     return openTableEnhance(activeTableBlock());
@@ -27704,17 +27820,29 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     window.addEventListener("resize", hideTableCtx);
     window.addEventListener("scroll", hideTableCtx, true);
   }
+  function registerTableEnhanceCommands() {
+    cmd("tableEnhance", "表格增强…", "Ctrl+Alt+T", tableEnhance);
+  }
+
+  // src/modules/features/image-resize.js
+  var zoomTimers = /* @__PURE__ */ new WeakMap();
+  function nextImageZoom(current, deltaY) {
+    const factor = deltaY < 0 ? 1.1 : 1 / 1.1;
+    return Math.max(0.25, Math.min(4, Math.round(current * factor * 20) / 20));
+  }
+  function isReadOnly2() {
+    return !!(State.view && State.view.readOnly);
+  }
   function bindImageResize() {
     editorHost.addEventListener("wheel", (e) => {
-      if (isReadOnly()) return;
+      if (isReadOnly2()) return;
       const img = e.target.closest && e.target.closest(".md-img img");
       if (!img || !e.altKey) return;
       e.preventDefault();
       const wrap = img.closest(".md-img");
       if (!wrap) return;
       const current = getImgZoom(wrap);
-      const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
-      const next = Math.max(0.25, Math.min(4, Math.round(current * factor * 20) / 20));
+      const next = nextImageZoom(current, e.deltaY);
       setImgZoom(wrap, next, { silent: true });
       let badge = $(".p1b-zoom-badge", wrap);
       if (!badge) {
@@ -27737,13 +27865,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }, 320));
     }, { passive: false });
   }
-  function registerCommands3() {
-    cmd("tableEnhance", "表格增强…", "Ctrl+Alt+T", tableEnhance);
+
+  // src/modules/p1b.js
+  function bootstrapP1B() {
+    registerTableEnhanceCommands();
     for (const c of Cmds) if (c._hot == null) c._hot = parseHot(c.hot);
     setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
-  }
-  function bootstrapP1B() {
-    registerCommands3();
     bindTableContextMenu();
     bindImageResize();
   }
@@ -27785,22 +27912,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     return Math.round(clamped * 4) / 4;
   }
 
-  // src/modules/p1c.js
+  // src/modules/features/code-fence.js
   function codeOf(block2) {
     return $("code", block2);
-  }
-  function diagramOf(block2) {
-    return $(".mermaid-svg svg", block2);
-  }
-  var diagramPan = null;
-  var diagramPinch = null;
-  var diagramPointers = /* @__PURE__ */ new Map();
-  function resetDiagramGestures() {
-    if (diagramPan && diagramPan.view) diagramPan.view.classList.remove("p1c-diagram-panning");
-    $$(".mermaid-view.p1c-diagram-panning").forEach((view2) => view2.classList.remove("p1c-diagram-panning"));
-    diagramPan = null;
-    diagramPinch = null;
-    diagramPointers.clear();
   }
   function setPressed(button, on2) {
     if (!button) return;
@@ -27933,8 +28047,53 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       formatCodeBlock(block2);
     }
   }
+  function decorateCodeFences(root = editorHost) {
+    if (!root || !root.querySelectorAll) return;
+    $$(".codeblock", root).forEach(addCodeTools);
+  }
+  function bindCodeEvents() {
+    editorHost.addEventListener("input", (e) => {
+      const block2 = e.target && e.target.closest && e.target.closest(".codeblock");
+      if (block2) scheduleLineGutter(block2);
+    });
+    editorHost.addEventListener("click", (e) => {
+      const button = e.target.closest && e.target.closest("[data-p1c-code]");
+      if (!button) return;
+      const block2 = button.closest(".codeblock");
+      if (!block2) return;
+      e.preventDefault();
+      handleCodeAction(block2, button.dataset.p1cCode);
+    });
+    editorHost.addEventListener("me:code-rerendered", (e) => {
+      const block2 = e.target.closest && e.target.closest(".codeblock");
+      if (block2) applyCodePrefs(block2);
+    });
+  }
+
+  // src/modules/features/diagram.js
+  function diagramOf(block2) {
+    return $(".mermaid-svg svg", block2);
+  }
+  function setPressed2(button, on2) {
+    if (!button) return;
+    button.classList.toggle("on", on2);
+    button.setAttribute("aria-pressed", String(on2));
+  }
+  var diagramPan = null;
+  var diagramPinch = null;
+  var diagramPointers = /* @__PURE__ */ new Map();
+  function resetDiagramGestures() {
+    if (diagramPan && diagramPan.view) diagramPan.view.classList.remove("p1c-diagram-panning");
+    $$(".mermaid-view.p1c-diagram-panning").forEach((view2) => view2.classList.remove("p1c-diagram-panning"));
+    diagramPan = null;
+    diagramPinch = null;
+    diagramPointers.clear();
+  }
   function diagramZoom(block2) {
     return clampDiagramZoom(block2.dataset.p1cZoom || 1);
+  }
+  function nextDiagramZoom(current, delta) {
+    return clampDiagramZoom(current + delta);
   }
   function diagramBaseWidth(block2, svg) {
     if (!block2._p1cBaseWidth) {
@@ -27968,7 +28127,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (!tools) return;
     const label = $('[data-p1c-diagram="reset"]', tools);
     if (label) label.textContent = Math.round(diagramZoom(block2) * 100) + "%";
-    setPressed($('[data-p1c-diagram="fit"]', tools), block2.classList.contains("p1c-diagram-full"));
+    setPressed2($('[data-p1c-diagram="fit"]', tools), block2.classList.contains("p1c-diagram-full"));
     const fit = $('[data-p1c-diagram="fit"]', tools);
     if (fit) {
       const full = block2.classList.contains("p1c-diagram-full");
@@ -28024,43 +28183,16 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
   function handleDiagramAction(block2, action) {
     const zoom = diagramZoom(block2);
-    if (action === "in") setDiagramZoom(block2, zoom + 0.25);
-    else if (action === "out") setDiagramZoom(block2, zoom - 0.25);
+    if (action === "in") setDiagramZoom(block2, nextDiagramZoom(zoom, 0.25));
+    else if (action === "out") setDiagramZoom(block2, nextDiagramZoom(zoom, -0.25));
     else if (action === "reset") setDiagramZoom(block2, 1);
     else if (action === "fit") toggleDiagramFullscreen(block2);
     else if (action === "export") exportFenceSvg(block2);
     else if (action === "retry") retryDiagram(block2);
   }
-  function decorateP1C(root = editorHost) {
+  function decorateDiagrams(root = editorHost) {
     if (!root || !root.querySelectorAll) return;
-    $$(".codeblock", root).forEach(addCodeTools);
     $$(".mermaid-block", root).forEach(addDiagramTools);
-  }
-  var decorateFrame = 0;
-  function scheduleDecorate() {
-    if (decorateFrame) return;
-    decorateFrame = requestAnimationFrame(() => {
-      decorateFrame = 0;
-      decorateP1C();
-    });
-  }
-  function bindCodeEvents() {
-    editorHost.addEventListener("input", (e) => {
-      const block2 = e.target && e.target.closest && e.target.closest(".codeblock");
-      if (block2) scheduleLineGutter(block2);
-    });
-    editorHost.addEventListener("click", (e) => {
-      const button = e.target.closest && e.target.closest("[data-p1c-code]");
-      if (!button) return;
-      const block2 = button.closest(".codeblock");
-      if (!block2) return;
-      e.preventDefault();
-      handleCodeAction(block2, button.dataset.p1cCode);
-    });
-    editorHost.addEventListener("me:code-rerendered", (e) => {
-      const block2 = e.target.closest && e.target.closest(".codeblock");
-      if (block2) applyCodePrefs(block2);
-    });
   }
   function bindDiagramEvents() {
     editorHost.addEventListener("click", (e) => {
@@ -28089,10 +28221,10 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         closeDiagramFullscreen();
       } else if (e.key === "+" || e.key === "=") {
         e.preventDefault();
-        setDiagramZoom(block2, diagramZoom(block2) + 0.25);
+        setDiagramZoom(block2, nextDiagramZoom(diagramZoom(block2), 0.25));
       } else if (e.key === "-" || e.key === "_") {
         e.preventDefault();
-        setDiagramZoom(block2, diagramZoom(block2) - 0.25);
+        setDiagramZoom(block2, nextDiagramZoom(diagramZoom(block2), -0.25));
       } else if (e.key === "0") {
         e.preventDefault();
         setDiagramZoom(block2, 1);
@@ -28172,7 +28304,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       const block2 = view2.closest(".mermaid-block");
       if (!block2 || !block2.classList.contains("p1c-diagram-full") || !e.deltaY) return;
       e.preventDefault();
-      setDiagramZoom(block2, diagramZoom(block2) + (e.deltaY < 0 ? 0.25 : -0.25));
+      setDiagramZoom(block2, nextDiagramZoom(diagramZoom(block2), e.deltaY < 0 ? 0.25 : -0.25));
     }, { passive: false });
     editorHost.addEventListener("dblclick", (e) => {
       const view2 = e.target.closest && e.target.closest(".mermaid-view");
@@ -28181,6 +28313,21 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       if (!block2 || !block2.classList.contains("p1c-diagram-full")) return;
       e.preventDefault();
       setDiagramZoom(block2, 1);
+    });
+  }
+
+  // src/modules/p1c.js
+  function decorateP1C(root = editorHost) {
+    if (!root || !root.querySelectorAll) return;
+    decorateCodeFences(root);
+    decorateDiagrams(root);
+  }
+  var decorateFrame = 0;
+  function scheduleDecorate() {
+    if (decorateFrame) return;
+    decorateFrame = requestAnimationFrame(() => {
+      decorateFrame = 0;
+      decorateP1C();
     });
   }
   function bootstrapP1C() {
@@ -28220,48 +28367,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     scanResources: () => scanResources
   });
 
-  // src/modules/ui/modal.js
-  function ensureModal({ id, className = "modal-mask", html = "", onMount = null }) {
-    if (!id) throw new Error("modal id required");
-    let mask = document.getElementById(id);
-    if (mask) return mask;
-    mask = document.createElement("div");
-    mask.className = className;
-    mask.id = id;
-    mask.innerHTML = html;
-    document.body.appendChild(mask);
-    if (typeof onMount === "function") onMount(mask);
-    return mask;
-  }
-  function resolveModal(target) {
-    return typeof target === "string" ? document.getElementById(target) : target;
-  }
-  function openModal(target, options = {}) {
-    const mask = resolveModal(target);
-    if (!mask) return null;
-    mask.classList.add("show");
-    if (options.focusSelector) focusFirst(mask, options.focusSelector);
-    return mask;
-  }
-  function closeModal2(target) {
-    const mask = resolveModal(target);
-    if (!mask) return null;
-    mask.classList.remove("show");
-    return mask;
-  }
-  function focusFirst(container, selector = "button,input,select,textarea,[tabindex]") {
-    if (!container || typeof container.querySelector !== "function") return null;
-    const el = container.querySelector(selector);
-    if (el && typeof el.focus === "function") el.focus();
-    return el || null;
-  }
-
-  // src/modules/p1d.js
-  var MODAL_ID2 = "p1d-resource-modal";
+  // src/modules/features/resource-scan.js
   var ASSET_RE = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif)$/i;
   var FILE_LIMIT = 600;
-  var lastScan = { files: [], unreferenced: [], missing: [], referenced: [] };
-  var scanGeneration = 0;
   function docDirParts() {
     return String(State.currentPath || "").split("/").filter(Boolean).slice(0, -1);
   }
@@ -28340,6 +28448,19 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (v < 1024 * 1024) return (v / 1024).toFixed(1) + " KB";
     return (v / 1024 / 1024).toFixed(1) + " MB";
   }
+  async function scanResources() {
+    const refs = extractImageRefs(serialize());
+    const out = [];
+    const dir = await assetDirHandle();
+    if (dir) await walkAssets(dir, assetParts(), out);
+    const classified = classifyResources(refs, out);
+    return { files: out, refs, ...classified };
+  }
+
+  // src/modules/features/resource-manager.js
+  var MODAL_ID2 = "p1d-resource-modal";
+  var lastScan = { files: [], unreferenced: [], missing: [], referenced: [] };
+  var scanGeneration = 0;
   function ensureResourceModal() {
     return ensureModal({
       id: MODAL_ID2,
@@ -28363,15 +28484,6 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }
     });
   }
-  async function scanResources() {
-    const refs = extractImageRefs(serialize());
-    const out = [];
-    const dir = await assetDirHandle();
-    if (dir) await walkAssets(dir, assetParts(), out);
-    const classified = classifyResources(refs, out);
-    lastScan = { files: out, refs, ...classified };
-    return lastScan;
-  }
   function renderRows(title, rows, kind) {
     if (!rows.length) return "";
     return '<div class="p1d-resource-section"><h4>' + title + " <span>" + rows.length + "</span></h4>" + rows.map((item, i2) => {
@@ -28394,6 +28506,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       body.innerHTML = '<div class="p1d-resource-empty">扫描失败：' + escapeHtml(e.message || e) + "</div>";
       return;
     }
+    lastScan = scan;
     if (generation !== scanGeneration) return;
     if (summary) summary.innerHTML = "<span>文档引用 <b>" + scan.refs.length + "</b></span><span>资源文件 <b>" + scan.files.length + '</b></span><span class="warn">未引用 <b>' + scan.unreferenced.length + '</b></span><span class="' + (scan.missing.length ? "warn" : "") + '">缺失 <b>' + scan.missing.length + "</b></span>";
     const blocks = [];
@@ -28438,9 +28551,14 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     renderResourceManager();
     return true;
   }
-  function bootstrapP1D() {
+  function registerResourceManagerCommands() {
     const resourceCmd = cmd("resourceManager", "资源管理器…", "Ctrl+Alt+R", openResourceManager);
     resourceCmd._hot = parseHot(resourceCmd.hot);
+  }
+
+  // src/modules/p1d.js
+  function bootstrapP1D() {
+    registerResourceManagerCommands();
     setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
     buildMenus();
   }
@@ -28454,21 +28572,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     toggleSidebarAllFiles: () => toggleSidebarAllFiles,
     toggleStaticMarkers: () => toggleStaticMarkers
   });
-  function sidebarSettings() {
-    if (!State.settings.sidebar) State.settings.sidebar = { allFiles: false };
-    return State.settings.sidebar;
-  }
-  function setSidebarAllFiles(on2) {
-    const value = !!on2;
-    sidebarSettings().allFiles = value;
-    saveSettings();
-    if (State.workspaceRoot) refreshFileTree();
-    toast(value ? "文件树已显示所有文件" : "文件树仅显示 Markdown");
-    return value;
-  }
-  function toggleSidebarAllFiles() {
-    return setSidebarAllFiles(!sidebarSettings().allFiles);
-  }
+
+  // src/modules/features/static-markers.js
   function applyStaticMarkers(on2) {
     State.view.staticMarkers = !!on2;
     if (State.settings.markdown) State.settings.markdown.staticMarkers = !!on2;
@@ -28484,11 +28589,40 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function toggleStaticMarkers() {
     return setStaticMarkers(!State.view.staticMarkers);
   }
-  function bootstrapP1E() {
+  function registerStaticMarkerCommands() {
+    return cmd("staticMarkers", "显示 Markdown 标记", "", toggleStaticMarkers);
+  }
+  function initStaticMarkers() {
     applyStaticMarkers(!!(State.settings.markdown && State.settings.markdown.staticMarkers));
+  }
+
+  // src/modules/features/sidebar-files.js
+  function sidebarSettings() {
+    if (!State.settings.sidebar) State.settings.sidebar = { allFiles: false };
+    return State.settings.sidebar;
+  }
+  function setSidebarAllFiles(on2) {
+    const value = !!on2;
+    sidebarSettings().allFiles = value;
+    saveSettings();
+    if (State.workspaceRoot) refreshFileTree();
+    toast(value ? "文件树已显示所有文件" : "文件树仅显示 Markdown");
+    return value;
+  }
+  function toggleSidebarAllFiles() {
+    return setSidebarAllFiles(!sidebarSettings().allFiles);
+  }
+  function registerSidebarFilesCommand() {
     const sidebar = cmd("sidebarAllFiles", "文件树：显示所有文件", "", toggleSidebarAllFiles);
     sidebar.palette = false;
-    const markers = cmd("staticMarkers", "显示 Markdown 标记", "", toggleStaticMarkers);
+    return sidebar;
+  }
+
+  // src/modules/p1e.js
+  function bootstrapP1E() {
+    initStaticMarkers();
+    const sidebar = registerSidebarFilesCommand();
+    const markers = registerStaticMarkerCommands();
     sidebar._hot = parseHot(sidebar.hot);
     markers._hot = parseHot(markers.hot);
     setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
@@ -28500,7 +28634,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   __export(p1g_exports, {
     TEXT_STYLE_OPS: () => TEXT_STYLE_OPS,
     addFenceLanguage: () => addFenceLanguage,
-    bootstrapP1G: () => bootstrapP1G,
+    bootstrapP1G: () => bootstrapEasyModify,
     changeHeadingLevels: () => changeHeadingLevels,
     easyCopyPath: () => easyCopyPath,
     easyFillFenceLanguage: () => easyFillFenceLanguage,
@@ -28678,9 +28812,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }[op] || "文字样式";
   }
 
-  // src/modules/p1g.js
+  // src/modules/features/easy-modify-ui.js
   var registered = false;
-  var easyModalBound = false;
   function selectionInEditor() {
     const sel = window.getSelection();
     if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
@@ -28765,35 +28898,31 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       return false;
     }
   }
+  function ensureEasyModal() {
+    return ensureModal({
+      id: "easy-modify-modal",
+      html: '<div class="modal easy-modify-modal"><div class="modal-head">快速修改</div><div class="modal-body"><div class="easy-section"><div class="easy-title">标题层级</div><div class="easy-row"><button class="btn" data-easy="heading-up">全部提升</button><button class="btn" data-easy="heading-down">全部降低</button><span class="easy-hint">H6 再降低会变成正文</span></div></div><div class="easy-section"><div class="easy-title">代码块语言</div><div class="easy-row"><input id="easy-fence-target" class="inp" value="javascript" placeholder="目标语言"><button class="btn" data-easy="fence-fill">补全空语言</button></div><div class="easy-row"><input id="easy-fence-source" class="inp" placeholder="原语言（可空）"><button class="btn" data-easy="fence-replace">替换语言</button></div></div><div class="easy-section"><div class="easy-title">当前块</div><div class="easy-row"><button class="btn" data-easy="unwrap">解包外层</button><button class="btn" data-easy="copy-path">复制标题路径</button></div></div></div><div class="modal-foot"><button class="btn" data-easy="close">关闭</button></div></div>',
+      onMount(mask) {
+        mask.addEventListener("click", async (e) => {
+          if (e.target === mask || e.target.closest('[data-easy="close"]')) {
+            closeModal2(mask);
+            return;
+          }
+          const action = e.target.closest("[data-easy]")?.dataset.easy;
+          if (!action) return;
+          if (action === "heading-up") easyHeadingUp();
+          else if (action === "heading-down") easyHeadingDown();
+          else if (action === "fence-fill") easyFillFenceLanguage($("#easy-fence-target")?.value);
+          else if (action === "fence-replace") easyReplaceFenceLanguage($("#easy-fence-source")?.value, $("#easy-fence-target")?.value);
+          else if (action === "unwrap") easyUnwrapBlock();
+          else if (action === "copy-path") await easyCopyPath();
+        });
+      }
+    });
+  }
   function openEasyModify() {
     ensureEasyModal();
-    const mask = $("#easy-modify-modal");
-    if (mask) mask.classList.add("show");
-  }
-  function ensureEasyModal() {
-    if ($("#easy-modify-modal")) return;
-    const mask = document.createElement("div");
-    mask.className = "modal-mask";
-    mask.id = "easy-modify-modal";
-    mask.innerHTML = '<div class="modal easy-modify-modal"><div class="modal-head">快速修改</div><div class="modal-body"><div class="easy-section"><div class="easy-title">标题层级</div><div class="easy-row"><button class="btn" data-easy="heading-up">全部提升</button><button class="btn" data-easy="heading-down">全部降低</button><span class="easy-hint">H6 再降低会变成正文</span></div></div><div class="easy-section"><div class="easy-title">代码块语言</div><div class="easy-row"><input id="easy-fence-target" class="inp" value="javascript" placeholder="目标语言"><button class="btn" data-easy="fence-fill">补全空语言</button></div><div class="easy-row"><input id="easy-fence-source" class="inp" placeholder="原语言（可空）"><button class="btn" data-easy="fence-replace">替换语言</button></div></div><div class="easy-section"><div class="easy-title">当前块</div><div class="easy-row"><button class="btn" data-easy="unwrap">解包外层</button><button class="btn" data-easy="copy-path">复制标题路径</button></div></div></div><div class="modal-foot"><button class="btn" data-easy="close">关闭</button></div></div>';
-    document.body.appendChild(mask);
-    if (!easyModalBound) {
-      easyModalBound = true;
-      mask.addEventListener("click", async (e) => {
-        if (e.target === mask || e.target.closest('[data-easy="close"]')) {
-          mask.classList.remove("show");
-          return;
-        }
-        const action = e.target.closest("[data-easy]")?.dataset.easy;
-        if (!action) return;
-        if (action === "heading-up") easyHeadingUp();
-        else if (action === "heading-down") easyHeadingDown();
-        else if (action === "fence-fill") easyFillFenceLanguage($("#easy-fence-target")?.value);
-        else if (action === "fence-replace") easyReplaceFenceLanguage($("#easy-fence-source")?.value, $("#easy-fence-target")?.value);
-        else if (action === "unwrap") easyUnwrapBlock();
-        else if (action === "copy-path") await easyCopyPath();
-      });
-    }
+    openModal("easy-modify-modal");
   }
   function styledSpanFor(node2, root) {
     let el = node2 && node2.nodeType === 3 ? node2.parentElement : node2;
@@ -28937,23 +29066,26 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }
     });
   }
-  function bootstrapP1G() {
-    if (!registered) {
-      registered = true;
-      registerCommand("easyModify", "快速修改…", openEasyModify);
-      registerCommand("easyHeadingUp", "快速修改：全部标题提升", easyHeadingUp);
-      registerCommand("easyHeadingDown", "快速修改：全部标题降低", easyHeadingDown);
-      registerCommand("easyUnwrapBlock", "快速修改：解包当前块", easyUnwrapBlock);
-      registerCommand("easyCopyPath", "快速修改：复制标题路径", easyCopyPath);
-      registerCommand("styleSuper", "文字样式：上标", () => stylizeSelection("superscript"));
-      registerCommand("styleSub", "文字样式：下标", () => stylizeSelection("subscript"));
-      registerCommand("styleFontUp", "文字样式：增大字号", () => stylizeSelection("font-up"));
-      registerCommand("styleFontDown", "文字样式：减小字号", () => stylizeSelection("font-down"));
-      registerCommand("styleSpacingUp", "文字样式：增大字距", () => stylizeSelection("spacing-up"));
-      registerCommand("styleSpacingDown", "文字样式：减小字距", () => stylizeSelection("spacing-down"));
-      registerCommand("styleClear", "文字样式：清除样式", () => stylizeSelection("clear"));
-      registerContextItems();
-    }
+  function registerEasyModifyCommands() {
+    if (registered) return false;
+    registered = true;
+    registerCommand("easyModify", "快速修改…", openEasyModify);
+    registerCommand("easyHeadingUp", "快速修改：全部标题提升", easyHeadingUp);
+    registerCommand("easyHeadingDown", "快速修改：全部标题降低", easyHeadingDown);
+    registerCommand("easyUnwrapBlock", "快速修改：解包当前块", easyUnwrapBlock);
+    registerCommand("easyCopyPath", "快速修改：复制标题路径", easyCopyPath);
+    registerCommand("styleSuper", "文字样式：上标", () => stylizeSelection("superscript"));
+    registerCommand("styleSub", "文字样式：下标", () => stylizeSelection("subscript"));
+    registerCommand("styleFontUp", "文字样式：增大字号", () => stylizeSelection("font-up"));
+    registerCommand("styleFontDown", "文字样式：减小字号", () => stylizeSelection("font-down"));
+    registerCommand("styleSpacingUp", "文字样式：增大字距", () => stylizeSelection("spacing-up"));
+    registerCommand("styleSpacingDown", "文字样式：减小字距", () => stylizeSelection("spacing-down"));
+    registerCommand("styleClear", "文字样式：清除样式", () => stylizeSelection("clear"));
+    registerContextItems();
+    return true;
+  }
+  function bootstrapEasyModify() {
+    registerEasyModifyCommands();
     setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
     ensureEasyModal();
     buildMenus();
@@ -28963,13 +29095,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   var p1h_exports = {};
   __export(p1h_exports, {
     applyFormatStyle: () => applyFormatStyle,
-    bootstrapP1H: () => bootstrapP1H,
+    bootstrapP1H: () => bootstrapFormatEnhance,
     easyConvertEol: () => easyConvertEol,
     easyRenumberFootnotes: () => easyRenumberFootnotes,
     moveTableColumn: () => moveTableColumn,
     moveTableRow: () => moveTableRow,
     openFormatEnhance: () => openFormatEnhance
   });
+
+  // src/modules/features/format-enhance.js
   var registered2 = false;
   var CURRENT_OPTIONS = { canonical: true };
   function currentMarkdown2() {
@@ -29094,8 +29228,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     item._hot = null;
     return item;
   }
-  function bootstrapCommands() {
-    if (registered2) return;
+  function bootstrapFormatEnhanceCommands() {
+    if (registered2) return false;
     registered2 = true;
     registerCommand2("formatEnhance", "格式增强…", openFormatEnhance);
     registerCommand2("easyEolLf", "格式增强：转为 LF", () => easyConvertEol("lf"));
@@ -29116,9 +29250,10 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         { id: "p1h-table-col-right", label: "右移当前列", contexts: ["table"], order: 33, icon: "→", run: () => moveTableColumn(1) }
       ]
     });
+    return true;
   }
-  function bootstrapP1H() {
-    bootstrapCommands();
+  function bootstrapFormatEnhance() {
+    bootstrapFormatEnhanceCommands();
     setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
     ensureFormatModal();
     const eolBtn = $("#st-eol");
@@ -31308,8 +31443,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   bootstrapP1C();
   bootstrapP1D();
   bootstrapP1E();
-  bootstrapP1G();
-  bootstrapP1H();
+  bootstrapEasyModify();
+  bootstrapFormatEnhance();
   bootstrapPluginSelfCheck();
   bootstrap_io();
   bootstrapTabs();
