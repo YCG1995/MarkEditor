@@ -1,0 +1,184 @@
+/* P1-H 格式增强：换行符、脚注重编号、表格行列移动与格式增强弹窗/菜单接线。 */
+import { $, sourceArea, State, toast, markDirty, saveSettings, updateFileStatus } from '../core.js';
+import { cmd, Cmds, setCmdMap } from '../commands/registry.js';
+import { buildMenus } from '../commands/menus.js';
+import { activeCell } from '../table-dom.js';
+import { activeDoc } from '../doc-model.js';
+import { moveTableRowElement, moveTableColumnElement } from '../table-move.js';
+import { invalidateBlockMd } from '../serialize.js';
+import { commitHistory } from '../history.js';
+import { saveDraft } from '../io/drafts.js';
+import { convertLineEndings, lineEndingName, renumberFootnotes } from '../easy-modify.js';
+import { currentMarkdown as gatewayCurrentMarkdown, commitMarkdown as gatewayCommitMarkdown } from './markdown-gateway.js';
+import { stylizeSelection } from './easy-modify-ui.js';
+import { registerMenuPlugin } from '../menu-registry.js';
+import { ensureModal, openModal, closeModal } from '../ui/modal.js';
+
+let registered = false;
+const CURRENT_OPTIONS = { canonical: true };
+
+function currentMarkdown() {
+  return gatewayCurrentMarkdown(CURRENT_OPTIONS);
+}
+function commitMarkdown(next, label) {
+  return gatewayCommitMarkdown(next, label, CURRENT_OPTIONS);
+}
+
+export function easyConvertEol(mode) {
+  const target = String(mode).toLowerCase() === 'crlf' ? 'crlf' : 'lf';
+  if (!State.settings.markdown) State.settings.markdown = {};
+  const current = State.eol || State.settings.markdown.eol || 'lf';
+  if (current === target) {
+    toast('已经是 ' + (target === 'crlf' ? 'CRLF' : 'LF') + ' 换行');
+    return false;
+  }
+  // 换行符属于文档态：只影响当前标签；settings 里的值仅作为新文档默认值。
+  State.eol = target;
+  const doc = activeDoc();
+  if (doc) doc.eol = target;
+  State.settings.markdown.eol = target;
+  saveSettings();
+  if (State.sourceMode) {
+    const pos = sourceArea.selectionStart;
+    sourceArea.value = convertLineEndings(sourceArea.value, target);
+    const end = Math.min(sourceArea.value.length, pos);
+    sourceArea.setSelectionRange(end, end);
+  }
+  markDirty();
+  saveDraft();
+  commitHistory('struct');
+  updateFileStatus();
+  toast('已转为 ' + (target === 'crlf' ? 'CRLF' : 'LF') + ' 换行');
+  return true;
+}
+
+export function easyRenumberFootnotes() {
+  const next = renumberFootnotes(currentMarkdown());
+  return commitMarkdown(next, '重编号脚注');
+}
+
+function afterTableMove(block, label) {
+  invalidateBlockMd(block);
+  markDirty();
+  saveDraft();
+  commitHistory('struct');
+  toast('已' + label);
+  return true;
+}
+export function moveTableRow(delta) {
+  const cell = activeCell();
+  if (!cell) { toast('请先把光标放到表格单元格'); return false; }
+  const res = moveTableRowElement(cell.parentElement, delta);
+  if (!res.ok) {
+    toast(res.reason === 'header' ? '表头行不能移动' : (res.reason === 'first' ? '已经是第一行' : '已经是最后一行'));
+    return false;
+  }
+  return afterTableMove(cell.closest('.table-block'), delta < 0 ? '上移当前行' : '下移当前行');
+}
+export function moveTableColumn(delta) {
+  const cell = activeCell();
+  if (!cell) { toast('请先把光标放到表格单元格'); return false; }
+  const res = moveTableColumnElement(cell, delta);
+  if (!res.ok) {
+    toast(res.reason === 'first' ? '已经是第一列' : (res.reason === 'last' ? '已经是最后一列' : '没有找到表格列'));
+    return false;
+  }
+  return afterTableMove(cell.closest('.table-block'), delta < 0 ? '左移当前列' : '右移当前列');
+}
+
+function styleValue(id, fallback) {
+  const el = $('#' + id);
+  if (!el) return fallback;
+  const value = String(el.value || '').trim();
+  return value || fallback;
+}
+export function applyFormatStyle(op, value) {
+  return stylizeSelection(op, value);
+}
+
+function ensureFormatModal() {
+  return ensureModal({
+    id: 'p1h-format-modal',
+    html: '<div class="modal easy-modify-modal"><div class="modal-head">格式增强</div><div class="modal-body">' +
+      '<div class="easy-section"><div class="easy-title">换行符 <span id="p1h-eol-current" class="easy-hint"></span></div><div class="easy-row"><button class="btn" data-p1h="eol-lf">转为 LF</button><button class="btn" data-p1h="eol-crlf">转为 CRLF</button></div></div>' +
+      '<div class="easy-section"><div class="easy-title">脚注</div><div class="easy-row"><button class="btn" data-p1h="footnote">按首次引用重编号</button><span class="easy-hint">按首次引用编号并重排定义块</span></div></div>' +
+      '<div class="easy-section"><div class="easy-title">文字颜色</div><div class="easy-row"><input id="p1h-color-picker" class="inp" type="color" value="#d93025"><input id="p1h-color" class="inp" value="#d93025" placeholder="#d93025 或 rgb(...)"><button class="btn" data-p1h="color">应用颜色</button></div></div>' +
+      '<div class="easy-section"><div class="easy-title">背景色</div><div class="easy-row"><input id="p1h-bg-picker" class="inp" type="color" value="#fff3bf"><input id="p1h-bg" class="inp" value="#fff3bf" placeholder="#fff3bf 或 rgba(...)"><button class="btn" data-p1h="background">应用背景</button></div></div>' +
+      '<div class="easy-section"><div class="easy-title">字体族</div><div class="easy-row"><input id="p1h-font" class="inp" value="&quot;Microsoft YaHei&quot;, sans-serif" placeholder="字体族，如 serif"><button class="btn" data-p1h="font-family">应用字体</button></div></div>' +
+      '</div><div class="modal-foot"><button class="btn" data-p1h="close">关闭</button></div></div>',
+    onMount(mask) {
+      mask.addEventListener('click', e => {
+        if (e.target === mask || e.target.closest('[data-p1h="close"]')) { closeModal(mask); return; }
+        const action = e.target.closest('[data-p1h]')?.dataset.p1h;
+        if (!action) return;
+        if (action === 'eol-lf') easyConvertEol('lf');
+        else if (action === 'eol-crlf') easyConvertEol('crlf');
+        else if (action === 'footnote') easyRenumberFootnotes();
+        else if (action === 'color') applyFormatStyle('color', styleValue('p1h-color', styleValue('p1h-color-picker', '#d93025')));
+        else if (action === 'background') applyFormatStyle('background', styleValue('p1h-bg', styleValue('p1h-bg-picker', '#fff3bf')));
+        else if (action === 'font-family') applyFormatStyle('font-family', styleValue('p1h-font', 'serif'));
+        refreshEolLabel();
+      });
+      [['p1h-color-picker', 'p1h-color'], ['p1h-bg-picker', 'p1h-bg']].forEach(([pickerId, textId]) => {
+        const picker = $('#' + pickerId), text = $('#' + textId);
+        if (picker && text) picker.addEventListener('input', () => { text.value = picker.value; });
+      });
+    },
+  });
+}
+
+function refreshEolLabel() {
+  const el = $('#p1h-eol-current');
+  if (el) el.textContent = '当前：' + lineEndingName(currentMarkdown());
+}
+
+export function openFormatEnhance() {
+  ensureFormatModal();
+  refreshEolLabel();
+  openModal('p1h-format-modal');
+}
+
+function registerCommand(id, title, run) {
+  const item = cmd(id, title, '', run);
+  item._hot = null;
+  return item;
+}
+export function bootstrapFormatEnhanceCommands() {
+  if (registered) return false;
+  registered = true;
+  registerCommand('formatEnhance', '格式增强…', openFormatEnhance);
+  registerCommand('easyEolLf', '格式增强：转为 LF', () => easyConvertEol('lf'));
+  registerCommand('easyEolCrlf', '格式增强：转为 CRLF', () => easyConvertEol('crlf'));
+  registerCommand('easyFootnoteRenumber', '格式增强：脚注重编号', easyRenumberFootnotes);
+  registerCommand('tableRowUp', '表格：上移当前行', () => moveTableRow(-1));
+  registerCommand('tableRowDown', '表格：下移当前行', () => moveTableRow(1));
+  registerCommand('tableColLeft', '表格：左移当前列', () => moveTableColumn(-1));
+  registerCommand('tableColRight', '表格：右移当前列', () => moveTableColumn(1));
+  registerMenuPlugin({
+    id: 'p1h-table-format',
+    name: '表格格式增强',
+    version: '1.0.0',
+    menus: [
+      { id: 'p1h-table-row-up', label: '上移当前行', contexts: ['table'], order: 30, icon: '↑', run: () => moveTableRow(-1) },
+      { id: 'p1h-table-row-down', label: '下移当前行', contexts: ['table'], order: 31, icon: '↓', run: () => moveTableRow(1) },
+      { id: 'p1h-table-col-left', label: '左移当前列', contexts: ['table'], order: 32, icon: '←', run: () => moveTableColumn(-1) },
+      { id: 'p1h-table-col-right', label: '右移当前列', contexts: ['table'], order: 33, icon: '→', run: () => moveTableColumn(1) },
+    ],
+  });
+  return true;
+}
+
+export function bootstrapFormatEnhance() {
+  bootstrapFormatEnhanceCommands();
+  setCmdMap(Object.fromEntries(Cmds.map(c => [c.id, c])));
+  ensureFormatModal();
+  const eolBtn = $('#st-eol');
+  if (eolBtn && !eolBtn.dataset.bound) {
+    eolBtn.dataset.bound = '1';
+    eolBtn.addEventListener('click', () => easyConvertEol(State.eol === 'crlf' ? 'lf' : 'crlf'));
+  }
+  updateFileStatus();
+  buildMenus();
+}
+
+export { bootstrapFormatEnhance as bootstrapP1H };
