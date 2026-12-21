@@ -1,5 +1,6 @@
 /* 内置 Wavedrom 围栏渲染器：解析 Wavedrom 常用 JSON 子集并画 SVG 数字时序图。
    支持 signal[].name / wave / data，以及 head/foot；不引入 wavedrom 运行时。 */
+import { escapeXml, textWidth, truncateText, BASIC_WIDE_CHAR } from '../../shared/svg.js';
 
 const CELL = 36;
 const LANE_H = 36;
@@ -15,35 +16,10 @@ const DARK = {
   dataFill: '#0c2d6b', dataStroke: '#58a6ff', unknown: '#ff7b72', muted: '#8b949e',
 };
 
-function escapeXml(value) {
-  return String(value == null ? '' : value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function textWidth(text) {
-  let width = 0;
-  for (const ch of Array.from(String(text || ''))) {
-    width += /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff]/.test(ch) ? 13 : 7.2;
-  }
-  return width;
-}
+const TRUNCATE_OPTIONS = { widePattern: BASIC_WIDE_CHAR, reserveEllipsis: false };
 
 function truncate(text, maxWidth, fontSize = 12) {
-  const chars = Array.from(String(text || ''));
-  const scale = fontSize / 12;
-  let out = '';
-  let used = 0;
-  for (const ch of chars) {
-    const w = (/[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff]/.test(ch) ? 13 : 7.2) * scale;
-    if (used + w > maxWidth) return (out || chars[0]) + '…';
-    out += ch;
-    used += w;
-  }
-  return out;
+  return truncateText(text, maxWidth, fontSize, TRUNCATE_OPTIONS);
 }
 
 /**
@@ -82,7 +58,7 @@ function levelFor(char) {
 }
 
 function labelWidth(signals) {
-  const max = signals.reduce((width, signal) => Math.max(width, textWidth(signal.name)), 0);
+  const max = signals.reduce((width, signal) => Math.max(width, textWidth(signal.name, 12, BASIC_WIDE_CHAR)), 0);
   return Math.max(LEFT_MIN, Math.min(156, Math.ceil(max) + 18));
 }
 

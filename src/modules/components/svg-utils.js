@@ -1,41 +1,7 @@
 /* 内置 SVG 组件的共享工具：转义、按像素截断、刻度、颜色和紧凑数字。
    这些函数不碰 DOM，便于单元测试，也避免图表/函数图各写一份近似逻辑。 */
-
-const WIDE_CHAR = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
-
-export function escapeXml(value) {
-  return String(value == null ? '' : value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-export function textWidth(text, fontSize = 12) {
-  const scale = fontSize / 12;
-  let width = 0;
-  for (const ch of Array.from(String(text == null ? '' : text))) {
-    width += (WIDE_CHAR.test(ch) ? 13 : 7.2) * scale;
-  }
-  return width;
-}
-
-export function truncateText(text, maxWidth, fontSize = 12) {
-  const source = String(text == null ? '' : text);
-  if (textWidth(source, fontSize) <= maxWidth) return source;
-  const chars = Array.from(source);
-  const scale = fontSize / 12;
-  let out = '';
-  let used = 0;
-  for (const ch of chars) {
-    const width = (WIDE_CHAR.test(ch) ? 13 : 7.2) * scale;
-    if (used + width > maxWidth - textWidth('…', fontSize)) break;
-    out += ch;
-    used += width;
-  }
-  return (out || chars[0] || '') + '…';
-}
+import { escapeXml, textWidth, truncateText } from '../../shared/svg.js';
+export { escapeXml, textWidth, truncateText };
 
 /**
  * 生成“好看”的坐标轴刻度。

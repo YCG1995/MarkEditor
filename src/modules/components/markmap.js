@@ -1,6 +1,7 @@
 /* 内置 Markmap 围栏渲染器：把 Markdown 标题/列表转成轻量 SVG 思维导图。
    这里不引入 markmap 运行时，只实现 markmap 常用语法的可读子集：
    # 标题层级、- 列表缩进、行内 Markdown 去标记、YAML frontmatter 跳过。 */
+import { escapeXml, textWidth, truncateText, BASIC_WIDE_CHAR } from '../../shared/svg.js';
 
 const NODE_H = 28;
 const GAP_Y = 12;
@@ -24,15 +25,6 @@ const DARK_COLORS = [
   ['#5a1e1e', '#ffa198'],
   ['#21262d', '#c9d1d9'],
 ];
-
-function escapeXml(value) {
-  return String(value == null ? '' : value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 function cleanInline(value) {
   return String(value || '')
@@ -129,30 +121,13 @@ export function parseMarkmap(src) {
   return virtual;
 }
 
-function textWidth(text) {
-  let width = 0;
-  for (const ch of Array.from(String(text || ''))) {
-    width += /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff]/.test(ch) ? 13 : 7.2;
-  }
-  return width;
-}
-
 function nodeWidth(text) {
-  return Math.max(52, Math.min(MAX_NODE_W, Math.ceil(textWidth(text)) + 22));
+  return Math.max(52, Math.min(MAX_NODE_W, Math.ceil(textWidth(text, 12, BASIC_WIDE_CHAR)) + 22));
 }
 
 function truncate(text, width) {
-  const chars = Array.from(String(text || ''));
   const limit = Math.max(10, width - 18);
-  let out = '';
-  let used = 0;
-  for (const ch of chars) {
-    const w = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff]/.test(ch) ? 13 : 7.2;
-    if (used + w > limit) return (out || chars[0]) + '…';
-    out += ch;
-    used += w;
-  }
-  return out;
+  return truncateText(text, limit, 12, { widePattern: BASIC_WIDE_CHAR, reserveEllipsis: false });
 }
 
 /**
