@@ -1530,60 +1530,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     withSaveLock: () => withSaveLock
   });
 
-  // src/modules/ui/dom.js
-  var $ = (s, r = document) => r.querySelector(s);
-  var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  function blockAtNode(node2) {
-    const el = node2 && node2.nodeType === 3 ? node2.parentElement : node2;
-    return el && el.closest ? el.closest(".md-block") : null;
-  }
-
-  // src/shared/html.js
-  function escapeHtml(value, escapeSingleQuote = false) {
-    const out = String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    return escapeSingleQuote ? out.replace(/'/g, "&#39;") : out;
-  }
-  function escapeAttr(value) {
-    return escapeHtml(value, true);
-  }
-  function unescapeHtml(value) {
-    return String(value).replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
-  }
-  function safeHref(url) {
-    const value = String(url || "").trim();
-    return /^(?:https?:|mailto:|#|\/|\.\.?\/)/i.test(value) || !/^\s*[a-z][a-z0-9+.-]*:/i.test(value) ? value : "#";
-  }
-
-  // src/modules/core.js
-  var APP_VERSION = "2.9.61";
-  var APP_REPO = "https://github.com/YCG1995/MarkEditor";
-  var APP_SITE = "https://md.ycgi.top";
-  var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
-  var DEBUG = false;
-  var log = (...a) => {
-    if (DEBUG) console.info("[MarkEditor]", ...a);
-  };
-  var warnLog = (...a) => {
-    if (DEBUG) console.warn("[MarkEditor]", ...a);
-  };
-  var isMac = navigator.userAgentData?.platform ? /mac/i.test(navigator.userAgentData.platform) : /Mac|iPhone|iPad/.test(navigator.platform);
-  var paper = $("#paper");
-  var paperScroll = $("#paper-scroll");
-  var sourceArea = $("#source-area");
-  var initialEditor = $("#editor");
-  var host = initialEditor;
-  if (initialEditor && initialEditor.parentNode) {
-    host = document.createElement("div");
-    host.id = "editor-host";
-    initialEditor.parentNode.insertBefore(host, initialEditor);
-    host.appendChild(initialEditor);
-  }
-  var editor = initialEditor;
-  var editorHost = host;
-  function setEditorRoot(el) {
-    editor = el;
-    if (globalThis.ME) globalThis.ME.editor = el;
-  }
+  // src/modules/core/state.js
   var State = {
     composing: false,
     pending: null,
@@ -1644,6 +1591,40 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     eol: "lf",
     encoding: "utf-8"
   };
+  var _persistedMd = () => "";
+  function bindPersistedMd(fn) {
+    _persistedMd = fn;
+  }
+  function persistedMd() {
+    return _persistedMd();
+  }
+  function nextSaveSeq() {
+    State.saveSeq = (State.saveSeq || 0) + 1;
+    return State.saveSeq;
+  }
+  function saveSeqStillCurrent(seq3) {
+    return seq3 == null || seq3 >= (State.saveCompletedSeq || 0);
+  }
+  function commitSaveSeq(seq3) {
+    if (seq3 == null) return true;
+    if (seq3 <= (State.saveCompletedSeq || 0)) return seq3 === (State.saveCompletedSeq || 0);
+    State.saveCompletedSeq = seq3;
+    return true;
+  }
+
+  // src/modules/core/constants.js
+  var APP_VERSION = "2.9.61";
+  var APP_REPO = "https://github.com/YCG1995/MarkEditor";
+  var APP_SITE = "https://md.ycgi.top";
+  var APP_RELEASE = APP_REPO + "/releases/tag/v" + APP_VERSION;
+  var DEBUG = false;
+  var log = (...a) => {
+    if (DEBUG) console.info("[MarkEditor]", ...a);
+  };
+  var warnLog = (...a) => {
+    if (DEBUG) console.warn("[MarkEditor]", ...a);
+  };
+  var isMac = navigator.userAgentData?.platform ? /mac/i.test(navigator.userAgentData.platform) : /Mac|iPhone|iPad/.test(navigator.platform);
   var DEFAULT_SETTINGS = {
     image: { mode: "copy", directory: "assets", path: "relative" },
     markdown: { emoji: true, autoDraft: true, autoSave: true, staticMarkers: false, eol: "lf" },
@@ -1652,6 +1633,9 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     export: { paper: "A4", orientation: "portrait", fontSize: 10.5, imageWidth: 100, margin: 64, frontMatter: false, header: "", footer: "" },
     plugins: {}
   };
+  var EMPTY_IMAGE_SRC = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+
+  // src/modules/core/settings.js
   function loadSettings() {
     try {
       const saved = JSON.parse(lsGet("me-settings") || "null") || {};
@@ -1699,6 +1683,66 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   function saveSettings() {
     lsSet("me-settings", JSON.stringify(State.settings));
   }
+
+  // src/modules/ui/dom.js
+  var $ = (s, r = document) => r.querySelector(s);
+  var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  function blockAtNode(node2) {
+    const el = node2 && node2.nodeType === 3 ? node2.parentElement : node2;
+    return el && el.closest ? el.closest(".md-block") : null;
+  }
+
+  // src/modules/core/dom.js
+  var paper = $("#paper");
+  var paperScroll = $("#paper-scroll");
+  var sourceArea = $("#source-area");
+  var initialEditor = $("#editor");
+  var host = initialEditor;
+  if (initialEditor && initialEditor.parentNode) {
+    host = document.createElement("div");
+    host.id = "editor-host";
+    initialEditor.parentNode.insertBefore(host, initialEditor);
+    host.appendChild(initialEditor);
+  }
+  var editor = initialEditor;
+  var editorHost = host;
+  function setEditorRoot(el) {
+    editor = el;
+    if (globalThis.ME) globalThis.ME.editor = el;
+  }
+  function imagePreviewSrc(url) {
+    const value = String(url || "").trim();
+    if ((State.dirHandle || State.workspaceRoot) && !/^(?:https?:|data:|blob:|file:|#)/i.test(value)) return EMPTY_IMAGE_SRC;
+    return value;
+  }
+  function isUnresolvedImageWrap(w) {
+    const im = $("img", w);
+    if (!im) return false;
+    const src = im.getAttribute("src") || "";
+    if (src === EMPTY_IMAGE_SRC) return true;
+    return !/^(?:blob:|data:|https?:|file:|#)/i.test(src);
+  }
+  function hasUnresolvedImages() {
+    return $$(".md-img").some(isUnresolvedImageWrap);
+  }
+
+  // src/shared/html.js
+  function escapeHtml(value, escapeSingleQuote = false) {
+    const out = String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    return escapeSingleQuote ? out.replace(/'/g, "&#39;") : out;
+  }
+  function escapeAttr(value) {
+    return escapeHtml(value, true);
+  }
+  function unescapeHtml(value) {
+    return String(value).replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  }
+  function safeHref(url) {
+    const value = String(url || "").trim();
+    return /^(?:https?:|mailto:|#|\/|\.\.?\/)/i.test(value) || !/^\s*[a-z][a-z0-9+.-]*:/i.test(value) ? value : "#";
+  }
+
+  // src/modules/core/save-status.js
   function markDirty() {
     State._astSource = null;
     State._serDirty = true;
@@ -1707,30 +1751,10 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     State.dirty = true;
     updateFileStatus();
   }
-  var _persistedMd = () => "";
-  function bindPersistedMd(fn) {
-    _persistedMd = fn;
-  }
-  function persistedMd() {
-    return _persistedMd();
-  }
   function markSaved(md = persistedMd(), rev2 = State.rev) {
     State.lastSavedMd = md;
     if (rev2 === State.rev) State.dirty = false;
     updateFileStatus();
-  }
-  function nextSaveSeq() {
-    State.saveSeq = (State.saveSeq || 0) + 1;
-    return State.saveSeq;
-  }
-  function saveSeqStillCurrent(seq3) {
-    return seq3 == null || seq3 >= (State.saveCompletedSeq || 0);
-  }
-  function commitSaveSeq(seq3) {
-    if (seq3 == null) return true;
-    if (seq3 <= (State.saveCompletedSeq || 0)) return seq3 === (State.saveCompletedSeq || 0);
-    State.saveCompletedSeq = seq3;
-    return true;
   }
   var _saveLocks = /* @__PURE__ */ new WeakMap();
   function withSaveLock(handle, task) {
@@ -1770,6 +1794,8 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   function confirmDiscard() {
     return !State.dirty || confirm("当前文档有尚未保存到磁盘的修改，确定继续吗？");
   }
+
+  // src/modules/core/text.js
   function debounce(fn, ms) {
     let t;
     return (...a) => {
@@ -1777,37 +1803,42 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
       t = setTimeout(() => fn(...a), typeof ms === "function" ? ms() : ms);
     };
   }
-  var EMPTY_IMAGE_SRC = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
-  function imagePreviewSrc(url) {
-    const value = String(url || "").trim();
-    if ((State.dirHandle || State.workspaceRoot) && !/^(?:https?:|data:|blob:|file:|#)/i.test(value)) return EMPTY_IMAGE_SRC;
-    return value;
-  }
-  function isUnresolvedImageWrap(w) {
-    const im = $("img", w);
-    if (!im) return false;
-    const src = im.getAttribute("src") || "";
-    if (src === EMPTY_IMAGE_SRC) return true;
-    return !/^(?:blob:|data:|https?:|file:|#)/i.test(src);
-  }
-  function hasUnresolvedImages() {
-    return $$(".md-img").some(isUnresolvedImageWrap);
-  }
-  function toast(msg, ms = 1800) {
-    const w = $("#toast-wrap");
-    const t = document.createElement("div");
-    t.className = "toast";
-    t.textContent = msg;
-    w.appendChild(t);
-    setTimeout(() => {
-      t.style.opacity = "0";
-      t.style.transition = "opacity .3s";
-      setTimeout(() => t.remove(), 320);
-    }, ms);
-  }
   function uid() {
     return "b" + Math.random().toString(36).slice(2, 9);
   }
+  function countWords(md) {
+    let cjk = 0, words = 0, chars = 0, inWord = false;
+    for (let i2 = 0; i2 < md.length; i2++) {
+      const c = md.charCodeAt(i2);
+      const ws = c === 32 || c >= 9 && c <= 13 || c === 160 || c === 12288 || c === 65279 || c >= 8192 && c <= 8202 || c === 8232 || c === 8233 || c === 8239 || c === 8287;
+      if (ws) {
+        if (inWord) {
+          words++;
+          inWord = false;
+        }
+        continue;
+      }
+      chars++;
+      if (c >= 19968 && c <= 40959 || c >= 13312 && c <= 19903) {
+        cjk++;
+        if (inWord) {
+          words++;
+          inWord = false;
+        }
+      } else if (c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122 || c === 95 || c === 39 || c === 45) {
+        inWord = true;
+      } else {
+        if (inWord) {
+          words++;
+          inWord = false;
+        }
+      }
+    }
+    if (inWord) words++;
+    return { cjk, words, chars };
+  }
+
+  // src/modules/core/recent-store.js
   var RecentStore = { db: null };
   function openRecentDb() {
     if (!window.indexedDB) return Promise.reject(new Error("IndexedDB unavailable"));
@@ -1951,37 +1982,22 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
       return false;
     }
   }
-  function countWords(md) {
-    let cjk = 0, words = 0, chars = 0, inWord = false;
-    for (let i2 = 0; i2 < md.length; i2++) {
-      const c = md.charCodeAt(i2);
-      const ws = c === 32 || c >= 9 && c <= 13 || c === 160 || c === 12288 || c === 65279 || c >= 8192 && c <= 8202 || c === 8232 || c === 8233 || c === 8239 || c === 8287;
-      if (ws) {
-        if (inWord) {
-          words++;
-          inWord = false;
-        }
-        continue;
-      }
-      chars++;
-      if (c >= 19968 && c <= 40959 || c >= 13312 && c <= 19903) {
-        cjk++;
-        if (inWord) {
-          words++;
-          inWord = false;
-        }
-      } else if (c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122 || c === 95 || c === 39 || c === 45) {
-        inWord = true;
-      } else {
-        if (inWord) {
-          words++;
-          inWord = false;
-        }
-      }
-    }
-    if (inWord) words++;
-    return { cjk, words, chars };
+
+  // src/modules/core/toast.js
+  function toast(msg, ms = 1800) {
+    const w = $("#toast-wrap");
+    const t = document.createElement("div");
+    t.className = "toast";
+    t.textContent = msg;
+    w.appendChild(t);
+    setTimeout(() => {
+      t.style.opacity = "0";
+      t.style.transition = "opacity .3s";
+      setTimeout(() => t.remove(), 320);
+    }, ms);
   }
+
+  // src/modules/core.js
   function bootstrap_core() {
     loadSettings();
     applyAppearance();

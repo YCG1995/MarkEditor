@@ -407,7 +407,7 @@ if (UPDATE) {
       surfaceChanges.push(...diffLinear(TB_NAME, oldSurfaces.selectionToolbar.items, tbItems));
     }
   }
-  const appVersion = (fs.readFileSync(path.join(root, 'src/modules/core.js'), 'utf8')
+  const appVersion = (fs.readFileSync(path.join(root, 'src/modules/core/constants.js'), 'utf8')
     .match(/APP_VERSION\s*=\s*'([^']+)'/) || [])[1] || '';
   const next = {
     $comment: '菜单密度基线：menus 是每个菜单的顶层可点项数；leaves 是各菜单按显示顺序的叶级条目（命令 id；theme:xxx 为主题项）；surfaces 是右键菜单与选区浮动工具栏的条目顺序（"-" / "|" 为分隔线）及上限。改 MENUS/CTX/SEL_TOOLBAR 必须同步这里并跑 npm run check:menus',

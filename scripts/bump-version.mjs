@@ -12,7 +12,7 @@ const pkgPath = path.join(ROOT, 'package.json');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const write = (rel, text) => fs.writeFileSync(path.join(ROOT, rel), text);
 
-const TEXT_FILES = ['README.md', 'index.html', 'resources/index.html', 'src/modules/core.js'];
+const TEXT_FILES = ['README.md', 'index.html', 'resources/index.html', 'src/modules/core/constants.js'];
 const current = JSON.parse(read('package.json')).version;
 const arg = process.argv[2];
 
@@ -30,8 +30,8 @@ if (arg === '--check') {
   const lock = JSON.parse(read('package-lock.json'));
   if (lock.version !== current) problems.push(`package-lock.json version=${lock.version} ≠ ${current}`);
   if (lock.packages?.['']?.version !== current) problems.push(`package-lock.json packages[""].version=${lock.packages?.['']?.version} ≠ ${current}`);
-  const core = read('src/modules/core.js').match(/APP_VERSION\s*=\s*'([^']+)'/);
-  if (core?.[1] !== current) problems.push(`src/modules/core.js APP_VERSION=${core?.[1]} ≠ ${current}`);
+  const core = read('src/modules/core/constants.js').match(/APP_VERSION\s*=\s*'([^']+)'/);
+  if (core?.[1] !== current) problems.push(`src/modules/core/constants.js APP_VERSION=${core?.[1]} ≠ ${current}`);
   for (const rel of ['index.html', 'resources/index.html']) {
     const m = read(rel).match(/APP_VERSION\s*=\s*"([^"]+)"/);
     if (m?.[1] !== current) problems.push(`${rel} APP_VERSION=${m?.[1]} ≠ ${current}（缺少 build:web？）`);
@@ -43,7 +43,7 @@ if (arg === '--check') {
     for (const p of problems) console.error(`ERROR ${p}`);
     process.exit(1);
   }
-  console.log(`版本一致：${current}（package.json / package-lock / core.js / README / index.html / resources / 发布说明）`);
+  console.log(`版本一致：${current}（package.json / package-lock / core/constants.js / README / index.html / resources / 发布说明）`);
   process.exit(0);
 }
 
