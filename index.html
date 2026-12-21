@@ -1529,8 +1529,32 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     warnLog: () => warnLog,
     withSaveLock: () => withSaveLock
   });
+
+  // src/modules/ui/dom.js
   var $ = (s, r = document) => r.querySelector(s);
   var $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  function blockAtNode(node2) {
+    const el = node2 && node2.nodeType === 3 ? node2.parentElement : node2;
+    return el && el.closest ? el.closest(".md-block") : null;
+  }
+
+  // src/shared/html.js
+  function escapeHtml(value, escapeSingleQuote = false) {
+    const out = String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    return escapeSingleQuote ? out.replace(/'/g, "&#39;") : out;
+  }
+  function escapeAttr(value) {
+    return escapeHtml(value, true);
+  }
+  function unescapeHtml(value) {
+    return String(value).replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  }
+  function safeHref(url) {
+    const value = String(url || "").trim();
+    return /^(?:https?:|mailto:|#|\/|\.\.?\/)/i.test(value) || !/^\s*[a-z][a-z0-9+.-]*:/i.test(value) ? value : "#";
+  }
+
+  // src/modules/core.js
   var APP_VERSION = "2.9.61";
   var APP_REPO = "https://github.com/YCG1995/MarkEditor";
   var APP_SITE = "https://md.ycgi.top";
@@ -1752,19 +1776,6 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
       clearTimeout(t);
       t = setTimeout(() => fn(...a), typeof ms === "function" ? ms() : ms);
     };
-  }
-  function escapeHtml(s) {
-    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  }
-  function escapeAttr(s) {
-    return escapeHtml(s).replace(/'/g, "&#39;");
-  }
-  function unescapeHtml(s) {
-    return String(s).replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
-  }
-  function safeHref(url) {
-    const value = String(url || "").trim();
-    return /^(?:https?:|mailto:|#|\/|\.\.?\/)/i.test(value) || !/^\s*[a-z][a-z0-9+.-]*:/i.test(value) ? value : "#";
   }
   var EMPTY_IMAGE_SRC = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
   function imagePreviewSrc(url) {
@@ -2319,6 +2330,67 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   }
   function resetFenceRenderersForTest() {
     renderers.clear();
+  }
+
+  // src/modules/table/table-row.js
+  function splitTableRow(line) {
+    let s = line.trim();
+    const lead = (s.match(/^[\uE000\uE001]*/) || [""])[0];
+    let body = s.slice(lead.length);
+    if (body.startsWith("|")) body = body.slice(1);
+    s = lead + body;
+    const trail = (s.match(/[\uE000\uE001]+$/) || [""])[0];
+    let core = s.slice(0, s.length - trail.length);
+    if (core.endsWith("|") && !core.endsWith("\\|")) core = core.slice(0, -1);
+    s = core + trail;
+    const cells = [];
+    let cur = "", escaped = false, ticks = 0;
+    let backticks = 0;
+    for (let i2 = 0; i2 < s.length; i2++) {
+      if (s[i2] === "`") {
+        let sl = 0;
+        for (let j = i2 - 1; j >= 0 && s[j] === "\\"; j--) sl++;
+        if (sl % 2 === 0) backticks++;
+      }
+    }
+    const ticksEnabled = backticks % 2 === 0;
+    for (let i2 = 0; i2 < s.length; i2++) {
+      const ch = s[i2];
+      if (escaped) {
+        cur += ch;
+        escaped = false;
+        continue;
+      }
+      if (ch === "\\") {
+        cur += ch;
+        escaped = true;
+        continue;
+      }
+      if (ch === "`") {
+        if (ticksEnabled) {
+          let n = 1;
+          while (s[i2 + n] === "`") n++;
+          ticks = ticks === n ? 0 : ticks ? ticks : n;
+          cur += ch.repeat(n);
+          i2 += n - 1;
+        } else cur += ch;
+        continue;
+      }
+      if (ch === "|" && (ticksEnabled ? !ticks : true)) {
+        cells.push(cur.replace(/\\\|/g, "|").trim());
+        cur = "";
+      } else cur += ch;
+    }
+    cells.push(cur.replace(/\\\|/g, "|").trim());
+    return cells;
+  }
+  function parseTableAlign(cell) {
+    const s = String(cell || "").trim();
+    const l = s.startsWith(":"), r = s.endsWith(":");
+    return l && r ? "center" : r ? "right" : l ? "left" : "";
+  }
+  function formatTableRow(cells) {
+    return "|" + cells.map((c) => c ? " " + c + " " : " ").join("|") + "|";
   }
 
   // src/modules/block-build.js
@@ -2989,67 +3061,13 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     el.innerHTML = '<span class="math-hint">点击编辑 · Shift+Enter 完成</span><div class="math-out" contenteditable="false">' + renderMath(clean, true) + "</div>" + (raw !== clean ? '<span class="math-src md-hidden" contenteditable="false">' + escapeHtml(raw) + "</span>" : "") + '<textarea class="math-src-edit" hidden></textarea>';
     return el;
   }
-  function splitTableRow(line) {
-    let s = line.trim();
-    const lead = (s.match(/^[\uE000\uE001]*/) || [""])[0];
-    let body = s.slice(lead.length);
-    if (body.startsWith("|")) body = body.slice(1);
-    s = lead + body;
-    const trail = (s.match(/[\uE000\uE001]+$/) || [""])[0];
-    let core = s.slice(0, s.length - trail.length);
-    if (core.endsWith("|") && !core.endsWith("\\|")) core = core.slice(0, -1);
-    s = core + trail;
-    const cells = [];
-    let cur = "", escaped = false, ticks = 0;
-    let backticks = 0;
-    for (let i2 = 0; i2 < s.length; i2++) {
-      if (s[i2] === "`") {
-        let sl = 0;
-        for (let j = i2 - 1; j >= 0 && s[j] === "\\"; j--) sl++;
-        if (sl % 2 === 0) backticks++;
-      }
-    }
-    const ticksEnabled = backticks % 2 === 0;
-    for (let i2 = 0; i2 < s.length; i2++) {
-      const ch = s[i2];
-      if (escaped) {
-        cur += ch;
-        escaped = false;
-        continue;
-      }
-      if (ch === "\\") {
-        cur += ch;
-        escaped = true;
-        continue;
-      }
-      if (ch === "`") {
-        if (ticksEnabled) {
-          let n = 1;
-          while (s[i2 + n] === "`") n++;
-          ticks = ticks === n ? 0 : ticks ? ticks : n;
-          cur += ch.repeat(n);
-          i2 += n - 1;
-        } else cur += ch;
-        continue;
-      }
-      if (ch === "|" && (ticksEnabled ? !ticks : true)) {
-        cells.push(cur.replace(/\\\|/g, "|").trim());
-        cur = "";
-      } else cur += ch;
-    }
-    cells.push(cur.replace(/\\\|/g, "|").trim());
-    return cells;
-  }
   function isSepRow(line) {
     return /^\s*\|?[\s:|-]+\|?\s*$/.test(line) && line.includes("-");
   }
   function buildTable(rows) {
     const header = splitTableRow(rows[0]);
     const sepRow = String(rows[1] || "").replace(/[\uE000\uE001]/g, "");
-    const aligns = splitTableRow(sepRow).map((c) => {
-      const l = c.startsWith(":"), r = c.endsWith(":");
-      return l && r ? "center" : r ? "right" : l ? "left" : "";
-    });
+    const aligns = splitTableRow(sepRow).map(parseTableAlign);
     const body = rows.slice(2);
     const wrap = document.createElement("div");
     wrap.className = "md-block table-block";
@@ -9015,6 +9033,16 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     topBlockLayout: () => topBlockLayout,
     topBlocks: () => topBlocks
   });
+
+  // src/modules/table/table-text.js
+  function escapeCellSource(s) {
+    return String(s).replace(/\n/g, "<br>").replace(/\|/g, "\\|");
+  }
+  function cellTextValue(value) {
+    return String(value == null ? "" : value);
+  }
+
+  // src/modules/serialize.js
   function containerPrefix(b, text2) {
     const prefix = b && b.dataset ? b.dataset.containerPrefix || "" : "";
     if (!prefix) return String(text2 == null ? "" : text2);
@@ -9124,19 +9152,13 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     const aligns = [];
     for (let i2 = 0; i2 < maxCols; i2++) aligns.push(ths[i2] && ths[i2].dataset.align || "");
     const cellOf = (arr, i2) => arr[i2] ? cellText(arr[i2]) : "";
-    const fmtRow = (cells) => "|" + cells.map((c) => c ? " " + c + " " : " ").join("|") + "|";
-    rows.push(fmtRow(Array.from({ length: maxCols }, (_, i2) => cellOf(ths, i2))));
-    const sepAlign = (cell) => {
-      const s = String(cell || "").trim();
-      const l = s.startsWith(":"), r = s.endsWith(":");
-      return l && r ? "center" : r ? "right" : l ? "left" : "";
-    };
+    rows.push(formatTableRow(Array.from({ length: maxCols }, (_, i2) => cellOf(ths, i2))));
     const sep = block2.dataset.sep;
     const sepCells = sep ? sep.split("|").filter((x2) => x2 !== "") : [];
     let useOrigSep = sepCells.length === maxCols;
     if (useOrigSep) {
       for (let i2 = 0; i2 < maxCols; i2++) {
-        if (sepAlign(sepCells[i2]) !== (aligns[i2] || "")) {
+        if (parseTableAlign(sepCells[i2]) !== (aligns[i2] || "")) {
           useOrigSep = false;
           break;
         }
@@ -9149,12 +9171,9 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     }
     bodyRows.forEach((tr) => {
       const tds2 = $$("td", tr);
-      rows.push(fmtRow(Array.from({ length: maxCols }, (_, i2) => cellOf(tds2, i2))));
+      rows.push(formatTableRow(Array.from({ length: maxCols }, (_, i2) => cellOf(tds2, i2))));
     });
     return rows.join("\n");
-  }
-  function escapeCellSource(s) {
-    return String(s).replace(/\n/g, "<br>").replace(/\|/g, "\\|");
   }
   var _cellMdCache = /* @__PURE__ */ new WeakMap();
   function cellText(cell) {
@@ -10626,6 +10645,15 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     return text2;
   }
 
+  // src/shared/idb.js
+  function txDone(tx) {
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error("transaction aborted"));
+    });
+  }
+
   // src/modules/version-history.js
   var VERSION_DB_NAME = "markeditor-versions";
   var VERSION_DB_VERSION = 1;
@@ -10729,13 +10757,6 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
       };
     });
     return _dbPromise;
-  }
-  function txDone(tx) {
-    return new Promise((resolve, reject) => {
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error || new Error("transaction aborted"));
-    });
   }
   function metaOf(rec) {
     return {
@@ -12909,12 +12930,9 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   }
 
   // src/modules/table-data.js
-  function cellText2(value) {
-    return String(value == null ? "" : value);
-  }
   function normalizeTable(headers = [], rows = []) {
     const width = Math.max(1, headers.length, ...rows.map((row) => row.length));
-    const pad2 = (row) => Array.from({ length: width }, (_, i2) => cellText2(row[i2]));
+    const pad2 = (row) => Array.from({ length: width }, (_, i2) => cellTextValue(row[i2]));
     return {
       headers: pad2(headers).map((value, i2) => value || `列 ${i2 + 1}`),
       rows: rows.map(pad2)
@@ -12923,10 +12941,10 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   function filterRows(rows, query) {
     const keyword = String(query == null ? "" : query).trim().toLowerCase();
     if (!keyword) return rows.slice();
-    return rows.filter((row) => row.some((value) => cellText2(value).toLowerCase().includes(keyword)));
+    return rows.filter((row) => row.some((value) => cellTextValue(value).toLowerCase().includes(keyword)));
   }
   function numericValue(value) {
-    const text2 = cellText2(value).trim().replace(/,/g, "").replace(/%$/, "");
+    const text2 = cellTextValue(value).trim().replace(/,/g, "").replace(/%$/, "");
     if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text2)) return null;
     const number = Number(text2);
     return Number.isFinite(number) ? number : null;
@@ -12934,7 +12952,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
   function compareCells(a, b) {
     const na = numericValue(a), nb = numericValue(b);
     if (na != null && nb != null) return na - nb;
-    return cellText2(a).localeCompare(cellText2(b), "zh-Hans-CN", { numeric: true, sensitivity: "base" });
+    return cellTextValue(a).localeCompare(cellTextValue(b), "zh-Hans-CN", { numeric: true, sensitivity: "base" });
   }
   function sortRows(rows, column, direction = "asc") {
     const col = Math.max(0, Number(column) | 0);
@@ -12955,7 +12973,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     };
   }
   function csvCell(value) {
-    const text2 = cellText2(value);
+    const text2 = cellTextValue(value);
     return /[",\n\r]/.test(text2) ? '"' + text2.replace(/"/g, '""') + '"' : text2;
   }
   function rowsToCsv(headers, rows) {
@@ -15013,13 +15031,6 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     });
     return _dbPromise2;
   }
-  function txDone2(tx) {
-    return new Promise((resolve, reject) => {
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error || new Error("transaction aborted"));
-    });
-  }
   function buildTrashRecord({ name = "", path = "", kind = "file", files = [], bytes = 0, now = Date.now(), workspace = "" } = {}) {
     return {
       id: "trash-" + now.toString(36) + "-" + Math.random().toString(36).slice(2, 7),
@@ -15037,7 +15048,7 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     const db = await openTrashDb();
     const tx = db.transaction(TRASH_STORE, "readwrite");
     tx.objectStore(TRASH_STORE).put(rec);
-    await txDone2(tx);
+    await txDone(tx);
     return rec;
   }
   async function listTrashRecords() {
@@ -15076,13 +15087,13 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     const db = await openTrashDb();
     const tx = db.transaction(TRASH_STORE, "readwrite");
     tx.objectStore(TRASH_STORE).delete(id);
-    await txDone2(tx);
+    await txDone(tx);
   }
   async function clearTrashRecords() {
     const db = await openTrashDb();
     const tx = db.transaction(TRASH_STORE, "readwrite");
     tx.objectStore(TRASH_STORE).clear();
-    await txDone2(tx);
+    await txDone(tx);
   }
   async function pruneTrashRecords(records) {
     let total = 0;
@@ -22755,8 +22766,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     parseSearchTerms: () => parseSearchTerms,
     previewSearchText: () => previewSearchText
   });
-  function escapeHtml3(value) {
-    return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  function escapeSearchHtml(value) {
+    return escapeHtml(value, true);
   }
   function parseSearchTerms(query) {
     const source = String(query == null ? "" : query).trim();
@@ -22842,15 +22853,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
   function highlightSearchTerms(text2, terms, caseSensitive = false) {
     const { raw, ranges } = matchRanges(text2, terms, caseSensitive);
-    if (!ranges.length) return escapeHtml3(raw);
+    if (!ranges.length) return escapeSearchHtml(raw);
     let out = "";
     let cursor = 0;
     for (const [start, end] of ranges) {
-      out += escapeHtml3(raw.slice(cursor, start));
-      out += "<mark>" + escapeHtml3(raw.slice(start, end)) + "</mark>";
+      out += escapeSearchHtml(raw.slice(cursor, start));
+      out += "<mark>" + escapeSearchHtml(raw.slice(start, end)) + "</mark>";
       cursor = end;
     }
-    out += escapeHtml3(raw.slice(cursor));
+    out += escapeSearchHtml(raw.slice(cursor));
     return out;
   }
   function previewSearchText(text2, terms, caseSensitive = false, before = 45, after = 90) {
@@ -22858,7 +22869,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const index = findFirstTermIndex(raw, terms, caseSensitive);
     if (index < 0) {
       const plain = raw.slice(0, before + after);
-      return { text: plain, html: escapeHtml3(plain), index: -1 };
+      return { text: plain, html: escapeSearchHtml(plain), index: -1 };
     }
     const start = Math.max(0, index - before);
     const end = Math.min(raw.length, index + after);
@@ -25328,6 +25339,15 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     return out.join("\n");
   }
 
+  // src/modules/ui/flash.js
+  function flash(el) {
+    if (!el) return;
+    el.classList.remove("p0-flash");
+    void el.offsetWidth;
+    el.classList.add("p0-flash");
+    setTimeout(() => el.classList.remove("p0-flash"), 1200);
+  }
+
   // src/modules/p0.js
   var TEMPLATE_KEY = "me-p0-templates";
   var ACTION_KEY = "me-p0-actions";
@@ -25568,13 +25588,6 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       return { label: lang + (first ? " · " + first.slice(0, 30) : ""), target: b };
     });
     return [];
-  }
-  function flash(el) {
-    if (!el) return;
-    el.classList.remove("p0-flash");
-    void el.offsetWidth;
-    el.classList.add("p0-flash");
-    setTimeout(() => el.classList.remove("p0-flash"), 1200);
   }
   function jumpToItem(item, tab) {
     if (State.sourceMode && typeof item.line === "number") {
@@ -26589,6 +26602,39 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     };
   }
 
+  // src/modules/features/markdown-gateway.js
+  function currentMarkdown(options = {}) {
+    if (options && options.canonical) return currentMd();
+    return State.sourceMode ? sourceArea.value : serialize();
+  }
+  function getBlockAtNode(node2) {
+    return blockAtNode(node2);
+  }
+  function commitSourceOrRender(next, options = {}) {
+    if (State.sourceMode) {
+      const pos = sourceArea.selectionStart;
+      sourceArea.value = next;
+      const end = Math.min(next.length, pos);
+      sourceArea.setSelectionRange(end, end);
+      return;
+    }
+    loadMarkdown(next, true);
+    if (options && options.markSerializedDirty) State._serDirty = true;
+  }
+  function commitMarkdown(next, label, options = {}) {
+    const before = currentMarkdown(options);
+    if (!next || next === before) {
+      toast("没有需要修改的内容");
+      return false;
+    }
+    commitSourceOrRender(next, options);
+    markDirty();
+    saveDraft();
+    commitHistory("struct");
+    if (label) toast("已" + label);
+    return true;
+  }
+
   // src/modules/p1.js
   var LIST_KEY = "me-p1-collapsed-lists";
   var BOOKMARK_KEY = "me-p1-bookmarks";
@@ -26619,13 +26665,6 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
     const text2 = blockText(b).replace(/^[#>\-*+\d.)\s\[\]xX]+/, "").trim();
     return text2.slice(0, 42) || (b.dataset.type || "块");
-  }
-  function flash2(el) {
-    if (!el) return;
-    el.classList.remove("p0-flash");
-    void el.offsetWidth;
-    el.classList.add("p0-flash");
-    setTimeout(() => el.classList.remove("p0-flash"), 1200);
   }
   function loadJson(key, fallback) {
     try {
@@ -26883,7 +26922,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       row.querySelector(".p1-bookmark-jump").addEventListener("click", () => {
         $("#p1-bookmark-modal")?.classList.remove("show");
         block2.scrollIntoView({ behavior: "smooth", block: "center" });
-        flash2(block2);
+        flash(block2);
         focusBlock(block2, 0);
       });
       row.querySelector(".p1-bookmark-del").addEventListener("click", () => {
@@ -26922,7 +26961,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       target = items2.find((item) => item.index > currentIndex2) || items2[0];
     }
     target.block.scrollIntoView({ behavior: "smooth", block: "center" });
-    flash2(target.block);
+    flash(target.block);
     focusBlock(target.block, 0);
     toast("书签：" + (target.bookmark.label || "未命名"));
     return true;
@@ -26991,7 +27030,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     suppressCursorRecordUntil = Date.now() + 700;
     block2.scrollIntoView({ behavior: "smooth", block: "center" });
     focusBlock(block2, pos.offset);
-    flash2(block2);
+    flash(block2);
     return true;
   }
   function navBack() {
@@ -27027,10 +27066,6 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const range = sel.getRangeAt(0);
     if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return null;
     return range;
-  }
-  function blockAtNode(node2) {
-    const el = node2 && node2.nodeType === 3 ? node2.parentElement : node2;
-    return el && el.closest ? el.closest(".md-block") : null;
   }
   function transformCellSelection(cell, fn) {
     const caret = getCaret(cell);
@@ -27070,8 +27105,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     return true;
   }
   function transformMultiSelection(range, fn) {
-    const sb = blockAtNode(range.startContainer);
-    const eb = blockAtNode(range.endContainer);
+    const sb = getBlockAtNode(range.startContainer);
+    const eb = getBlockAtNode(range.endContainer);
     if (!sb || !eb || sb === eb) return false;
     const blocks = [];
     let cur = sb;
@@ -27131,8 +27166,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (cell && cell.contains(range.startContainer) && cell.contains(range.endContainer)) {
       changed = transformCellSelection(cell, fn);
     } else {
-      const sb = blockAtNode(range.startContainer);
-      const eb = blockAtNode(range.endContainer);
+      const sb = getBlockAtNode(range.startContainer);
+      const eb = getBlockAtNode(range.endContainer);
       if (sb && eb && sb === eb) {
         if (sb.dataset.type === "codeblock") changed = transformCodeSelection(sb, fn);
         else if (isTextBlock(sb)) changed = transformBlockSelection(sb, fn);
@@ -27225,21 +27260,14 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     });
   }
   function currentLintSource() {
-    return State.sourceMode ? sourceArea.value : serialize();
+    return currentMarkdown();
   }
   function applyLintResult(result, label) {
     if (!result.changed) {
       toast(label === "全部" ? "没有可自动修复的问题" : "这个问题需要手动处理");
       return false;
     }
-    if (State.sourceMode) {
-      const pos = sourceArea.selectionStart;
-      sourceArea.value = result.text;
-      sourceArea.setSelectionRange(Math.min(pos, result.text.length), Math.min(pos, result.text.length));
-    } else {
-      loadMarkdown(result.text, true);
-      State._serDirty = true;
-    }
+    commitSourceOrRender(result.text, { markSerializedDirty: true });
     markDirty();
     saveDraft();
     commitHistory("struct");
@@ -28149,6 +28177,44 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     renderResourceManager: () => renderResourceManager,
     scanResources: () => scanResources
   });
+
+  // src/modules/ui/modal.js
+  function ensureModal({ id, className = "modal-mask", html = "", onMount = null }) {
+    if (!id) throw new Error("modal id required");
+    let mask = document.getElementById(id);
+    if (mask) return mask;
+    mask = document.createElement("div");
+    mask.className = className;
+    mask.id = id;
+    mask.innerHTML = html;
+    document.body.appendChild(mask);
+    if (typeof onMount === "function") onMount(mask);
+    return mask;
+  }
+  function resolveModal(target) {
+    return typeof target === "string" ? document.getElementById(target) : target;
+  }
+  function openModal(target, options = {}) {
+    const mask = resolveModal(target);
+    if (!mask) return null;
+    mask.classList.add("show");
+    if (options.focusSelector) focusFirst(mask, options.focusSelector);
+    return mask;
+  }
+  function closeModal2(target) {
+    const mask = resolveModal(target);
+    if (!mask) return null;
+    mask.classList.remove("show");
+    return mask;
+  }
+  function focusFirst(container, selector = "button,input,select,textarea,[tabindex]") {
+    if (!container || typeof container.querySelector !== "function") return null;
+    const el = container.querySelector(selector);
+    if (el && typeof el.focus === "function") el.focus();
+    return el || null;
+  }
+
+  // src/modules/p1d.js
   var MODAL_ID2 = "p1d-resource-modal";
   var ASSET_RE = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif)$/i;
   var FILE_LIMIT = 600;
@@ -28232,26 +28298,26 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (v < 1024 * 1024) return (v / 1024).toFixed(1) + " KB";
     return (v / 1024 / 1024).toFixed(1) + " MB";
   }
-  function ensureModal() {
-    if ($("#" + MODAL_ID2)) return;
-    const mask = document.createElement("div");
-    mask.className = "modal-mask";
-    mask.id = MODAL_ID2;
-    mask.innerHTML = '<div class="modal p1d-resource-modal"><div class="modal-head">资源管理器</div><div class="modal-body"><div id="p1d-resource-summary" class="p1d-resource-summary"></div><div id="p1d-resource-body" class="p1d-resource-body"></div></div><div class="modal-foot"><button class="btn" data-p1d-refresh>刷新</button><button class="btn" data-p1d-close>关闭</button></div></div>';
-    document.body.appendChild(mask);
-    mask.addEventListener("click", (e) => {
-      if (e.target === mask || e.target.closest("[data-p1d-close]")) {
-        mask.classList.remove("show");
-        return;
-      }
-      if (e.target.closest("[data-p1d-refresh]")) {
-        renderResourceManager();
-        return;
-      }
-      const del = e.target.closest("[data-p1d-delete]");
-      if (del) {
-        const item = lastScan.unreferenced[+del.dataset.p1dDelete];
-        if (item) deleteAsset(item);
+  function ensureResourceModal() {
+    return ensureModal({
+      id: MODAL_ID2,
+      html: '<div class="modal p1d-resource-modal"><div class="modal-head">资源管理器</div><div class="modal-body"><div id="p1d-resource-summary" class="p1d-resource-summary"></div><div id="p1d-resource-body" class="p1d-resource-body"></div></div><div class="modal-foot"><button class="btn" data-p1d-refresh>刷新</button><button class="btn" data-p1d-close>关闭</button></div></div>',
+      onMount(mask) {
+        mask.addEventListener("click", (e) => {
+          if (e.target === mask || e.target.closest("[data-p1d-close]")) {
+            closeModal2(mask);
+            return;
+          }
+          if (e.target.closest("[data-p1d-refresh]")) {
+            renderResourceManager();
+            return;
+          }
+          const del = e.target.closest("[data-p1d-delete]");
+          if (del) {
+            const item = lastScan.unreferenced[+del.dataset.p1dDelete];
+            if (item) deleteAsset(item);
+          }
+        });
       }
     });
   }
@@ -28325,9 +28391,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       toast("请先打开工作区");
       return false;
     }
-    ensureModal();
-    const mask = $("#" + MODAL_ID2);
-    if (mask) mask.classList.add("show");
+    ensureResourceModal();
+    openModal(MODAL_ID2);
     renderResourceManager();
     return true;
   }
@@ -28574,39 +28639,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   // src/modules/p1g.js
   var registered = false;
   var easyModalBound = false;
-  function currentMarkdown() {
-    return State.sourceMode ? sourceArea.value : serialize();
-  }
-  function commitMarkdown(next, label) {
-    const before = currentMarkdown();
-    if (!next || next === before) {
-      toast("没有需要修改的内容");
-      return false;
-    }
-    if (State.sourceMode) {
-      const pos = sourceArea.selectionStart;
-      sourceArea.value = next;
-      const end = Math.min(next.length, pos);
-      sourceArea.setSelectionRange(end, end);
-    } else {
-      loadMarkdown(next, true);
-    }
-    markDirty();
-    saveDraft();
-    commitHistory("struct");
-    if (label) toast("已" + label);
-    return true;
-  }
   function selectionInEditor() {
     const sel = window.getSelection();
     if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
     const range = sel.getRangeAt(0);
     if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return null;
     return range;
-  }
-  function blockAtNode2(node2) {
-    const el = node2 && node2.nodeType === 3 ? node2.parentElement : node2;
-    return el && el.closest ? el.closest(".md-block") : null;
   }
   function currentDocOffset() {
     if (State.sourceMode) return sourceArea.selectionStart;
@@ -28810,8 +28848,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }
     const cell = activeCell();
     const inCell = !!(cell && cell.contains(range.startContainer) && cell.contains(range.endContainer));
-    const sb = blockAtNode2(range.startContainer);
-    const eb = blockAtNode2(range.endContainer);
+    const sb = getBlockAtNode(range.startContainer);
+    const eb = getBlockAtNode(range.endContainer);
     if (!inCell && (!sb || sb !== eb || !isTextBlock(sb))) {
       toast("请在同一个段落或单元格内选择文本");
       return false;
@@ -28891,29 +28929,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     openFormatEnhance: () => openFormatEnhance
   });
   var registered2 = false;
-  var modalBound = false;
+  var CURRENT_OPTIONS = { canonical: true };
   function currentMarkdown2() {
-    return currentMd();
+    return currentMarkdown(CURRENT_OPTIONS);
   }
   function commitMarkdown2(next, label) {
-    const before = currentMarkdown2();
-    if (!next || next === before) {
-      toast("没有需要修改的内容");
-      return false;
-    }
-    if (State.sourceMode) {
-      const pos = sourceArea.selectionStart;
-      sourceArea.value = next;
-      const end = Math.min(next.length, pos);
-      sourceArea.setSelectionRange(end, end);
-    } else {
-      loadMarkdown(next, true);
-    }
-    markDirty();
-    saveDraft();
-    commitHistory("struct");
-    if (label) toast("已" + label);
-    return true;
+    return commitMarkdown(next, label, CURRENT_OPTIONS);
   }
   function easyConvertEol(mode) {
     const target = String(mode).toLowerCase() === "crlf" ? "crlf" : "lf";
@@ -28988,35 +29009,33 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function applyFormatStyle(op, value) {
     return stylizeSelection(op, value);
   }
-  function ensureModal2() {
-    if ($("#p1h-format-modal")) return;
-    const mask = document.createElement("div");
-    mask.className = "modal-mask";
-    mask.id = "p1h-format-modal";
-    mask.innerHTML = '<div class="modal easy-modify-modal"><div class="modal-head">格式增强</div><div class="modal-body"><div class="easy-section"><div class="easy-title">换行符 <span id="p1h-eol-current" class="easy-hint"></span></div><div class="easy-row"><button class="btn" data-p1h="eol-lf">转为 LF</button><button class="btn" data-p1h="eol-crlf">转为 CRLF</button></div></div><div class="easy-section"><div class="easy-title">脚注</div><div class="easy-row"><button class="btn" data-p1h="footnote">按首次引用重编号</button><span class="easy-hint">按首次引用编号并重排定义块</span></div></div><div class="easy-section"><div class="easy-title">文字颜色</div><div class="easy-row"><input id="p1h-color-picker" class="inp" type="color" value="#d93025"><input id="p1h-color" class="inp" value="#d93025" placeholder="#d93025 或 rgb(...)"><button class="btn" data-p1h="color">应用颜色</button></div></div><div class="easy-section"><div class="easy-title">背景色</div><div class="easy-row"><input id="p1h-bg-picker" class="inp" type="color" value="#fff3bf"><input id="p1h-bg" class="inp" value="#fff3bf" placeholder="#fff3bf 或 rgba(...)"><button class="btn" data-p1h="background">应用背景</button></div></div><div class="easy-section"><div class="easy-title">字体族</div><div class="easy-row"><input id="p1h-font" class="inp" value="&quot;Microsoft YaHei&quot;, sans-serif" placeholder="字体族，如 serif"><button class="btn" data-p1h="font-family">应用字体</button></div></div></div><div class="modal-foot"><button class="btn" data-p1h="close">关闭</button></div></div>';
-    document.body.appendChild(mask);
-    if (modalBound) return;
-    modalBound = true;
-    mask.addEventListener("click", (e) => {
-      if (e.target === mask || e.target.closest('[data-p1h="close"]')) {
-        mask.classList.remove("show");
-        return;
+  function ensureFormatModal() {
+    return ensureModal({
+      id: "p1h-format-modal",
+      html: '<div class="modal easy-modify-modal"><div class="modal-head">格式增强</div><div class="modal-body"><div class="easy-section"><div class="easy-title">换行符 <span id="p1h-eol-current" class="easy-hint"></span></div><div class="easy-row"><button class="btn" data-p1h="eol-lf">转为 LF</button><button class="btn" data-p1h="eol-crlf">转为 CRLF</button></div></div><div class="easy-section"><div class="easy-title">脚注</div><div class="easy-row"><button class="btn" data-p1h="footnote">按首次引用重编号</button><span class="easy-hint">按首次引用编号并重排定义块</span></div></div><div class="easy-section"><div class="easy-title">文字颜色</div><div class="easy-row"><input id="p1h-color-picker" class="inp" type="color" value="#d93025"><input id="p1h-color" class="inp" value="#d93025" placeholder="#d93025 或 rgb(...)"><button class="btn" data-p1h="color">应用颜色</button></div></div><div class="easy-section"><div class="easy-title">背景色</div><div class="easy-row"><input id="p1h-bg-picker" class="inp" type="color" value="#fff3bf"><input id="p1h-bg" class="inp" value="#fff3bf" placeholder="#fff3bf 或 rgba(...)"><button class="btn" data-p1h="background">应用背景</button></div></div><div class="easy-section"><div class="easy-title">字体族</div><div class="easy-row"><input id="p1h-font" class="inp" value="&quot;Microsoft YaHei&quot;, sans-serif" placeholder="字体族，如 serif"><button class="btn" data-p1h="font-family">应用字体</button></div></div></div><div class="modal-foot"><button class="btn" data-p1h="close">关闭</button></div></div>',
+      onMount(mask) {
+        mask.addEventListener("click", (e) => {
+          if (e.target === mask || e.target.closest('[data-p1h="close"]')) {
+            closeModal2(mask);
+            return;
+          }
+          const action = e.target.closest("[data-p1h]")?.dataset.p1h;
+          if (!action) return;
+          if (action === "eol-lf") easyConvertEol("lf");
+          else if (action === "eol-crlf") easyConvertEol("crlf");
+          else if (action === "footnote") easyRenumberFootnotes();
+          else if (action === "color") applyFormatStyle("color", styleValue("p1h-color", styleValue("p1h-color-picker", "#d93025")));
+          else if (action === "background") applyFormatStyle("background", styleValue("p1h-bg", styleValue("p1h-bg-picker", "#fff3bf")));
+          else if (action === "font-family") applyFormatStyle("font-family", styleValue("p1h-font", "serif"));
+          refreshEolLabel();
+        });
+        [["p1h-color-picker", "p1h-color"], ["p1h-bg-picker", "p1h-bg"]].forEach(([pickerId, textId]) => {
+          const picker = $("#" + pickerId), text2 = $("#" + textId);
+          if (picker && text2) picker.addEventListener("input", () => {
+            text2.value = picker.value;
+          });
+        });
       }
-      const action = e.target.closest("[data-p1h]")?.dataset.p1h;
-      if (!action) return;
-      if (action === "eol-lf") easyConvertEol("lf");
-      else if (action === "eol-crlf") easyConvertEol("crlf");
-      else if (action === "footnote") easyRenumberFootnotes();
-      else if (action === "color") applyFormatStyle("color", styleValue("p1h-color", styleValue("p1h-color-picker", "#d93025")));
-      else if (action === "background") applyFormatStyle("background", styleValue("p1h-bg", styleValue("p1h-bg-picker", "#fff3bf")));
-      else if (action === "font-family") applyFormatStyle("font-family", styleValue("p1h-font", "serif"));
-      refreshEolLabel();
-    });
-    [["p1h-color-picker", "p1h-color"], ["p1h-bg-picker", "p1h-bg"]].forEach(([pickerId, textId]) => {
-      const picker = $("#" + pickerId), text2 = $("#" + textId);
-      if (picker && text2) picker.addEventListener("input", () => {
-        text2.value = picker.value;
-      });
     });
   }
   function refreshEolLabel() {
@@ -29024,10 +29043,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (el) el.textContent = "当前：" + lineEndingName(currentMarkdown2());
   }
   function openFormatEnhance() {
-    ensureModal2();
+    ensureFormatModal();
     refreshEolLabel();
-    const mask = $("#p1h-format-modal");
-    if (mask) mask.classList.add("show");
+    openModal("p1h-format-modal");
   }
   function registerCommand2(id, title, run2) {
     const item = cmd(id, title, "", run2);
@@ -29060,7 +29078,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function bootstrapP1H() {
     bootstrapCommands();
     setCmdMap(Object.fromEntries(Cmds.map((c) => [c.id, c])));
-    ensureModal2();
+    ensureFormatModal();
     const eolBtn = $("#st-eol");
     if (eolBtn && !eolBtn.dataset.bound) {
       eolBtn.dataset.bound = "1";
@@ -29107,6 +29125,45 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     unregisterPlugin: () => unregisterPlugin
   });
 
+  // src/shared/svg.js
+  var WIDE_CHAR = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
+  var BASIC_WIDE_CHAR = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff]/;
+  function escapeXml(value) {
+    return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function charWidth(ch, fontSize = 12, widePattern = WIDE_CHAR) {
+    return (widePattern.test(ch) ? 13 : 7.2) * (fontSize / 12);
+  }
+  function textWidth(text2, fontSize = 12, widePattern = WIDE_CHAR) {
+    let width = 0;
+    for (const ch of Array.from(String(text2 == null ? "" : text2))) {
+      width += charWidth(ch, fontSize, widePattern);
+    }
+    return width;
+  }
+  function truncateText(text2, maxWidth, fontSize = 12, options = {}) {
+    const widePattern = options.widePattern || WIDE_CHAR;
+    const reserveEllipsis = options.reserveEllipsis !== false;
+    const source = String(text2 == null ? "" : text2);
+    if (reserveEllipsis && textWidth(source, fontSize, widePattern) <= maxWidth) return source;
+    const chars = Array.from(source);
+    const budget = reserveEllipsis ? maxWidth - textWidth("…", fontSize, widePattern) : maxWidth;
+    let out = "";
+    let used = 0;
+    let cut = false;
+    for (const ch of chars) {
+      const width = charWidth(ch, fontSize, widePattern);
+      if (used + width > budget) {
+        cut = true;
+        break;
+      }
+      out += ch;
+      used += width;
+    }
+    if (!cut && !reserveEllipsis) return out;
+    return (out || chars[0] || "") + "…";
+  }
+
   // src/modules/components/markmap.js
   var NODE_H = 28;
   var GAP_Y = 12;
@@ -29129,9 +29186,6 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     ["#5a1e1e", "#ffa198"],
     ["#21262d", "#c9d1d9"]
   ];
-  function escapeXml(value) {
-    return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-  }
   function cleanInline(value) {
     return String(value || "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/`([^`]*)`/g, "$1").replace(/(\*\*|__)(.*?)\1/g, "$2").replace(/(\*|_)(.*?)\1/g, "$2").replace(/~~(.*?)~~/g, "$1").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
   }
@@ -29204,28 +29258,12 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     if (virtual.children.length === 1) return virtual.children[0];
     return virtual;
   }
-  function textWidth(text2) {
-    let width = 0;
-    for (const ch of Array.from(String(text2 || ""))) {
-      width += /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff]/.test(ch) ? 13 : 7.2;
-    }
-    return width;
-  }
   function nodeWidth(text2) {
-    return Math.max(52, Math.min(MAX_NODE_W, Math.ceil(textWidth(text2)) + 22));
+    return Math.max(52, Math.min(MAX_NODE_W, Math.ceil(textWidth(text2, 12, BASIC_WIDE_CHAR)) + 22));
   }
   function truncate(text2, width) {
-    const chars = Array.from(String(text2 || ""));
     const limit = Math.max(10, width - 18);
-    let out = "";
-    let used = 0;
-    for (const ch of chars) {
-      const w = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff]/.test(ch) ? 13 : 7.2;
-      if (used + w > limit) return (out || chars[0]) + "…";
-      out += ch;
-      used += w;
-    }
-    return out;
+    return truncateText(text2, limit, 12, { widePattern: BASIC_WIDE_CHAR, reserveEllipsis: false });
   }
   function layoutMarkmap(root) {
     if (!root || typeof root !== "object") throw new Error("markmap: 根节点为空");
@@ -29335,28 +29373,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     unknown: "#ff7b72",
     muted: "#8b949e"
   };
-  function escapeXml2(value) {
-    return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-  }
-  function textWidth2(text2) {
-    let width = 0;
-    for (const ch of Array.from(String(text2 || ""))) {
-      width += /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff]/.test(ch) ? 13 : 7.2;
-    }
-    return width;
-  }
+  var TRUNCATE_OPTIONS = { widePattern: BASIC_WIDE_CHAR, reserveEllipsis: false };
   function truncate2(text2, maxWidth, fontSize = 12) {
-    const chars = Array.from(String(text2 || ""));
-    const scale = fontSize / 12;
-    let out = "";
-    let used = 0;
-    for (const ch of chars) {
-      const w = (/[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff]/.test(ch) ? 13 : 7.2) * scale;
-      if (used + w > maxWidth) return (out || chars[0]) + "…";
-      out += ch;
-      used += w;
-    }
-    return out;
+    return truncateText(text2, maxWidth, fontSize, TRUNCATE_OPTIONS);
   }
   function parseWavedrom(src) {
     let value;
@@ -29387,7 +29406,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     return "mid";
   }
   function labelWidth(signals) {
-    const max = signals.reduce((width, signal) => Math.max(width, textWidth2(signal.name)), 0);
+    const max = signals.reduce((width, signal) => Math.max(width, textWidth(signal.name, 12, BASIC_WIDE_CHAR)), 0);
     return Math.max(LEFT_MIN, Math.min(156, Math.ceil(max) + 18));
   }
   function wavedromHtml(src, options = {}) {
@@ -29406,7 +29425,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       const high = y - 10;
       const low = y + 10;
       const mid = y;
-      const name = escapeXml2(truncate2(signal.name, labelW - 16, 12));
+      const name = escapeXml(truncate2(signal.name, labelW - 16, 12));
       let previous = null;
       let dataIndex = 0;
       const parts = [];
@@ -29433,7 +29452,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
             overlays.push('<path d="M' + x2 + " " + mid + " L" + (x2 + CELL) + " " + mid + '" stroke="' + color.muted + '" stroke-width="1.2" stroke-dasharray="4 3"/>');
           } else {
             const value = ch === "=" ? signal.data[dataIndex++] || "" : ch;
-            overlays.push('<rect x="' + (x2 + 2) + '" y="' + (high + 1) + '" width="' + (CELL - 4) + '" height="' + (low - high - 2) + '" rx="2" fill="' + color.dataFill + '" stroke="' + color.dataStroke + '" stroke-width="1"/><text x="' + (x2 + CELL / 2) + '" y="' + mid + '" fill="' + color.fg + '" font-size="10" text-anchor="middle" dominant-baseline="middle">' + escapeXml2(truncate2(value, CELL - 8, 10)) + "</text>");
+            overlays.push('<rect x="' + (x2 + 2) + '" y="' + (high + 1) + '" width="' + (CELL - 4) + '" height="' + (low - high - 2) + '" rx="2" fill="' + color.dataFill + '" stroke="' + color.dataStroke + '" stroke-width="1"/><text x="' + (x2 + CELL / 2) + '" y="' + mid + '" fill="' + color.fg + '" font-size="10" text-anchor="middle" dominant-baseline="middle">' + escapeXml(truncate2(value, CELL - 8, 10)) + "</text>");
           }
           previous = null;
           continue;
@@ -29446,8 +29465,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }
       return '<g class="wd-lane" data-index="' + index + '"><text x="8" y="' + (y + 1) + '" fill="' + color.fg + '" font-size="12" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" dominant-baseline="middle">' + name + '</text><path d="' + parts.join(" ") + '" fill="none" stroke="' + color.line + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>' + overlays.join("") + "</g>";
     }).join("");
-    const headMarkup = head ? '<text x="' + (x0 + 2) + '" y="' + (TOP + 12) + '" fill="' + color.fg + '" font-size="13" font-weight="600">' + escapeXml2(truncate2(head, Math.max(80, width - x0 - 16), 13)) + "</text>" : "";
-    const footMarkup = foot ? '<text x="8" y="' + (height - 8) + '" fill="' + color.muted + '" font-size="11">' + escapeXml2(truncate2(foot, Math.max(80, width - 16), 11)) + "</text>" : "";
+    const headMarkup = head ? '<text x="' + (x0 + 2) + '" y="' + (TOP + 12) + '" fill="' + color.fg + '" font-size="13" font-weight="600">' + escapeXml(truncate2(head, Math.max(80, width - x0 - 16), 13)) + "</text>" : "";
+    const footMarkup = foot ? '<text x="8" y="' + (height - 8) + '" fill="' + color.muted + '" font-size="11">' + escapeXml(truncate2(foot, Math.max(80, width - 16), 11)) + "</text>" : "";
     const grid = signals.map((_, index) => {
       const y = top + index * LANE_H + LANE_H;
       return '<path d="M0 ' + y + " L" + width + " " + y + '" stroke="' + color.grid + '" stroke-width=".6" opacity=".5"/>';
@@ -29461,33 +29480,6 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   }
 
   // src/modules/components/svg-utils.js
-  var WIDE_CHAR = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
-  function escapeXml3(value) {
-    return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-  }
-  function textWidth3(text2, fontSize = 12) {
-    const scale = fontSize / 12;
-    let width = 0;
-    for (const ch of Array.from(String(text2 == null ? "" : text2))) {
-      width += (WIDE_CHAR.test(ch) ? 13 : 7.2) * scale;
-    }
-    return width;
-  }
-  function truncateText(text2, maxWidth, fontSize = 12) {
-    const source = String(text2 == null ? "" : text2);
-    if (textWidth3(source, fontSize) <= maxWidth) return source;
-    const chars = Array.from(source);
-    const scale = fontSize / 12;
-    let out = "";
-    let used = 0;
-    for (const ch of chars) {
-      const width = (WIDE_CHAR.test(ch) ? 13 : 7.2) * scale;
-      if (used + width > maxWidth - textWidth3("…", fontSize)) break;
-      out += ch;
-      used += width;
-    }
-    return (out || chars[0] || "") + "…";
-  }
   function niceScale(min, max, count = 5, includeZero = false) {
     let low = Number(min);
     let high = Number(max);
@@ -29553,7 +29545,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const limit = Math.max(80, Number(maxWidth) || 80);
     for (const item of items2 || []) {
       const label = truncateText(item.label, Math.max(40, limit - 30), 11);
-      const width = 20 + textWidth3(label, 11);
+      const width = 20 + textWidth(label, 11);
       if (row.length && cursor + width > limit) {
         rows.push({ items: row, width: cursor });
         row = [];
@@ -29690,7 +29682,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       let x2 = 18;
       const y = startY + rowIndex * 18;
       const items2 = row.items.map((item) => {
-        const markup = '<g class="me-chart-legend-item"><rect x="' + x2 + '" y="' + (y + 3) + '" width="10" height="10" rx="2" fill="' + escapeXml3(item.color) + '"/><text x="' + (x2 + 15) + '" y="' + (y + 11) + '" fill="' + color.fg + '" font-size="11" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml3(item.label) + "</text></g>";
+        const markup = '<g class="me-chart-legend-item"><rect x="' + x2 + '" y="' + (y + 3) + '" width="10" height="10" rx="2" fill="' + escapeXml(item.color) + '"/><text x="' + (x2 + 15) + '" y="' + (y + 11) + '" fill="' + color.fg + '" font-size="11" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml(item.label) + "</text></g>";
         x2 += item.width;
         return markup;
       }).join("");
@@ -29700,7 +29692,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
   function yAxisMarkup(scale, yFor, plotLeft, plotTop, plotW, color) {
     return scale.ticks.map((tick) => {
       const y = yFor(tick);
-      return '<g class="me-chart-y-tick"><path d="M' + plotLeft + " " + y + " L" + (plotLeft + plotW) + " " + y + '" stroke="' + color.grid + '" stroke-width="1" opacity=".7"/><text x="' + (plotLeft - 8) + '" y="' + (y + 4) + '" fill="' + color.muted + '" font-size="10" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml3(formatNumber(tick)) + "</text></g>";
+      return '<g class="me-chart-y-tick"><path d="M' + plotLeft + " " + y + " L" + (plotLeft + plotW) + " " + y + '" stroke="' + color.grid + '" stroke-width="1" opacity=".7"/><text x="' + (plotLeft - 8) + '" y="' + (y + 4) + '" fill="' + color.muted + '" font-size="10" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml(formatNumber(tick)) + "</text></g>";
     }).join("");
   }
   function xLabelsMarkup(chart, plotLeft, plotTop, plotW, plotH, color) {
@@ -29708,7 +29700,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     return chart.labels.map((label, index) => {
       const center = plotLeft + groupW * (index + 0.5);
       const text2 = truncateText(label, Math.max(18, groupW - 8), 10.5);
-      return '<text class="me-chart-x-label" x="' + center + '" y="' + (plotTop + plotH + 20) + '" fill="' + color.muted + '" font-size="10.5" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml3(text2) + "<title>" + escapeXml3(label) + "</title></text>";
+      return '<text class="me-chart-x-label" x="' + center + '" y="' + (plotTop + plotH + 20) + '" fill="' + color.muted + '" font-size="10.5" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml(text2) + "<title>" + escapeXml(label) + "</title></text>";
     }).join("");
   }
   function barMarkup(chart, yFor, plotLeft, plotTop, plotW, plotH, theme, color) {
@@ -29729,10 +29721,10 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
         const top = Math.min(y, zeroY);
         const height = Math.max(1, Math.abs(zeroY - y));
         const fill = datasetBaseColor(dataset, labelIndex, theme, datasetIndex);
-        markup += '<rect class="me-chart-bar" data-series="' + datasetIndex + '" x="' + x2 + '" y="' + top + '" width="' + Math.max(1, barW - 2) + '" height="' + height + '" rx="2" fill="' + escapeXml3(fill) + '"><title>' + escapeXml3(chart.labels[labelIndex]) + " · " + escapeXml3(dataset.label) + "：" + escapeXml3(formatNumber(value)) + "</title></rect>";
+        markup += '<rect class="me-chart-bar" data-series="' + datasetIndex + '" x="' + x2 + '" y="' + top + '" width="' + Math.max(1, barW - 2) + '" height="' + height + '" rx="2" fill="' + escapeXml(fill) + '"><title>' + escapeXml(chart.labels[labelIndex]) + " · " + escapeXml(dataset.label) + "：" + escapeXml(formatNumber(value)) + "</title></rect>";
         if (showValues && barW >= 18) {
           const labelY = value >= 0 ? top - 4 : top + height + 11;
-          markup += '<text class="me-chart-value" x="' + (x2 + (barW - 2) / 2) + '" y="' + labelY + '" fill="' + color.fg + '" font-size="9" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml3(formatNumber(value)) + "</text>";
+          markup += '<text class="me-chart-value" x="' + (x2 + (barW - 2) / 2) + '" y="' + labelY + '" fill="' + color.fg + '" font-size="9" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml(formatNumber(value)) + "</text>";
         }
       });
     });
@@ -29759,16 +29751,16 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       for (const segment of segments) {
         if (segment.length > 1) {
           const points = segment.map((point) => point.x + " " + point.y).join(" L");
-          markup += '<path class="me-chart-line" data-series="' + datasetIndex + '" d="M' + points + '" fill="none" stroke="' + escapeXml3(stroke) + '" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>';
+          markup += '<path class="me-chart-line" data-series="' + datasetIndex + '" d="M' + points + '" fill="none" stroke="' + escapeXml(stroke) + '" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>';
           if (dataset.fill) {
             const baseline = yFor(0);
             const area = "M" + segment[0].x + " " + baseline + " L" + points + " L" + segment[segment.length - 1].x + " " + baseline + " Z";
-            markup += '<path class="me-chart-area" d="' + area + '" fill="' + escapeXml3(withAlpha(stroke, 0.16)) + '" stroke="none"/>';
+            markup += '<path class="me-chart-area" d="' + area + '" fill="' + escapeXml(withAlpha(stroke, 0.16)) + '" stroke="none"/>';
           }
         }
         if (segment.length === 1 || count <= 80) {
           for (const point of segment) {
-            markup += '<circle class="me-chart-dot" data-series="' + datasetIndex + '" cx="' + point.x + '" cy="' + point.y + '" r="2.6" fill="' + escapeXml3(stroke) + '"><title>' + escapeXml3(chart.labels[point.index]) + "：" + escapeXml3(formatNumber(point.value)) + "</title></circle>";
+            markup += '<circle class="me-chart-dot" data-series="' + datasetIndex + '" cx="' + point.x + '" cy="' + point.y + '" r="2.6" fill="' + escapeXml(stroke) + '"><title>' + escapeXml(chart.labels[point.index]) + "：" + escapeXml(formatNumber(point.value)) + "</title></circle>";
           }
         }
       }
@@ -29794,8 +29786,8 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       angle += value / total * Math.PI * 2;
     });
     slices.forEach((slice) => {
-      const color = escapeXml3(slice.color);
-      const title = "<title>" + escapeXml3(chart.labels[slice.index]) + "：" + escapeXml3(formatNumber(slice.value)) + "（" + escapeXml3(formatNumber(slice.value / total * 100)) + "%）</title>";
+      const color = escapeXml(slice.color);
+      const title = "<title>" + escapeXml(chart.labels[slice.index]) + "：" + escapeXml(formatNumber(slice.value)) + "（" + escapeXml(formatNumber(slice.value / total * 100)) + "%）</title>";
       if (slices.length === 1) {
         markup += inner > 0 ? '<path class="me-chart-slice" data-series="' + slice.index + '" d="M' + (cx - outer) + " " + cy + " A" + outer + " " + outer + " 0 1 1 " + (cx + outer) + " " + cy + " A" + outer + " " + outer + " 0 1 1 " + (cx - outer) + " " + cy + " M" + (cx - inner) + " " + cy + " A" + inner + " " + inner + " 0 1 0 " + (cx + inner) + " " + cy + " A" + inner + " " + inner + " 0 1 0 " + (cx - inner) + " " + cy + ' Z" fill="' + color + '">' + title + "</path>" : '<circle class="me-chart-slice" data-series="' + slice.index + '" cx="' + cx + '" cy="' + cy + '" r="' + outer + '" fill="' + color + '">' + title + "</circle>";
         return;
@@ -29816,7 +29808,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       }
     });
     if (inner > 0) {
-      markup += '<text x="' + cx + '" y="' + (cy + 4) + '" text-anchor="middle" fill="' + (String(theme || "").includes("dark") ? DARK2.fg : LIGHT2.fg) + '" font-size="15" font-weight="600">' + escapeXml3(formatNumber(total)) + "</text>";
+      markup += '<text x="' + cx + '" y="' + (cy + 4) + '" text-anchor="middle" fill="' + (String(theme || "").includes("dark") ? DARK2.fg : LIGHT2.fg) + '" font-size="15" font-weight="600">' + escapeXml(formatNumber(total)) + "</text>";
     }
     return markup;
   }
@@ -29837,7 +29829,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     const plotW = Math.max(100, chart.width - left - right);
     const plotH = Math.max(100, chart.height - top - bottom);
     const height = Math.max(chart.height, plotTop + plotH + bottom);
-    const titleMarkup = chart.title ? '<text x="18" y="' + (14 + 14) + '" fill="' + color.fg + '" font-size="15" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml3(truncateText(chart.title, chart.width - 36, 15)) + "</text>" : "";
+    const titleMarkup = chart.title ? '<text x="18" y="' + (14 + 14) + '" fill="' + color.fg + '" font-size="15" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml(truncateText(chart.title, chart.width - 36, 15)) + "</text>" : "";
     const legendSvg = legendMarkup(legend, color, 14 + titleH + 4, dark);
     let plot = "";
     let axes = "";
@@ -30187,7 +30179,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       let x2 = 18;
       const y = startY + rowIndex * 18;
       return row.items.map((item) => {
-        const markup = '<g class="me-function-legend-item"><path d="M' + x2 + " " + (y + 8) + " L" + (x2 + 12) + " " + (y + 8) + '" stroke="' + escapeXml3(item.color) + '" stroke-width="2.4"/><text x="' + (x2 + 17) + '" y="' + (y + 11) + '" fill="' + color.fg + '" font-size="11" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml3(item.label) + "</text></g>";
+        const markup = '<g class="me-function-legend-item"><path d="M' + x2 + " " + (y + 8) + " L" + (x2 + 12) + " " + (y + 8) + '" stroke="' + escapeXml(item.color) + '" stroke-width="2.4"/><text x="' + (x2 + 17) + '" y="' + (y + 11) + '" fill="' + color.fg + '" font-size="11" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml(item.label) + "</text></g>";
         x2 += item.width;
         return markup;
       }).join("");
@@ -30246,7 +30238,7 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     yFor.domainMin = scale.min;
     yFor.domainMax = scale.max;
     const clipId = "me-fp-clip-" + ++seq2;
-    const titleMarkup = model.title ? '<text x="18" y="28" fill="' + color.fg + '" font-size="15" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml3(truncateText(model.title, model.width - 36, 15)) + "</text>" : "";
+    const titleMarkup = model.title ? '<text x="18" y="28" fill="' + color.fg + '" font-size="15" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml(truncateText(model.title, model.width - 36, 15)) + "</text>" : "";
     const legendSvg = legendMarkup2(legend, 14 + titleH + 4, color);
     const xTicks = Array.from({ length: 6 }, (_, index) => xMin + (xMax - xMin) * index / 5);
     const yGrid = model.grid ? scale.ticks.map((tick) => {
@@ -30259,9 +30251,9 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
     }).join("") : "";
     const yLabels = scale.ticks.map((tick) => {
       const y = yFor(tick);
-      return '<text x="' + (plotLeft - 8) + '" y="' + (y + 4) + '" fill="' + color.muted + '" font-size="10" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml3(formatNumber(tick)) + "</text>";
+      return '<text x="' + (plotLeft - 8) + '" y="' + (y + 4) + '" fill="' + color.muted + '" font-size="10" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml(formatNumber(tick)) + "</text>";
     }).join("");
-    const xLabels = xTicks.map((tick) => '<text x="' + xFor(tick) + '" y="' + (plotTop + plotH + 20) + '" fill="' + color.muted + '" font-size="10" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml3(formatNumber(tick)) + "</text>").join("");
+    const xLabels = xTicks.map((tick) => '<text x="' + xFor(tick) + '" y="' + (plotTop + plotH + 20) + '" fill="' + color.muted + '" font-size="10" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">' + escapeXml(formatNumber(tick)) + "</text>").join("");
     const zeroLine = scale.min < 0 && scale.max > 0 ? '<path d="M' + plotLeft + " " + yFor(0) + " L" + (plotLeft + plotW) + " " + yFor(0) + '" stroke="' + color.axis + '" stroke-width="1" opacity=".85"/>' : "";
     const curves = sampled.series.map((points, index) => {
       const stroke = items2[index].color;
@@ -30270,13 +30262,13 @@ p{orphans:2;widows:2}h1,h2,h3,h4,h5,h6{font-family:"Segoe UI","Microsoft YaHei",
       if (model.samples <= 80) {
         for (const point of points) {
           if (!point || point.y < scale.min || point.y > scale.max) continue;
-          dots += '<circle cx="' + xFor(point.x) + '" cy="' + yFor(point.y) + '" r="2" fill="' + escapeXml3(stroke) + '"/>';
+          dots += '<circle cx="' + xFor(point.x) + '" cy="' + yFor(point.y) + '" r="2" fill="' + escapeXml(stroke) + '"/>';
         }
       }
-      return '<g class="me-function-series" data-series="' + index + '"><path class="me-function-path" d="' + path + '" fill="none" stroke="' + escapeXml3(stroke) + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' + dots + "</g>";
+      return '<g class="me-function-series" data-series="' + index + '"><path class="me-function-path" d="' + path + '" fill="none" stroke="' + escapeXml(stroke) + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' + dots + "</g>";
     }).join("");
-    const xTitle = model.xLabel ? '<text x="' + (plotLeft + plotW / 2) + '" y="' + (height - 8) + '" fill="' + color.muted + '" font-size="11" text-anchor="middle">' + escapeXml3(model.xLabel) + "</text>" : "";
-    const yTitle = model.yLabel ? '<text x="12" y="' + (plotTop + 12) + '" fill="' + color.muted + '" font-size="11">' + escapeXml3(model.yLabel) + "</text>" : "";
+    const xTitle = model.xLabel ? '<text x="' + (plotLeft + plotW / 2) + '" y="' + (height - 8) + '" fill="' + color.muted + '" font-size="11" text-anchor="middle">' + escapeXml(model.xLabel) + "</text>" : "";
+    const yTitle = model.yLabel ? '<text x="12" y="' + (plotTop + 12) + '" fill="' + color.muted + '" font-size="11">' + escapeXml(model.yLabel) + "</text>" : "";
     return '<div class="me-function-plot" data-function-count="' + model.functions.length + '" data-function-points="' + model.samples + '"><svg xmlns="http://www.w3.org/2000/svg" class="me-function-plot-svg" width="' + model.width + '" height="' + height + '" viewBox="0 0 ' + model.width + " " + height + '" role="img" aria-label="函数图" style="background:' + color.bg + ";color:" + color.fg + '"><defs><clipPath id="' + clipId + '"><rect x="' + plotLeft + '" y="' + plotTop + '" width="' + plotW + '" height="' + plotH + '"/></clipPath></defs>' + titleMarkup + '<g class="me-function-legend">' + legendSvg + '</g><g class="me-function-grid">' + yGrid + xGrid + '</g><g clip-path="url(#' + clipId + ')">' + curves + '</g><g class="me-function-axis">' + yLabels + xLabels + zeroLine + '<path d="M' + plotLeft + " " + plotTop + " L" + plotLeft + " " + (plotTop + plotH) + " L" + (plotLeft + plotW) + " " + (plotTop + plotH) + '" fill="none" stroke="' + color.axis + '" stroke-width="1"/>' + xTitle + yTitle + "</g></svg></div>";
   }
   function renderFunctionPlot(code2, block2, ctx = {}) {

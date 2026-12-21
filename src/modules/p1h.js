@@ -179,7 +179,7 @@ function bootstrapCommands() {
 export function bootstrapP1H() {
   bootstrapCommands();
   setCmdMap(Object.fromEntries(Cmds.map(c => [c.id, c])));
-  ensureModal();
+  ensureFormatModal();
   const eolBtn = $('#st-eol');
   if (eolBtn && !eolBtn.dataset.bound) {
     eolBtn.dataset.bound = '1';
