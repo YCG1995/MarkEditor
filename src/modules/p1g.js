@@ -7,11 +7,10 @@ import { Cmds, setCmdMap } from './commands/registry.js';
 import { activeBlock, getCaret, rerenderBlock, invalidateTextNodes, ensureColResizer, isTextBlock, scheduleMutate } from './caret.js';
 import { activeCell } from './table-dom.js';
 import { copyText } from './line-type.js';
-import { nodeToMd, topBlocks, serialize } from './serialize.js';
+import { nodeToMd, topBlocks } from './serialize.js';
 import { commitHistory } from './history.js';
 import { saveDraft } from './io/drafts.js';
-import { loadMarkdown } from './parser.js';
-import { blockAtNode } from './ui/dom.js';
+import { currentMarkdown, commitMarkdown, getBlockAtNode as blockAtNode } from './features/markdown-gateway.js';
 import { changeHeadingLevels, addFenceLanguage, replaceFenceLanguage, unwrapBlockMarkdown, headingPathAt, headingCount } from './easy-modify.js';
 import { stylizeInlineMarkdown, applyTextStyle, textStyleLabel, TEXT_STYLE_OPS } from './text-stylize.js';
 import { registerContextMenuItem, unregisterContextMenuItem, listContextMenuItems, getContextMenuItem, registerMenuPlugin, unregisterMenuPlugin, listMenuPlugins } from './menu-registry.js';
@@ -22,31 +21,6 @@ export { stylizeInlineMarkdown, textStyleLabel, TEXT_STYLE_OPS } from './text-st
 
 let registered = false;
 let easyModalBound = false;
-
-function currentMarkdown() {
-  return State.sourceMode ? sourceArea.value : serialize();
-}
-
-function commitMarkdown(next, label) {
-  const before = currentMarkdown();
-  if (!next || next === before) {
-    toast('没有需要修改的内容');
-    return false;
-  }
-  if (State.sourceMode) {
-    const pos = sourceArea.selectionStart;
-    sourceArea.value = next;
-    const end = Math.min(next.length, pos);
-    sourceArea.setSelectionRange(end, end);
-  } else {
-    loadMarkdown(next, true);
-  }
-  markDirty();
-  saveDraft();
-  commitHistory('struct');
-  if (label) toast('已' + label);
-  return true;
-}
 
 function selectionInEditor() {
   const sel = window.getSelection();

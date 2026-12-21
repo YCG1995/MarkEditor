@@ -12,9 +12,8 @@ import { on } from './events.js';
 import { copyText } from './line-type.js';
 import { TEXT_TRANSFORMS, transformText } from './text-transform.js';
 import { lintMarkdown, lintSummary, fixMarkdown, isLintFixable } from './markdown-lint.js';
-import { loadMarkdown } from './parser.js';
+import { currentMarkdown, commitSourceOrRender, getBlockAtNode as blockAtNode } from './features/markdown-gateway.js';
 import { flash } from './ui/flash.js';
-import { blockAtNode } from './ui/dom.js';
 
 export * from './text-transform.js';
 export { lintMarkdown, lintSummary, fixMarkdown, isLintFixable } from './markdown-lint.js';
@@ -563,7 +562,7 @@ function renderLint() {
   });
 }
 function currentLintSource() {
-  return State.sourceMode ? sourceArea.value : serialize();
+  return currentMarkdown();
 }
 
 function applyLintResult(result, label) {
@@ -571,14 +570,7 @@ function applyLintResult(result, label) {
     toast(label === '全部' ? '没有可自动修复的问题' : '这个问题需要手动处理');
     return false;
   }
-  if (State.sourceMode) {
-    const pos = sourceArea.selectionStart;
-    sourceArea.value = result.text;
-    sourceArea.setSelectionRange(Math.min(pos, result.text.length), Math.min(pos, result.text.length));
-  } else {
-    loadMarkdown(result.text, true);
-    State._serDirty = true;
-  }
+  commitSourceOrRender(result.text, { markSerializedDirty: true });
   markDirty();
   saveDraft();
   commitHistory('struct');

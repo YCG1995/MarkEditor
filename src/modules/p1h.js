@@ -8,34 +8,24 @@ import { activeCell } from './table-dom.js';
 import { activeDoc } from './doc-model.js';
 import { moveTableRowElement, moveTableColumnElement } from './table-move.js';
 import { invalidateBlockMd } from './serialize.js';
-import { commitHistory, currentMd } from './history.js';
+import { commitHistory } from './history.js';
 import { saveDraft } from './io/drafts.js';
-import { loadMarkdown } from './parser.js';
 import { convertLineEndings, lineEndingName, renumberFootnotes } from './easy-modify.js';
+import { currentMarkdown as gatewayCurrentMarkdown, commitMarkdown as gatewayCommitMarkdown } from './features/markdown-gateway.js';
 import { stylizeSelection } from './p1g.js';
 import { registerMenuPlugin } from './menu-registry.js';
 import { ensureModal, openModal, closeModal } from './ui/modal.js';
 
 let registered = false;
 
+const CURRENT_OPTIONS = { canonical: true };
+
 function currentMarkdown() {
-  return currentMd();
+  return gatewayCurrentMarkdown(CURRENT_OPTIONS);
 }
 
 function commitMarkdown(next, label) {
-  const before = currentMarkdown();
-  if (!next || next === before) { toast('没有需要修改的内容'); return false; }
-  if (State.sourceMode) {
-    const pos = sourceArea.selectionStart;
-    sourceArea.value = next;
-    const end = Math.min(next.length, pos);
-    sourceArea.setSelectionRange(end, end);
-  } else {
-    loadMarkdown(next, true);
-  }
-  markDirty(); saveDraft(); commitHistory('struct');
-  if (label) toast('已' + label);
-  return true;
+  return gatewayCommitMarkdown(next, label, CURRENT_OPTIONS);
 }
 
 export function easyConvertEol(mode) {
