@@ -1,6 +1,7 @@
 /* 工作区回收站：删除前把文件/目录快照写入 IndexedDB，恢复时按原路径写回。
    快照体积受 workspace-snapshot 限制；超限时拒绝删除，避免“进了回收站却恢复不了”。 */
 import { State } from '../core.js';
+import { txDone } from '../../shared/idb.js';
 import {
   createDirectoryPath,restoreWorkspaceSnapshot,snapshotHandle,writeWorkspaceEntry,
 } from '../workspace-snapshot.js';
@@ -30,13 +31,6 @@ export function openTrashDb(){
     req.onblocked=()=>{_dbPromise=null;reject(new Error('回收站数据库被其他窗口占用'));};
   });
   return _dbPromise;
-}
-function txDone(tx){
-  return new Promise((resolve,reject)=>{
-    tx.oncomplete=()=>resolve();
-    tx.onerror=()=>reject(tx.error);
-    tx.onabort=()=>reject(tx.error||new Error('transaction aborted'));
-  });
 }
 export function buildTrashRecord({name='',path='',kind='file',files=[],bytes=0,now=Date.now(),workspace=''}={}){
   return {

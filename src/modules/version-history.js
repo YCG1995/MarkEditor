@@ -1,5 +1,6 @@
 /* 本地版本历史：IndexedDB 快照存储、内容去重、gzip 压缩与数量/体积淘汰。
    本模块不依赖 DOM/State，便于 Node 单测；文档上下文由调用方传入。 */
+import { txDone } from '../shared/idb.js';
 export const VERSION_DB_NAME='markeditor-versions';
 export const VERSION_DB_VERSION=1;
 export const VERSION_STORE='versions';
@@ -96,14 +97,6 @@ export function openVersionDb(){
     req.onblocked=()=>{_dbPromise=null;reject(new Error('版本数据库被其他窗口占用'));};
   });
   return _dbPromise;
-}
-
-function txDone(tx){
-  return new Promise((resolve,reject)=>{
-    tx.oncomplete=()=>resolve();
-    tx.onerror=()=>reject(tx.error);
-    tx.onabort=()=>reject(tx.error||new Error('transaction aborted'));
-  });
 }
 
 function metaOf(rec){
