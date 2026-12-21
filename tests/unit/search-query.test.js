@@ -26,6 +26,7 @@ test('findFirstTermIndex 返回最早命中', () => {
 test('highlightSearchTerms 合并重叠命中并转义 HTML', () => {
   const html = highlightSearchTerms('<foo> foo', ['foo', '<foo>']);
   assert.equal(html, '<mark>&lt;foo&gt;</mark> <mark>foo</mark>');
+  assert.equal(highlightSearchTerms("it's", []), 'it&#39;s');
 });
 
 test('previewSearchText 生成带省略号和高亮的片段', () => {

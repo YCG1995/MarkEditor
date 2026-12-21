@@ -121,13 +121,7 @@ export function confirmDiscard(){return !State.dirty||confirm('当前文档有�
 
 /* ---------- 小工具 ---------- */
 export function debounce(fn,ms){let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),typeof ms==='function'?ms():ms);}}
-export function escapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
-export function escapeAttr(s){return escapeHtml(s).replace(/'/g,'&#39;');}
-export function unescapeHtml(s){return String(s).replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&#39;/g,"'").replace(/&amp;/g,'&');}
-export function safeHref(url){
-  const value=String(url||'').trim();
-  return /^(?:https?:|mailto:|#|\/|\.\.?\/)/i.test(value)||!/^\s*[a-z][a-z0-9+.-]*:/i.test(value)?value:'#';
-}
+export { escapeHtml, escapeAttr, unescapeHtml, safeHref } from '../shared/html.js';
 export const EMPTY_IMAGE_SRC='data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
 export function imagePreviewSrc(url){
   const value=String(url||'').trim();

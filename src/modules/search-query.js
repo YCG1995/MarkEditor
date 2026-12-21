@@ -1,13 +1,9 @@
 /* 多关键词搜索的纯函数层：解析引号短语、AND 匹配、命中高亮与预览。
    不依赖 DOM，便于单元测试；工作区搜索和后续多文件搜索共用。 */
+import { escapeHtml } from '../shared/html.js';
 
-function escapeHtml(value) {
-  return String(value == null ? '' : value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+function escapeSearchHtml(value) {
+  return escapeHtml(value, true);
 }
 
 export function parseSearchTerms(query) {
@@ -98,15 +94,15 @@ function matchRanges(text, terms, caseSensitive) {
 
 export function highlightSearchTerms(text, terms, caseSensitive = false) {
   const { raw, ranges } = matchRanges(text, terms, caseSensitive);
-  if (!ranges.length) return escapeHtml(raw);
+  if (!ranges.length) return escapeSearchHtml(raw);
   let out = '';
   let cursor = 0;
   for (const [start, end] of ranges) {
-    out += escapeHtml(raw.slice(cursor, start));
-    out += '<mark>' + escapeHtml(raw.slice(start, end)) + '</mark>';
+    out += escapeSearchHtml(raw.slice(cursor, start));
+    out += '<mark>' + escapeSearchHtml(raw.slice(start, end)) + '</mark>';
     cursor = end;
   }
-  out += escapeHtml(raw.slice(cursor));
+  out += escapeSearchHtml(raw.slice(cursor));
   return out;
 }
 
@@ -115,7 +111,7 @@ export function previewSearchText(text, terms, caseSensitive = false, before = 4
   const index = findFirstTermIndex(raw, terms, caseSensitive);
   if (index < 0) {
     const plain = raw.slice(0, before + after);
-    return { text: plain, html: escapeHtml(plain), index: -1 };
+    return { text: plain, html: escapeSearchHtml(plain), index: -1 };
   }
   const start = Math.max(0, index - before);
   const end = Math.min(raw.length, index + after);
