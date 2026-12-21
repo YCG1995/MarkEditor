@@ -2159,959 +2159,6 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     offlineWarn: () => offlineWarn,
     renderMath: () => renderMath
   });
-
-  // src/modules/blocks.js
-  var blocks_exports = {};
-  __export(blocks_exports, {
-    CALLOUT_META: () => CALLOUT_META,
-    COMPACT_THRESHOLD: () => COMPACT_THRESHOLD,
-    MERMAID_CDNS: () => MERMAID_CDNS,
-    MermaidState: () => MermaidState,
-    buildCallout: () => buildCallout,
-    buildCodeblock: () => buildCodeblock,
-    buildFenceBlock: () => buildFenceBlock,
-    buildFootnoteDefinition: () => buildFootnoteDefinition,
-    buildFrontMatter: () => buildFrontMatter,
-    buildHeadingBlock: () => buildHeadingBlock,
-    buildHr: () => buildHr,
-    buildHtmlBlock: () => buildHtmlBlock,
-    buildHtmlP: () => buildHtmlP,
-    buildIndentedCodeblock: () => buildIndentedCodeblock,
-    buildMathBlock: () => buildMathBlock,
-    buildMathInlineChildren: () => buildMathInlineChildren,
-    buildMermaidBlock: () => buildMermaidBlock,
-    buildTable: () => buildTable,
-    buildTextBlock: () => buildTextBlock,
-    buildToc: () => buildToc,
-    cleanupMermaidArtifacts: () => cleanupMermaidArtifacts,
-    compactBlock: () => compactBlock,
-    compactFragment: () => compactFragment,
-    compactMode: () => compactMode,
-    copyCompactState: () => copyCompactState,
-    createBlock: () => createBlock,
-    ensureCompactEditable: () => ensureCompactEditable,
-    expandCompactBlock: () => expandCompactBlock,
-    getBlockBlank: () => getBlockBlank,
-    getCompactSource: () => getCompactSource,
-    isCompactMd: () => isCompactMd,
-    isSepRow: () => isSepRow,
-    isStrippedCompact: () => isStrippedCompact,
-    loadMermaid: () => loadMermaid,
-    mermaidSeq: () => mermaidSeq,
-    mermaidTheme: () => mermaidTheme,
-    prefixOf: () => prefixOf,
-    renderFenceBlock: () => renderFenceBlock,
-    renderMermaidBlock: () => renderMermaidBlock,
-    renderPendingFenceBlocks: () => renderPendingFenceBlocks,
-    renderPendingMermaidBlocks: () => renderPendingMermaidBlocks,
-    sanitizeMermaidCode: () => sanitizeMermaidCode,
-    setCompactMode: () => setCompactMode,
-    splitTableRow: () => splitTableRow,
-    toggleFenceEdit: () => toggleFenceEdit,
-    toggleMermaidEdit: () => toggleMermaidEdit
-  });
-
-  // src/modules/highlight.js
-  var highlight_exports = {};
-  __export(highlight_exports, {
-    HL_KW: () => HL_KW,
-    HL_LANG_ALIAS: () => HL_LANG_ALIAS,
-    _hlHashLangs: () => _hlHashLangs,
-    _hlKwCache: () => _hlKwCache,
-    _hlReCache: () => _hlReCache,
-    highlightCode: () => highlightCode
-  });
-  var HL_KW = {
-    common: "var let const function return if else elif for while do switch case break continue new class extends super this typeof instanceof in of default try catch except finally throw raises raise delete void async await yield static get set import export from as with true false null undefined None True False nil self lambda pass global nonlocal assert NaN Infinity",
-    js: "",
-    ts: "interface type enum implements public private protected readonly abstract namespace declare never unknown any string number boolean",
-    py: "def is not and or print",
-    go: "func chan defer range package map select interface struct type var const return if else for switch case break continue default import go",
-    rust: "fn mut impl trait pub use mod where Some None Ok Err move ref struct enum match if else for while loop return self Self const static type crate super unsafe async await dyn",
-    c: "int char float double long short unsigned signed void const struct enum union typedef sizeof return if else for while do switch case break continue goto default extern static register volatile include define",
-    cpp: "int char float double long short unsigned signed void const struct enum class public private protected virtual override namespace template typename typedef using new delete return if else for while switch case break continue goto default auto constexpr noexcept nullptr this",
-    java: "int char float double long short boolean byte void public private protected static final class interface extends implements package import return if else for while do switch case break continue new try catch finally throw throws default synchronized volatile transient abstract native super this",
-    bash: "if then else elif fi for while do done case esac function in select echo cd ls export local return exit source alias unset read set eval",
-    sql: "select from where insert into update delete create table drop alter join inner left right outer on and or group by order having limit offset union values set as distinct count sum avg min max primary key index null not is like between exists view",
-    json: "true false null"
-  };
-  var HL_LANG_ALIAS = { javascript: "js", jsx: "js", tsx: "ts", typescript: "ts", python: "py", python3: "py", golang: "go", rs: "rust", csharp: "c", sh: "bash", shell: "bash", zsh: "bash", yml: "yaml", md: "markdown", plaintext: "text", txt: "text", "c++": "cpp", cxx: "cpp", "objective-c": "c" };
-  var _hlKwCache = /* @__PURE__ */ new Map();
-  var _hlReCache = /* @__PURE__ */ new Map();
-  var _hlHashLangs = /* @__PURE__ */ new Set(["py", "bash", "yaml", "ruby", "r", "toml", "ini", "perl"]);
-  function highlightCode(code2, lang) {
-    lang = HL_LANG_ALIAS[(lang || "text").toLowerCase()] || (lang || "text").toLowerCase();
-    let kwSet = _hlKwCache.get(lang);
-    if (!kwSet) {
-      kwSet = new Set((HL_KW.common + " " + (HL_KW[lang] || "")).split(/\s+/).filter(Boolean));
-      _hlKwCache.set(lang, kwSet);
-    }
-    const isHashComment = _hlHashLangs.has(lang);
-    const lineComment = isHashComment ? "#" : lang === "sql" ? "--" : "//";
-    const perLine = code2.length > 2e4;
-    const reKey = isHashComment + "|" + lineComment;
-    let re = _hlReCache.get(reKey);
-    if (!re) {
-      re = new RegExp(
-        '(\\b(?:https?|ftp):\\/\\/[^\\s<>"]+)|(\\/\\*[\\s\\S]*?\\*\\/|' + (isHashComment ? "#[^\\n]*" : lineComment === "--" ? "--[^\\n]*" : "\\/\\/[^\\n]*") + `)|("""[\\s\\S]*?"""|'''[\\s\\S]*?'''|"(?:[^"\\\\\\n]|\\\\.)*"|'(?:[^'\\\\\\n]|\\\\.)*'|\`(?:[^\`\\\\]|\\\\.)*\`)|(\\b\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[A-Za-z]*\\b)|([A-Za-z_]\\w*)`,
-        "g"
-      );
-      _hlReCache.set(reKey, re);
-    }
-    re.lastIndex = 0;
-    const tokenize2 = (src) => src.replace(re, (m, url, com, str2, num, id) => {
-      if (url) return '<span class="tok-url">' + m + "</span>";
-      if (com) return '<span class="tok-com">' + m + "</span>";
-      if (str2) return '<span class="tok-str">' + m + "</span>";
-      if (num) return '<span class="tok-num">' + m + "</span>";
-      if (id) {
-        if (kwSet.has(id)) return '<span class="tok-kw">' + id + "</span>";
-        return id;
-      }
-      return m;
-    });
-    let esc;
-    if (perLine) {
-      esc = escapeHtml(code2).split("\n").map((l) => {
-        let out = tokenize2(l);
-        out = out.replace(/([A-Za-z_]\w*)(\s*\()/g, (m, n, p) => /^<span[^>]*>/.test(m) ? m : '<span class="tok-fn">' + n + "</span>" + p);
-        return out;
-      }).join("\n");
-    } else {
-      esc = tokenize2(escapeHtml(code2));
-      esc = esc.replace(/([A-Za-z_]\w*)(\s*\()/g, (m, n, p) => {
-        if (/^<span[^>]*>/.test(m)) return m;
-        return '<span class="tok-fn">' + n + "</span>" + p;
-      });
-    }
-    const showLn = State.lineNumbers ? " show-ln" : "";
-    const lines = esc.split("\n");
-    return '<code class="' + showLn.trim() + '" contenteditable="true" spellcheck="false">' + lines.map((l) => '<span class="ln">' + (l === "" ? "<br>" : l) + "</span>").join("\n") + "</code>";
-  }
-
-  // src/modules/fragment-bridge.js
-  var impl = () => document.createDocumentFragment();
-  function bindParseFragment(fn) {
-    impl = fn;
-  }
-  function parseFragmentViaBridge(md) {
-    return impl(md);
-  }
-
-  // src/modules/events.js
-  var handlers = /* @__PURE__ */ new Map();
-  function on(name, fn) {
-    if (!handlers.has(name)) handlers.set(name, /* @__PURE__ */ new Set());
-    handlers.get(name).add(fn);
-  }
-  function emit(name, ...args) {
-    const list2 = handlers.get(name);
-    if (list2) for (const fn of list2) fn(...args);
-  }
-
-  // src/modules/plugins/fence-registry.js
-  var renderers = /* @__PURE__ */ new Map();
-  function normalizeLang(lang) {
-    return String(lang || "").trim().toLowerCase();
-  }
-  function registerFenceRenderer(lang, render, meta = {}) {
-    const key = normalizeLang(lang);
-    if (!key || !/^[a-z0-9_+.#-]+$/.test(key)) throw new Error("围栏语言不合法：" + lang);
-    if (typeof render !== "function") throw new Error("围栏渲染器必须是函数");
-    if (renderers.has(key)) throw new Error("围栏渲染器已存在：" + key);
-    renderers.set(key, {
-      lang: key,
-      render,
-      title: String(meta.title || key),
-      source: String(meta.source || "plugin")
-    });
-    let active = true;
-    return () => {
-      if (!active) return false;
-      active = false;
-      return renderers.delete(key);
-    };
-  }
-  function unregisterFenceRenderer(lang) {
-    return renderers.delete(normalizeLang(lang));
-  }
-  function getFenceRenderer(lang) {
-    return renderers.get(normalizeLang(lang)) || null;
-  }
-  function hasFenceRenderer(lang) {
-    return renderers.has(normalizeLang(lang));
-  }
-  function listFenceRenderers() {
-    return Array.from(renderers.values()).map((item) => ({ ...item }));
-  }
-  function resetFenceRenderersForTest() {
-    renderers.clear();
-  }
-
-  // src/modules/table/table-row.js
-  function splitTableRow(line) {
-    let s = line.trim();
-    const lead = (s.match(/^[\uE000\uE001]*/) || [""])[0];
-    let body = s.slice(lead.length);
-    if (body.startsWith("|")) body = body.slice(1);
-    s = lead + body;
-    const trail = (s.match(/[\uE000\uE001]+$/) || [""])[0];
-    let core = s.slice(0, s.length - trail.length);
-    if (core.endsWith("|") && !core.endsWith("\\|")) core = core.slice(0, -1);
-    s = core + trail;
-    const cells = [];
-    let cur = "", escaped = false, ticks = 0;
-    let backticks = 0;
-    for (let i2 = 0; i2 < s.length; i2++) {
-      if (s[i2] === "`") {
-        let sl = 0;
-        for (let j = i2 - 1; j >= 0 && s[j] === "\\"; j--) sl++;
-        if (sl % 2 === 0) backticks++;
-      }
-    }
-    const ticksEnabled = backticks % 2 === 0;
-    for (let i2 = 0; i2 < s.length; i2++) {
-      const ch = s[i2];
-      if (escaped) {
-        cur += ch;
-        escaped = false;
-        continue;
-      }
-      if (ch === "\\") {
-        cur += ch;
-        escaped = true;
-        continue;
-      }
-      if (ch === "`") {
-        if (ticksEnabled) {
-          let n = 1;
-          while (s[i2 + n] === "`") n++;
-          ticks = ticks === n ? 0 : ticks ? ticks : n;
-          cur += ch.repeat(n);
-          i2 += n - 1;
-        } else cur += ch;
-        continue;
-      }
-      if (ch === "|" && (ticksEnabled ? !ticks : true)) {
-        cells.push(cur.replace(/\\\|/g, "|").trim());
-        cur = "";
-      } else cur += ch;
-    }
-    cells.push(cur.replace(/\\\|/g, "|").trim());
-    return cells;
-  }
-  function parseTableAlign(cell) {
-    const s = String(cell || "").trim();
-    const l = s.startsWith(":"), r = s.endsWith(":");
-    return l && r ? "center" : r ? "right" : l ? "left" : "";
-  }
-  function formatTableRow(cells) {
-    return "|" + cells.map((c) => c ? " " + c + " " : " ").join("|") + "|";
-  }
-
-  // src/modules/block-build.js
-  var cellRender = (t) => t ? inlineRender(t) : "";
-  var COMPACT_THRESHOLD = 2e5;
-  var compactMode = false;
-  var _sourcePool = /* @__PURE__ */ new Map();
-  var SRC_KEY = "__meCompactSource";
-  function internSource(s) {
-    let v = _sourcePool.get(s);
-    if (v === void 0) {
-      v = s;
-      _sourcePool.set(s, v);
-    }
-    return v;
-  }
-  function setCompactMode(v) {
-    compactMode = !!v;
-  }
-  function isCompactMd(md) {
-    return String(md == null ? "" : md).length > COMPACT_THRESHOLD;
-  }
-  function getCompactSource(el) {
-    return el && el[SRC_KEY];
-  }
-  function isStrippedCompact(el) {
-    return !!(el && el[SRC_KEY] !== void 0);
-  }
-  function copyCompactState(dst, src) {
-    if (src && src[SRC_KEY] !== void 0) {
-      dst[SRC_KEY] = src[SRC_KEY];
-    } else {
-      delete dst[SRC_KEY];
-    }
-    if (src.dataset && src.dataset.prefix !== void 0) dst.dataset.prefix = src.dataset.prefix;
-  }
-  function setBlockBlank(el, n) {
-    if (n > 3) el.dataset.blank = String(n);
-    else if (el.dataset.blank !== void 0) delete el.dataset.blank;
-    el.classList.toggle("blank1", n === 1);
-    el.classList.toggle("blank2", n === 2);
-    el.classList.toggle("blank3", n >= 3);
-    if (n > 3) try {
-      el.style.setProperty("--blank", String(n));
-    } catch (e) {
-    }
-  }
-  function prefixOf(el) {
-    if (!el || !el.dataset) return "";
-    const t = el.dataset.type;
-    if (t === "heading") return "#".repeat(Math.max(1, Number(el.dataset.level) || 1)) + " ";
-    if (t === "quote") return ">".repeat(Math.max(1, Number(el.dataset.depth) || 1)) + " ";
-    if (t === "list") {
-      if (el.dataset.task === "1") return "- [" + (el.dataset.checked === "1" ? "x" : " ") + "] ";
-      if (el.classList.contains("ordered")) return String(el.dataset.order || "1") + (el.dataset.dot || ".") + " ";
-      return "- ";
-    }
-    return "";
-  }
-  function getBlockBlank(el) {
-    if (!el) return 0;
-    if (el.dataset && el.dataset.blank !== void 0 && el.dataset.blank !== "") return Math.max(0, Number(el.dataset.blank) || 0);
-    if (el.classList.contains("blank3")) return 3;
-    if (el.classList.contains("blank2")) return 2;
-    if (el.classList.contains("blank1")) return 1;
-    return 0;
-  }
-  function compactBlock(el, src) {
-    if (!el || !el.classList || !el.classList.contains("md-block")) return el;
-    if (el.classList.contains("cx")) return el;
-    const t = el.dataset.type;
-    if (!["paragraph", "heading", "list", "quote"].includes(t)) return el;
-    for (const p of Array.from(el.children)) {
-      if (p.classList && p.classList.contains("block-prefix")) {
-        const pref = p.textContent;
-        if (pref === prefixOf(el)) delete el.dataset.prefix;
-        else el.dataset.prefix = pref;
-        p.remove();
-      }
-    }
-    if (t === "heading") {
-      for (const p of Array.from(el.children)) {
-        if (p.classList && p.classList.contains("heading-fold")) {
-          p.remove();
-          el.dataset.fold = "1";
-        }
-      }
-    }
-    const inlineMarkers = el.querySelectorAll(".md-marker,.md-hidden").length;
-    const interactive = el.querySelector(".task-box,.math-inline,.math-block-inline,.md-img,.footnote-ref");
-    if (src !== void 0 && inlineMarkers > 0 && !interactive && el.dataset.setext !== "1") {
-      el[SRC_KEY] = internSource(src);
-      if (!interactive && el.dataset.setext !== "1") {
-        el.textContent = el.textContent;
-      } else {
-        el.querySelectorAll(".md-marker,.md-hidden").forEach((n) => n.remove());
-        el.normalize();
-      }
-    }
-    for (const w of Array.from(el.children)) {
-      if (!w.classList) continue;
-      if (!w.classList.contains("block-content") && !w.classList.contains("li-body")) continue;
-      while (w.firstChild) el.insertBefore(w.firstChild, w);
-      w.remove();
-    }
-    el.classList.add("cx");
-    if (el.dataset.blank !== void 0) setBlockBlank(el, Math.max(0, Number(el.dataset.blank) || 0));
-    return el;
-  }
-  function expandCompactBlock(el) {
-    if (!el || el[SRC_KEY] === void 0) return el;
-    const src = el[SRC_KEY];
-    if (src === void 0) return el;
-    const saved = compactMode;
-    setCompactMode(false);
-    let fresh;
-    try {
-      fresh = buildTextBlock(src);
-    } finally {
-      setCompactMode(saved);
-    }
-    if (!fresh || !fresh.classList) return el;
-    for (const p of Array.from(fresh.children)) {
-      if (p.classList && p.classList.contains("block-prefix")) {
-        el.dataset.prefix = p.textContent;
-        p.remove();
-      } else if (el.dataset.type === "heading" && p.classList && p.classList.contains("heading-fold")) {
-        p.remove();
-        el.dataset.fold = "1";
-      }
-    }
-    el.innerHTML = fresh.innerHTML;
-    el.classList.add("compact-full");
-    delete el[SRC_KEY];
-    return el;
-  }
-  function ensureCompactEditable(el) {
-    if (!el || !el.classList || !el.classList.contains("cx")) return;
-    const t = el.dataset.type;
-    if (!["paragraph", "heading", "list", "quote"].includes(t)) return;
-    const hasPrefix = Array.from(el.children).some((c) => c.classList && c.classList.contains("block-prefix"));
-    if (!hasPrefix && el.dataset.prefix === void 0 && t !== "paragraph") el.dataset.prefix = prefixOf(el);
-    for (const c of el.children) {
-      if (c.classList && (c.classList.contains("block-content") || c.classList.contains("li-body"))) return;
-    }
-    const span = document.createElement("span");
-    span.className = t === "list" ? "li-body block-content" : "block-content";
-    for (const n of Array.from(el.childNodes)) {
-      if (n.nodeType === 1 && n.classList && (n.classList.contains("block-prefix") || n.classList.contains("heading-fold") || n.classList.contains("task-box"))) continue;
-      span.appendChild(n);
-    }
-    const pref = Array.from(el.children).find((c) => c.classList && c.classList.contains("block-prefix"));
-    el.insertBefore(span, pref ? pref.nextSibling : el.firstChild);
-  }
-  function compactFragment(frag, opts = {}) {
-    if (!frag || opts.fragment) return frag;
-    const kids = Array.from(frag.children);
-    let carry = 0;
-    kids.forEach((b, i2) => {
-      const last = i2 === kids.length - 1;
-      const empty = b.dataset && b.dataset.type === "paragraph" && !b.textContent.trim();
-      if (empty) {
-        carry += last ? Number(b.dataset.blank) || 0 : 1 + (Number(b.dataset.blank) || 0);
-        b.remove();
-        return;
-      }
-      const blank = (Number(b.dataset.blank) || 0) + carry;
-      setBlockBlank(b, blank);
-      carry = 0;
-    });
-    const p = buildTextBlock("");
-    setBlockBlank(p, carry);
-    frag.appendChild(p);
-    return frag;
-  }
-  function createBlock(type) {
-    const el = document.createElement("div");
-    el.className = "md-block";
-    el.dataset.type = type;
-    return el;
-  }
-  function buildMathInlineChildren(raw, display) {
-    const delim = display ? "$$" : "$";
-    return '<span class="md-marker md-hidden math-delim" contenteditable="false">' + delim + '</span><span class="math-src md-hidden" contenteditable="false">' + escapeHtml(raw) + '</span><span class="md-marker md-hidden math-delim" contenteditable="false">' + delim + '</span><span class="math-out" contenteditable="false">' + renderMath(raw, display) + "</span>";
-  }
-  function buildTextBlock(raw) {
-    let pm = String(raw).match(/^\s*<p(\s[^>]*)?>(.*)$/i);
-    if (pm) {
-      const content = (pm[2] || "").replace(/<\/(p|font|span|div)>\s*$/i, "").trim();
-      return buildHtmlP(pm[1] || "", content);
-    }
-    const info = detectLine(raw);
-    if (info.type === "hr") return buildHr(raw.trim());
-    if (info.type === "toc") return buildToc();
-    const el = createBlock(info.type === "paragraph" ? "paragraph" : info.type);
-    let cls = "md-block", html = "";
-    if (info.type === "heading") {
-      cls += " heading h" + info.level;
-      el.dataset.level = info.level;
-      el.setAttribute("role", "heading");
-      el.setAttribute("aria-level", String(info.level));
-      html = '<span class="md-marker block-prefix" contenteditable="false">' + escapeHtml(info.prefix) + '</span><span class="block-content">' + inlineRender(info.content) + '</span><span class="heading-fold" contenteditable="false" title="折叠/展开本节" aria-label="折叠或展开本节">▾</span>';
-    } else if (info.type === "quote") {
-      cls += " quote";
-      el.dataset.depth = info.depth;
-      el.style.setProperty("--d", info.depth);
-      el.style.paddingLeft = 14 + Math.max(0, info.depth - 1) * 20 + "px";
-      html = '<span class="md-marker block-prefix" contenteditable="false">' + escapeHtml(info.prefix) + '</span><span class="block-content">' + inlineRender(info.content) + "</span>";
-    } else if (info.type === "list") {
-      cls += " list-item";
-      if (info.indent) {
-        el.style.setProperty("--indent", info.indent);
-        el.dataset.indent = info.indent;
-      }
-      if (info.ordered) {
-        cls += " ordered";
-        el.dataset.order = info.order;
-        el.dataset.dot = info.dot || ".";
-      }
-      if (info.task) {
-        cls += " task";
-        el.dataset.task = "1";
-        if (info.checked) {
-          cls += " checked";
-          el.dataset.checked = "1";
-        }
-      }
-      html = (info.task ? '<span class="task-box" contenteditable="false"></span>' : "") + '<span class="md-marker block-prefix" contenteditable="false">' + escapeHtml(info.prefix) + '</span><span class="li-body block-content">' + inlineRender(info.content) + "</span>";
-    } else {
-      cls += " paragraph";
-      html = '<span class="block-content">' + inlineRender(raw) + "</span>";
-    }
-    el.className = cls;
-    el.innerHTML = html;
-    if (compactMode) compactBlock(el, raw);
-    return el;
-  }
-  var CALLOUT_META = {
-    TIP: { icon: "💡", title: "提示" },
-    NOTE: { icon: "📝", title: "备注" },
-    WARNING: { icon: "⚠️", title: "警告" },
-    IMPORTANT: { icon: "❗", title: "重要" },
-    CAUTION: { icon: "🔥", title: "注意" },
-    INFO: { icon: "ℹ️", title: "信息" },
-    SUCCESS: { icon: "✅", title: "成功" },
-    DANGER: { icon: "⛔", title: "危险" },
-    QUESTION: { icon: "❓", title: "疑问" }
-  };
-  function buildCallout(type, title, contentMd) {
-    const el = document.createElement("div");
-    const tp = (type || "NOTE").toUpperCase();
-    el.className = "md-block callout callout-" + tp.toLowerCase();
-    el.dataset.type = "callout";
-    el.dataset.callout = tp;
-    el.id = uid();
-    const meta = CALLOUT_META[tp] || { icon: "📌", title: tp };
-    const t = title || meta.title;
-    el.innerHTML = '<div class="callout-head" contenteditable="false"><span class="callout-icon">' + meta.icon + '</span><span class="callout-title" contenteditable="false">' + escapeHtml(t) + '</span></div><div class="callout-body"></div>';
-    const body = $(".callout-body", el);
-    const bodyMd = contentMd ? contentMd + (contentMd.endsWith("\n") ? "\n" : "") : "";
-    body.appendChild(parseFragmentViaBridge(bodyMd));
-    const blocks = $$(".md-block", body);
-    const emptyPara = blocks.map((bl) => bl.dataset.type === "paragraph" && !bl.textContent.trim());
-    const hasContent = emptyPara.some((x2) => !x2);
-    let keptAnchor = false;
-    blocks.forEach((bl, i2) => {
-      if (!emptyPara[i2]) return;
-      if (!hasContent && !keptAnchor) {
-        keptAnchor = true;
-        return;
-      }
-      bl.classList.add("callout-blank");
-    });
-    if (!body.firstElementChild) body.appendChild(buildTextBlock(""));
-    return el;
-  }
-  function buildHtmlP(attrs, content) {
-    const el = document.createElement("div");
-    el.className = "md-block paragraph html-p";
-    el.dataset.type = "html-p";
-    el.id = uid();
-    const align = attrs.match(/\balign=['"]?([^'">\s]+)['"]?/i);
-    const st = attrs.match(/\bstyle=['"]([^'"]*)['"]/i);
-    let css = filterStyle(st ? st[1] : "");
-    if (align) css += (css ? ";" : "") + "text-align:" + align[1];
-    el.dataset.css = css;
-    el.dataset.attrs = attrs;
-    el.innerHTML = '<span class="block-content" style="' + escapeAttr(css) + '">' + inlineRender(content) + "</span>";
-    return el;
-  }
-  function buildHeadingBlock(level, content, prefix, setext, raw) {
-    const el = createBlock("heading");
-    el.className = "md-block heading h" + level;
-    el.dataset.level = level;
-    el.setAttribute("role", "heading");
-    el.setAttribute("aria-level", String(level));
-    if (setext) el.dataset.setext = "1";
-    if (raw) el.dataset.raw = raw;
-    el.innerHTML = '<span class="md-marker block-prefix" contenteditable="false">' + escapeHtml(prefix || "#" + level + " ") + '</span><span class="block-content">' + inlineRender(content || "") + '</span><span class="heading-fold" contenteditable="false" title="折叠/展开本节" aria-label="折叠或展开本节">▾</span>';
-    if (compactMode) compactBlock(el, raw || (prefix || "") + (content || ""));
-    return el;
-  }
-  function buildHtmlBlock(raw) {
-    const el = createBlock("html");
-    el.className = "md-block html-block";
-    el.dataset.raw = String(raw || "");
-    el.setAttribute("contenteditable", "false");
-    el.innerHTML = '<pre class="html-block-src">' + escapeHtml(raw || "") + "</pre>";
-    return el;
-  }
-  function buildHr(src) {
-    const el = document.createElement("div");
-    el.className = "md-block hr-block";
-    el.dataset.type = "hr";
-    el.dataset.src = String(src || "---").replace(/[\uE000\uE001]/g, "");
-    el.setAttribute("contenteditable", "false");
-    el.id = uid();
-    el.innerHTML = "<hr>";
-    return el;
-  }
-  function buildToc() {
-    const el = document.createElement("div");
-    el.className = "md-block toc-block";
-    el.dataset.type = "toc";
-    el.setAttribute("contenteditable", "false");
-    el.id = uid();
-    el.innerHTML = '<div class="toc-title">目录</div><div class="toc-list"></div>';
-    return el;
-  }
-  function buildCodeblock(lang, code2, fence2 = "```") {
-    const wrap = document.createElement("div");
-    wrap.className = "md-block codeblock";
-    wrap.dataset.type = "codeblock";
-    wrap.dataset.lang = (lang || "").trim();
-    wrap.dataset.fence = fence2;
-    wrap.id = uid();
-    wrap.setAttribute("contenteditable", "false");
-    const hlLang = String(lang || "").trim().split(/\s+/)[0] || "text";
-    wrap.innerHTML = '<div class="code-actions" contenteditable="false"><span class="code-lang">' + escapeHtml(lang || "plain text") + '</span><button class="code-copy" type="button">复制</button></div><pre>' + highlightCode(code2, hlLang) + "</pre>";
-    return wrap;
-  }
-  function buildIndentedCodeblock(code2) {
-    const b = buildCodeblock("", code2, "```");
-    b.dataset.indented = "1";
-    return b;
-  }
-  var MermaidState = { p: null, ok: null, theme: null };
-  var MERMAID_CDNS = [
-    "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js",
-    "https://unpkg.com/mermaid@10/dist/mermaid.min.js",
-    "https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"
-  ];
-  function mermaidTheme() {
-    return State.theme && State.theme.includes("dark") ? "dark" : "default";
-  }
-  function sanitizeMermaidCode(code2) {
-    return String(code2).split("\n").map((line) => {
-      if (/click\s+\S+.*(?:href\s+)?"?\s*javascript:/i.test(line)) return "";
-      if (/callback\s*\([^)]*javascript:/i.test(line)) return "";
-      return line;
-    }).join("\n");
-  }
-  function loadMermaid() {
-    if (window.mermaid) return Promise.resolve(window.mermaid);
-    if (navigator.onLine === false) return Promise.reject(new Error("offline"));
-    if (MermaidState.p) return MermaidState.p;
-    MermaidState.p = (async () => {
-      for (const url of MERMAID_CDNS) {
-        const reached = await new Promise((res) => {
-          let done = false;
-          const s = document.createElement("script");
-          s.src = url;
-          s.async = true;
-          s.onload = () => {
-            if (!done) {
-              done = true;
-              res(!!window.mermaid);
-            }
-          };
-          s.onerror = () => {
-            if (!done) {
-              done = true;
-              res(false);
-              try {
-                s.remove();
-              } catch (e) {
-              }
-            }
-          };
-          document.head.appendChild(s);
-          setTimeout(() => {
-            if (!done) {
-              done = true;
-              try {
-                s.remove();
-              } catch (e) {
-              }
-              res(!!window.mermaid);
-            }
-          }, 5e3);
-        });
-        if (reached && window.mermaid) break;
-      }
-      if (!window.mermaid) throw new Error("mermaid cdn unavailable");
-      const th = mermaidTheme();
-      try {
-        window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: th });
-        MermaidState.theme = th;
-      } catch (e) {
-      }
-      MermaidState.ok = true;
-      return window.mermaid;
-    })().catch((e) => {
-      MermaidState.p = null;
-      if (navigator.onLine !== false) offlineWarn("图表");
-      throw e;
-    });
-    return MermaidState.p;
-  }
-  var mermaidSeq = 0;
-  var mermaidChain = Promise.resolve();
-  function cleanupMermaidArtifacts() {
-    $$('body > [id^="dmmd"],body > [id^="dmermaid"]').forEach((el) => el.remove());
-  }
-  function notifyMermaidRendered(block2) {
-    try {
-      block2.dispatchEvent(new CustomEvent("me:mermaid-rendered", { bubbles: true }));
-    } catch (e) {
-    }
-  }
-  function renderMermaidBlock(block2) {
-    const code2 = block2.dataset.code || "", id = "mmd" + ++mermaidSeq;
-    const token = (block2._mmdToken || 0) + 1;
-    block2._mmdToken = token;
-    const view2 = $(".mermaid-view", block2);
-    if (!view2) return;
-    const svgBox = $(".mermaid-svg", view2), msg = $(".mermaid-msg", view2);
-    block2.classList.remove("fallback");
-    if (!code2.trim()) {
-      svgBox.innerHTML = "";
-      msg.textContent = "（空图表）";
-      notifyMermaidRendered(block2);
-      return;
-    }
-    msg.textContent = "图表加载中…";
-    mermaidChain = mermaidChain.then(() => loadMermaid()).then((mr) => {
-      const th = mermaidTheme();
-      if (MermaidState.theme !== th) {
-        try {
-          mr.initialize({ startOnLoad: false, securityLevel: "strict", theme: th });
-          MermaidState.theme = th;
-        } catch (e) {
-        }
-      }
-      const safeCode = sanitizeMermaidCode(code2);
-      return mr.render(id, safeCode).then((out) => {
-        if (!block2.isConnected || block2._mmdToken !== token) return;
-        if (/Syntax error in text|class="error-icon"/i.test(out.svg || "")) {
-          block2.classList.add("fallback");
-          svgBox.innerHTML = '<pre class="mermaid-fallback">' + escapeHtml(code2) + "</pre>";
-          msg.textContent = "（图表语法或渲染错误，显示源码）";
-          notifyMermaidRendered(block2);
-          return;
-        }
-        svgBox.innerHTML = out.svg;
-        msg.textContent = "";
-        block2.classList.add("rendered");
-        notifyMermaidRendered(block2);
-      });
-    }).catch((e) => {
-      if (!block2.isConnected || block2._mmdToken !== token) return;
-      block2.classList.add("fallback");
-      svgBox.innerHTML = '<pre class="mermaid-fallback">' + escapeHtml(code2) + "</pre>";
-      const network = !navigator.onLine || /cdn|offline|load|network/i.test(e && e.message || "");
-      msg.textContent = network ? "（离线/CDN 不可用，显示源码；联网后可重新渲染）" : "（图表语法或渲染错误，显示源码）";
-      notifyMermaidRendered(block2);
-    });
-  }
-  function renderPendingMermaidBlocks(root = document) {
-    if (!root || !root.querySelectorAll) return;
-    root.querySelectorAll(".mermaid-block:not(.rendered):not(.fallback)").forEach((b) => renderMermaidBlock(b));
-  }
-  function buildMermaidBlock(code2) {
-    const el = document.createElement("div");
-    el.className = "md-block mermaid-block";
-    el.dataset.type = "mermaid";
-    el.dataset.code = code2;
-    el.id = uid();
-    el.setAttribute("contenteditable", "false");
-    el.innerHTML = '<div class="code-actions" contenteditable="false"><span class="code-lang">mermaid</span><button class="mermaid-toggle" type="button">编辑</button><button class="code-copy" type="button">复制</button></div><div class="mermaid-view" contenteditable="false"><div class="mermaid-svg"></div><div class="mermaid-msg"></div></div><textarea class="mermaid-edit" hidden spellcheck="false"></textarea>';
-    $(".mermaid-edit", el).value = code2;
-    requestAnimationFrame(() => renderMermaidBlock(el));
-    return el;
-  }
-  function toggleMermaidEdit(block2) {
-    const ta = $(".mermaid-edit", block2), view2 = $(".mermaid-view", block2), btn = $(".mermaid-toggle", block2);
-    if (ta.hidden) {
-      ta.hidden = false;
-      view2.hidden = true;
-      btn.textContent = "完成";
-      ta.value = block2.dataset.code;
-      ta.focus();
-      ta.setSelectionRange(ta.value.length, ta.value.length);
-      ta.onkeydown = (ev) => {
-        ev.stopPropagation();
-        if (ev.key === "Enter" && ev.shiftKey) {
-          ev.preventDefault();
-          toggleMermaidEdit(block2);
-        } else if (ev.key === "Escape") {
-          ev.preventDefault();
-          ta.value = block2.dataset.code;
-          toggleMermaidEdit(block2);
-        } else if (ev.key === "Tab") {
-          ev.preventDefault();
-          const a = ta.selectionStart, b = ta.selectionEnd;
-          ta.value = ta.value.slice(0, a) + "  " + ta.value.slice(b);
-          ta.selectionStart = ta.selectionEnd = a + 2;
-        }
-      };
-    } else {
-      block2.dataset.code = ta.value;
-      ta.hidden = true;
-      view2.hidden = false;
-      btn.textContent = "编辑";
-      renderMermaidBlock(block2);
-      emit("history:commit", "struct");
-    }
-  }
-  function buildFenceBlock(lang, code2, fence2 = "```") {
-    const el = document.createElement("div");
-    const cleanLang = String(lang || "").trim().toLowerCase();
-    el.className = "md-block fence-block";
-    el.dataset.type = "fence";
-    el.dataset.lang = cleanLang;
-    el.dataset.code = String(code2 || "");
-    el.dataset.fence = fence2;
-    el.id = uid();
-    el.setAttribute("contenteditable", "false");
-    el.innerHTML = '<div class="code-actions" contenteditable="false"><span class="code-lang">' + escapeHtml(cleanLang || "fence") + '</span><button class="fence-toggle" type="button">编辑</button><button class="fence-full" type="button" aria-pressed="false" title="全屏查看">全屏</button><button class="fence-export" type="button" title="导出 SVG">导出 SVG</button><button class="code-copy" type="button">复制</button></div><div class="fence-zoom" contenteditable="false" role="group" aria-label="组件缩放"><button class="fence-zoom-out" type="button" aria-label="缩小">−</button><button class="fence-zoom-label" type="button" title="复位到 100%">100%</button><button class="fence-zoom-in" type="button" aria-label="放大">+</button></div><div class="fence-view" contenteditable="false"><div class="fence-output"></div><div class="fence-msg"></div></div><textarea class="fence-edit" hidden spellcheck="false"></textarea>';
-    $(".fence-edit", el).value = String(code2 || "");
-    requestAnimationFrame(() => renderFenceBlock(el));
-    return el;
-  }
-  function renderFenceBlock(block2) {
-    const lang = String(block2 && block2.dataset.lang || "").toLowerCase();
-    const code2 = String(block2 && block2.dataset.code || "");
-    const renderer = getFenceRenderer(lang);
-    const output = $(".fence-output", block2), msg = $(".fence-msg", block2);
-    if (!output || !msg) return;
-    block2.classList.remove("fallback");
-    const token = (block2._fenceToken || 0) + 1;
-    block2._fenceToken = token;
-    if (!renderer) {
-      block2.classList.add("fallback");
-      output.innerHTML = '<pre class="fence-fallback">' + escapeHtml(code2) + "</pre>";
-      msg.textContent = "（未注册的围栏渲染器：" + lang + "）";
-      return;
-    }
-    if (!code2.trim()) {
-      output.innerHTML = "";
-      msg.textContent = "（空内容）";
-      return;
-    }
-    msg.textContent = "渲染中…";
-    const ctx = {
-      lang,
-      pluginId: renderer.source || "",
-      output,
-      message: (text2) => {
-        if (block2._fenceToken === token) msg.textContent = String(text2 || "");
-      },
-      theme: State.theme || "",
-      source: code2
-    };
-    let result;
-    try {
-      result = renderer.render(code2, block2, ctx);
-    } catch (error2) {
-      if (block2._fenceToken !== token) return;
-      block2.classList.add("fallback");
-      output.innerHTML = '<pre class="fence-fallback">' + escapeHtml(code2) + "</pre>";
-      msg.textContent = "（渲染失败：" + (error2 && error2.message || error2) + "）";
-      return;
-    }
-    Promise.resolve(result).then((value) => {
-      if (!block2.isConnected || block2._fenceToken !== token) return;
-      if (typeof value === "string") output.innerHTML = value;
-      block2.classList.add("rendered");
-      if (!output.innerHTML.trim()) msg.textContent = "（渲染器没有输出）";
-      else msg.textContent = "";
-      try {
-        block2.dispatchEvent(new CustomEvent("me:fence-rendered", { bubbles: true, detail: { lang } }));
-      } catch (e) {
-      }
-    }).catch((error2) => {
-      if (!block2.isConnected || block2._fenceToken !== token) return;
-      block2.classList.add("fallback");
-      output.innerHTML = '<pre class="fence-fallback">' + escapeHtml(code2) + "</pre>";
-      msg.textContent = "（渲染失败：" + (error2 && error2.message || error2) + "）";
-    });
-  }
-  function renderPendingFenceBlocks(root = document) {
-    if (!root || !root.querySelectorAll) return;
-    root.querySelectorAll(".fence-block:not(.rendered):not(.fallback)").forEach((b) => renderFenceBlock(b));
-  }
-  function toggleFenceEdit(block2) {
-    const ta = $(".fence-edit", block2), view2 = $(".fence-view", block2), btn = $(".fence-toggle", block2);
-    if (ta.hidden) {
-      ta.hidden = false;
-      view2.hidden = true;
-      btn.textContent = "完成";
-      ta.value = block2.dataset.code || "";
-      ta.focus();
-      ta.setSelectionRange(ta.value.length, ta.value.length);
-      ta.onkeydown = (ev) => {
-        ev.stopPropagation();
-        if (ev.key === "Enter" && ev.shiftKey) {
-          ev.preventDefault();
-          toggleFenceEdit(block2);
-        } else if (ev.key === "Escape") {
-          ev.preventDefault();
-          ta.value = block2.dataset.code || "";
-          toggleFenceEdit(block2);
-        } else if (ev.key === "Tab") {
-          ev.preventDefault();
-          const a = ta.selectionStart, b = ta.selectionEnd;
-          ta.value = ta.value.slice(0, a) + "  " + ta.value.slice(b);
-          ta.selectionStart = ta.selectionEnd = a + 2;
-        }
-      };
-    } else {
-      block2.dataset.code = ta.value;
-      ta.hidden = true;
-      view2.hidden = false;
-      btn.textContent = "编辑";
-      renderFenceBlock(block2);
-      emit("history:commit", "struct");
-    }
-  }
-  function buildFrontMatter(src) {
-    const raw = String(src == null ? "" : src), clean = raw.replace(/[\uE000\uE001]/g, "");
-    const el = createBlock("frontmatter");
-    el.className = "md-block frontmatter";
-    el.setAttribute("contenteditable", "false");
-    el.dataset.src = clean;
-    el.innerHTML = "<pre>" + escapeHtml(raw) + "</pre>";
-    return el;
-  }
-  function buildFootnoteDefinition(id, content) {
-    const el = createBlock("footnote");
-    el.className = "md-block footnote-def";
-    el.dataset.footnote = id;
-    el.id = "fn-" + id;
-    el.setAttribute("contenteditable", "false");
-    el.innerHTML = '<span class="footnote-label">[^' + escapeHtml(id) + ']:</span> <span class="block-content">' + inlineRender(content) + "</span>";
-    return el;
-  }
-  function buildMathBlock(tex, multi = true) {
-    const el = document.createElement("div");
-    const raw = String(tex == null ? "" : tex), clean = raw.replace(/[\uE000\uE001]/g, "");
-    const isMulti = multi !== false;
-    el.className = "md-block math-block";
-    el.dataset.type = "math";
-    el.dataset.tex = clean;
-    el.dataset.mathMulti = isMulti ? "1" : "0";
-    el.setAttribute("contenteditable", "false");
-    el.id = uid();
-    el.innerHTML = '<span class="math-hint">点击编辑 · Shift+Enter 完成</span><div class="math-out" contenteditable="false">' + renderMath(clean, true) + "</div>" + (raw !== clean ? '<span class="math-src md-hidden" contenteditable="false">' + escapeHtml(raw) + "</span>" : "") + '<textarea class="math-src-edit" hidden></textarea>';
-    return el;
-  }
-  function isSepRow(line) {
-    return /^\s*\|?[\s:|-]+\|?\s*$/.test(line) && line.includes("-");
-  }
-  function buildTable(rows) {
-    const header = splitTableRow(rows[0]);
-    const sepRow = String(rows[1] || "").replace(/[\uE000\uE001]/g, "");
-    const aligns = splitTableRow(sepRow).map(parseTableAlign);
-    const body = rows.slice(2);
-    const wrap = document.createElement("div");
-    wrap.className = "md-block table-block";
-    wrap.dataset.type = "table";
-    wrap.id = uid();
-    wrap.dataset.sep = sepRow;
-    wrap.setAttribute("contenteditable", "false");
-    let html = '<div class="table-tools" contenteditable="false" role="toolbar" aria-label="表格工具栏"><button class="tt-btn" data-act="resize" type="button" aria-label="调整表格尺寸">尺寸…</button><button class="tt-btn" data-act="row-add-below" type="button" aria-label="在下方插入行">+ 行</button><button class="tt-btn" data-act="row-del" type="button" aria-label="删除当前行">− 行</button><button class="tt-btn" data-act="row-move-up" type="button" aria-label="上移当前行" title="上移当前行">↑</button><button class="tt-btn" data-act="row-move-down" type="button" aria-label="下移当前行" title="下移当前行">↓</button><button class="tt-btn" data-act="col-add-right" type="button" aria-label="在右侧插入列">+ 列</button><button class="tt-btn" data-act="col-del" type="button" aria-label="删除当前列">− 列</button><button class="tt-btn" data-act="col-move-left" type="button" aria-label="左移当前列" title="左移当前列">←</button><button class="tt-btn" data-act="col-move-right" type="button" aria-label="右移当前列" title="右移当前列">→</button><button class="tt-btn" data-act="align-left" type="button" aria-label="整列左对齐">左对齐</button><button class="tt-btn" data-act="align-center" type="button" aria-label="整列居中">居中</button><button class="tt-btn" data-act="align-right" type="button" aria-label="整列右对齐">右对齐</button><button class="tt-btn" data-act="import-csv" type="button" aria-label="从 CSV 导入表格">导入CSV</button><button class="tt-btn" data-act="export-csv" type="button" aria-label="导出表格为 CSV">导出CSV</button><button class="tt-btn danger" data-act="delete" type="button" aria-label="删除整个表格">删除表</button></div><div class="table-scroll"><table><thead><tr>';
-    header.forEach((h, i2) => html += '<th contenteditable="true" data-align="' + (aligns[i2] || "") + '">' + cellRender(h) + "</th>");
-    html += "</tr></thead><tbody>";
-    body.forEach((r) => {
-      const cells = splitTableRow(r);
-      html += "<tr>";
-      header.forEach((_, i2) => html += '<td contenteditable="true" data-align="' + (aligns[i2] || "") + '">' + cellRender(cells[i2] || "") + "</td>");
-      html += "</tr>";
-    });
-    html += "</tbody></table></div>";
-    wrap.innerHTML = html;
-    $$("th", wrap).forEach((th) => {
-      const h = document.createElement("span");
-      h.className = "col-resizer";
-      h.contentEditable = "false";
-      th.appendChild(h);
-    });
-    return wrap;
-  }
-
-  // src/modules/tex.js
   var TEX_GREEK = { alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", varepsilon: "ε", zeta: "ζ", eta: "η", theta: "θ", vartheta: "ϑ", iota: "ι", kappa: "κ", lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", varpi: "π", rho: "ρ", varrho: "ρ", sigma: "σ", varsigma: "ς", tau: "τ", upsilon: "υ", phi: "φ", varphi: "φ", chi: "χ", psi: "ψ", omega: "ω", Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Xi: "Ξ", Pi: "Π", Sigma: "Σ", Upsilon: "Υ", Phi: "Φ", Psi: "Ψ", Omega: "Ω" };
   var TEX_OPS = { times: "×", div: "÷", cdot: "·", cdots: "⋯", ldots: "…", vdots: "⋮", ddots: "⋱", pm: "±", mp: "∓", timesbar: "⨱", ne: "≠", neq: "≠", le: "≤", leq: "≤", ge: "≥", geq: "≥", ll: "≪", gg: "≫", approx: "≈", equiv: "≡", cong: "≅", sim: "∼", propto: "∝", infty: "∞", sum: "∑", prod: "∏", int: "∫", oint: "∮", partial: "∂", nabla: "∇", forall: "∀", exists: "∃", emptyset: "∅", in: "∈", notin: "∉", ni: "∋", subset: "⊂", subseteq: "⊆", supset: "⊃", supseteq: "⊇", cup: "∪", cap: "∩", setminus: "∖", wedge: "∧", vee: "∨", neg: "¬", to: "→", rightarrow: "→", leftarrow: "←", leftrightarrow: "↔", Rightarrow: "⇒", Leftarrow: "⇐", Leftrightarrow: "⇔", mapsto: "↦", uparrow: "↑", downarrow: "↓", langle: "⟨", rangle: "⟩", lceil: "⌈", rceil: "⌉", lfloor: "⌊", rfloor: "⌋", deg: "°", prime: "′", circ: "∘", bullet: "•", star: "⋆", ast: "∗", oplus: "⊕", otimes: "⊗", odot: "⊙", sqrt: "√", overline: "", underline: "", cdotp: "·", colon: ":", mid: "|", parallel: "∥", perp: "⊥", angle: "∠", triangle: "△", because: "∵", therefore: "∴", pmb: "", mathcal: "", mathrm: "", mathbf: "", mathit: "", mathsf: "", mathtt: "", mathbb: "", text: "", operatorname: "", frac: "", dfrac: "", tfrac: "", binom: "", tbinom: "", dbinom: "", left: "", right: "", big: "", Big: "", bigg: "", Bigg: "", displaystyle: "", textstyle: "", limits: "", hat: "", bar: "", vec: "", dot: "", tilde: "", ddot: "", acute: "", grave: "", breve: "", check: "" };
   var MathEngine = { katex: null, loading: false, failed: false };
@@ -9006,6 +8053,957 @@ body.fence-full-lock header,body.fence-full-lock #sidebar,body.fence-full-lock #
     let html = renderChildren(ast.children, {});
     html = html.replace(/\u0001(\d+)\u0002/g, (_, i2) => stash[+i2] || "");
     return html;
+  }
+
+  // src/modules/highlight.js
+  var highlight_exports = {};
+  __export(highlight_exports, {
+    HL_KW: () => HL_KW,
+    HL_LANG_ALIAS: () => HL_LANG_ALIAS,
+    _hlHashLangs: () => _hlHashLangs,
+    _hlKwCache: () => _hlKwCache,
+    _hlReCache: () => _hlReCache,
+    highlightCode: () => highlightCode
+  });
+  var HL_KW = {
+    common: "var let const function return if else elif for while do switch case break continue new class extends super this typeof instanceof in of default try catch except finally throw raises raise delete void async await yield static get set import export from as with true false null undefined None True False nil self lambda pass global nonlocal assert NaN Infinity",
+    js: "",
+    ts: "interface type enum implements public private protected readonly abstract namespace declare never unknown any string number boolean",
+    py: "def is not and or print",
+    go: "func chan defer range package map select interface struct type var const return if else for switch case break continue default import go",
+    rust: "fn mut impl trait pub use mod where Some None Ok Err move ref struct enum match if else for while loop return self Self const static type crate super unsafe async await dyn",
+    c: "int char float double long short unsigned signed void const struct enum union typedef sizeof return if else for while do switch case break continue goto default extern static register volatile include define",
+    cpp: "int char float double long short unsigned signed void const struct enum class public private protected virtual override namespace template typename typedef using new delete return if else for while switch case break continue goto default auto constexpr noexcept nullptr this",
+    java: "int char float double long short boolean byte void public private protected static final class interface extends implements package import return if else for while do switch case break continue new try catch finally throw throws default synchronized volatile transient abstract native super this",
+    bash: "if then else elif fi for while do done case esac function in select echo cd ls export local return exit source alias unset read set eval",
+    sql: "select from where insert into update delete create table drop alter join inner left right outer on and or group by order having limit offset union values set as distinct count sum avg min max primary key index null not is like between exists view",
+    json: "true false null"
+  };
+  var HL_LANG_ALIAS = { javascript: "js", jsx: "js", tsx: "ts", typescript: "ts", python: "py", python3: "py", golang: "go", rs: "rust", csharp: "c", sh: "bash", shell: "bash", zsh: "bash", yml: "yaml", md: "markdown", plaintext: "text", txt: "text", "c++": "cpp", cxx: "cpp", "objective-c": "c" };
+  var _hlKwCache = /* @__PURE__ */ new Map();
+  var _hlReCache = /* @__PURE__ */ new Map();
+  var _hlHashLangs = /* @__PURE__ */ new Set(["py", "bash", "yaml", "ruby", "r", "toml", "ini", "perl"]);
+  function highlightCode(code2, lang) {
+    lang = HL_LANG_ALIAS[(lang || "text").toLowerCase()] || (lang || "text").toLowerCase();
+    let kwSet = _hlKwCache.get(lang);
+    if (!kwSet) {
+      kwSet = new Set((HL_KW.common + " " + (HL_KW[lang] || "")).split(/\s+/).filter(Boolean));
+      _hlKwCache.set(lang, kwSet);
+    }
+    const isHashComment = _hlHashLangs.has(lang);
+    const lineComment = isHashComment ? "#" : lang === "sql" ? "--" : "//";
+    const perLine = code2.length > 2e4;
+    const reKey = isHashComment + "|" + lineComment;
+    let re = _hlReCache.get(reKey);
+    if (!re) {
+      re = new RegExp(
+        '(\\b(?:https?|ftp):\\/\\/[^\\s<>"]+)|(\\/\\*[\\s\\S]*?\\*\\/|' + (isHashComment ? "#[^\\n]*" : lineComment === "--" ? "--[^\\n]*" : "\\/\\/[^\\n]*") + `)|("""[\\s\\S]*?"""|'''[\\s\\S]*?'''|"(?:[^"\\\\\\n]|\\\\.)*"|'(?:[^'\\\\\\n]|\\\\.)*'|\`(?:[^\`\\\\]|\\\\.)*\`)|(\\b\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[A-Za-z]*\\b)|([A-Za-z_]\\w*)`,
+        "g"
+      );
+      _hlReCache.set(reKey, re);
+    }
+    re.lastIndex = 0;
+    const tokenize2 = (src) => src.replace(re, (m, url, com, str2, num, id) => {
+      if (url) return '<span class="tok-url">' + m + "</span>";
+      if (com) return '<span class="tok-com">' + m + "</span>";
+      if (str2) return '<span class="tok-str">' + m + "</span>";
+      if (num) return '<span class="tok-num">' + m + "</span>";
+      if (id) {
+        if (kwSet.has(id)) return '<span class="tok-kw">' + id + "</span>";
+        return id;
+      }
+      return m;
+    });
+    let esc;
+    if (perLine) {
+      esc = escapeHtml(code2).split("\n").map((l) => {
+        let out = tokenize2(l);
+        out = out.replace(/([A-Za-z_]\w*)(\s*\()/g, (m, n, p) => /^<span[^>]*>/.test(m) ? m : '<span class="tok-fn">' + n + "</span>" + p);
+        return out;
+      }).join("\n");
+    } else {
+      esc = tokenize2(escapeHtml(code2));
+      esc = esc.replace(/([A-Za-z_]\w*)(\s*\()/g, (m, n, p) => {
+        if (/^<span[^>]*>/.test(m)) return m;
+        return '<span class="tok-fn">' + n + "</span>" + p;
+      });
+    }
+    const showLn = State.lineNumbers ? " show-ln" : "";
+    const lines = esc.split("\n");
+    return '<code class="' + showLn.trim() + '" contenteditable="true" spellcheck="false">' + lines.map((l) => '<span class="ln">' + (l === "" ? "<br>" : l) + "</span>").join("\n") + "</code>";
+  }
+
+  // src/modules/blocks.js
+  var blocks_exports = {};
+  __export(blocks_exports, {
+    CALLOUT_META: () => CALLOUT_META,
+    COMPACT_THRESHOLD: () => COMPACT_THRESHOLD,
+    MERMAID_CDNS: () => MERMAID_CDNS,
+    MermaidState: () => MermaidState,
+    buildCallout: () => buildCallout,
+    buildCodeblock: () => buildCodeblock,
+    buildFenceBlock: () => buildFenceBlock,
+    buildFootnoteDefinition: () => buildFootnoteDefinition,
+    buildFrontMatter: () => buildFrontMatter,
+    buildHeadingBlock: () => buildHeadingBlock,
+    buildHr: () => buildHr,
+    buildHtmlBlock: () => buildHtmlBlock,
+    buildHtmlP: () => buildHtmlP,
+    buildIndentedCodeblock: () => buildIndentedCodeblock,
+    buildMathBlock: () => buildMathBlock,
+    buildMathInlineChildren: () => buildMathInlineChildren,
+    buildMermaidBlock: () => buildMermaidBlock,
+    buildTable: () => buildTable,
+    buildTextBlock: () => buildTextBlock,
+    buildToc: () => buildToc,
+    cleanupMermaidArtifacts: () => cleanupMermaidArtifacts,
+    compactBlock: () => compactBlock,
+    compactFragment: () => compactFragment,
+    compactMode: () => compactMode,
+    copyCompactState: () => copyCompactState,
+    createBlock: () => createBlock,
+    ensureCompactEditable: () => ensureCompactEditable,
+    expandCompactBlock: () => expandCompactBlock,
+    getBlockBlank: () => getBlockBlank,
+    getCompactSource: () => getCompactSource,
+    isCompactMd: () => isCompactMd,
+    isSepRow: () => isSepRow,
+    isStrippedCompact: () => isStrippedCompact,
+    loadMermaid: () => loadMermaid,
+    mermaidSeq: () => mermaidSeq,
+    mermaidTheme: () => mermaidTheme,
+    prefixOf: () => prefixOf,
+    renderFenceBlock: () => renderFenceBlock,
+    renderMermaidBlock: () => renderMermaidBlock,
+    renderPendingFenceBlocks: () => renderPendingFenceBlocks,
+    renderPendingMermaidBlocks: () => renderPendingMermaidBlocks,
+    sanitizeMermaidCode: () => sanitizeMermaidCode,
+    setCompactMode: () => setCompactMode,
+    splitTableRow: () => splitTableRow,
+    toggleFenceEdit: () => toggleFenceEdit,
+    toggleMermaidEdit: () => toggleMermaidEdit
+  });
+
+  // src/modules/fragment-bridge.js
+  var impl = () => document.createDocumentFragment();
+  function bindParseFragment(fn) {
+    impl = fn;
+  }
+  function parseFragmentViaBridge(md) {
+    return impl(md);
+  }
+
+  // src/modules/events.js
+  var handlers = /* @__PURE__ */ new Map();
+  function on(name, fn) {
+    if (!handlers.has(name)) handlers.set(name, /* @__PURE__ */ new Set());
+    handlers.get(name).add(fn);
+  }
+  function emit(name, ...args) {
+    const list2 = handlers.get(name);
+    if (list2) for (const fn of list2) fn(...args);
+  }
+
+  // src/modules/plugins/fence-registry.js
+  var renderers = /* @__PURE__ */ new Map();
+  function normalizeLang(lang) {
+    return String(lang || "").trim().toLowerCase();
+  }
+  function registerFenceRenderer(lang, render, meta = {}) {
+    const key = normalizeLang(lang);
+    if (!key || !/^[a-z0-9_+.#-]+$/.test(key)) throw new Error("围栏语言不合法：" + lang);
+    if (typeof render !== "function") throw new Error("围栏渲染器必须是函数");
+    if (renderers.has(key)) throw new Error("围栏渲染器已存在：" + key);
+    renderers.set(key, {
+      lang: key,
+      render,
+      title: String(meta.title || key),
+      source: String(meta.source || "plugin")
+    });
+    let active = true;
+    return () => {
+      if (!active) return false;
+      active = false;
+      return renderers.delete(key);
+    };
+  }
+  function unregisterFenceRenderer(lang) {
+    return renderers.delete(normalizeLang(lang));
+  }
+  function getFenceRenderer(lang) {
+    return renderers.get(normalizeLang(lang)) || null;
+  }
+  function hasFenceRenderer(lang) {
+    return renderers.has(normalizeLang(lang));
+  }
+  function listFenceRenderers() {
+    return Array.from(renderers.values()).map((item) => ({ ...item }));
+  }
+  function resetFenceRenderersForTest() {
+    renderers.clear();
+  }
+
+  // src/modules/table/table-row.js
+  function splitTableRow(line) {
+    let s = line.trim();
+    const lead = (s.match(/^[\uE000\uE001]*/) || [""])[0];
+    let body = s.slice(lead.length);
+    if (body.startsWith("|")) body = body.slice(1);
+    s = lead + body;
+    const trail = (s.match(/[\uE000\uE001]+$/) || [""])[0];
+    let core = s.slice(0, s.length - trail.length);
+    if (core.endsWith("|") && !core.endsWith("\\|")) core = core.slice(0, -1);
+    s = core + trail;
+    const cells = [];
+    let cur = "", escaped = false, ticks = 0;
+    let backticks = 0;
+    for (let i2 = 0; i2 < s.length; i2++) {
+      if (s[i2] === "`") {
+        let sl = 0;
+        for (let j = i2 - 1; j >= 0 && s[j] === "\\"; j--) sl++;
+        if (sl % 2 === 0) backticks++;
+      }
+    }
+    const ticksEnabled = backticks % 2 === 0;
+    for (let i2 = 0; i2 < s.length; i2++) {
+      const ch = s[i2];
+      if (escaped) {
+        cur += ch;
+        escaped = false;
+        continue;
+      }
+      if (ch === "\\") {
+        cur += ch;
+        escaped = true;
+        continue;
+      }
+      if (ch === "`") {
+        if (ticksEnabled) {
+          let n = 1;
+          while (s[i2 + n] === "`") n++;
+          ticks = ticks === n ? 0 : ticks ? ticks : n;
+          cur += ch.repeat(n);
+          i2 += n - 1;
+        } else cur += ch;
+        continue;
+      }
+      if (ch === "|" && (ticksEnabled ? !ticks : true)) {
+        cells.push(cur.replace(/\\\|/g, "|").trim());
+        cur = "";
+      } else cur += ch;
+    }
+    cells.push(cur.replace(/\\\|/g, "|").trim());
+    return cells;
+  }
+  function parseTableAlign(cell) {
+    const s = String(cell || "").trim();
+    const l = s.startsWith(":"), r = s.endsWith(":");
+    return l && r ? "center" : r ? "right" : l ? "left" : "";
+  }
+  function formatTableRow(cells) {
+    return "|" + cells.map((c) => c ? " " + c + " " : " ").join("|") + "|";
+  }
+
+  // src/modules/block-build.js
+  var cellRender = (t) => t ? inlineRender(t) : "";
+  var COMPACT_THRESHOLD = 2e5;
+  var compactMode = false;
+  var _sourcePool = /* @__PURE__ */ new Map();
+  var SRC_KEY = "__meCompactSource";
+  function internSource(s) {
+    let v = _sourcePool.get(s);
+    if (v === void 0) {
+      v = s;
+      _sourcePool.set(s, v);
+    }
+    return v;
+  }
+  function setCompactMode(v) {
+    compactMode = !!v;
+  }
+  function isCompactMd(md) {
+    return String(md == null ? "" : md).length > COMPACT_THRESHOLD;
+  }
+  function getCompactSource(el) {
+    return el && el[SRC_KEY];
+  }
+  function isStrippedCompact(el) {
+    return !!(el && el[SRC_KEY] !== void 0);
+  }
+  function copyCompactState(dst, src) {
+    if (src && src[SRC_KEY] !== void 0) {
+      dst[SRC_KEY] = src[SRC_KEY];
+    } else {
+      delete dst[SRC_KEY];
+    }
+    if (src.dataset && src.dataset.prefix !== void 0) dst.dataset.prefix = src.dataset.prefix;
+  }
+  function setBlockBlank(el, n) {
+    if (n > 3) el.dataset.blank = String(n);
+    else if (el.dataset.blank !== void 0) delete el.dataset.blank;
+    el.classList.toggle("blank1", n === 1);
+    el.classList.toggle("blank2", n === 2);
+    el.classList.toggle("blank3", n >= 3);
+    if (n > 3) try {
+      el.style.setProperty("--blank", String(n));
+    } catch (e) {
+    }
+  }
+  function prefixOf(el) {
+    if (!el || !el.dataset) return "";
+    const t = el.dataset.type;
+    if (t === "heading") return "#".repeat(Math.max(1, Number(el.dataset.level) || 1)) + " ";
+    if (t === "quote") return ">".repeat(Math.max(1, Number(el.dataset.depth) || 1)) + " ";
+    if (t === "list") {
+      if (el.dataset.task === "1") return "- [" + (el.dataset.checked === "1" ? "x" : " ") + "] ";
+      if (el.classList.contains("ordered")) return String(el.dataset.order || "1") + (el.dataset.dot || ".") + " ";
+      return "- ";
+    }
+    return "";
+  }
+  function getBlockBlank(el) {
+    if (!el) return 0;
+    if (el.dataset && el.dataset.blank !== void 0 && el.dataset.blank !== "") return Math.max(0, Number(el.dataset.blank) || 0);
+    if (el.classList.contains("blank3")) return 3;
+    if (el.classList.contains("blank2")) return 2;
+    if (el.classList.contains("blank1")) return 1;
+    return 0;
+  }
+  function compactBlock(el, src) {
+    if (!el || !el.classList || !el.classList.contains("md-block")) return el;
+    if (el.classList.contains("cx")) return el;
+    const t = el.dataset.type;
+    if (!["paragraph", "heading", "list", "quote"].includes(t)) return el;
+    for (const p of Array.from(el.children)) {
+      if (p.classList && p.classList.contains("block-prefix")) {
+        const pref = p.textContent;
+        if (pref === prefixOf(el)) delete el.dataset.prefix;
+        else el.dataset.prefix = pref;
+        p.remove();
+      }
+    }
+    if (t === "heading") {
+      for (const p of Array.from(el.children)) {
+        if (p.classList && p.classList.contains("heading-fold")) {
+          p.remove();
+          el.dataset.fold = "1";
+        }
+      }
+    }
+    const inlineMarkers = el.querySelectorAll(".md-marker,.md-hidden").length;
+    const interactive = el.querySelector(".task-box,.math-inline,.math-block-inline,.md-img,.footnote-ref");
+    if (src !== void 0 && inlineMarkers > 0 && !interactive && el.dataset.setext !== "1") {
+      el[SRC_KEY] = internSource(src);
+      if (!interactive && el.dataset.setext !== "1") {
+        el.textContent = el.textContent;
+      } else {
+        el.querySelectorAll(".md-marker,.md-hidden").forEach((n) => n.remove());
+        el.normalize();
+      }
+    }
+    for (const w of Array.from(el.children)) {
+      if (!w.classList) continue;
+      if (!w.classList.contains("block-content") && !w.classList.contains("li-body")) continue;
+      while (w.firstChild) el.insertBefore(w.firstChild, w);
+      w.remove();
+    }
+    el.classList.add("cx");
+    if (el.dataset.blank !== void 0) setBlockBlank(el, Math.max(0, Number(el.dataset.blank) || 0));
+    return el;
+  }
+  function expandCompactBlock(el) {
+    if (!el || el[SRC_KEY] === void 0) return el;
+    const src = el[SRC_KEY];
+    if (src === void 0) return el;
+    const saved = compactMode;
+    setCompactMode(false);
+    let fresh;
+    try {
+      fresh = buildTextBlock(src);
+    } finally {
+      setCompactMode(saved);
+    }
+    if (!fresh || !fresh.classList) return el;
+    for (const p of Array.from(fresh.children)) {
+      if (p.classList && p.classList.contains("block-prefix")) {
+        el.dataset.prefix = p.textContent;
+        p.remove();
+      } else if (el.dataset.type === "heading" && p.classList && p.classList.contains("heading-fold")) {
+        p.remove();
+        el.dataset.fold = "1";
+      }
+    }
+    el.innerHTML = fresh.innerHTML;
+    el.classList.add("compact-full");
+    delete el[SRC_KEY];
+    return el;
+  }
+  function ensureCompactEditable(el) {
+    if (!el || !el.classList || !el.classList.contains("cx")) return;
+    const t = el.dataset.type;
+    if (!["paragraph", "heading", "list", "quote"].includes(t)) return;
+    const hasPrefix = Array.from(el.children).some((c) => c.classList && c.classList.contains("block-prefix"));
+    if (!hasPrefix && el.dataset.prefix === void 0 && t !== "paragraph") el.dataset.prefix = prefixOf(el);
+    for (const c of el.children) {
+      if (c.classList && (c.classList.contains("block-content") || c.classList.contains("li-body"))) return;
+    }
+    const span = document.createElement("span");
+    span.className = t === "list" ? "li-body block-content" : "block-content";
+    for (const n of Array.from(el.childNodes)) {
+      if (n.nodeType === 1 && n.classList && (n.classList.contains("block-prefix") || n.classList.contains("heading-fold") || n.classList.contains("task-box"))) continue;
+      span.appendChild(n);
+    }
+    const pref = Array.from(el.children).find((c) => c.classList && c.classList.contains("block-prefix"));
+    el.insertBefore(span, pref ? pref.nextSibling : el.firstChild);
+  }
+  function compactFragment(frag, opts = {}) {
+    if (!frag || opts.fragment) return frag;
+    const kids = Array.from(frag.children);
+    let carry = 0;
+    kids.forEach((b, i2) => {
+      const last = i2 === kids.length - 1;
+      const empty = b.dataset && b.dataset.type === "paragraph" && !b.textContent.trim();
+      if (empty) {
+        carry += last ? Number(b.dataset.blank) || 0 : 1 + (Number(b.dataset.blank) || 0);
+        b.remove();
+        return;
+      }
+      const blank = (Number(b.dataset.blank) || 0) + carry;
+      setBlockBlank(b, blank);
+      carry = 0;
+    });
+    const p = buildTextBlock("");
+    setBlockBlank(p, carry);
+    frag.appendChild(p);
+    return frag;
+  }
+  function createBlock(type) {
+    const el = document.createElement("div");
+    el.className = "md-block";
+    el.dataset.type = type;
+    return el;
+  }
+  function buildMathInlineChildren(raw, display) {
+    const delim = display ? "$$" : "$";
+    return '<span class="md-marker md-hidden math-delim" contenteditable="false">' + delim + '</span><span class="math-src md-hidden" contenteditable="false">' + escapeHtml(raw) + '</span><span class="md-marker md-hidden math-delim" contenteditable="false">' + delim + '</span><span class="math-out" contenteditable="false">' + renderMath(raw, display) + "</span>";
+  }
+  function buildTextBlock(raw) {
+    let pm = String(raw).match(/^\s*<p(\s[^>]*)?>(.*)$/i);
+    if (pm) {
+      const content = (pm[2] || "").replace(/<\/(p|font|span|div)>\s*$/i, "").trim();
+      return buildHtmlP(pm[1] || "", content);
+    }
+    const info = detectLine(raw);
+    if (info.type === "hr") return buildHr(raw.trim());
+    if (info.type === "toc") return buildToc();
+    const el = createBlock(info.type === "paragraph" ? "paragraph" : info.type);
+    let cls = "md-block", html = "";
+    if (info.type === "heading") {
+      cls += " heading h" + info.level;
+      el.dataset.level = info.level;
+      el.setAttribute("role", "heading");
+      el.setAttribute("aria-level", String(info.level));
+      html = '<span class="md-marker block-prefix" contenteditable="false">' + escapeHtml(info.prefix) + '</span><span class="block-content">' + inlineRender(info.content) + '</span><span class="heading-fold" contenteditable="false" title="折叠/展开本节" aria-label="折叠或展开本节">▾</span>';
+    } else if (info.type === "quote") {
+      cls += " quote";
+      el.dataset.depth = info.depth;
+      el.style.setProperty("--d", info.depth);
+      el.style.paddingLeft = 14 + Math.max(0, info.depth - 1) * 20 + "px";
+      html = '<span class="md-marker block-prefix" contenteditable="false">' + escapeHtml(info.prefix) + '</span><span class="block-content">' + inlineRender(info.content) + "</span>";
+    } else if (info.type === "list") {
+      cls += " list-item";
+      if (info.indent) {
+        el.style.setProperty("--indent", info.indent);
+        el.dataset.indent = info.indent;
+      }
+      if (info.ordered) {
+        cls += " ordered";
+        el.dataset.order = info.order;
+        el.dataset.dot = info.dot || ".";
+      }
+      if (info.task) {
+        cls += " task";
+        el.dataset.task = "1";
+        if (info.checked) {
+          cls += " checked";
+          el.dataset.checked = "1";
+        }
+      }
+      html = (info.task ? '<span class="task-box" contenteditable="false"></span>' : "") + '<span class="md-marker block-prefix" contenteditable="false">' + escapeHtml(info.prefix) + '</span><span class="li-body block-content">' + inlineRender(info.content) + "</span>";
+    } else {
+      cls += " paragraph";
+      html = '<span class="block-content">' + inlineRender(raw) + "</span>";
+    }
+    el.className = cls;
+    el.innerHTML = html;
+    if (compactMode) compactBlock(el, raw);
+    return el;
+  }
+  var CALLOUT_META = {
+    TIP: { icon: "💡", title: "提示" },
+    NOTE: { icon: "📝", title: "备注" },
+    WARNING: { icon: "⚠️", title: "警告" },
+    IMPORTANT: { icon: "❗", title: "重要" },
+    CAUTION: { icon: "🔥", title: "注意" },
+    INFO: { icon: "ℹ️", title: "信息" },
+    SUCCESS: { icon: "✅", title: "成功" },
+    DANGER: { icon: "⛔", title: "危险" },
+    QUESTION: { icon: "❓", title: "疑问" }
+  };
+  function buildCallout(type, title, contentMd) {
+    const el = document.createElement("div");
+    const tp = (type || "NOTE").toUpperCase();
+    el.className = "md-block callout callout-" + tp.toLowerCase();
+    el.dataset.type = "callout";
+    el.dataset.callout = tp;
+    el.id = uid();
+    const meta = CALLOUT_META[tp] || { icon: "📌", title: tp };
+    const t = title || meta.title;
+    el.innerHTML = '<div class="callout-head" contenteditable="false"><span class="callout-icon">' + meta.icon + '</span><span class="callout-title" contenteditable="false">' + escapeHtml(t) + '</span></div><div class="callout-body"></div>';
+    const body = $(".callout-body", el);
+    const bodyMd = contentMd ? contentMd + (contentMd.endsWith("\n") ? "\n" : "") : "";
+    body.appendChild(parseFragmentViaBridge(bodyMd));
+    const blocks = $$(".md-block", body);
+    const emptyPara = blocks.map((bl) => bl.dataset.type === "paragraph" && !bl.textContent.trim());
+    const hasContent = emptyPara.some((x2) => !x2);
+    let keptAnchor = false;
+    blocks.forEach((bl, i2) => {
+      if (!emptyPara[i2]) return;
+      if (!hasContent && !keptAnchor) {
+        keptAnchor = true;
+        return;
+      }
+      bl.classList.add("callout-blank");
+    });
+    if (!body.firstElementChild) body.appendChild(buildTextBlock(""));
+    return el;
+  }
+  function buildHtmlP(attrs, content) {
+    const el = document.createElement("div");
+    el.className = "md-block paragraph html-p";
+    el.dataset.type = "html-p";
+    el.id = uid();
+    const align = attrs.match(/\balign=['"]?([^'">\s]+)['"]?/i);
+    const st = attrs.match(/\bstyle=['"]([^'"]*)['"]/i);
+    let css = filterStyle(st ? st[1] : "");
+    if (align) css += (css ? ";" : "") + "text-align:" + align[1];
+    el.dataset.css = css;
+    el.dataset.attrs = attrs;
+    el.innerHTML = '<span class="block-content" style="' + escapeAttr(css) + '">' + inlineRender(content) + "</span>";
+    return el;
+  }
+  function buildHeadingBlock(level, content, prefix, setext, raw) {
+    const el = createBlock("heading");
+    el.className = "md-block heading h" + level;
+    el.dataset.level = level;
+    el.setAttribute("role", "heading");
+    el.setAttribute("aria-level", String(level));
+    if (setext) el.dataset.setext = "1";
+    if (raw) el.dataset.raw = raw;
+    el.innerHTML = '<span class="md-marker block-prefix" contenteditable="false">' + escapeHtml(prefix || "#" + level + " ") + '</span><span class="block-content">' + inlineRender(content || "") + '</span><span class="heading-fold" contenteditable="false" title="折叠/展开本节" aria-label="折叠或展开本节">▾</span>';
+    if (compactMode) compactBlock(el, raw || (prefix || "") + (content || ""));
+    return el;
+  }
+  function buildHtmlBlock(raw) {
+    const el = createBlock("html");
+    el.className = "md-block html-block";
+    el.dataset.raw = String(raw || "");
+    el.setAttribute("contenteditable", "false");
+    el.innerHTML = '<pre class="html-block-src">' + escapeHtml(raw || "") + "</pre>";
+    return el;
+  }
+  function buildHr(src) {
+    const el = document.createElement("div");
+    el.className = "md-block hr-block";
+    el.dataset.type = "hr";
+    el.dataset.src = String(src || "---").replace(/[\uE000\uE001]/g, "");
+    el.setAttribute("contenteditable", "false");
+    el.id = uid();
+    el.innerHTML = "<hr>";
+    return el;
+  }
+  function buildToc() {
+    const el = document.createElement("div");
+    el.className = "md-block toc-block";
+    el.dataset.type = "toc";
+    el.setAttribute("contenteditable", "false");
+    el.id = uid();
+    el.innerHTML = '<div class="toc-title">目录</div><div class="toc-list"></div>';
+    return el;
+  }
+  function buildCodeblock(lang, code2, fence2 = "```") {
+    const wrap = document.createElement("div");
+    wrap.className = "md-block codeblock";
+    wrap.dataset.type = "codeblock";
+    wrap.dataset.lang = (lang || "").trim();
+    wrap.dataset.fence = fence2;
+    wrap.id = uid();
+    wrap.setAttribute("contenteditable", "false");
+    const hlLang = String(lang || "").trim().split(/\s+/)[0] || "text";
+    wrap.innerHTML = '<div class="code-actions" contenteditable="false"><span class="code-lang">' + escapeHtml(lang || "plain text") + '</span><button class="code-copy" type="button">复制</button></div><pre>' + highlightCode(code2, hlLang) + "</pre>";
+    return wrap;
+  }
+  function buildIndentedCodeblock(code2) {
+    const b = buildCodeblock("", code2, "```");
+    b.dataset.indented = "1";
+    return b;
+  }
+  var MermaidState = { p: null, ok: null, theme: null };
+  var MERMAID_CDNS = [
+    "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js",
+    "https://unpkg.com/mermaid@10/dist/mermaid.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"
+  ];
+  function mermaidTheme() {
+    return State.theme && State.theme.includes("dark") ? "dark" : "default";
+  }
+  function sanitizeMermaidCode(code2) {
+    return String(code2).split("\n").map((line) => {
+      if (/click\s+\S+.*(?:href\s+)?"?\s*javascript:/i.test(line)) return "";
+      if (/callback\s*\([^)]*javascript:/i.test(line)) return "";
+      return line;
+    }).join("\n");
+  }
+  function loadMermaid() {
+    if (window.mermaid) return Promise.resolve(window.mermaid);
+    if (navigator.onLine === false) return Promise.reject(new Error("offline"));
+    if (MermaidState.p) return MermaidState.p;
+    MermaidState.p = (async () => {
+      for (const url of MERMAID_CDNS) {
+        const reached = await new Promise((res) => {
+          let done = false;
+          const s = document.createElement("script");
+          s.src = url;
+          s.async = true;
+          s.onload = () => {
+            if (!done) {
+              done = true;
+              res(!!window.mermaid);
+            }
+          };
+          s.onerror = () => {
+            if (!done) {
+              done = true;
+              res(false);
+              try {
+                s.remove();
+              } catch (e) {
+              }
+            }
+          };
+          document.head.appendChild(s);
+          setTimeout(() => {
+            if (!done) {
+              done = true;
+              try {
+                s.remove();
+              } catch (e) {
+              }
+              res(!!window.mermaid);
+            }
+          }, 5e3);
+        });
+        if (reached && window.mermaid) break;
+      }
+      if (!window.mermaid) throw new Error("mermaid cdn unavailable");
+      const th = mermaidTheme();
+      try {
+        window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: th });
+        MermaidState.theme = th;
+      } catch (e) {
+      }
+      MermaidState.ok = true;
+      return window.mermaid;
+    })().catch((e) => {
+      MermaidState.p = null;
+      if (navigator.onLine !== false) offlineWarn("图表");
+      throw e;
+    });
+    return MermaidState.p;
+  }
+  var mermaidSeq = 0;
+  var mermaidChain = Promise.resolve();
+  function cleanupMermaidArtifacts() {
+    $$('body > [id^="dmmd"],body > [id^="dmermaid"]').forEach((el) => el.remove());
+  }
+  function notifyMermaidRendered(block2) {
+    try {
+      block2.dispatchEvent(new CustomEvent("me:mermaid-rendered", { bubbles: true }));
+    } catch (e) {
+    }
+  }
+  function renderMermaidBlock(block2) {
+    const code2 = block2.dataset.code || "", id = "mmd" + ++mermaidSeq;
+    const token = (block2._mmdToken || 0) + 1;
+    block2._mmdToken = token;
+    const view2 = $(".mermaid-view", block2);
+    if (!view2) return;
+    const svgBox = $(".mermaid-svg", view2), msg = $(".mermaid-msg", view2);
+    block2.classList.remove("fallback");
+    if (!code2.trim()) {
+      svgBox.innerHTML = "";
+      msg.textContent = "（空图表）";
+      notifyMermaidRendered(block2);
+      return;
+    }
+    msg.textContent = "图表加载中…";
+    mermaidChain = mermaidChain.then(() => loadMermaid()).then((mr) => {
+      const th = mermaidTheme();
+      if (MermaidState.theme !== th) {
+        try {
+          mr.initialize({ startOnLoad: false, securityLevel: "strict", theme: th });
+          MermaidState.theme = th;
+        } catch (e) {
+        }
+      }
+      const safeCode = sanitizeMermaidCode(code2);
+      return mr.render(id, safeCode).then((out) => {
+        if (!block2.isConnected || block2._mmdToken !== token) return;
+        if (/Syntax error in text|class="error-icon"/i.test(out.svg || "")) {
+          block2.classList.add("fallback");
+          svgBox.innerHTML = '<pre class="mermaid-fallback">' + escapeHtml(code2) + "</pre>";
+          msg.textContent = "（图表语法或渲染错误，显示源码）";
+          notifyMermaidRendered(block2);
+          return;
+        }
+        svgBox.innerHTML = out.svg;
+        msg.textContent = "";
+        block2.classList.add("rendered");
+        notifyMermaidRendered(block2);
+      });
+    }).catch((e) => {
+      if (!block2.isConnected || block2._mmdToken !== token) return;
+      block2.classList.add("fallback");
+      svgBox.innerHTML = '<pre class="mermaid-fallback">' + escapeHtml(code2) + "</pre>";
+      const network = !navigator.onLine || /cdn|offline|load|network/i.test(e && e.message || "");
+      msg.textContent = network ? "（离线/CDN 不可用，显示源码；联网后可重新渲染）" : "（图表语法或渲染错误，显示源码）";
+      notifyMermaidRendered(block2);
+    });
+  }
+  function renderPendingMermaidBlocks(root = document) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll(".mermaid-block:not(.rendered):not(.fallback)").forEach((b) => renderMermaidBlock(b));
+  }
+  function buildMermaidBlock(code2) {
+    const el = document.createElement("div");
+    el.className = "md-block mermaid-block";
+    el.dataset.type = "mermaid";
+    el.dataset.code = code2;
+    el.id = uid();
+    el.setAttribute("contenteditable", "false");
+    el.innerHTML = '<div class="code-actions" contenteditable="false"><span class="code-lang">mermaid</span><button class="mermaid-toggle" type="button">编辑</button><button class="code-copy" type="button">复制</button></div><div class="mermaid-view" contenteditable="false"><div class="mermaid-svg"></div><div class="mermaid-msg"></div></div><textarea class="mermaid-edit" hidden spellcheck="false"></textarea>';
+    $(".mermaid-edit", el).value = code2;
+    requestAnimationFrame(() => renderMermaidBlock(el));
+    return el;
+  }
+  function toggleMermaidEdit(block2) {
+    const ta = $(".mermaid-edit", block2), view2 = $(".mermaid-view", block2), btn = $(".mermaid-toggle", block2);
+    if (ta.hidden) {
+      ta.hidden = false;
+      view2.hidden = true;
+      btn.textContent = "完成";
+      ta.value = block2.dataset.code;
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+      ta.onkeydown = (ev) => {
+        ev.stopPropagation();
+        if (ev.key === "Enter" && ev.shiftKey) {
+          ev.preventDefault();
+          toggleMermaidEdit(block2);
+        } else if (ev.key === "Escape") {
+          ev.preventDefault();
+          ta.value = block2.dataset.code;
+          toggleMermaidEdit(block2);
+        } else if (ev.key === "Tab") {
+          ev.preventDefault();
+          const a = ta.selectionStart, b = ta.selectionEnd;
+          ta.value = ta.value.slice(0, a) + "  " + ta.value.slice(b);
+          ta.selectionStart = ta.selectionEnd = a + 2;
+        }
+      };
+    } else {
+      block2.dataset.code = ta.value;
+      ta.hidden = true;
+      view2.hidden = false;
+      btn.textContent = "编辑";
+      renderMermaidBlock(block2);
+      emit("history:commit", "struct");
+    }
+  }
+  function buildFenceBlock(lang, code2, fence2 = "```") {
+    const el = document.createElement("div");
+    const cleanLang = String(lang || "").trim().toLowerCase();
+    el.className = "md-block fence-block";
+    el.dataset.type = "fence";
+    el.dataset.lang = cleanLang;
+    el.dataset.code = String(code2 || "");
+    el.dataset.fence = fence2;
+    el.id = uid();
+    el.setAttribute("contenteditable", "false");
+    el.innerHTML = '<div class="code-actions" contenteditable="false"><span class="code-lang">' + escapeHtml(cleanLang || "fence") + '</span><button class="fence-toggle" type="button">编辑</button><button class="fence-full" type="button" aria-pressed="false" title="全屏查看">全屏</button><button class="fence-export" type="button" title="导出 SVG">导出 SVG</button><button class="code-copy" type="button">复制</button></div><div class="fence-zoom" contenteditable="false" role="group" aria-label="组件缩放"><button class="fence-zoom-out" type="button" aria-label="缩小">−</button><button class="fence-zoom-label" type="button" title="复位到 100%">100%</button><button class="fence-zoom-in" type="button" aria-label="放大">+</button></div><div class="fence-view" contenteditable="false"><div class="fence-output"></div><div class="fence-msg"></div></div><textarea class="fence-edit" hidden spellcheck="false"></textarea>';
+    $(".fence-edit", el).value = String(code2 || "");
+    requestAnimationFrame(() => renderFenceBlock(el));
+    return el;
+  }
+  function renderFenceBlock(block2) {
+    const lang = String(block2 && block2.dataset.lang || "").toLowerCase();
+    const code2 = String(block2 && block2.dataset.code || "");
+    const renderer = getFenceRenderer(lang);
+    const output = $(".fence-output", block2), msg = $(".fence-msg", block2);
+    if (!output || !msg) return;
+    block2.classList.remove("fallback");
+    const token = (block2._fenceToken || 0) + 1;
+    block2._fenceToken = token;
+    if (!renderer) {
+      block2.classList.add("fallback");
+      output.innerHTML = '<pre class="fence-fallback">' + escapeHtml(code2) + "</pre>";
+      msg.textContent = "（未注册的围栏渲染器：" + lang + "）";
+      return;
+    }
+    if (!code2.trim()) {
+      output.innerHTML = "";
+      msg.textContent = "（空内容）";
+      return;
+    }
+    msg.textContent = "渲染中…";
+    const ctx = {
+      lang,
+      pluginId: renderer.source || "",
+      output,
+      message: (text2) => {
+        if (block2._fenceToken === token) msg.textContent = String(text2 || "");
+      },
+      theme: State.theme || "",
+      source: code2
+    };
+    let result;
+    try {
+      result = renderer.render(code2, block2, ctx);
+    } catch (error2) {
+      if (block2._fenceToken !== token) return;
+      block2.classList.add("fallback");
+      output.innerHTML = '<pre class="fence-fallback">' + escapeHtml(code2) + "</pre>";
+      msg.textContent = "（渲染失败：" + (error2 && error2.message || error2) + "）";
+      return;
+    }
+    Promise.resolve(result).then((value) => {
+      if (!block2.isConnected || block2._fenceToken !== token) return;
+      if (typeof value === "string") output.innerHTML = value;
+      block2.classList.add("rendered");
+      if (!output.innerHTML.trim()) msg.textContent = "（渲染器没有输出）";
+      else msg.textContent = "";
+      try {
+        block2.dispatchEvent(new CustomEvent("me:fence-rendered", { bubbles: true, detail: { lang } }));
+      } catch (e) {
+      }
+    }).catch((error2) => {
+      if (!block2.isConnected || block2._fenceToken !== token) return;
+      block2.classList.add("fallback");
+      output.innerHTML = '<pre class="fence-fallback">' + escapeHtml(code2) + "</pre>";
+      msg.textContent = "（渲染失败：" + (error2 && error2.message || error2) + "）";
+    });
+  }
+  function renderPendingFenceBlocks(root = document) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll(".fence-block:not(.rendered):not(.fallback)").forEach((b) => renderFenceBlock(b));
+  }
+  function toggleFenceEdit(block2) {
+    const ta = $(".fence-edit", block2), view2 = $(".fence-view", block2), btn = $(".fence-toggle", block2);
+    if (ta.hidden) {
+      ta.hidden = false;
+      view2.hidden = true;
+      btn.textContent = "完成";
+      ta.value = block2.dataset.code || "";
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+      ta.onkeydown = (ev) => {
+        ev.stopPropagation();
+        if (ev.key === "Enter" && ev.shiftKey) {
+          ev.preventDefault();
+          toggleFenceEdit(block2);
+        } else if (ev.key === "Escape") {
+          ev.preventDefault();
+          ta.value = block2.dataset.code || "";
+          toggleFenceEdit(block2);
+        } else if (ev.key === "Tab") {
+          ev.preventDefault();
+          const a = ta.selectionStart, b = ta.selectionEnd;
+          ta.value = ta.value.slice(0, a) + "  " + ta.value.slice(b);
+          ta.selectionStart = ta.selectionEnd = a + 2;
+        }
+      };
+    } else {
+      block2.dataset.code = ta.value;
+      ta.hidden = true;
+      view2.hidden = false;
+      btn.textContent = "编辑";
+      renderFenceBlock(block2);
+      emit("history:commit", "struct");
+    }
+  }
+  function buildFrontMatter(src) {
+    const raw = String(src == null ? "" : src), clean = raw.replace(/[\uE000\uE001]/g, "");
+    const el = createBlock("frontmatter");
+    el.className = "md-block frontmatter";
+    el.setAttribute("contenteditable", "false");
+    el.dataset.src = clean;
+    el.innerHTML = "<pre>" + escapeHtml(raw) + "</pre>";
+    return el;
+  }
+  function buildFootnoteDefinition(id, content) {
+    const el = createBlock("footnote");
+    el.className = "md-block footnote-def";
+    el.dataset.footnote = id;
+    el.id = "fn-" + id;
+    el.setAttribute("contenteditable", "false");
+    el.innerHTML = '<span class="footnote-label">[^' + escapeHtml(id) + ']:</span> <span class="block-content">' + inlineRender(content) + "</span>";
+    return el;
+  }
+  function buildMathBlock(tex, multi = true) {
+    const el = document.createElement("div");
+    const raw = String(tex == null ? "" : tex), clean = raw.replace(/[\uE000\uE001]/g, "");
+    const isMulti = multi !== false;
+    el.className = "md-block math-block";
+    el.dataset.type = "math";
+    el.dataset.tex = clean;
+    el.dataset.mathMulti = isMulti ? "1" : "0";
+    el.setAttribute("contenteditable", "false");
+    el.id = uid();
+    el.innerHTML = '<span class="math-hint">点击编辑 · Shift+Enter 完成</span><div class="math-out" contenteditable="false">' + renderMath(clean, true) + "</div>" + (raw !== clean ? '<span class="math-src md-hidden" contenteditable="false">' + escapeHtml(raw) + "</span>" : "") + '<textarea class="math-src-edit" hidden></textarea>';
+    return el;
+  }
+  function isSepRow(line) {
+    return /^\s*\|?[\s:|-]+\|?\s*$/.test(line) && line.includes("-");
+  }
+  function buildTable(rows) {
+    const header = splitTableRow(rows[0]);
+    const sepRow = String(rows[1] || "").replace(/[\uE000\uE001]/g, "");
+    const aligns = splitTableRow(sepRow).map(parseTableAlign);
+    const body = rows.slice(2);
+    const wrap = document.createElement("div");
+    wrap.className = "md-block table-block";
+    wrap.dataset.type = "table";
+    wrap.id = uid();
+    wrap.dataset.sep = sepRow;
+    wrap.setAttribute("contenteditable", "false");
+    let html = '<div class="table-tools" contenteditable="false" role="toolbar" aria-label="表格工具栏"><button class="tt-btn" data-act="resize" type="button" aria-label="调整表格尺寸">尺寸…</button><button class="tt-btn" data-act="row-add-below" type="button" aria-label="在下方插入行">+ 行</button><button class="tt-btn" data-act="row-del" type="button" aria-label="删除当前行">− 行</button><button class="tt-btn" data-act="row-move-up" type="button" aria-label="上移当前行" title="上移当前行">↑</button><button class="tt-btn" data-act="row-move-down" type="button" aria-label="下移当前行" title="下移当前行">↓</button><button class="tt-btn" data-act="col-add-right" type="button" aria-label="在右侧插入列">+ 列</button><button class="tt-btn" data-act="col-del" type="button" aria-label="删除当前列">− 列</button><button class="tt-btn" data-act="col-move-left" type="button" aria-label="左移当前列" title="左移当前列">←</button><button class="tt-btn" data-act="col-move-right" type="button" aria-label="右移当前列" title="右移当前列">→</button><button class="tt-btn" data-act="align-left" type="button" aria-label="整列左对齐">左对齐</button><button class="tt-btn" data-act="align-center" type="button" aria-label="整列居中">居中</button><button class="tt-btn" data-act="align-right" type="button" aria-label="整列右对齐">右对齐</button><button class="tt-btn" data-act="import-csv" type="button" aria-label="从 CSV 导入表格">导入CSV</button><button class="tt-btn" data-act="export-csv" type="button" aria-label="导出表格为 CSV">导出CSV</button><button class="tt-btn danger" data-act="delete" type="button" aria-label="删除整个表格">删除表</button></div><div class="table-scroll"><table><thead><tr>';
+    header.forEach((h, i2) => html += '<th contenteditable="true" data-align="' + (aligns[i2] || "") + '">' + cellRender(h) + "</th>");
+    html += "</tr></thead><tbody>";
+    body.forEach((r) => {
+      const cells = splitTableRow(r);
+      html += "<tr>";
+      header.forEach((_, i2) => html += '<td contenteditable="true" data-align="' + (aligns[i2] || "") + '">' + cellRender(cells[i2] || "") + "</td>");
+      html += "</tr>";
+    });
+    html += "</tbody></table></div>";
+    wrap.innerHTML = html;
+    $$("th", wrap).forEach((th) => {
+      const h = document.createElement("span");
+      h.className = "col-resizer";
+      h.contentEditable = "false";
+      th.appendChild(h);
+    });
+    return wrap;
   }
 
   // src/modules/parser.js
