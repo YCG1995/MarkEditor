@@ -28,6 +28,9 @@ jobs:
       - name: Static undefined-symbol check
         run: npm run check:undef
 
+      - name: Architecture dependency gate
+        run: npm run check:architecture
+
       - name: Version drift check
         run: npm run version:check
 
@@ -36,6 +39,9 @@ jobs:
 
       - name: Check generated bundles
         run: npm run check:bundles
+
+      - name: API / command runtime contracts
+        run: npm run test:contracts:browser
 
       - name: Menu layout gate
         run: npm run check:menus

@@ -1,0 +1,727 @@
+{
+  "note": "运行时命令注册表快照：id、标题、快捷键及注册顺序；重构期间不得变化。",
+  "version": "2.9.61",
+  "commands": [
+    {
+      "id": "new",
+      "title": "新建",
+      "hot": "Ctrl+N"
+    },
+    {
+      "id": "tabNew",
+      "title": "新建标签",
+      "hot": "Ctrl+T"
+    },
+    {
+      "id": "tabClose",
+      "title": "关闭当前标签",
+      "hot": "Ctrl+W"
+    },
+    {
+      "id": "tabNext",
+      "title": "下一个标签",
+      "hot": "Ctrl+Tab"
+    },
+    {
+      "id": "tabPrev",
+      "title": "上一个标签",
+      "hot": "Ctrl+Shift+Tab"
+    },
+    {
+      "id": "open",
+      "title": "打开工作区",
+      "hot": "Ctrl+O"
+    },
+    {
+      "id": "openFile",
+      "title": "打开文件…",
+      "hot": ""
+    },
+    {
+      "id": "refreshWorkspace",
+      "title": "刷新文件树",
+      "hot": ""
+    },
+    {
+      "id": "trashOpen",
+      "title": "回收站…",
+      "hot": ""
+    },
+    {
+      "id": "showFiles",
+      "title": "显示文件树",
+      "hot": ""
+    },
+    {
+      "id": "showOutline",
+      "title": "显示大纲",
+      "hot": ""
+    },
+    {
+      "id": "save",
+      "title": "保存",
+      "hot": "Ctrl+S"
+    },
+    {
+      "id": "saveAs",
+      "title": "另存为…",
+      "hot": "Ctrl+Shift+S"
+    },
+    {
+      "id": "versionHistory",
+      "title": "版本历史…",
+      "hot": ""
+    },
+    {
+      "id": "exportHtml",
+      "title": "导出为 HTML…",
+      "hot": ""
+    },
+    {
+      "id": "exportDocx",
+      "title": "导出为 Word（.docx）",
+      "hot": ""
+    },
+    {
+      "id": "exportWord",
+      "title": "导出为 Word（.doc 兼容旧版）",
+      "hot": ""
+    },
+    {
+      "id": "exportEditable",
+      "title": "导出为可编辑 HTML（内嵌文档）",
+      "hot": ""
+    },
+    {
+      "id": "copyMd",
+      "title": "复制 Markdown 源码",
+      "hot": ""
+    },
+    {
+      "id": "copyRich",
+      "title": "复制为富文本（粘贴到 Word/飞书保留样式）",
+      "hot": "Ctrl+Alt+C"
+    },
+    {
+      "id": "print",
+      "title": "打印 / 另存 PDF",
+      "hot": ""
+    },
+    {
+      "id": "quickOpen",
+      "title": "快速打开文件",
+      "hot": "Ctrl+P"
+    },
+    {
+      "id": "globalSearch",
+      "title": "搜索工作区",
+      "hot": "Ctrl+Shift+F"
+    },
+    {
+      "id": "undo",
+      "title": "撤销",
+      "hot": "Ctrl+Z"
+    },
+    {
+      "id": "redo",
+      "title": "重做",
+      "hot": "Ctrl+Y"
+    },
+    {
+      "id": "find",
+      "title": "查找",
+      "hot": "Ctrl+F"
+    },
+    {
+      "id": "replace",
+      "title": "替换",
+      "hot": "Ctrl+H"
+    },
+    {
+      "id": "spellcheck",
+      "title": "拼写检查",
+      "hot": ""
+    },
+    {
+      "id": "palette",
+      "title": "命令面板",
+      "hot": "Ctrl+Shift+P"
+    },
+    {
+      "id": "text",
+      "title": "正文段落",
+      "hot": "Ctrl+0"
+    },
+    {
+      "id": "h1",
+      "title": "一级标题",
+      "hot": "Ctrl+1"
+    },
+    {
+      "id": "h2",
+      "title": "二级标题",
+      "hot": "Ctrl+2"
+    },
+    {
+      "id": "h3",
+      "title": "三级标题",
+      "hot": "Ctrl+3"
+    },
+    {
+      "id": "h4",
+      "title": "四级标题",
+      "hot": "Ctrl+4"
+    },
+    {
+      "id": "h5",
+      "title": "五级标题",
+      "hot": "Ctrl+5"
+    },
+    {
+      "id": "h6",
+      "title": "六级标题",
+      "hot": "Ctrl+6"
+    },
+    {
+      "id": "quote",
+      "title": "引用",
+      "hot": "Ctrl+Shift+Q"
+    },
+    {
+      "id": "ul",
+      "title": "无序列表",
+      "hot": "Ctrl+Shift+]"
+    },
+    {
+      "id": "ol",
+      "title": "有序列表",
+      "hot": "Ctrl+Shift+["
+    },
+    {
+      "id": "task",
+      "title": "任务列表",
+      "hot": ""
+    },
+    {
+      "id": "codeblock",
+      "title": "代码块",
+      "hot": "Ctrl+Shift+K"
+    },
+    {
+      "id": "mathblock",
+      "title": "公式块",
+      "hot": "Ctrl+Shift+M"
+    },
+    {
+      "id": "mermaidblock",
+      "title": "流程图 / 图表 (Mermaid)",
+      "hot": ""
+    },
+    {
+      "id": "markmapblock",
+      "title": "思维导图 (Markmap)",
+      "hot": ""
+    },
+    {
+      "id": "wavedromblock",
+      "title": "数字时序图 (Wavedrom)",
+      "hot": ""
+    },
+    {
+      "id": "chartblock",
+      "title": "图表 (Chart)",
+      "hot": ""
+    },
+    {
+      "id": "functionplotblock",
+      "title": "函数图 (Function Plot)",
+      "hot": ""
+    },
+    {
+      "id": "table",
+      "title": "表格…",
+      "hot": ""
+    },
+    {
+      "id": "csv-import",
+      "title": "导入 CSV 为表格",
+      "hot": ""
+    },
+    {
+      "id": "hr",
+      "title": "分割线",
+      "hot": ""
+    },
+    {
+      "id": "toc",
+      "title": "目录 [TOC]",
+      "hot": ""
+    },
+    {
+      "id": "indent",
+      "title": "增加缩进",
+      "hot": "Ctrl+]"
+    },
+    {
+      "id": "outdent",
+      "title": "减少缩进",
+      "hot": "Ctrl+["
+    },
+    {
+      "id": "bold",
+      "title": "加粗",
+      "hot": "Ctrl+B"
+    },
+    {
+      "id": "italic",
+      "title": "斜体",
+      "hot": "Ctrl+I"
+    },
+    {
+      "id": "underline",
+      "title": "下划线",
+      "hot": "Ctrl+U"
+    },
+    {
+      "id": "strike",
+      "title": "删除线",
+      "hot": "Alt+Shift+5"
+    },
+    {
+      "id": "mark",
+      "title": "高亮",
+      "hot": "Ctrl+E"
+    },
+    {
+      "id": "inlineCode",
+      "title": "行内代码",
+      "hot": "Ctrl+Shift+`"
+    },
+    {
+      "id": "link",
+      "title": "链接…",
+      "hot": "Ctrl+K"
+    },
+    {
+      "id": "image",
+      "title": "插入图片…",
+      "hot": "Ctrl+Shift+I"
+    },
+    {
+      "id": "clearInline",
+      "title": "清除格式",
+      "hot": "Ctrl+\\"
+    },
+    {
+      "id": "removeBlankLines",
+      "title": "移除空行",
+      "hot": ""
+    },
+    {
+      "id": "dateTime",
+      "title": "插入日期时间",
+      "hot": ""
+    },
+    {
+      "id": "sidebar",
+      "title": "切换侧边栏",
+      "hot": "Ctrl+Shift+L"
+    },
+    {
+      "id": "source",
+      "title": "源码模式",
+      "hot": "Ctrl+/"
+    },
+    {
+      "id": "focus",
+      "title": "专注模式",
+      "hot": "F8"
+    },
+    {
+      "id": "typewriter",
+      "title": "打字机模式",
+      "hot": "F9"
+    },
+    {
+      "id": "fullscreen",
+      "title": "全屏",
+      "hot": "F11"
+    },
+    {
+      "id": "appWindow",
+      "title": "无边框应用窗口",
+      "hot": ""
+    },
+    {
+      "id": "installGuide",
+      "title": "安装为应用 / 添加到主屏幕…",
+      "hot": ""
+    },
+    {
+      "id": "installNative",
+      "title": "立即安装 MarkEditor",
+      "hot": ""
+    },
+    {
+      "id": "backupExport",
+      "title": "导出本地备份…",
+      "hot": ""
+    },
+    {
+      "id": "backupImport",
+      "title": "导入本地备份…",
+      "hot": ""
+    },
+    {
+      "id": "zoomIn",
+      "title": "放大",
+      "hot": "Ctrl+Shift+="
+    },
+    {
+      "id": "zoomOut",
+      "title": "缩小",
+      "hot": "Ctrl+Shift+-"
+    },
+    {
+      "id": "zoomReset",
+      "title": "重置缩放",
+      "hot": "Ctrl+Shift+0"
+    },
+    {
+      "id": "pageNarrow",
+      "title": "页面宽度 · 窄",
+      "hot": ""
+    },
+    {
+      "id": "pageStandard",
+      "title": "页面宽度 · 标准",
+      "hot": ""
+    },
+    {
+      "id": "pageWide",
+      "title": "页面宽度 · 宽",
+      "hot": ""
+    },
+    {
+      "id": "pageFull",
+      "title": "页面宽度 · 全屏",
+      "hot": ""
+    },
+    {
+      "id": "headingNumber",
+      "title": "标题自动编号",
+      "hot": ""
+    },
+    {
+      "id": "headingStart1",
+      "title": "编号起始 · H1",
+      "hot": ""
+    },
+    {
+      "id": "headingStart2",
+      "title": "编号起始 · H2",
+      "hot": ""
+    },
+    {
+      "id": "headingStart3",
+      "title": "编号起始 · H3",
+      "hot": ""
+    },
+    {
+      "id": "headingStart4",
+      "title": "编号起始 · H4",
+      "hot": ""
+    },
+    {
+      "id": "settings",
+      "title": "偏好与导出设置…",
+      "hot": "Ctrl+,"
+    },
+    {
+      "id": "pluginSelfCheck",
+      "title": "插件入口自检",
+      "hot": ""
+    },
+    {
+      "id": "about",
+      "title": "关于 MarkEditor",
+      "hot": ""
+    },
+    {
+      "id": "welcome",
+      "title": "欢迎使用文档",
+      "hot": ""
+    },
+    {
+      "id": "mdPadding",
+      "title": "中文排版：中英文加空格",
+      "hot": "Ctrl+Alt+P"
+    },
+    {
+      "id": "templateNew",
+      "title": "从模板新建…",
+      "hot": ""
+    },
+    {
+      "id": "templateSave",
+      "title": "保存当前文档为模板…",
+      "hot": ""
+    },
+    {
+      "id": "rightOutline",
+      "title": "右侧大纲",
+      "hot": ""
+    },
+    {
+      "id": "readOnly",
+      "title": "只读模式",
+      "hot": ""
+    },
+    {
+      "id": "noImage",
+      "title": "隐藏图片",
+      "hot": ""
+    },
+    {
+      "id": "blurMode",
+      "title": "非当前块模糊",
+      "hot": ""
+    },
+    {
+      "id": "collapseAll",
+      "title": "折叠全部图片和表格",
+      "hot": ""
+    },
+    {
+      "id": "expandAll",
+      "title": "展开全部图片和表格",
+      "hot": ""
+    },
+    {
+      "id": "hotkeys",
+      "title": "自定义快捷键…",
+      "hot": ""
+    },
+    {
+      "id": "actionDock",
+      "title": "显示/隐藏快捷动作",
+      "hot": ""
+    },
+    {
+      "id": "collapseAllLists",
+      "title": "折叠全部列表",
+      "hot": ""
+    },
+    {
+      "id": "expandAllLists",
+      "title": "展开全部列表",
+      "hot": ""
+    },
+    {
+      "id": "bookmarkToggle",
+      "title": "添加/移除书签",
+      "hot": "Ctrl+Alt+B"
+    },
+    {
+      "id": "bookmarkList",
+      "title": "书签列表…",
+      "hot": ""
+    },
+    {
+      "id": "bookmarkNext",
+      "title": "下一个书签",
+      "hot": ""
+    },
+    {
+      "id": "bookmarkPrev",
+      "title": "上一个书签",
+      "hot": ""
+    },
+    {
+      "id": "clearBookmarks",
+      "title": "清空当前文档书签",
+      "hot": ""
+    },
+    {
+      "id": "navBack",
+      "title": "光标后退",
+      "hot": "Alt+Left"
+    },
+    {
+      "id": "navForward",
+      "title": "光标前进",
+      "hot": "Alt+Right"
+    },
+    {
+      "id": "textUpper",
+      "title": "文本转换：转为大写",
+      "hot": "Ctrl+Alt+U"
+    },
+    {
+      "id": "textLower",
+      "title": "文本转换：转为小写",
+      "hot": "Ctrl+Alt+L"
+    },
+    {
+      "id": "textTitle",
+      "title": "文本转换：单词首字母大写",
+      "hot": ""
+    },
+    {
+      "id": "textFullWidth",
+      "title": "文本转换：转为全角",
+      "hot": ""
+    },
+    {
+      "id": "textHalfWidth",
+      "title": "文本转换：转为半角",
+      "hot": ""
+    },
+    {
+      "id": "textSortLines",
+      "title": "文本转换：按行排序",
+      "hot": ""
+    },
+    {
+      "id": "textUniqueLines",
+      "title": "文本转换：按行去重",
+      "hot": ""
+    },
+    {
+      "id": "textTrimEnds",
+      "title": "文本转换：去除行尾空格",
+      "hot": ""
+    },
+    {
+      "id": "markdownLint",
+      "title": "Markdown 检查…",
+      "hot": "Ctrl+Alt+M"
+    },
+    {
+      "id": "tableEnhance",
+      "title": "表格增强…",
+      "hot": "Ctrl+Alt+T"
+    },
+    {
+      "id": "resourceManager",
+      "title": "资源管理器…",
+      "hot": "Ctrl+Alt+R"
+    },
+    {
+      "id": "sidebarAllFiles",
+      "title": "文件树：显示所有文件",
+      "hot": ""
+    },
+    {
+      "id": "staticMarkers",
+      "title": "显示 Markdown 标记",
+      "hot": ""
+    },
+    {
+      "id": "easyModify",
+      "title": "快速修改…",
+      "hot": ""
+    },
+    {
+      "id": "easyHeadingUp",
+      "title": "快速修改：全部标题提升",
+      "hot": ""
+    },
+    {
+      "id": "easyHeadingDown",
+      "title": "快速修改：全部标题降低",
+      "hot": ""
+    },
+    {
+      "id": "easyUnwrapBlock",
+      "title": "快速修改：解包当前块",
+      "hot": ""
+    },
+    {
+      "id": "easyCopyPath",
+      "title": "快速修改：复制标题路径",
+      "hot": ""
+    },
+    {
+      "id": "styleSuper",
+      "title": "文字样式：上标",
+      "hot": ""
+    },
+    {
+      "id": "styleSub",
+      "title": "文字样式：下标",
+      "hot": ""
+    },
+    {
+      "id": "styleFontUp",
+      "title": "文字样式：增大字号",
+      "hot": ""
+    },
+    {
+      "id": "styleFontDown",
+      "title": "文字样式：减小字号",
+      "hot": ""
+    },
+    {
+      "id": "styleSpacingUp",
+      "title": "文字样式：增大字距",
+      "hot": ""
+    },
+    {
+      "id": "styleSpacingDown",
+      "title": "文字样式：减小字距",
+      "hot": ""
+    },
+    {
+      "id": "styleClear",
+      "title": "文字样式：清除样式",
+      "hot": ""
+    },
+    {
+      "id": "formatEnhance",
+      "title": "格式增强…",
+      "hot": ""
+    },
+    {
+      "id": "easyEolLf",
+      "title": "格式增强：转为 LF",
+      "hot": ""
+    },
+    {
+      "id": "easyEolCrlf",
+      "title": "格式增强：转为 CRLF",
+      "hot": ""
+    },
+    {
+      "id": "easyFootnoteRenumber",
+      "title": "格式增强：脚注重编号",
+      "hot": ""
+    },
+    {
+      "id": "tableRowUp",
+      "title": "表格：上移当前行",
+      "hot": ""
+    },
+    {
+      "id": "tableRowDown",
+      "title": "表格：下移当前行",
+      "hot": ""
+    },
+    {
+      "id": "tableColLeft",
+      "title": "表格：左移当前列",
+      "hot": ""
+    },
+    {
+      "id": "tableColRight",
+      "title": "表格：右移当前列",
+      "hot": ""
+    }
+  ],
+  "menuSurfaceCounts": {
+    "topMenus": 7,
+    "leafEntries": 129,
+    "contextMenuCommands": 14,
+    "selectionToolbarButtons": 8
+  }
+}

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor public API runtime contract</title>
+<style>
+  #app{width:1200px;height:800px;border:0;display:none}
+  #result{white-space:pre-wrap;padding:10px;background:#111;color:#0f0;font:12px/1.5 Consolas,monospace}
+</style>
+</head>
+<body>
+<iframe id="app" src="../../offline-markdown-editor.html"></iframe>
+<div id="result">PENDING</div>
+<script>
+const app=document.getElementById('app'), out=document.getElementById('result');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function loadJson(url){
+  return new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest();
+    xhr.open('GET',url,true);
+    xhr.onload=()=>{try{resolve(JSON.parse(xhr.responseText));}catch(e){reject(e);}};
+    xhr.onerror=()=>reject(new Error('无法读取基线：'+url));
+    xhr.send();
+  });
+}
+function diff(actual,expected){
+  const a=new Set(actual), e=new Set(expected);
+  const missing=[...e].filter(x=>!a.has(x));
+  const extra=[...a].filter(x=>!e.has(x));
+  if(!missing.length&&!extra.length&&actual.length===expected.length) return '';
+  return `missing=${JSON.stringify(missing.slice(0,8))} extra=${JSON.stringify(extra.slice(0,8))} ${actual.length}/${expected.length}`;
+}
+(async()=>{
+  try{
+    const baseline=await loadJson('baselines/public-api.json');
+    await sleep(1500);
+    const w=app.contentWindow;
+    const actual={
+      api:[...Object.keys(w.ME||{}),...Object.keys(w.ME_TEST||{}),...Object.keys(w.ME_DEBUG||{})].sort(),
+      public:Object.keys(w.ME||{}).sort(),
+      test:Object.keys(w.ME_TEST||{}).sort(),
+      debug:Object.keys(w.ME_DEBUG||{}).sort(),
+    };
+    const problems=[];
+    for(const layer of ['api','public','test','debug']){
+      const d=diff(actual[layer],baseline.runtime[layer]);
+      if(d) problems.push(`${layer}: ${d}`);
+    }
+    if(problems.length){ out.textContent='FAIL 公开 API 运行时契约\n'+problems.join('\n'); return; }
+    out.textContent=`PASS runtime API keys unchanged public=${actual.public.length} test=${actual.test.length} debug=${actual.debug.length}`;
+  }catch(e){ out.textContent='FAIL '+e.stack; }
+})();
+</script>
+</body>
+</html>
