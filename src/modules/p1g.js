@@ -11,6 +11,7 @@ import { nodeToMd, topBlocks, serialize } from './serialize.js';
 import { commitHistory } from './history.js';
 import { saveDraft } from './io/drafts.js';
 import { loadMarkdown } from './parser.js';
+import { blockAtNode } from './ui/dom.js';
 import { changeHeadingLevels, addFenceLanguage, replaceFenceLanguage, unwrapBlockMarkdown, headingPathAt, headingCount } from './easy-modify.js';
 import { stylizeInlineMarkdown, applyTextStyle, textStyleLabel, TEXT_STYLE_OPS } from './text-stylize.js';
 import { registerContextMenuItem, unregisterContextMenuItem, listContextMenuItems, getContextMenuItem, registerMenuPlugin, unregisterMenuPlugin, listMenuPlugins } from './menu-registry.js';
@@ -53,11 +54,6 @@ function selectionInEditor() {
   const range = sel.getRangeAt(0);
   if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return null;
   return range;
-}
-
-function blockAtNode(node) {
-  const el = node && node.nodeType === 3 ? node.parentElement : node;
-  return el && el.closest ? el.closest('.md-block') : null;
 }
 
 function currentDocOffset() {

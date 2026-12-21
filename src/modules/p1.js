@@ -13,6 +13,8 @@ import { copyText } from './line-type.js';
 import { TEXT_TRANSFORMS, transformText } from './text-transform.js';
 import { lintMarkdown, lintSummary, fixMarkdown, isLintFixable } from './markdown-lint.js';
 import { loadMarkdown } from './parser.js';
+import { flash } from './ui/flash.js';
+import { blockAtNode } from './ui/dom.js';
 
 export * from './text-transform.js';
 export { lintMarkdown, lintSummary, fixMarkdown, isLintFixable } from './markdown-lint.js';
@@ -46,14 +48,6 @@ function blockLabel(b) {
   }
   const text = blockText(b).replace(/^[#>\-*+\d.)\s\[\]xX]+/, '').trim();
   return text.slice(0, 42) || (b.dataset.type || '块');
-}
-
-function flash(el) {
-  if (!el) return;
-  el.classList.remove('p0-flash');
-  void el.offsetWidth;
-  el.classList.add('p0-flash');
-  setTimeout(() => el.classList.remove('p0-flash'), 1200);
 }
 
 function loadJson(key, fallback) {
@@ -416,10 +410,6 @@ function selectedRange() {
   const range = sel.getRangeAt(0);
   if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return null;
   return range;
-}
-function blockAtNode(node) {
-  const el = node && node.nodeType === 3 ? node.parentElement : node;
-  return el && el.closest ? el.closest('.md-block') : null;
 }
 function transformCellSelection(cell, fn) {
   const caret = getCaret(cell);

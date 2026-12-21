@@ -14,9 +14,9 @@ import { loadMarkdown } from './parser.js';
 import { convertLineEndings, lineEndingName, renumberFootnotes } from './easy-modify.js';
 import { stylizeSelection } from './p1g.js';
 import { registerMenuPlugin } from './menu-registry.js';
+import { ensureModal, openModal, closeModal } from './ui/modal.js';
 
 let registered = false;
-let modalBound = false;
 
 function currentMarkdown() {
   return currentMd();
@@ -113,36 +113,34 @@ export function applyFormatStyle(op, value) {
   return stylizeSelection(op, value);
 }
 
-function ensureModal() {
-  if ($('#p1h-format-modal')) return;
-  const mask = document.createElement('div');
-  mask.className = 'modal-mask';
-  mask.id = 'p1h-format-modal';
-  mask.innerHTML = '<div class="modal easy-modify-modal"><div class="modal-head">格式增强</div><div class="modal-body">' +
-    '<div class="easy-section"><div class="easy-title">换行符 <span id="p1h-eol-current" class="easy-hint"></span></div><div class="easy-row"><button class="btn" data-p1h="eol-lf">转为 LF</button><button class="btn" data-p1h="eol-crlf">转为 CRLF</button></div></div>' +
-    '<div class="easy-section"><div class="easy-title">脚注</div><div class="easy-row"><button class="btn" data-p1h="footnote">按首次引用重编号</button><span class="easy-hint">按首次引用编号并重排定义块</span></div></div>' +
-    '<div class="easy-section"><div class="easy-title">文字颜色</div><div class="easy-row"><input id="p1h-color-picker" class="inp" type="color" value="#d93025"><input id="p1h-color" class="inp" value="#d93025" placeholder="#d93025 或 rgb(...)"><button class="btn" data-p1h="color">应用颜色</button></div></div>' +
-    '<div class="easy-section"><div class="easy-title">背景色</div><div class="easy-row"><input id="p1h-bg-picker" class="inp" type="color" value="#fff3bf"><input id="p1h-bg" class="inp" value="#fff3bf" placeholder="#fff3bf 或 rgba(...)"><button class="btn" data-p1h="background">应用背景</button></div></div>' +
-    '<div class="easy-section"><div class="easy-title">字体族</div><div class="easy-row"><input id="p1h-font" class="inp" value="&quot;Microsoft YaHei&quot;, sans-serif" placeholder="字体族，如 serif"><button class="btn" data-p1h="font-family">应用字体</button></div></div>' +
-    '</div><div class="modal-foot"><button class="btn" data-p1h="close">关闭</button></div></div>';
-  document.body.appendChild(mask);
-  if (modalBound) return;
-  modalBound = true;
-  mask.addEventListener('click', e => {
-    if (e.target === mask || e.target.closest('[data-p1h="close"]')) { mask.classList.remove('show'); return; }
-    const action = e.target.closest('[data-p1h]')?.dataset.p1h;
-    if (!action) return;
-    if (action === 'eol-lf') easyConvertEol('lf');
-    else if (action === 'eol-crlf') easyConvertEol('crlf');
-    else if (action === 'footnote') easyRenumberFootnotes();
-    else if (action === 'color') applyFormatStyle('color', styleValue('p1h-color', styleValue('p1h-color-picker', '#d93025')));
-    else if (action === 'background') applyFormatStyle('background', styleValue('p1h-bg', styleValue('p1h-bg-picker', '#fff3bf')));
-    else if (action === 'font-family') applyFormatStyle('font-family', styleValue('p1h-font', 'serif'));
-    refreshEolLabel();
-  });
-  [['p1h-color-picker', 'p1h-color'], ['p1h-bg-picker', 'p1h-bg']].forEach(([pickerId, textId]) => {
-    const picker = $('#' + pickerId), text = $('#' + textId);
-    if (picker && text) picker.addEventListener('input', () => { text.value = picker.value; });
+function ensureFormatModal() {
+  return ensureModal({
+    id: 'p1h-format-modal',
+    html: '<div class="modal easy-modify-modal"><div class="modal-head">格式增强</div><div class="modal-body">' +
+      '<div class="easy-section"><div class="easy-title">换行符 <span id="p1h-eol-current" class="easy-hint"></span></div><div class="easy-row"><button class="btn" data-p1h="eol-lf">转为 LF</button><button class="btn" data-p1h="eol-crlf">转为 CRLF</button></div></div>' +
+      '<div class="easy-section"><div class="easy-title">脚注</div><div class="easy-row"><button class="btn" data-p1h="footnote">按首次引用重编号</button><span class="easy-hint">按首次引用编号并重排定义块</span></div></div>' +
+      '<div class="easy-section"><div class="easy-title">文字颜色</div><div class="easy-row"><input id="p1h-color-picker" class="inp" type="color" value="#d93025"><input id="p1h-color" class="inp" value="#d93025" placeholder="#d93025 或 rgb(...)"><button class="btn" data-p1h="color">应用颜色</button></div></div>' +
+      '<div class="easy-section"><div class="easy-title">背景色</div><div class="easy-row"><input id="p1h-bg-picker" class="inp" type="color" value="#fff3bf"><input id="p1h-bg" class="inp" value="#fff3bf" placeholder="#fff3bf 或 rgba(...)"><button class="btn" data-p1h="background">应用背景</button></div></div>' +
+      '<div class="easy-section"><div class="easy-title">字体族</div><div class="easy-row"><input id="p1h-font" class="inp" value="&quot;Microsoft YaHei&quot;, sans-serif" placeholder="字体族，如 serif"><button class="btn" data-p1h="font-family">应用字体</button></div></div>' +
+      '</div><div class="modal-foot"><button class="btn" data-p1h="close">关闭</button></div></div>',
+    onMount(mask) {
+      mask.addEventListener('click', e => {
+        if (e.target === mask || e.target.closest('[data-p1h="close"]')) { closeModal(mask); return; }
+        const action = e.target.closest('[data-p1h]')?.dataset.p1h;
+        if (!action) return;
+        if (action === 'eol-lf') easyConvertEol('lf');
+        else if (action === 'eol-crlf') easyConvertEol('crlf');
+        else if (action === 'footnote') easyRenumberFootnotes();
+        else if (action === 'color') applyFormatStyle('color', styleValue('p1h-color', styleValue('p1h-color-picker', '#d93025')));
+        else if (action === 'background') applyFormatStyle('background', styleValue('p1h-bg', styleValue('p1h-bg-picker', '#fff3bf')));
+        else if (action === 'font-family') applyFormatStyle('font-family', styleValue('p1h-font', 'serif'));
+        refreshEolLabel();
+      });
+      [['p1h-color-picker', 'p1h-color'], ['p1h-bg-picker', 'p1h-bg']].forEach(([pickerId, textId]) => {
+        const picker = $('#' + pickerId), text = $('#' + textId);
+        if (picker && text) picker.addEventListener('input', () => { text.value = picker.value; });
+      });
+    },
   });
 }
 
@@ -152,10 +150,9 @@ function refreshEolLabel() {
 }
 
 export function openFormatEnhance() {
-  ensureModal();
+  ensureFormatModal();
   refreshEolLabel();
-  const mask = $('#p1h-format-modal');
-  if (mask) mask.classList.add('show');
+  openModal('p1h-format-modal');
 }
 
 function registerCommand(id, title, run) {

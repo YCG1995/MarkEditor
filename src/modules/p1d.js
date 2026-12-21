@@ -7,6 +7,7 @@ import { moveToTrash } from './io/trash.js';
 import { classifyResources } from './p1d-utils.js';
 import { cmd, buildMenus, parseHot } from './commands.js';
 import { Cmds, setCmdMap } from './commands/registry.js';
+import { ensureModal, openModal, closeModal } from './ui/modal.js';
 
 const MODAL_ID = 'p1d-resource-modal';
 const ASSET_RE = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif)$/i;
@@ -95,21 +96,21 @@ function formatSize(n) {
   return (v / 1024 / 1024).toFixed(1) + ' MB';
 }
 
-function ensureModal() {
-  if ($('#' + MODAL_ID)) return;
-  const mask = document.createElement('div');
-  mask.className = 'modal-mask';
-  mask.id = MODAL_ID;
-  mask.innerHTML = '<div class="modal p1d-resource-modal"><div class="modal-head">资源管理器</div><div class="modal-body"><div id="p1d-resource-summary" class="p1d-resource-summary"></div><div id="p1d-resource-body" class="p1d-resource-body"></div></div><div class="modal-foot"><button class="btn" data-p1d-refresh>刷新</button><button class="btn" data-p1d-close>关闭</button></div></div>';
-  document.body.appendChild(mask);
-  mask.addEventListener('click', (e) => {
-    if (e.target === mask || e.target.closest('[data-p1d-close]')) { mask.classList.remove('show'); return; }
-    if (e.target.closest('[data-p1d-refresh]')) { renderResourceManager(); return; }
-    const del = e.target.closest('[data-p1d-delete]');
-    if (del) {
-      const item = lastScan.unreferenced[+del.dataset.p1dDelete];
-      if (item) deleteAsset(item);
-    }
+function ensureResourceModal() {
+  return ensureModal({
+    id: MODAL_ID,
+    html: '<div class="modal p1d-resource-modal"><div class="modal-head">资源管理器</div><div class="modal-body"><div id="p1d-resource-summary" class="p1d-resource-summary"></div><div id="p1d-resource-body" class="p1d-resource-body"></div></div><div class="modal-foot"><button class="btn" data-p1d-refresh>刷新</button><button class="btn" data-p1d-close>关闭</button></div></div>',
+    onMount(mask) {
+      mask.addEventListener('click', (e) => {
+        if (e.target === mask || e.target.closest('[data-p1d-close]')) { closeModal(mask); return; }
+        if (e.target.closest('[data-p1d-refresh]')) { renderResourceManager(); return; }
+        const del = e.target.closest('[data-p1d-delete]');
+        if (del) {
+          const item = lastScan.unreferenced[+del.dataset.p1dDelete];
+          if (item) deleteAsset(item);
+        }
+      });
+    },
   });
 }
 
@@ -171,9 +172,8 @@ async function deleteAsset(item) {
 
 export function openResourceManager() {
   if (!State.workspaceRoot && !State.dirHandle) { toast('请先打开工作区'); return false; }
-  ensureModal();
-  const mask = $('#' + MODAL_ID);
-  if (mask) mask.classList.add('show');
+  ensureResourceModal();
+  openModal(MODAL_ID);
   renderResourceManager();
   return true;
 }

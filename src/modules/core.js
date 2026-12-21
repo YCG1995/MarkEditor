@@ -1,8 +1,8 @@
 /* ============================================================
    第 1 部分 — 状态 · 工具 · Markdown 引擎
    ============================================================ */
-export const $=(s,r=document)=>r.querySelector(s);
-export const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
+import { $, $$ } from './ui/dom.js';
+export { $, $$ };
 /* 版本号宏：发版时与 neutralino.config.json 的 version 一同修改；下载地址由版本号推导 */
 export const APP_VERSION='2.9.61';
 export const APP_REPO='https://github.com/YCG1995/MarkEditor',APP_SITE='https://md.ycgi.top';

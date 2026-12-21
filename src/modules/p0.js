@@ -15,6 +15,7 @@ import { formatCjkSpacing } from './cjk-format.js';
 export { formatCjkSpacing } from './cjk-format.js';
 import { tabNew } from './tabs.js';
 import { on } from './events.js';
+import { flash } from './ui/flash.js';
 
 const TEMPLATE_KEY='me-p0-templates';
 const ACTION_KEY='me-p0-actions';
@@ -231,13 +232,6 @@ function outlineData(tab){
     return {label:lang+(first?' · '+first.slice(0,30):''),target:b};
   });
   return [];
-}
-function flash(el){
-  if(!el)return;
-  el.classList.remove('p0-flash');
-  void el.offsetWidth;
-  el.classList.add('p0-flash');
-  setTimeout(()=>el.classList.remove('p0-flash'),1200);
 }
 function jumpToItem(item,tab){
   if(State.sourceMode&&typeof item.line==='number'){
