@@ -1,12 +1,9 @@
 /* datatables 的纯数据层：不依赖 DOM，便于单测覆盖过滤、排序和分页。 */
-
-function cellText(value) {
-  return String(value == null ? '' : value);
-}
+import { cellTextValue } from './table/table-text.js';
 
 export function normalizeTable(headers = [], rows = []) {
   const width = Math.max(1, headers.length, ...rows.map(row => row.length));
-  const pad = row => Array.from({ length: width }, (_, i) => cellText(row[i]));
+  const pad = row => Array.from({ length: width }, (_, i) => cellTextValue(row[i]));
   return {
     headers: pad(headers).map((value, i) => value || `列 ${i + 1}`),
     rows: rows.map(pad),
@@ -16,11 +13,11 @@ export function normalizeTable(headers = [], rows = []) {
 export function filterRows(rows, query) {
   const keyword = String(query == null ? '' : query).trim().toLowerCase();
   if (!keyword) return rows.slice();
-  return rows.filter(row => row.some(value => cellText(value).toLowerCase().includes(keyword)));
+  return rows.filter(row => row.some(value => cellTextValue(value).toLowerCase().includes(keyword)));
 }
 
 function numericValue(value) {
-  const text = cellText(value).trim().replace(/,/g, '').replace(/%$/, '');
+  const text = cellTextValue(value).trim().replace(/,/g, '').replace(/%$/, '');
   if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text)) return null;
   const number = Number(text);
   return Number.isFinite(number) ? number : null;
@@ -29,7 +26,7 @@ function numericValue(value) {
 export function compareCells(a, b) {
   const na = numericValue(a), nb = numericValue(b);
   if (na != null && nb != null) return na - nb;
-  return cellText(a).localeCompare(cellText(b), 'zh-Hans-CN', { numeric: true, sensitivity: 'base' });
+  return cellTextValue(a).localeCompare(cellTextValue(b), 'zh-Hans-CN', { numeric: true, sensitivity: 'base' });
 }
 
 export function sortRows(rows, column, direction = 'asc') {
@@ -53,7 +50,7 @@ export function paginateRows(rows, page = 1, pageSize = 10) {
 }
 
 function csvCell(value) {
-  const text = cellText(value);
+  const text = cellTextValue(value);
   return /[",\n\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
 }
 

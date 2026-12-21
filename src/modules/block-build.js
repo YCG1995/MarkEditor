@@ -6,6 +6,8 @@ import { highlightCode } from './highlight.js';
 import { parseFragmentViaBridge } from './fragment-bridge.js';
 import { emit } from './events.js';
 import { getFenceRenderer } from './plugins/fence-registry.js';
+import { splitTableRow, parseTableAlign } from './table/table-row.js';
+export { splitTableRow } from './table/table-row.js';
 
 const cellRender=t=>t?inlineRender(t):'';
 /* ============================================================
@@ -516,47 +518,11 @@ export function buildMathBlock(tex,multi=true){
     '<textarea class="math-src-edit" hidden></textarea>';
   return el;
 }
-export function splitTableRow(line){
-  let s=line.trim();
-  // 源码模式的光标标记（\uE000/\uE001）可能出现在行的最前/最后；
-  // 定位外层 | 时忽略它们以免产生幻影单元格，
-  // 但保留在单元格文本中以便光标重映射。
-  const lead=(s.match(/^[\uE000\uE001]*/)||[''])[0];
-  let body=s.slice(lead.length);
-  if(body.startsWith('|'))body=body.slice(1);
-  s=lead+body;
-  const trail=(s.match(/[\uE000\uE001]+$/)||[''])[0];
-  let core=s.slice(0,s.length-trail.length);
-  if(core.endsWith('|')&&!core.endsWith('\\|'))core=core.slice(0,-1);
-  s=core+trail;
-  const cells=[];let cur='',escaped=false,ticks=0;
-  // 未被反斜杠转义的反引号若不成对（如快捷键文本 Ctrl+Shift+`），则不启用代码跨度屏蔽：
-  // 否则单个孤立反引号会让 ticks 停在非零状态，吞掉其后所有真正的列分隔符 |，
-  // 造成列错位，并在每次源码/渲染往返时把分列 | 不断转义累积进单元格（表格越来越多 |）。
-  let backticks=0;
-  for(let i=0;i<s.length;i++){
-    if(s[i]==='`'){let sl=0;for(let j=i-1;j>=0&&s[j]==='\\';j--)sl++;if(sl%2===0)backticks++;}
-  }
-  const ticksEnabled=backticks%2===0;
-  for(let i=0;i<s.length;i++){
-    const ch=s[i];if(escaped){cur+=ch;escaped=false;continue;}if(ch==='\\'){cur+=ch;escaped=true;continue;}
-    if(ch==='`'){
-      if(ticksEnabled){let n=1;while(s[i+n]==='`')n++;ticks=ticks===n?0:(ticks?ticks:n);cur+=ch.repeat(n);i+=n-1;}
-      else cur+=ch;
-      continue;
-    }
-    if(ch==='|'&&(ticksEnabled?!ticks:true)){cells.push(cur.replace(/\\\|/g,'|').trim());cur='';}else cur+=ch;
-  }
-  cells.push(cur.replace(/\\\|/g,'|').trim());return cells;
-}
 export function isSepRow(line){return /^\s*\|?[\s:|-]+\|?\s*$/.test(line)&&line.includes('-')}
 export function buildTable(rows){
   const header=splitTableRow(rows[0]);
   const sepRow=String(rows[1]||'').replace(/[\uE000\uE001]/g,'');
-  const aligns=splitTableRow(sepRow).map(c=>{
-    const l=c.startsWith(':'),r=c.endsWith(':');
-    return l&&r?'center':r?'right':l?'left':'';
-  });
+  const aligns=splitTableRow(sepRow).map(parseTableAlign);
   const body=rows.slice(2);
   const wrap=document.createElement('div');
   wrap.className='md-block table-block';wrap.dataset.type='table';wrap.id=uid();

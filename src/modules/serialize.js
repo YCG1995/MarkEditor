@@ -2,6 +2,9 @@ import { inlineRender } from './inline-render.js';
 import { $, escapeAttr, $$, unescapeHtml, editor, State, markDirty } from './core.js';
 import { CALLOUT_META, buildTextBlock, isStrippedCompact, getCompactSource, getBlockBlank, prefixOf } from './block-build.js';
 import { filterStyle } from './line-type.js';
+import { formatTableRow, parseTableAlign } from './table/table-row.js';
+import { escapeCellSource } from './table/table-text.js';
+export { escapeCellSource };
 
 /* ============================================================
    序列化 DOM -> Markdown
@@ -130,16 +133,14 @@ export function tableToMd(block){
   const aligns=[];for(let i=0;i<maxCols;i++)aligns.push((ths[i]&&ths[i].dataset.align)||'');
   const cellOf=(arr,i)=>arr[i]?cellText(arr[i]):'';
   // 空单元格不补多余空格：'| | 2 |' 而非 '|  | 2 |'，精确往返
-  const fmtRow=cells=>'|'+cells.map(c=>c?' '+c+' ':' ').join('|')+'|';
-  rows.push(fmtRow(Array.from({length:maxCols},(_,i)=>cellOf(ths,i))));
+  rows.push(formatTableRow(Array.from({length:maxCols},(_,i)=>cellOf(ths,i))));
   // 分隔行：优先使用 dataset.sep 保存的原始分隔行（精确往返，保留用户书写风格）；
   // 但需逐列比对其表达的对齐与当前 DOM dataset.align 一致——用户通过表格工具改过对齐时，
   // 原始 sep 已过期，必须按当前对齐重新生成，否则对齐修改会在序列化时丢失。
-  const sepAlign=cell=>{const s=String(cell||'').trim();const l=s.startsWith(':'),r=s.endsWith(':');return l&&r?'center':r?'right':l?'left':'';};
   const sep=block.dataset.sep;
   const sepCells=sep?sep.split('|').filter(x=>x!==''):[];
   let useOrigSep=sepCells.length===maxCols;
-  if(useOrigSep){for(let i=0;i<maxCols;i++){if(sepAlign(sepCells[i])!==(aligns[i]||'')){useOrigSep=false;break;}}}
+  if(useOrigSep){for(let i=0;i<maxCols;i++){if(parseTableAlign(sepCells[i])!==(aligns[i]||'')){useOrigSep=false;break;}}}
   if(useOrigSep){
     rows.push(sep);
   }else{
@@ -147,11 +148,10 @@ export function tableToMd(block){
   }
   bodyRows.forEach(tr=>{
     const tds=$$('td',tr);
-    rows.push(fmtRow(Array.from({length:maxCols},(_,i)=>cellOf(tds,i))));
+    rows.push(formatTableRow(Array.from({length:maxCols},(_,i)=>cellOf(tds,i))));
   });
   return rows.join('\n');
 }
-export function escapeCellSource(s){return String(s).replace(/\n/g,'<br>').replace(/\|/g,'\\|');}
 // 单元格源码缓存：大表格（数千单元格）每键重算整表 tableToMd 代价 ~ms 级；
 // 与块缓存同源失效（flushBlockMutations 只失效被改动的单元格），tableToMd 只需拼接。
 export const _cellMdCache=new WeakMap();
