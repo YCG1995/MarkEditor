@@ -1,5 +1,4 @@
 import { toast, $$, $, escapeHtml } from './core.js';
-import { loadMermaid } from './blocks.js';
 
 /* ============================================================
    精简 TeX 渲染器（子集：希腊字母/运算符、分式、根号、上下标）

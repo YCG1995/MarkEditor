@@ -1,11 +1,4 @@
 {
-  "$comment": "架构门禁已知债务：仅允许当前历史循环存在，阶段 5 清理后删除此条目并以 --strict 校验。",
-  "circularComponents": [
-    [
-      "src/modules/block-build.js",
-      "src/modules/blocks.js",
-      "src/modules/inline-render.js",
-      "src/modules/tex.js"
-    ]
-  ]
+  "$comment": "阶段 5 已将历史循环依赖清零；此文件保留为空基线，CI 使用 --strict 校验。",
+  "circularComponents": []
 }

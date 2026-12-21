@@ -12,7 +12,7 @@
     "build:pwa": "npm run build:web && npm run stage:pwa",
     "check:bundles": "node scripts/check-bundles.mjs",
     "check:menus": "node scripts/check-menu-layout.mjs",
-    "check:architecture": "node scripts/check-architecture.mjs",
+    "check:architecture": "node scripts/check-architecture.mjs --strict",
     "test:contracts:node": "node --test tests/contracts/public-api.test.js tests/contracts/commands.test.js tests/contracts/storage-schema.test.js",
     "test:contracts:browser": "node tests/run-test-cdp.mjs --file contracts/public-api.test.html --name contract-public-api --timeout 60000 && node tests/run-test-cdp.mjs --file contracts/commands.test.html --name contract-commands --timeout 60000",
     "test:contracts": "npm run test:contracts:node && npm run test:contracts:browser",

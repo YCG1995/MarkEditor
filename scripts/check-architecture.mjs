@@ -1,6 +1,6 @@
 // 架构依赖门禁：解析 src 的静态 import/export 图，阻止新增循环依赖和越层依赖。
-// 说明：现有 1 个历史循环（tex/blocks/block-build/inline-render）记录在 architecture-baseline.json，
-// 仅在阶段 5 清理前作为已知债务放行；新增循环或越层依赖立即失败。--strict 要求循环为 0。
+// 说明：阶段 5 已清理历史循环依赖，循环依赖为 0；--strict 要求循环为 0，
+// 任何新增循环或越层依赖立即失败。architecture-baseline.json 保留为空基线。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
