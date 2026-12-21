@@ -1,0 +1,107 @@
+/* Auto-split from tests/p1n-coverage.test.html — feature: commands */
+(function(){
+  setCoverageSuite('commands');
+test('commands：插入类命令',async()=>{
+  resetDoc('');
+  ME.insertCodeblock();await frame();
+  record(ME.topBlocks().some(b=>b.dataset.type==='codeblock'),'insertCodeblock 插入代码块','types='+ME.topBlocks().map(b=>b.dataset.type).join(',')+' md='+JSON.stringify(ME.serialize()).slice(0,120)+' fn='+String(ME.insertCodeblock).slice(0,80));
+  resetDoc('');
+  ME.insertMermaid();await sleep(120);
+  record(ME.topBlocks().some(b=>b.dataset.type==='mermaid'),'insertMermaid 插入流程图');
+  resetDoc('');
+  ME.insertMarkmap();
+  record(ME.topBlocks().some(b=>b.dataset.type==='markmap'||b.textContent.includes('markmap')),'insertMarkmap 插入思维导图');
+  resetDoc('');
+  ME.insertWavedrom();
+  record(ME.topBlocks().some(b=>b.dataset.type==='wavedrom'||b.textContent.includes('wavedrom')),'insertWavedrom 插入时序图');
+  resetDoc('');
+  ME.insertChart();
+  record(ME.topBlocks().some(b=>b.dataset.type==='chart'||b.textContent.includes('chart')),'insertChart 插入图表');
+  resetDoc('');
+  ME.insertFunctionPlot();
+  record(ME.topBlocks().some(b=>b.dataset.type==='function_plot'||b.textContent.includes('function_plot')),'insertFunctionPlot 插入函数图');
+  resetDoc('A');
+  ME.insertHr();
+  record(ME.topBlocks().some(b=>b.dataset.type==='hr'),'insertHr 插入分割线');
+  resetDoc('# A\n\n## B');
+  ME.insertToc();
+  record(ME.topBlocks().some(b=>b.dataset.type==='toc'),'insertToc 插入目录');
+  resetDoc('A');
+  ME.insertDate();
+  record(/\d{4}/.test(ME.serialize()),'insertDate 插入日期');
+});
+
+test('commands：源码包装与块类型',async()=>{
+  resetDoc('hello');
+  ME.toggleSource();await frame();
+  record(ME.State.sourceMode===true,'toggleSource 进入源码模式');
+  const ta=ME.sourceArea;
+  ta.value='hello world';ta.setSelectionRange(0,5);
+  ME.wrapTextarea('**');
+  eq(ta.value,'**hello** world','wrapTextarea 包裹选区');
+  ta.setSelectionRange(0,9);
+  ME.wrapTextarea('**');
+  eq(ta.value,'hello world','wrapTextarea 移除已有标记');
+  ta.value='hello';ta.setSelectionRange(0,5);
+  ME.wrapTextareaSel('`','`');
+  eq(ta.value,'`hello`','wrapTextareaSel 包裹选区');
+  ta.value='title';ta.setSelectionRange(0,5);
+  ME.setBlockTypeSource('heading',2);
+  eq(ta.value,'## title','setBlockTypeSource 设置标题');
+  ta.value='quote';ta.setSelectionRange(0,5);
+  ME.setBlockTypeSource('quote');
+  eq(ta.value,'> quote','setBlockTypeSource 设置引用');
+  ta.value='item';ta.setSelectionRange(0,4);
+  ME.setBlockTypeSource('task');
+  eq(ta.value,'- [ ] item','setBlockTypeSource 设置任务列表');
+  ME.toggleSource();await frame();
+  record(ME.State.sourceMode===false,'toggleSource 返回渲染模式');
+});
+
+test('commands：缩放、页宽、模式与标题编号',async()=>{
+  resetDoc('# H\n\nP');
+  ME.setZoom(9);
+  eq(Math.round(ME.State.zoom*100),160,'setZoom 上限 160%');
+  ME.setZoom('bad');
+  eq(Math.round(ME.State.zoom*100),100,'setZoom 非法值回退 100%');
+  ME.setPageWidth('narrow');
+  eq(ME.State.pageWidth,'narrow','setPageWidth 预设窄页');
+  ME.setPageWidth(2000);
+  eq(ME.State.pageWidth,'custom','setPageWidth 像素值使用 custom');
+  eq(ME.State.pageWidthPx,1500,'setPageWidth 像素上限 1500');
+  ME.toggleFocus();
+  eq(ME.State.focusMode,true,'toggleFocus 开启');
+  ME.toggleFocus();
+  eq(ME.State.focusMode,false,'toggleFocus 关闭');
+  ME.toggleTypewriter();
+  eq(ME.State.typewriter,true,'toggleTypewriter 开启');
+  ME.toggleTypewriter();
+  eq(ME.State.typewriter,false,'toggleTypewriter 关闭');
+  ME.toggleSpellcheck();
+  record(ME.State.spellcheck===true,'toggleSpellcheck 开启');
+  ME.toggleSpellcheck();
+  record(ME.State.spellcheck===false,'toggleSpellcheck 关闭');
+  ME.toggleHeadingNumber();
+  record(ME.State.hn.enabled===true,'toggleHeadingNumber 开启');
+  ME.setHeadingStartLevel(2);
+  eq(ME.State.hn.startLevel,2,'setHeadingStartLevel 设置起始级别');
+  ME.toggleHeadingNumber();
+  record(ME.State.hn.enabled===false,'toggleHeadingNumber 关闭');
+});
+
+test('commands：打印、全屏与弹窗降级',async()=>{
+  resetDoc('print me');
+  let printed=0;W.print=()=>{printed++;};
+  ME.configuredPrint();
+  await sleep(20);
+  eq(printed,1,'configuredPrint 调用 window.print');
+  let opened=0;W.open=()=>{opened++;return null;};
+  ME.openAppWindow();
+  eq(opened,1,'openAppWindow 调用 window.open');
+  const oldFs=D.documentElement.requestFullscreen;
+  D.documentElement.requestFullscreen=undefined;D.documentElement.webkitRequestFullscreen=undefined;
+  ME.toggleFullscreen();
+  record(true,'toggleFullscreen 不支持时安全降级');
+  if(oldFs)D.documentElement.requestFullscreen=oldFs;
+});
+})();

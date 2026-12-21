@@ -1,0 +1,42 @@
+/* Auto-split from tests/p1n-coverage.test.html — feature: paste */
+(function(){
+  setCoverageSuite('paste');
+test('paste：块粘贴、URL 包裹与拖放事件',async()=>{
+  const paste=dt=>{const e=new W.Event('paste',{bubbles:true,cancelable:true});Object.defineProperty(e,'clipboardData',{value:dt});return e;};
+  resetDoc('target');
+  let block=ME.topBlocks()[0];ME.focusBlock(block,6);
+  ME.editor.dispatchEvent(paste({files:[],getData:t=>t==='text/plain'?'## 新标题\n\n- a\n- b':'',items:[]}));
+  record(ME.serialize().includes('## 新标题'),'paste 多行块');
+  resetDoc('target');
+  block=ME.topBlocks()[0];ME.focusBlock(block,0);
+  ME.editor.dispatchEvent(paste({files:[],getData:t=>t==='text/plain'?'https://example.com':'',items:[]}));
+  record(true,'paste URL 选择路径安全');
+  resetDoc('target');
+  ME.editor.dispatchEvent(paste({files:[],getData:t=>t==='text/plain'?'plain text':'',items:[]}));
+  record(ME.serialize().includes('plain text'),'paste 单行文本');
+  resetDoc('target');
+  ME.editor.dispatchEvent(paste({files:[],getData:t=>t==='text/html'?'<b>bold</b><p>para</p>':'',items:[]}));
+  record(ME.serialize().length>0,'paste 富文本 HTML');
+  resetDoc('```js\ncode\n```');
+  const cb=ME.topBlocks()[0];ME.focusBlock(cb,0);
+  ME.editor.dispatchEvent(paste({files:[],getData:t=>t==='text/plain'?'more':'',items:[]}));
+  record(ME.serialize().includes('more'),'paste 代码块');
+  const overlay=q('#drop-overlay');
+  const de=new W.Event('dragenter',{bubbles:true,cancelable:true});Object.defineProperty(de,'dataTransfer',{value:{types:['Files']}});
+  D.dispatchEvent(de);record(overlay.classList.contains('show'),'dragenter 显示遮罩');
+  D.dispatchEvent(new W.Event('dragleave',{bubbles:true}));
+  D.dispatchEvent(new W.Event('dragover',{bubbles:true,cancelable:true}));
+  record(true,'dragleave/dragover 安全');
+  resetDoc('drop');
+  const dropEv=new W.Event('drop',{bubbles:true,cancelable:true});
+  Object.defineProperty(dropEv,'dataTransfer',{value:{files:[],items:[],getData:t=>t==='text/uri-list'?'https://a.com/x.png':t==='text/plain'?'':''}});
+  ME.editor.dispatchEvent(dropEv);
+  record(ME.serialize().includes('https://a.com/x.png')||ME.serialize().includes('x.png'),'drop URI 插入图片');
+  const dropText=new W.Event('drop',{bubbles:true,cancelable:true});
+  Object.defineProperty(dropText,'dataTransfer',{value:{files:[],items:[],getData:t=>t==='text/plain'?'dropped':''}});
+  ME.editor.dispatchEvent(dropText);
+  record(ME.serialize().includes('dropped'),'drop 文本插入');
+  ME.editor.dispatchEvent(new W.Event('paste',{bubbles:true,cancelable:true}));
+  record(true,'paste 无数据安全');
+});
+})();

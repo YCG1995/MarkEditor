@@ -18,6 +18,8 @@ for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i], proce
 const testFile = args.get('--file');
 const name = args.get('--name') || 'test';
 const timeoutMs = Number(args.get('--timeout') || 60000);
+const suite = args.get('--suite') || '';
+const caseName = args.get('--case') || '';
 if (!EDGE) { console.error('未找到可用浏览器（msedge/chromium）'); process.exit(2); }
 if (!testFile) { console.error('用法: node tests/run-test-cdp.mjs --file xx.test.html --name xx'); process.exit(2); }
 
@@ -107,7 +109,11 @@ async function main() {
       cdp.send('Page.handleJavaScriptDialog', { accept: true, promptText: p.type === 'prompt' ? '' : undefined }).catch(() => {});
     });
     await cdp.send('Page.enable'); await cdp.send('Runtime.enable');
-    const url = pathToFileURL(path.join(ROOT, 'tests', testFile)).href;
+    let url = pathToFileURL(path.join(ROOT, 'tests', testFile)).href;
+    const query = new URLSearchParams();
+    if (suite) query.set('suite', suite);
+    if (caseName) query.set('case', caseName);
+    if (query.toString()) url += '?' + query.toString();
     await cdp.send('Page.navigate', { url });
     const deadline = Date.now() + timeoutMs;
     let last = '';

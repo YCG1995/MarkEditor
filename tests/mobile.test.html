@@ -12,19 +12,24 @@
 <body>
 <iframe id="app" src="../offline-markdown-editor.html"></iframe>
 <div id="result">PENDING</div>
+<script src="helpers/harness.js"></script>
+<script src="helpers/app-frame.js"></script>
+<script src="helpers/dom.js"></script>
+<script src="helpers/fixtures.js"></script>
 <script>
 const app=document.getElementById('app'), out=document.getElementById('result');
-const logs=[]; let fails=0;
-function ok(name,cond,extra){logs.push((cond?'ok   ':'FAIL ')+name+(extra?'  | '+extra:''));if(!cond)fails++;}
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const frame=()=>new Promise(r=>setTimeout(r,70));
+const appFrame=METest.createAppFrame(app);
+const H=METest.createHarness({mode:'checks', resultId:'result'});
+const ok=H.ok;
+const sleep=METest.dom.sleep;
+const frame=()=>METest.dom.sleep(70);
 
-const MD='# 手机端标题\n\n这是一段很长的正文，用来验证在 390px 宽度下会自动换行，而不是被横向裁切。ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789 继续写一些内容。\n\n## 二级标题\n\n- 列表一\n- 列表二\n\n```js\nconst a = 1;\n```\n\n| 列A | 列B |\n| --- | --- |\n| 单元格1 | 单元格2 |\n\n![像素](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC)';
+const MD=METest.fixtures.markdown.mobile();
 
 const start=async()=>{
   try{
-    const w=app.contentWindow,d=app.contentDocument;
-    await sleep(900); await frame();
+    await appFrame.ready({readyDelay:900}); await frame();
+    const w=appFrame.window,d=appFrame.document;
     w.ME.loadMarkdown(MD);
     await sleep(500); await frame();
 
@@ -242,16 +247,10 @@ const start=async()=>{
   }catch(e){
     ok('exception', false, e && (e.stack||e.message||String(e)));
   }finally{
-    out.textContent=(fails?'FAIL ':'PASS ')+logs.length+' checks\n'+logs.join('\n');
+    H.finish();
   }
 };
-let started=false;
-const run=()=>{if(started)return;started=true;start();};
-app.onload=run;
-if(app.contentWindow && app.contentWindow.ME) run();
-const bootTimer=setInterval(()=>{
-  try{ if(app.contentWindow && app.contentWindow.ME){ clearInterval(bootTimer); run(); } }catch(e){}
-},200);
+appFrame.start(start,{resultId:'result'});
 </script>
 </body>
 </html>

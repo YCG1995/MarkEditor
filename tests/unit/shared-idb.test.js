@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import { txDone } from '../../src/shared/idb.js';
+import { uniqueDbName, openTestDb, deleteTestDb } from './helpers/indexeddb.js';
 
 test('shared/idb：事务 complete 时解析', async () => {
   const tx = {};
@@ -37,12 +38,8 @@ test('shared/idb：事务 abort 优先保留 tx.error，缺失时给出兜底错
 });
 
 test('shared/idb：包装真实 fake-indexeddb 读写事务', async () => {
-  const db = await new Promise((resolve, reject) => {
-    const req = indexedDB.open('shared-idb-test-db', 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('items', { keyPath: 'id' });
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+  const dbName = uniqueDbName('shared-idb');
+  const db = await openTestDb(dbName, 1, (db) => db.createObjectStore('items', { keyPath: 'id' }));
   try {
     const tx = db.transaction('items', 'readwrite');
     tx.objectStore('items').put({ id: 'a', value: 1 });
@@ -56,9 +53,6 @@ test('shared/idb：包装真实 fake-indexeddb 读写事务', async () => {
     assert.deepEqual(value, { id: 'a', value: 1 });
   } finally {
     db.close();
-    await new Promise((resolve) => {
-      const req = indexedDB.deleteDatabase('shared-idb-test-db');
-      req.onsuccess = req.onerror = req.onblocked = () => resolve();
-    });
+    await deleteTestDb(dbName);
   }
 });

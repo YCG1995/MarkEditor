@@ -5,8 +5,12 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(ROOT, 'tests/user-journey.test.html');
+const SPLIT_DIR = path.join(ROOT, 'tests/e2e/user-journey');
 const REPORT = path.join(ROOT, '.devin/user-journey-report.json');
-const src = fs.readFileSync(SRC, 'utf8');
+const splitFiles = fs.existsSync(SPLIT_DIR)
+  ? fs.readdirSync(SPLIT_DIR).filter((f) => f.endsWith('.js')).sort().map((f) => path.join(SPLIT_DIR, f))
+  : [];
+const src = [SRC, ...splitFiles].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
 const errors = [];
 const warnings = [];
 

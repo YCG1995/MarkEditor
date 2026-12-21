@@ -1,5 +1,7 @@
 /* 回归套件实测计数采集：跑套件、从输出解析真实检查数，写入 .devin/regression-counts.json。
-   报告只允许引用这里测出来的数字，禁止再手写总量。 */
+   报告只允许引用这里测出来的数字，禁止再手写总量。
+   支持 --only id1,id2、--from report.json、--allow-ps1；--children 会按 regression-suites.json
+   中声明的子套件逐一运行（run-test-cdp.mjs --suite <id>）并汇总父套件计数。 */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +18,7 @@ const pick = (flag) => {
 };
 const only = (pick('--only') || '').split(',').map((s) => s.trim()).filter(Boolean);
 const includePs1 = argv.includes('--allow-ps1');
+const expandChildren = argv.includes('--children');
 const FROM = pick('--from');
 
 function parseCount(text, kind) {
@@ -30,32 +33,35 @@ function parseCount(text, kind) {
   return n || null;
 }
 
-function runSuite(suite) {
+function readReportCount(reportPath) {
+  if (!reportPath) return null;
+  try {
+    const rep = JSON.parse(fs.readFileSync(path.join(ROOT, reportPath), 'utf8').replace(/^\uFEFF/, ''));
+    if (Array.isArray(rep.checks) && rep.checks.length) return rep.checks.length;
+  } catch { /* 报告缺失时退回输出解析 */ }
+  return null;
+}
+
+function runCommand(cmd, kind, timeoutMs = 600000, reportPath = null) {
   return new Promise((resolve) => {
     const started = Date.now();
-    const isPs1 = suite.kind === 'ps1';
-    const cmd = process.platform !== 'win32' && suite.cmdPosix ? suite.cmdPosix : suite.cmd;
-    if (isPs1 && process.platform !== 'win32' && !suite.cmdPosix) {
-      resolve({ id: suite.id, status: 'skipped', reason: 'PowerShell 套件需在 Windows 运行', count: null });
-      return;
-    }
     const child = spawn(cmd, { cwd: ROOT, shell: true, windowsHide: true });
     let out = '';
     const grab = (b) => { out += String(b); if (out.length > 200000) out = out.slice(-100000); };
     child.stdout.on('data', grab);
     child.stderr.on('data', grab);
-    const timer = setTimeout(() => { try { child.kill(); } catch {} }, 600000);
+    const timer = setTimeout(() => { try { child.kill(); } catch {} }, timeoutMs);
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      resolve({
+        cmd, status: 'failed', exitCode: null, count: null, ms: Date.now() - started,
+        tail: String(err && err.message || err).slice(0, 300),
+      });
+    });
     child.on('close', (code) => {
       clearTimeout(timer);
-      let count = parseCount(out, suite.kind);
-      if (suite.report) {
-        try {
-          const rep = JSON.parse(fs.readFileSync(path.join(ROOT, suite.report), 'utf8').replace(/^\uFEFF/, ''));
-          if (Array.isArray(rep.checks) && rep.checks.length) count = rep.checks.length;
-        } catch { /* 报告缺失时退回输出解析 */ }
-      }
+      const count = readReportCount(reportPath) ?? parseCount(out, kind);
       resolve({
-        id: suite.id,
         cmd,
         status: code === 0 ? 'ok' : 'failed',
         exitCode: code,
@@ -65,6 +71,51 @@ function runSuite(suite) {
       });
     });
   });
+}
+
+function runSuite(suite) {
+  const isPs1 = suite.kind === 'ps1';
+  const cmd = process.platform !== 'win32' && suite.cmdPosix ? suite.cmdPosix : suite.cmd;
+  if (isPs1 && process.platform !== 'win32' && !suite.cmdPosix) {
+    return Promise.resolve({ id: suite.id, status: 'skipped', reason: 'PowerShell 套件需在 Windows 运行', count: null });
+  }
+  const timeoutMs = Number(suite.timeoutMs) || 600000;
+  return runCommand(cmd, suite.kind, timeoutMs, suite.report).then((r) => ({ id: suite.id, ...r }));
+}
+
+function childCommand(suite, child) {
+  const file = suite.file;
+  const runner = suite.runnerName || suite.id;
+  const timeout = Number(child.timeoutMs || suite.childTimeoutMs || 900000);
+  return `node tests/run-test-cdp.mjs --file ${file} --name ${runner}-${child.suite} --timeout ${timeout} --suite ${child.suite}`;
+}
+
+async function runChildren(suite, results) {
+  let total = 0;
+  let allOk = true;
+  let ms = 0;
+  const children = {};
+  for (const child of suite.children) {
+    process.stdout.write(`  ↳ ${suite.id}/${child.suite} … `);
+    const cmd = childCommand(suite, child);
+    const kind = suite.kind === 'tap' ? 'cdp' : suite.kind;
+    const r = await runCommand(cmd, kind, Number(child.timeoutMs || suite.childTimeoutMs || 900000));
+    children[child.suite] = { id: `${suite.id}::${child.suite}`, ...r };
+    if (r.count != null) total += r.count;
+    if (r.status !== 'ok') allOk = false;
+    ms += r.ms || 0;
+    console.log(`${r.status === 'ok' ? 'ok' : 'failed'} ${r.count ?? '?'} 项  ${Math.round((r.ms || 0) / 1000)}s`);
+  }
+  results[suite.id] = {
+    id: suite.id,
+    cmd: 'children',
+    status: allOk ? 'ok' : 'failed',
+    exitCode: allOk ? 0 : 1,
+    count: total,
+    ms,
+    children,
+    tail: `${Object.keys(children).length} 个子套件`,
+  };
 }
 
 let previous = { suites: {} };
@@ -82,6 +133,11 @@ const targets = SUITES.filter((s) => (only.length ? only.includes(s.id) : true))
 const results = { ...(previous.suites || {}) };
 
 for (const suite of targets) {
+  if (expandChildren && Array.isArray(suite.children) && suite.children.length) {
+    console.log(`▶ ${suite.name}（展开子套件）`);
+    await runChildren(suite, results);
+    continue;
+  }
   process.stdout.write(`▶ ${suite.name} … `);
   const r = await runSuite(suite);
   results[suite.id] = r;

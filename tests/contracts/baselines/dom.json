@@ -1,0 +1,160 @@
+{
+  "stableIds": [
+    "app",
+    "menubar",
+    "menu-slot",
+    "btn-app-window",
+    "body-row",
+    "sidebar",
+    "outline-pane",
+    "outline-level",
+    "outline-toggle-all",
+    "outline-filter",
+    "outline",
+    "files-pane",
+    "file-tree",
+    "main",
+    "tabbar",
+    "tab-list",
+    "tab-new",
+    "paper-scroll",
+    "paper",
+    "editor",
+    "source-area",
+    "findbar",
+    "find-q",
+    "find-count",
+    "find-prev",
+    "find-next",
+    "find-close",
+    "mobile-bar",
+    "statusbar",
+    "st-file",
+    "st-count",
+    "st-sel",
+    "sel-toolbar",
+    "ctx-menu",
+    "tab-ctx-menu",
+    "link-modal",
+    "link-text",
+    "link-url",
+    "link-ok",
+    "table-modal",
+    "table-grid",
+    "table-size",
+    "settings-modal",
+    "settings-ok",
+    "cmdk",
+    "cmdk-input",
+    "cmdk-list",
+    "cmdk-health",
+    "toast-wrap",
+    "drop-overlay",
+    "lightbox",
+    "about-modal"
+  ],
+  "roles": [
+    {
+      "id": "menubar",
+      "role": "menubar",
+      "ariaLabel": "主菜单栏"
+    },
+    {
+      "id": "sidebar",
+      "role": "complementary",
+      "ariaLabel": "大纲与文件侧边栏"
+    },
+    {
+      "id": "tabbar",
+      "role": "tablist",
+      "ariaLabel": "打开的文档"
+    },
+    {
+      "id": "editor",
+      "role": "textbox",
+      "ariaLabel": "Markdown 编辑区域"
+    },
+    {
+      "id": "mobile-bar",
+      "role": "toolbar",
+      "ariaLabel": "移动端快捷格式栏"
+    },
+    {
+      "id": "statusbar",
+      "role": "contentinfo",
+      "ariaLabel": "状态栏"
+    },
+    {
+      "id": "sel-toolbar",
+      "role": "toolbar",
+      "ariaLabel": "选区格式工具栏"
+    },
+    {
+      "id": "ctx-menu",
+      "role": "menu",
+      "ariaLabel": "编辑器右键菜单"
+    },
+    {
+      "id": "tab-ctx-menu",
+      "role": "menu",
+      "ariaLabel": "标签页菜单"
+    },
+    {
+      "id": "link-modal",
+      "role": "dialog",
+      "ariaLabel": "插入链接"
+    },
+    {
+      "id": "table-modal",
+      "role": "dialog",
+      "ariaLabel": "插入表格"
+    },
+    {
+      "id": "settings-modal",
+      "role": "dialog",
+      "ariaLabel": "偏好与导出设置"
+    }
+  ],
+  "attrs": [
+    {
+      "id": "editor",
+      "name": "contenteditable",
+      "value": "true"
+    },
+    {
+      "id": "editor",
+      "name": "aria-multiline",
+      "value": "true"
+    },
+    {
+      "id": "editor",
+      "name": "spellcheck",
+      "value": "false"
+    },
+    {
+      "id": "source-area",
+      "name": "spellcheck",
+      "value": "false"
+    },
+    {
+      "id": "link-modal",
+      "name": "aria-modal",
+      "value": "true"
+    },
+    {
+      "id": "table-modal",
+      "name": "aria-modal",
+      "value": "true"
+    },
+    {
+      "id": "sel-toolbar",
+      "name": "aria-controls",
+      "value": "editor"
+    },
+    {
+      "id": "sel-toolbar",
+      "name": "aria-keyshortcuts",
+      "value": "Alt+F10"
+    }
+  ]
+}

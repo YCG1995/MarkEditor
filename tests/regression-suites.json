@@ -8,12 +8,71 @@
   },
   {
     "id": "mode-matrix",
-    "name": "编辑模式矩阵",
+    "name": "mode-matrix",
     "kind": "ps1",
     "cmd": "npm run test:mode-matrix",
     "desc": "渲染/源码/只读等模式组合",
     "cmdPosix": "node tests/run-test-cdp.mjs --file mode-edit-matrix.test.html --name mode-matrix --timeout 1800000 --report .devin/mode-matrix-report.json",
-    "report": ".devin/mode-matrix-report.json"
+    "report": ".devin/mode-matrix-report.json",
+    "file": "mode-edit-matrix.test.html",
+    "children": [
+      {
+        "suite": "01-hotkeys-mode-caret"
+      },
+      {
+        "suite": "02-editing-shortcuts"
+      },
+      {
+        "suite": "03-order-ime-selection-blocks"
+      },
+      {
+        "suite": "04-random-nesting-clipboard"
+      },
+      {
+        "suite": "05-drafts-save-history"
+      },
+      {
+        "suite": "06-tabs-layout-workspace"
+      }
+    ],
+    "runnerName": "mode-matrix"
+  },
+  {
+    "id": "user-journey",
+    "name": "用户旅程",
+    "kind": "cdp",
+    "cmd": "npm run test:user-journey",
+    "desc": "完整用户旅程（已拆分 8 个子套件，可用 --children 分套件采集）",
+    "file": "user-journey.test.html",
+    "report": ".devin/user-journey-report.json",
+    "timeoutMs": 900000,
+    "children": [
+      {
+        "suite": "01-launch-edit-export"
+      },
+      {
+        "suite": "02-command-plugin-health"
+      },
+      {
+        "suite": "03-tabs"
+      },
+      {
+        "suite": "04-files-workspaces"
+      },
+      {
+        "suite": "05-search-view-tools"
+      },
+      {
+        "suite": "06-errors-order"
+      },
+      {
+        "suite": "07-formats-table-ops"
+      },
+      {
+        "suite": "08-safety-tail"
+      }
+    ],
+    "runnerName": "user-journey"
   },
   {
     "id": "p1c-plugins",
@@ -114,5 +173,59 @@
     "kind": "cdp",
     "cmd": "npm run test:pwa",
     "desc": "Manifest、Service Worker、CacheStorage 与断网重载"
+  },
+  {
+    "id": "p1n-coverage",
+    "name": "P1N 覆盖率",
+    "kind": "cdp",
+    "cmd": "npm run test:p1n-coverage",
+    "desc": "P1N 覆盖率专项（已拆分 14 个子套件，可用 --children 分套件采集）",
+    "file": "p1n-coverage.test.html",
+    "runnerName": "p1n-coverage",
+    "timeoutMs": 300000,
+    "children": [
+      {
+        "suite": "tabs"
+      },
+      {
+        "suite": "caret"
+      },
+      {
+        "suite": "commands"
+      },
+      {
+        "suite": "features"
+      },
+      {
+        "suite": "block-build"
+      },
+      {
+        "suite": "p0"
+      },
+      {
+        "suite": "menus"
+      },
+      {
+        "suite": "p1"
+      },
+      {
+        "suite": "p1g"
+      },
+      {
+        "suite": "table"
+      },
+      {
+        "suite": "export"
+      },
+      {
+        "suite": "paste"
+      },
+      {
+        "suite": "workspace"
+      },
+      {
+        "suite": "io"
+      }
+    ]
   }
 ]

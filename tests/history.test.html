@@ -9,17 +9,18 @@
 <div id="result">RUNNING</div>
 <ul id="log"></ul>
 <iframe id="f" src="../offline-markdown-editor.html"></iframe>
+<script src="helpers/harness.js"></script>
+<script src="helpers/app-frame.js"></script>
+<script src="helpers/dom.js"></script>
 <script>
 // 撤销/重做 + 源码切换 回归测试。
-// 运行：msedge --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=30000 --dump-dom file:///<path>/tests/history.test.html
 // 结果在 #result（PASS n/n 或 FAIL）；也可直接在浏览器中打开本页查看。
-const results=[];
-function record(ok,name,detail){results.push({ok,name,detail});const li=document.createElement('li');li.className=ok?'ok':'fail';li.textContent=(ok?'✔ ':'✘ ')+name+(detail?' — '+detail:'');document.getElementById('log').appendChild(li);}
-function assert(cond,name,detail){record(!!cond,name,cond?'':String(detail||''));}
-function eq(a,b,name){record(a===b,name,a===b?'':'expected '+JSON.stringify(b)+' got '+JSON.stringify(a));}
-
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const HR=METest.createHarness({mode:'list',logId:'log',resultId:'result',testName:'history.test'});
+const {record,assert,eq}=HR;
+const results=HR.results;
+const sleep=METest.dom.sleep;
 const F=document.getElementById('f');
+const appFrame=METest.createAppFrame(F);
 let W,D,editor,ta,A;
 const ev=expr=>new W.Function('A','with(A){return ('+expr+')}')(A);
 // headless/后台标签页里 rAF 可能不触发：与定时器竞速
@@ -35,35 +36,11 @@ const blocks=()=>ev('topBlocks()');
 const vb=()=>blocks().filter(b=>A.blockToMd(b).trim()!=='');
 const stackLen=()=>H().stack.length;
 
-function inputEvent(type,init){return new W.InputEvent(type,Object.assign({bubbles:true,cancelable:true,composed:true},init));}
-function keydown(target,key,init){return target.dispatchEvent(new W.KeyboardEvent('keydown',Object.assign({key,bubbles:true,cancelable:true},init||{})));}
-function stripBr(container){const el=container.nodeType===3?container.parentElement:container;if(!el)return;el.querySelectorAll&&el.querySelectorAll(':scope > br').forEach(b=>b.remove());}
-// 模拟真实键入：beforeinput(insertText) → 未被拦截则在选区处插入字符 → input
-function typeText(text){
-  for(const ch of text){
-    const ok=editor.dispatchEvent(inputEvent('beforeinput',{inputType:'insertText',data:ch}));
-    if(!ok)continue;
-    const sel=W.getSelection();const r=sel.getRangeAt(0);r.deleteContents();
-    if(r.startContainer.nodeType===3){const tn=r.startContainer,o=r.startOffset;tn.nodeValue=tn.nodeValue.slice(0,o)+ch+tn.nodeValue.slice(o);r.setStart(tn,o+1);r.collapse(true);}
-    else{stripBr(r.startContainer);const tn=D.createTextNode(ch);r.insertNode(tn);r.setStartAfter(tn);r.collapse(true);}
-    sel.removeAllRanges();sel.addRange(r);
-    editor.dispatchEvent(inputEvent('input',{inputType:'insertText',data:ch}));
-  }
-}
-function backspace(n=1){
-  for(let k=0;k<n;k++){
-    const ok=editor.dispatchEvent(inputEvent('beforeinput',{inputType:'deleteContentBackward'}));
-    if(!ok)continue;
-    const sel=W.getSelection();const r=sel.getRangeAt(0);
-    let node=r.startContainer,off=r.startOffset;
-    if(node.nodeType!==3){const tn=lastText(node,off);if(!tn)continue;node=tn;off=tn.nodeValue.length;}
-    if(off===0)continue;
-    node.nodeValue=node.nodeValue.slice(0,off-1)+node.nodeValue.slice(off);
-    r.setStart(node,off-1);r.collapse(true);sel.removeAllRanges();sel.addRange(r);
-    editor.dispatchEvent(inputEvent('input',{inputType:'deleteContentBackward'}));
-  }
-}
-function lastText(el,idx){const w=D.createTreeWalker(el,NodeFilter.SHOW_TEXT);let last=null,n;while((n=w.nextNode()))last=n;return last;}
+const inputEvent=(type,init)=>METest.dom.inputEvent(W,type,init);
+const keydown=(target,key,init)=>METest.dom.keydown(target,key,init);
+const typeText=(text)=>METest.dom.typeText(W,editor,text,{stripBr:true});
+const backspace=(n=1)=>METest.dom.backspace(W,editor,n);
+const lastText=(el)=>METest.dom.lastText(D,el);
 function pressEnter(){keydown(editor,'Enter');}
 function undo(){keydown(editor,'z',{ctrlKey:true});}
 function redo(){keydown(editor,'y',{ctrlKey:true});}
@@ -81,9 +58,10 @@ function taInsert(pos,text){
 
 const progress=t=>{document.getElementById('result').textContent='RUNNING: '+t;};
 async function run(){
-  const startedAt=performance.now();
   progress('iframe loaded');
-  W=F.contentWindow;D=W.document;editor=D.getElementById('editor');ta=D.getElementById('source-area');
+  await appFrame.ready();
+  const startedAt=performance.now();
+  W=appFrame.window;D=appFrame.document;editor=D.getElementById('editor');ta=D.getElementById('source-area');
   // 模块化适配：编辑器把所有符号收敛在 window.ME；将其展开到 iframe 全局，复用本测试既有的全局访问写法。
   if(!W.ME) throw new Error('window.ME 未就绪（编辑器可能初始化失败）');
   A=W.Object.assign({},W.ME,W.ME_TEST||{},W.ME_DEBUG||{});
@@ -669,20 +647,18 @@ async function run(){
     }
   });
 
-  for(const t of T){
-    progress(t.name);
-    const before=results.length;
-    try{await t.fn();}catch(e){record(false,t.name,'异常: '+(e&&e.stack||e));}
-    if(results.length===before)record(true,t.name,'(no assertions)');
-    if(S().sourceMode){A.toggleSource();await settle();}
-  }
-  const fails=results.filter(r=>!r.ok);
-  const elapsed=((performance.now()-startedAt)/1000).toFixed(2);
-  const txt=(fails.length?'FAIL ':'PASS ')+(results.length-fails.length)+'/'+results.length+' ('+elapsed+'s)';
-  document.getElementById('result').textContent=txt;document.title=txt;
-  console.log('[history.test] '+txt);fails.forEach(f=>console.log('[history.test] FAIL '+f.name+' — '+f.detail));
+  await HR.runCases(T,{
+    caseName: METest.queryParam('case')||'',
+    beforeEach: async()=>{if(S().sourceMode){A.toggleSource();await settle();}},
+    afterEach: async()=>{if(S().sourceMode){A.toggleSource();await settle();}},
+    failureContext: ()=>({
+      markdown: (()=>{try{return mdTail();}catch(e){return '';}})(),
+      dom: (()=>{try{return 'blocks='+vb().length+' filename='+S().filename+' sourceMode='+S().sourceMode;}catch(e){return 'state-unavailable';}})(),
+    }),
+  });
+  HR.finish({elapsedMs:performance.now()-startedAt,testName:'history.test'});
 }
-F.addEventListener('load',()=>{setTimeout(()=>run().catch(e=>{document.getElementById('result').textContent='FAIL (runner error) '+e;console.error(e);}),300);});
+appFrame.start(run,{resultId:'result',delay:300});
 </script>
 </body>
 </html>

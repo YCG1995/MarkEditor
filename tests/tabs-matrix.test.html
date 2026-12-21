@@ -12,19 +12,18 @@
 <body>
 <iframe id="app" src="../offline-markdown-editor.html"></iframe>
 <div id="result">PENDING</div>
+<script src="helpers/harness.js"></script>
+<script src="helpers/app-frame.js"></script>
+<script src="helpers/dom.js"></script>
+<script src="helpers/fixtures.js"></script>
 <script>
 const app=document.getElementById('app'),out=document.getElementById('result');
-const logs=[];let fails=0,started=false,w=null,d=null;
-function ok(name,cond,extra){logs.push((cond?'ok   ':'FAIL ')+name+(extra?'  | '+extra:''));if(!cond)fails++;}
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const frame=()=>new Promise(r=>setTimeout(r,60));
-async function boot(){
-  for(let i=0;i<120;i++){
-    if(app.contentWindow&&app.contentWindow.ME&&app.contentDocument){w=app.contentWindow;d=app.contentDocument;await sleep(300);return;}
-    await sleep(50);
-  }
-  throw new Error('ME 未启动');
-}
+const appFrame=METest.createAppFrame(app);
+const H=METest.createHarness({mode:'checks',resultId:'result',setTitle:true});
+const ok=H.ok;
+const sleep=METest.dom.sleep;
+const frame=()=>METest.dom.sleep(60);
+let started=false,w=null,d=null;
 const tabs=()=>Array.from(d.querySelectorAll('#tab-list .tab-item'));
 const activeTab=()=>d.querySelector('#tab-list .tab-item.active');
 function setDoc(name,path=''){
@@ -56,7 +55,7 @@ async function closeTabsByMenu(idx,act){
 async function run(){
   if(started)return;started=true;
   try{
-    await boot();
+    await appFrame.ready({readyDelay:300}); w=appFrame.window; d=appFrame.document;
     // 先建立一个已知的 4 标签集合
     while(w.ME.listTabs().length<4)await newTab('tab-'+w.ME.listTabs().length+'.md');
     const names=['A.md','B.md','C.md','D.md'];
@@ -194,12 +193,10 @@ async function run(){
   }catch(e){
     ok('exception',false,e&&(e.stack||e.message||String(e)));
   }finally{
-    out.textContent=(fails?'FAIL ':'PASS ')+logs.length+' checks\n'+logs.join('\n');
-    document.title=fails?'FAIL':'PASS';
+    H.finish();
   }
 }
-app.onload=()=>{frame().then(run);};
-if(app.contentWindow&&app.contentWindow.ME)run();
+appFrame.start(run,{resultId:'result'});
 </script>
 </body>
 </html>

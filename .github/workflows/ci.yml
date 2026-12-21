@@ -43,6 +43,9 @@ jobs:
       - name: API / command runtime contracts
         run: npm run test:contracts:browser
 
+      - name: Node contracts (DOM / export golden / events)
+        run: npm run test:contracts:node
+
       - name: Menu layout gate
         run: npm run check:menus
 
@@ -155,6 +158,9 @@ jobs:
       - name: User journey assertion audit
         if: always()
         run: npm run audit:user-journey
+
+      - name: P1N coverage
+        run: npm run test:p1n-coverage
 
       - name: User journey diagnostics
         if: failure() && steps.user_journey.outcome == 'failure'

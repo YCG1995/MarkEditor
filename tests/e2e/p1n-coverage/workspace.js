@@ -1,0 +1,84 @@
+/* Auto-split from tests/p1n-coverage.test.html — feature: workspace */
+(function(){
+  setCoverageSuite('workspace');
+test('workspace：右键动作 open-new/rename/new/delete/properties',async()=>{
+  const root=makeDirHandle('root',[makeFileHandle('a.md','# A'),makeFileHandle('b.md','# B')]);
+  ME.State.workspaceRoot=root;ME.State.dirHandle=root;ME.State.workspaceWritable=true;
+  const row=D.createElement('div');row.className='tree-row';row.dataset.path='a.md';row.dataset.kind='file';D.querySelector('#file-tree').appendChild(row);
+  const row2=D.createElement('div');row2.className='tree-row';row2.dataset.path='b.md';row2.dataset.kind='file';D.querySelector('#file-tree').appendChild(row2);
+  const fh=root._map.get('a.md');
+  ME.showFileContextMenu(row,fh,'a.md','file',10,10);
+  W.isSecureContext=true;Object.defineProperty(W.navigator,'clipboard',{value:{writeText:async()=>{},write:async()=>{}},configurable:true});
+  await ME.fileCtxAction('copy-path');record(true,'fileCtxAction copy-path');
+  ME.showFileContextMenu(row,fh,'a.md','file',10,10);
+  await ME.fileCtxAction('open-location');record(true,'fileCtxAction open-location');
+  ME.showFileContextMenu(row,fh,'a.md','file',10,10);
+  W.alert=()=>{};await ME.fileCtxAction('properties');record(true,'fileCtxAction properties');
+  ME.showFileContextMenu(row,fh,'a.md','file',10,10);
+  W.prompt=()=> 'a2.md';await ME.fileCtxAction('rename');record(!!root._map.get('a2.md'),'fileCtxAction rename');
+  const fh2=root._map.get('a2.md');
+  ME.showFileContextMenu(row,fh2,'a2.md','file',10,10);
+  await ME.fileCtxAction('duplicate');record(true,'fileCtxAction duplicate');
+  ME.showFileContextMenu(row,root,'a2.md','file',10,10);
+  W.prompt=()=> 'new.md';await ME.fileCtxAction('new-file');record(!!root._map.get('new.md'),'fileCtxAction new-file');
+  ME.showFileContextMenu(row,root,'','directory',10,10);
+  W.prompt=()=> 'folder';await ME.fileCtxAction('new-folder');record(!!root._map.get('folder'),'fileCtxAction new-folder');
+  const fh3=root._map.get('new.md');
+  ME.showFileContextMenu(row,fh3,'new.md','file',10,10);
+  W.confirm=()=>true;await ME.fileCtxAction('delete');record(true,'fileCtxAction delete');
+  ME.showFileContextMenu(row,fh3,'new.md','file',10,10);
+  await ME.fileCtxAction('move-up');record(true,'fileCtxAction move-up');
+  ME.showFileContextMenu(row,fh3,'new.md','file',10,10);
+  await ME.fileCtxAction('move-down');record(true,'fileCtxAction move-down');
+  ME.hideFileContextMenu();
+});
+
+test('workspace：父目录、打开文件与重命名复制',async()=>{
+  const sub=makeDirHandle('sub',[makeFileHandle('a.md','# A')]);
+  const root=makeDirHandle('root',[sub,makeFileHandle('top.md','# T')]);
+  ME.State.workspaceRoot=root;ME.State.dirHandle=root;
+  eq(await ME.parentDirHandle('sub/a.md'),sub,'parentDirHandle 找到父目录');
+  eq(await ME.parentDirHandle('missing/a.md'),null,'parentDirHandle 缺失返回 null');
+  const row=D.createElement('div');row.className='tree-row';D.querySelector('#file-tree').appendChild(row);
+  ME.showFileContextMenu(row,sub._map.get('a.md'),'sub/a.md','file',10,10);
+  record(q('#file-ctx-menu').classList.contains('show'),'showFileContextMenu 打开菜单');
+  ME.hideFileContextMenu();
+  record(!q('#file-ctx-menu').classList.contains('show'),'hideFileContextMenu 关闭菜单');
+  W.prompt=()=> 'renamed.md';
+  ME.showFileContextMenu(row,sub._map.get('a.md'),'sub/a.md','file',10,10);
+  await ME.fileCtxAction('rename');
+  record(!!sub._map.get('renamed.md')&&!sub._map.get('a.md'),'fileCtxAction rename 复制重命名');
+  W.prompt=()=> 'new.md';
+  ME.showFileContextMenu(row,sub,'sub','directory',10,10);
+  await ME.fileCtxAction('new-file');
+  record(!!sub._map.get('new.md'),'fileCtxAction new-file 创建文件');
+  ME.showFileContextMenu(row,sub._map.get('renamed.md'),'sub/renamed.md','file',10,10);
+  await ME.fileCtxAction('duplicate');
+  record(Array.from(sub._map.keys()).some(n=>n.includes('副本')),'fileCtxAction duplicate 创建副本');
+  let copied='';W.isSecureContext=true;
+  Object.defineProperty(W.navigator,'clipboard',{value:{writeText:async t=>{copied=t;}},configurable:true});
+  ME.showFileContextMenu(row,sub._map.get('renamed.md'),'sub/renamed.md','file',10,10);
+  await ME.fileCtxAction('copy-path');
+  record(copied.includes('root/sub/renamed.md'),'fileCtxAction copy-path 复制路径',copied);
+  let alerted='';W.alert=t=>{alerted=t;};
+  ME.showFileContextMenu(row,sub._map.get('renamed.md'),'sub/renamed.md','file',10,10);
+  await ME.fileCtxAction('properties');
+  record(alerted.includes('renamed.md'),'fileCtxAction properties 展示属性');
+  W.showOpenFilePicker=async()=>[sub._map.get('renamed.md')];
+  record(await ME.openMdFile(sub._map.get('renamed.md'),'sub/renamed.md')===true,'openMdFile 打开工作区文件');
+  row.remove();
+});
+
+test('workspace：renameViaCopy 目录与文件',async()=>{
+  const child=makeFileHandle('x.md','# X');
+  const dir=makeDirHandle('dir',[child]);
+  const root=makeDirHandle('root',[dir]);
+  ME.State.workspaceRoot=root;ME.State.dirHandle=root;
+  await ME.renameViaCopy(dir,'dir','dir2','directory');
+  record(!!root._map.get('dir2')&&!root._map.get('dir'),'renameViaCopy 复制目录');
+  const f=await root.getFileHandle('a.md',{create:true});f._parentMap=root._map;root._map.set('a.md',f);
+  await ME.renameViaCopy(f,'a.md','b.md','file');
+  record(!!root._map.get('b.md')&&!root._map.get('a.md'),'renameViaCopy 复制文件');
+  ME.State.workspaceRoot=null;ME.State.dirHandle=null;
+});
+})();

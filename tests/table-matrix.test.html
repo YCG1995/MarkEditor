@@ -12,19 +12,18 @@
 <body>
 <iframe id="app" src="../offline-markdown-editor.html"></iframe>
 <div id="result">PENDING</div>
+<script src="helpers/harness.js"></script>
+<script src="helpers/app-frame.js"></script>
+<script src="helpers/dom.js"></script>
+<script src="helpers/fixtures.js"></script>
 <script>
 const app=document.getElementById('app'),out=document.getElementById('result');
-const logs=[];let fails=0,started=false,w=null,d=null;
-function ok(name,cond,extra){logs.push((cond?'ok   ':'FAIL ')+name+(extra?'  | '+extra:''));if(!cond)fails++;}
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const frame=()=>new Promise(r=>setTimeout(r,60));
-async function boot(){
-  for(let i=0;i<120;i++){
-    if(app.contentWindow&&app.contentWindow.ME&&app.contentDocument){w=app.contentWindow;d=app.contentDocument;await sleep(300);return;}
-    await sleep(50);
-  }
-  throw new Error('ME 未启动');
-}
+const appFrame=METest.createAppFrame(app);
+const H=METest.createHarness({mode:'checks',resultId:'result',setTitle:true});
+const ok=H.ok;
+const sleep=METest.dom.sleep;
+const frame=()=>METest.dom.sleep(60);
+let started=false,w=null,d=null;
 function table(){return d.querySelector('#editor .table-block table');}
 function cellAt(r,c){return d.querySelectorAll('#editor .table-block tr')[r]?.children[c]||null;}
 function rows(){return Array.from(d.querySelectorAll('#editor .table-block tr'));}
@@ -33,8 +32,8 @@ async function focusCell(r,c){const cell=cellAt(r,c);if(!cell)return null;w.ME.s
 async function run(){
   if(started)return;started=true;
   try{
-    out.textContent='RUNNING boot';await boot();
-    const MD='| H1 | H2 |\n| --- | --- |\n| A | B |\n| C | D |';
+    out.textContent='RUNNING boot';await appFrame.ready({readyDelay:300}); w=appFrame.window; d=appFrame.document;
+    const MD=METest.fixtures.tableMarkdown(['H1','H2'],[['A','B'],['C','D']]);
     w.ME.loadMarkdown(MD);await sleep(400);await frame();
     ok('表格已渲染',!!table());
     ok('初始 3 行 × 2 列',rows().length===3&&cols()===2,`${rows().length}x${cols()}`);
@@ -170,12 +169,10 @@ async function run(){
   }catch(e){
     ok('exception',false,e&&(e.stack||e.message||String(e)));
   }finally{
-    out.textContent=(fails?'FAIL ':'PASS ')+logs.length+' checks\n'+logs.join('\n');
-    document.title=fails?'FAIL':'PASS';
+    H.finish();
   }
 }
-app.onload=()=>{frame().then(run);};
-if(app.contentWindow&&app.contentWindow.ME)run();
+appFrame.start(run,{resultId:'result'});
 </script>
 </body>
 </html>
