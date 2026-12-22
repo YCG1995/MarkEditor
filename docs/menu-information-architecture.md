@@ -1,6 +1,6 @@
 # MarkEditor 菜单信息架构与评审口径
 
-> 适用版本：v2.9.61 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
+> 适用版本：v2.9.62 起。修改 `src/modules/commands/menus.js`（含右键菜单 `CTX`、选区浮动工具栏 `SEL_TOOLBAR`）前先读这一页。
 > 门禁：`npm run check:menus`（`scripts/check-menu-layout.mjs`），基线：`docs/menu-density-baseline.json`（`menus` + `leaves` + `surfaces`）。
 > 本页第 4 节的「当前清单」表由门禁校验：可点项数与叶级条目数必须与 `MENUS` 实际一致，否则 `check:menus` 失败；第 7 节的其他入口约束同样由门禁校验。
 
