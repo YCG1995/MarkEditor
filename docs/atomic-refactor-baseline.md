@@ -191,4 +191,4 @@ EDGE=/usr/local/bin/chromium node tests/bench-tabs-memory.mjs "$PWD" 20
 - 业务源码 `src/`、构建产物、版本号、界面、快捷键、命令 ID、公开 API 与存储格式均未改变。
 - 新增门禁：`check:architecture`、`test:contracts:node`、`test:contracts:browser`、`test:contracts`。
 - CI 新增步骤：`Architecture dependency gate`、`API / command runtime contracts`。
-- 后续阶段每推进一步，先对照 `MarkEditor-原子化重构计划.md` 核对本基线，再更新计划和验证记录。
+- 重构已完成并合入 `main`；本文件保留为阶段 0 行为与性能基线记录。
