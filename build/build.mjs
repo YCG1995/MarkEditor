@@ -28,9 +28,10 @@ const result = await build({
   write: false,
   plugins,
 });
-const js = result.outputFiles[0].text;
-const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-const template = readFileSync(new URL('../src/template.html', import.meta.url), 'utf8');
+const toLf = (text) => text.replace(/\r\n?/g, '\n');
+const js = toLf(result.outputFiles[0].text);
+const css = toLf(readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'));
+const template = toLf(readFileSync(new URL('../src/template.html', import.meta.url), 'utf8'));
 
 const out = template
   .replace('/*__CSS__*/', () => css)
