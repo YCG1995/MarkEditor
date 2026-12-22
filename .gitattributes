@@ -5,3 +5,5 @@
 /pwa/*.js text eol=lf
 /pwa/*.webmanifest text eol=lf
 /pwa/icons/*.svg text eol=lf
+/tests/fixtures/export/** text eol=lf
+/tests/export-golden.test.html text eol=lf

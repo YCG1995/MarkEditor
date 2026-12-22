@@ -11,8 +11,8 @@ import './../unit/browser-env.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
 const goldenFile = fs.readFileSync(path.join(ROOT, 'tests/fixtures/export/golden.js'), 'utf8');
-const sampleMd = fs.readFileSync(path.join(ROOT, 'tests/fixtures/export/sample.md'), 'utf8');
-const browserTestHtml = fs.readFileSync(path.join(ROOT, 'tests/export-golden.test.html'), 'utf8');
+const sampleMd = fs.readFileSync(path.join(ROOT, 'tests/fixtures/export/sample.md'), 'utf8').replace(/\r\n?/g, '\n');
+const browserTestHtml = fs.readFileSync(path.join(ROOT, 'tests/export-golden.test.html'), 'utf8').replace(/\r\n?/g, '\n');
 
 function loadGolden() {
   const context = { window: {} };
