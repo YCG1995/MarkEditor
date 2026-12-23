@@ -52,8 +52,12 @@ jobs:
       - name: Unit tests
         run: npm run test:unit
 
-      - name: Build web bundle
-        run: npm run build:web
+      # 发布产物统一走压缩构建：单文件 HTML、Pages 与 Neutralino resources/index.html 同源。
+      - name: Build compressed web bundle
+        run: npm run build:web:compressed
+
+      - name: Verify compressed bundle
+        run: npm run check:compressed
 
       - name: Check generated bundles
         run: npm run check:bundles

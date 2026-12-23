@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MarkEditor compressed release smoke test</title>
+<style>
+  #app{width:1200px;height:760px;border:0;display:block}
+  #result{white-space:pre-wrap;padding:12px;background:#111;color:#0f0;font:12px/1.5 Consolas,monospace}
+</style>
+</head>
+<body>
+<iframe id="app" src="../offline-markdown-editor.html"></iframe>
+<div id="result">PENDING</div>
+<script>
+const app=document.getElementById('app'),out=document.getElementById('result');
+const logs=[];let fails=0,started=false;
+function ok(suite,name,cond,extra){logs.push((cond?'ok   ':'FAIL ')+name+(extra!==undefined&&extra!==''?'  | '+extra:''));if(!cond)fails++;}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function waitFor(fn,timeout=8000,step=50){
+  const end=Date.now()+timeout;
+  while(Date.now()<end){try{if(fn())return true;}catch(e){}await sleep(step);}
+  return false;
+}
+function qa(sel,root=document){return Array.from(root.querySelectorAll(sel));}
+async function run(){
+  if(started)return;started=true;
+  try{
+    const booted=await waitFor(()=>app.contentWindow&&app.contentWindow.ME&&app.contentDocument,15000);
+    if(!booted){const de=app.contentDocument;ok('压缩版启动','iframe 启动并暴露 ME',false,de&&de.body?de.body.innerText.slice(0,200):'无文档');throw new Error('ME 未启动');}
+    const w=app.contentWindow,D=app.contentDocument;
+    await waitFor(()=>D.querySelector('#editor .md-block'),6000);
+    ok('压缩版启动','ME 命名空间可用',!!w.ME&&typeof w.ME.serialize==='function');
+    const metaVersion=D.querySelector('meta[name="me-version"]');
+    ok('压缩版启动','版本从压缩载荷恢复',/^\d+\.\d+\.\d+$/.test(w.ME.APP_VERSION)&&!!metaVersion&&metaVersion.content===w.ME.APP_VERSION,w.ME.APP_VERSION);
+    ok('压缩版启动','正文 DOM 已展开',!!D.getElementById('editor')&&D.getElementById('editor').children.length>0,D.getElementById('editor')?D.getElementById('editor').children.length:0);
+    ok('压缩版启动','应用样式节点存在',!!D.getElementById('me-app-style')&&D.getElementById('me-app-style').textContent.length>10000,D.getElementById('me-app-style')?D.getElementById('me-app-style').textContent.length:0);
+    ok('压缩版启动','应用脚本节点存在',!!D.getElementById('me-app-script')&&D.getElementById('me-app-script').textContent.length>100000,D.getElementById('me-app-script')?D.getElementById('me-app-script').textContent.length:0);
+    ok('压缩版启动','启动壳节点已清理',!D.getElementById('me-boot-payload')&&!D.getElementById('me-boot-script')&&!D.getElementById('me-boot-style')&&!D.getElementById('me-boot-loading'));
+    ok('压缩版启动','页面保留内联脚本',!!D.querySelector('script'));
+
+    // 帮助：关于 / 快捷键 / 欢迎文档
+    function runMenu(label,cmd){
+      D.querySelectorAll('.menu-root').forEach(r=>r.classList.remove('open'));
+      const root=qa('.menu-root',D).find(r=>{const t=r.querySelector('.menu-trigger');return t&&t.textContent===label;});
+      if(!root)throw new Error('菜单不存在: '+label);
+      const trig=root.querySelector('.menu-trigger');
+      trig.dispatchEvent(new w.MouseEvent('mousedown',{bubbles:true,cancelable:true}));
+      const btn=root.querySelector('[data-cmd="'+cmd+'"]');
+      if(!btn)throw new Error(label+' 菜单中找不到命令 '+cmd);
+      btn.click();
+      return btn;
+    }
+    runMenu('帮助','about');await sleep(120);
+    ok('使用帮助','关于弹窗打开',D.getElementById('about-modal').classList.contains('show'));
+    ok('使用帮助','关于版本号填充',D.getElementById('about-version').textContent==='V'+w.ME.APP_VERSION,D.getElementById('about-version').textContent);
+    w.ME_TEST.showModal && w.ME_TEST.showModal('#about-modal');
+    D.getElementById('about-modal').classList.remove('show');
+    runMenu('帮助','hotkeys');await sleep(160);
+    ok('使用帮助','快捷键弹窗打开',!!D.getElementById('p0-hotkey-modal')&&D.getElementById('p0-hotkey-modal').classList.contains('show'));
+    D.getElementById('p0-hotkey-modal').classList.remove('show');
+    runMenu('帮助','welcome');await sleep(500);
+    ok('使用帮助','欢迎文档加载',D.body.classList.contains('welcome-doc')&&w.ME.serialize().includes('# 欢迎使用 MarkEditor'),w.ME.serialize().slice(0,60));
+    ok('使用帮助','欢迎文档渲染出内容',D.getElementById('editor').innerText.includes('MarkEditor'));
+    w.ME_TEST.loadWelcome && (D.querySelectorAll('.toast').forEach(x=>x.remove()));
+
+    // 静态 HTML / Word / DOCX 导出
+    w.ME.loadMarkdown('# 压缩发布验证\n\n正文 **加粗** 和 `代码`。\n\n| 列A | 列B |\n| --- | --- |\n| 1 | 2 |\n\n- [x] 已完成');await sleep(700);
+    w.ME.State.filename='压缩验证.md';
+    const staticHtml=w.ME_TEST.buildExportHtml();
+    ok('静态 HTML 导出','文档含标题与正文',staticHtml.startsWith('<!-- saved from url=(0014)about:internet -->\n<!DOCTYPE html>')&&staticHtml.includes('压缩发布验证')&&staticHtml.includes('正文'));
+    ok('静态 HTML 导出','不含启动载荷与脚本',!staticHtml.includes('me-boot-payload')&&!staticHtml.includes('me-boot-script')&&!staticHtml.includes('<script'),'len='+staticHtml.length);
+    const wordHtml=w.ME_TEST.buildWordHtml();
+    ok('Word 导出','含 Word 命名空间与正文',wordHtml.includes('xmlns:w="urn:schemas-microsoft-com:office:word"')&&wordHtml.includes('压缩发布验证'));
+    const docx=await w.ME.buildDocx();
+    const docxText=new TextDecoder('utf-8',{fatal:false}).decode(docx.subarray(0,60000));
+    ok('DOCX 导出','生成 ZIP 容器',docx.length>3000&&docx[0]===0x50&&docx[1]===0x4b,docx.length);
+    ok('DOCX 导出','ZIP 含 OOXML 条目',docxText.includes('[Content_Types].xml')&&docxText.includes('word/document.xml'));
+
+    // 可编辑 HTML 导出：内联样式与脚本应完整保留，启动载荷不应残留
+    const editable=await w.ME_TEST.buildEditableHtml();
+    ok('可编辑 HTML 导出','含正文载荷与导出标记',editable.includes('id="me-export-doc"')&&editable.includes('name="me-exported"')&&editable.includes('压缩发布验证'));
+    ok('可编辑 HTML 导出','保留完整应用样式与脚本',editable.includes('id="me-app-style"')&&editable.includes('id="me-app-script"')&&editable.includes('ME_TEST'),'len='+editable.length);
+    ok('可编辑 HTML 导出','不含启动壳残留',!editable.includes('me-boot-payload')&&!editable.includes('me-boot-script')&&!editable.includes('me-boot-style')&&!editable.includes('me-boot-loading'));
+
+    let f2=null,url='';
+    try{
+      url=w.URL.createObjectURL(new w.Blob([editable],{type:'text/html'}));
+      f2=D.createElement('iframe');f2.style.cssText='width:600px;height:240px;position:fixed;left:-2000px;top:0';D.body.appendChild(f2);f2.src=url;
+      const ready=await waitFor(()=>{try{return !!(f2.contentWindow.ME&&f2.contentWindow.ME.serialize().includes('压缩发布验证'));}catch(e){return false;}},20000);
+      ok('可编辑 HTML 重开','导出文件可启动并恢复正文',ready,ready?f2.contentWindow.ME.serialize().slice(0,60):'未启动');
+      if(ready){
+        const w2=f2.contentWindow,D2=f2.contentDocument;
+        const reopenedMd=w2.ME.serialize();
+        ok('可编辑 HTML 重开','正文与导出时一致',reopenedMd.includes('# 压缩发布验证')&&reopenedMd.includes('正文 **加粗**')&&reopenedMd.includes('已完成')&&reopenedMd.includes('| 列A | 列B |'),reopenedMd.slice(0,80));
+        ok('可编辑 HTML 重开','仍可编辑',D2.getElementById('editor').getAttribute('contenteditable')==='true');
+        const reopenedStatic=w2.ME_TEST.buildExportHtml();
+        ok('可编辑 HTML 重开','重开后继续可导出静态 HTML',reopenedStatic.includes('压缩发布验证')&&!reopenedStatic.includes('<script'));
+      }
+    }finally{if(f2)f2.remove();if(url)w.URL.revokeObjectURL(url);}
+  }catch(e){
+    ok('exception','exception',false,e&&(e.stack||e.message||String(e)));
+  }finally{
+    out.textContent=(fails?'FAIL ':'PASS ')+logs.length+' checks\n'+logs.join('\n');
+    document.title=fails?'FAIL':'PASS';
+  }
+}
+app.onload=()=>{run();};
+if(app.contentWindow&&app.contentWindow.ME)run();
+</script>
+</body>
+</html>

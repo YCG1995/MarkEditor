@@ -43,11 +43,14 @@ jobs:
         run: npm run check:menus
 
       # 线上只发压缩包：源码副本（index.html/resources）保持未压缩以便逐行审阅与测试。
-      - name: Build minified site bundle
-        run: npm run build:web -- --minify
+      - name: Build compressed site bundle
+        run: npm run build:web:compressed
 
-      - name: Verify minified bundle
-        run: npm run check:minified
+      - name: Verify compressed bundle
+        run: npm run check:compressed
+
+      - name: Check compressed bundles
+        run: npm run check:bundles
 
       - name: Stage site with PWA assets
         run: npm run stage:pwa

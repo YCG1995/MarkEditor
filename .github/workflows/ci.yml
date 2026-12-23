@@ -201,6 +201,16 @@ jobs:
       - name: PWA manifest and offline reload
         run: npm run test:pwa
 
+      # 线上与 Release 走 LZMA+Base85 压缩产物；在未压缩回归全部结束后再切构建，验证帮助与导出。
+      - name: Build compressed site bundle
+        run: npm run build:web:compressed
+
+      - name: Verify compressed bundle
+        run: npm run check:compressed
+
+      - name: Compressed release smoke
+        run: npm run test:compressed
+
       - name: Upload test artifacts
         if: always()
         uses: actions/upload-artifact@v7
