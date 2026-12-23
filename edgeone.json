@@ -1,0 +1,6 @@
+{
+  "installCommand": "npm ci --include=dev",
+  "buildCommand": "npm run build:web:compressed && npm run stage:pwa",
+  "outputDirectory": "./_site",
+  "nodeVersion": "22.11.0"
+}
